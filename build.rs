@@ -1,0 +1,10 @@
+//! Compiles the interface files and the icon into a GResource bundle that
+//! the binary includes, so that `cargo build` alone gives a working program.
+
+fn main() {
+    glib_build_tools::compile_resources(
+        &["src", "data"],
+        "src/harvest.gresource.xml",
+        "harvest.gresource",
+    );
+}

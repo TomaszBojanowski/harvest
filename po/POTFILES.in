@@ -1,0 +1,6 @@
+data/me.bojanowski.Harvest.desktop.in
+data/me.bojanowski.Harvest.gschema.xml
+data/me.bojanowski.Harvest.metainfo.xml.in
+src/application.rs
+src/ui/shortcuts-dialog.ui
+src/ui/window.ui

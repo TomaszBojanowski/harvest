@@ -1,0 +1,19 @@
+# Harvest
+
+Import photos and videos from camera cards on GNOME. The files stay byte for
+byte as the camera wrote them.
+
+## Building
+
+Harvest needs GTK 4.22 and libadwaita 1.9 (GNOME 50) or newer, Rust 1.92 and
+Meson. With libadwaita 1.10 and GTK 4.24 (GNOME 51) it also uses their newer
+widgets.
+
+    meson setup build -Dprofile=development
+    ninja -C build
+    meson devenv -C build ./src/harvest
+
+## License
+
+The program is licensed under the GNU General Public License, version 3 or
+later (GPL-3.0-or-later).

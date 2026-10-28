@@ -1,0 +1,66 @@
+# The desktop file and the metainfo carry the application ID of the profile.
+id_conf = configuration_data()
+id_conf.set('app_id', app_id)
+
+desktop_file = i18n.merge_file(
+  input: configure_file(
+    input: base_id + '.desktop.in',
+    output: app_id + '.desktop.in',
+    configuration: id_conf,
+  ),
+  output: app_id + '.desktop',
+  type: 'desktop',
+  po_dir: '../po',
+  install: true,
+  install_dir: datadir / 'applications',
+)
+
+desktop_file_validate = find_program('desktop-file-validate', required: false)
+if desktop_file_validate.found()
+  test('validate-desktop', desktop_file_validate, args: [desktop_file])
+endif
+
+metainfo_file = i18n.merge_file(
+  input: configure_file(
+    input: base_id + '.metainfo.xml.in',
+    output: app_id + '.metainfo.xml.in',
+    configuration: id_conf,
+  ),
+  output: app_id + '.metainfo.xml',
+  po_dir: '../po',
+  install: true,
+  install_dir: datadir / 'metainfo',
+)
+
+appstreamcli = find_program('appstreamcli', required: false)
+if appstreamcli.found()
+  # No homepage yet; add <url type="homepage"> once the repository is public.
+  test('validate-metainfo', appstreamcli,
+    args: ['validate', '--no-net', '--explain', '--override=url-homepage-missing=info', metainfo_file],
+  )
+endif
+
+# Until the icon of M7 there is one icon for both profiles, installed under
+# the ID of each.
+icons_dir = datadir / 'icons' / 'hicolor'
+install_data(
+  'icons/hicolor/scalable/apps/@0@.svg'.format(base_id),
+  install_dir: icons_dir / 'scalable' / 'apps',
+  rename: '@0@.svg'.format(app_id),
+)
+install_data(
+  'icons/hicolor/symbolic/apps/@0@-symbolic.svg'.format(base_id),
+  install_dir: icons_dir / 'symbolic' / 'apps',
+  rename: '@0@-symbolic.svg'.format(app_id),
+)
+
+# One schema for both profiles: a development build uses the same settings.
+install_data(base_id + '.gschema.xml', install_dir: datadir / 'glib-2.0' / 'schemas')
+
+# Compiled into the build directory for `meson devenv`.
+gnome.compile_schemas(build_by_default: true, depend_files: files(base_id + '.gschema.xml'))
+
+glib_compile_schemas = find_program('glib-compile-schemas', required: false)
+if glib_compile_schemas.found()
+  test('validate-schema', glib_compile_schemas, args: ['--strict', '--dry-run', meson.current_source_dir()])
+endif

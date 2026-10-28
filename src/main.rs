@@ -1,0 +1,22 @@
+mod application;
+mod config;
+mod ui;
+
+use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, setlocale, textdomain};
+use gtk::{gio, glib};
+
+fn main() -> glib::ExitCode {
+    // SAFETY: called first thing in main, before any other thread exists.
+    unsafe {
+        setlocale(LocaleCategory::LcAll, "");
+    }
+    let _ = bindtextdomain(config::GETTEXT_PACKAGE, config::localedir());
+    let _ = bind_textdomain_codeset(config::GETTEXT_PACKAGE, "UTF-8");
+    let _ = textdomain(config::GETTEXT_PACKAGE);
+
+    gio::resources_register_include!("harvest.gresource")
+        .expect("the resource bundle is built into the program");
+
+    glib::set_application_name("Harvest");
+    application::run()
+}

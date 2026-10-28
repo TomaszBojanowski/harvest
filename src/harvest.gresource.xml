@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Under the resource base path of the application, which is the same in
+     both build profiles. libadwaita loads shortcuts-dialog.ui from its root;
+     GTK finds the icons under icons/. -->
+<gresources>
+  <gresource prefix="/me/bojanowski/Harvest">
+    <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks" alias="shortcuts-dialog.ui">ui/shortcuts-dialog.ui</file>
+    <file compressed="true" alias="icons/scalable/apps/me.bojanowski.Harvest.svg">icons/hicolor/scalable/apps/me.bojanowski.Harvest.svg</file>
+    <file compressed="true" alias="icons/scalable/apps/me.bojanowski.Harvest.Devel.svg">icons/hicolor/scalable/apps/me.bojanowski.Harvest.svg</file>
+  </gresource>
+</gresources>

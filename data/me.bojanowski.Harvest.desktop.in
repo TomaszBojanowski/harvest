@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Harvest
+Comment=Import photos and videos from camera cards
+Exec=harvest
+Icon=@app_id@
+Terminal=false
+Type=Application
+Categories=Graphics;Photography;GTK;
+Keywords=photo;picture;video;import;camera;card;SD;
+StartupNotify=true

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface domain="harvest">
+  <requires lib="gtk" version="4.22"/>
+  <requires lib="libadwaita" version="1.9"/>
+  <menu id="primary_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
+        <attribute name="action">app.shortcuts</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_About Harvest</attribute>
+        <attribute name="action">app.about</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="HarvestWindow" parent="AdwApplicationWindow">
+    <property name="title">Harvest</property>
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <!-- The labels of the view switcher do not fit next to the title in a
+         narrow window: icons only. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 600sp</condition>
+        <setter object="view_switcher" property="display-mode">icons</setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <child type="start">
+              <object class="GtkMenuButton">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="menu-model">primary_menu</property>
+                <property name="primary">True</property>
+                <property name="tooltip-text" translatable="yes">Main Menu</property>
+              </object>
+            </child>
+            <child type="start">
+              <object class="AdwInlineViewSwitcher" id="view_switcher">
+                <property name="stack">view_stack</property>
+              </object>
+            </child>
+            <property name="title-widget">
+              <object class="AdwWindowTitle">
+                <property name="title">Harvest</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwViewStack" id="view_stack">
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">import</property>
+                <property name="title" translatable="yes">Import</property>
+                <property name="icon-name">media-flash-symbolic</property>
+                <property name="child">
+                  <object class="AdwStatusPage">
+                    <property name="icon-name">media-flash-symbolic</property>
+                    <property name="title" translatable="yes">Insert a Camera Card</property>
+                    <property name="description" translatable="yes">Harvest detects it automatically. You can also choose a folder.</property>
+                    <property name="child">
+                      <!-- The action comes with the list of sources. -->
+                      <object class="GtkButton">
+                        <property name="label" translatable="yes">_Choose Folder…</property>
+                        <property name="use-underline">True</property>
+                        <property name="action-name">win.choose-folder</property>
+                        <property name="halign">center</property>
+                        <style>
+                          <class name="pill"/>
+                          <class name="suggested-action"/>
+                        </style>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">rename</property>
+                <property name="title" translatable="yes">Rename</property>
+                <property name="icon-name">document-edit-symbolic</property>
+                <property name="child">
+                  <object class="AdwStatusPage">
+                    <property name="icon-name">document-edit-symbolic</property>
+                    <property name="title" translatable="yes">Rename Files</property>
+                    <property name="description" translatable="yes">Name photos and videos after the date they were taken. Their contents stay the same.</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">log</property>
+                <property name="title" translatable="yes">Log</property>
+                <property name="icon-name">document-open-recent-symbolic</property>
+                <property name="child">
+                  <object class="AdwStatusPage">
+                    <property name="icon-name">document-open-recent-symbolic</property>
+                    <property name="title" translatable="yes">No Imports Yet</property>
+                    <property name="description" translatable="yes">Imports and renamed files will appear here.</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

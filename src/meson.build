@@ -1,0 +1,41 @@
+cargo_options = [
+  '--manifest-path', meson.project_source_root() / 'Cargo.toml',
+  '--target-dir', meson.project_build_root() / 'src',
+]
+
+if gnome51
+  cargo_options += ['--features', 'gnome_51']
+endif
+
+if get_option('buildtype') == 'release'
+  cargo_options += ['--release']
+  rust_target = 'release'
+else
+  rust_target = 'debug'
+endif
+
+cargo_env = ['HARVEST_LOCALEDIR=' + localedir, 'HARVEST_APP_ID=' + app_id]
+
+custom_target(
+  'cargo-build',
+  build_by_default: true,
+  build_always_stale: true,
+  output: meson.project_name(),
+  console: true,
+  install: true,
+  install_dir: bindir,
+  command: [
+    'env', cargo_env,
+    cargo, 'build', cargo_options,
+    '&&',
+    'cp', 'src' / rust_target / meson.project_name(), '@OUTPUT@',
+  ],
+)
+
+test(
+  'cargo-test',
+  cargo,
+  args: ['test', cargo_options],
+  env: cargo_env,
+  timeout: 600,
+)

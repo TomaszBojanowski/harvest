@@ -1,0 +1,144 @@
+# Polish translation for harvest.
+# Copyright © 2026 the harvest authors.
+# This file is distributed under the same license as the harvest package.
+# Tomasz Bojanowski <tomasz@bojanowski.me>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: harvest\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-28 17:51+0100\n"
+"PO-Revision-Date: 2026-10-28 17:13+0100\n"
+"Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
+"Language-Team: \n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 "
+"|| n%100>=20) ? 1 : 2);\n"
+
+#: data/me.bojanowski.Harvest.desktop.in:2
+#: data/me.bojanowski.Harvest.metainfo.xml.in:6
+msgid "Harvest"
+msgstr "Harvest"
+
+#: data/me.bojanowski.Harvest.desktop.in:3
+#: data/me.bojanowski.Harvest.metainfo.xml.in:7 src/application.rs:66
+msgid "Import photos and videos from camera cards"
+msgstr "Importowanie zdjęć i filmów z kart pamięci aparatu"
+
+#: data/me.bojanowski.Harvest.desktop.in:9
+msgid "photo;picture;video;import;camera;card;SD;"
+msgstr "zdjęcie;zdjęcia;obraz;film;wideo;import;aparat;karta;SD;photo;picture;video;camera;card;"
+
+#: data/me.bojanowski.Harvest.gschema.xml:6
+msgid "Window width"
+msgstr "Szerokość okna"
+
+#: data/me.bojanowski.Harvest.gschema.xml:10
+msgid "Window height"
+msgstr "Wysokość okna"
+
+#: data/me.bojanowski.Harvest.gschema.xml:14
+msgid "Window maximized"
+msgstr "Zmaksymalizowane okno"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:9
+msgid ""
+"Harvest copies photos and videos from the memory card of a camera to the "
+"pictures folder and checks every copy. The files stay exactly as the camera "
+"wrote them."
+msgstr ""
+"Aplikacja Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do "
+"katalogu z obrazami i sprawdza każdą kopię. Pliki pozostają dokładnie takie, "
+"jakie zapisał aparat."
+
+#. Translators: your name and email, one translator per line.
+#: src/application.rs:70
+msgid "translator-credits"
+msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
+
+#: src/application.rs:75
+msgid "Browse and organize your photos"
+msgstr "Przeglądanie i porządkowanie zdjęć"
+
+#: src/application.rs:80
+msgid "Other Apps by the Author"
+msgstr "Inne programy autora"
+
+#: src/ui/shortcuts-dialog.ui:9
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+#: src/ui/shortcuts-dialog.ui:12
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+#: src/ui/shortcuts-dialog.ui:18
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+#: src/ui/shortcuts-dialog.ui:24
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
+#: src/ui/window.ui:8
+msgid "_Keyboard Shortcuts"
+msgstr "_Skróty klawiszowe"
+
+#: src/ui/window.ui:12
+msgid "_About Harvest"
+msgstr "_O programie"
+
+#: src/ui/window.ui:38
+msgid "Main Menu"
+msgstr "Menu główne"
+
+#: src/ui/window.ui:58
+msgid "Import"
+msgstr "Import"
+
+#: src/ui/window.ui:63
+msgid "Insert a Camera Card"
+msgstr "Włóż kartę z aparatu"
+
+#: src/ui/window.ui:64
+msgid "Harvest detects it automatically. You can also choose a folder."
+msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
+
+#: src/ui/window.ui:68
+msgid "_Choose Folder…"
+msgstr "_Wybierz katalog…"
+
+#: src/ui/window.ui:85
+msgid "Rename"
+msgstr "Zmień nazwy"
+
+#: src/ui/window.ui:90
+msgid "Rename Files"
+msgstr "Zmiana nazw plików"
+
+#: src/ui/window.ui:91
+msgid ""
+"Name photos and videos after the date they were taken. Their contents stay "
+"the same."
+msgstr ""
+"Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
+"pozostaje bez zmian."
+
+#: src/ui/window.ui:99
+msgid "Log"
+msgstr "Dziennik"
+
+#: src/ui/window.ui:104
+msgid "No Imports Yet"
+msgstr "Brak importów"
+
+#: src/ui/window.ui:105
+msgid "Imports and renamed files will appear here."
+msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

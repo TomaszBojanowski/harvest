@@ -1,0 +1,13 @@
+option(
+  'profile',
+  type: 'combo',
+  choices: ['default', 'development'],
+  value: 'default',
+  description: 'Build profile: "development" builds me.bojanowski.Harvest.Devel',
+)
+option(
+  'gnome51',
+  type: 'feature',
+  value: 'auto',
+  description: 'Use the widgets of GNOME 51 (libadwaita 1.10, GTK 4.24)',
+)

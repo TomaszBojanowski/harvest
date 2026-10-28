@@ -1,0 +1,185 @@
+use adw::prelude::*;
+use gettextrs::gettext;
+use gtk::{gio, glib};
+
+use crate::config::{APP_ID, BASE_ID, RESOURCE_BASE_PATH, VERSION};
+use crate::ui::HarvestWindow;
+
+pub fn run() -> glib::ExitCode {
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        // The development profile has its own ID, but the resources of the
+        // default one; libadwaita loads `shortcuts-dialog.ui` from here.
+        .resource_base_path(RESOURCE_BASE_PATH)
+        .build();
+    app.connect_startup(setup_actions);
+    app.connect_activate(|app| {
+        if let Some(window) = app.active_window() {
+            window.present();
+            return;
+        }
+        if gio::SettingsSchemaSource::default()
+            .and_then(|s| s.lookup(BASE_ID, true))
+            .is_none()
+        {
+            eprintln!(
+                "harvest: GSettings schema {BASE_ID} not found. \
+                 Run from the build directory with `meson devenv -C build ./src/harvest`, \
+                 or install the application."
+            );
+            app.quit();
+            return;
+        }
+        let window = HarvestWindow::new(app);
+        #[cfg(debug_assertions)]
+        debug::prepare(&window);
+        window.present();
+        #[cfg(debug_assertions)]
+        debug::screenshot(app, &window);
+    });
+    app.run()
+}
+
+fn setup_actions(app: &adw::Application) {
+    // Through the windows, so that each one saves its size.
+    let quit = gio::ActionEntry::builder("quit")
+        .activate(|app: &adw::Application, _, _| {
+            for window in app.windows() {
+                window.close();
+            }
+        })
+        .build();
+    let about = gio::ActionEntry::builder("about")
+        .activate(|app: &adw::Application, _, _| show_about(app))
+        .build();
+    app.add_action_entries([quit, about]);
+    app.set_accels_for_action("app.quit", &["<Control>q"]);
+    app.set_accels_for_action("window.close", &["<Control>w"]);
+}
+
+fn show_about(app: &adw::Application) {
+    let dialog = adw::AboutDialog::builder()
+        .application_name("Harvest")
+        .application_icon(APP_ID)
+        .developer_name("Tomasz Bojanowski")
+        .version(VERSION)
+        .comments(gettext("Import photos and videos from camera cards"))
+        .copyright("© 2026 Tomasz Bojanowski")
+        .license_type(gtk::License::Gpl30)
+        // Translators: your name and email, one translator per line.
+        .translator_credits(gettext("translator-credits"))
+        .build();
+    dialog.add_other_app(
+        "me.bojanowski.Kadr",
+        "Kadr",
+        &gettext("Browse and organize your photos"),
+    );
+    // Before libadwaita 1.10 the section is called “Other Apps by
+    // <developer name>”.
+    #[cfg(feature = "gnome_51")]
+    dialog.set_other_apps_title(&gettext("Other Apps by the Author"));
+    dialog.present(app.active_window().as_ref());
+}
+
+/// Debug builds only: settings for looking at the window without a mouse.
+/// GNOME Shell does not let other programs take screenshots, so the window
+/// renders itself to a PNG.
+#[cfg(debug_assertions)]
+mod debug {
+    use adw::prelude::*;
+    use gtk::glib;
+
+    use crate::ui::HarvestWindow;
+
+    fn var(name: &str) -> Option<String> {
+        std::env::var(name).ok().filter(|v| !v.is_empty())
+    }
+
+    /// Before the window is shown: `HARVEST_DEBUG_SIZE=360x700` gives it
+    /// that size, `HARVEST_DEBUG_VIEW=rename` opens that view.
+    pub fn prepare(window: &HarvestWindow) {
+        if let Some((w, h)) = var("HARVEST_DEBUG_SIZE").and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        }) {
+            window.unmaximize();
+            window.set_default_size(w, h);
+        }
+        if let Some(view) = var("HARVEST_DEBUG_VIEW") {
+            window.show_view(&view);
+        }
+    }
+
+    /// `HARVEST_DEBUG_SCREENSHOT=/path/shot.png` saves the window to a PNG
+    /// after `HARVEST_DEBUG_SCREENSHOT_DELAY` seconds (default 3) and quits;
+    /// `HARVEST_DEBUG_ACTION=app.about` activates that action a second
+    /// before. The window is rendered at the scale of its surface, so the
+    /// PNG has the pixels of the screen.
+    pub fn screenshot(app: &adw::Application, window: &HarvestWindow) {
+        let Some(path) = var("HARVEST_DEBUG_SCREENSHOT") else {
+            return;
+        };
+        let delay: u32 = var("HARVEST_DEBUG_SCREENSHOT_DELAY")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(3);
+        if let Some(action) = var("HARVEST_DEBUG_ACTION") {
+            glib::timeout_add_seconds_local_once(
+                delay.saturating_sub(1),
+                glib::clone!(
+                    #[weak]
+                    window,
+                    move || {
+                        // The widget's lookup goes up to `app.` actions too.
+                        if let Err(e) = WidgetExt::activate_action(&window, &action, None) {
+                            eprintln!("harvest: cannot activate {action}: {e}");
+                        }
+                    }
+                ),
+            );
+        }
+        let window: &gtk::Window = window.upcast_ref();
+        glib::timeout_add_seconds_local_once(
+            delay,
+            glib::clone!(
+                #[weak]
+                app,
+                #[weak]
+                window,
+                move || {
+                    save_png(&window, &path);
+                    app.quit();
+                }
+            ),
+        );
+    }
+
+    fn save_png(window: &gtk::Window, path: &str) {
+        let paintable = gtk::WidgetPaintable::new(Some(window));
+        let snapshot = gtk::Snapshot::new();
+        let scale = window
+            .native()
+            .and_then(|n| n.surface())
+            .map_or(1.0, |s| s.scale());
+        let (dx, dy) = window
+            .native()
+            .map_or((0.0, 0.0), |n| n.surface_transform());
+        snapshot.scale(scale as f32, scale as f32);
+        snapshot.translate(&gtk::graphene::Point::new(dx as f32, dy as f32));
+        paintable.snapshot(&snapshot, window.width().into(), window.height().into());
+        let texture = snapshot.to_node().and_then(|node| {
+            let renderer = window.native()?.renderer()?;
+            Some(renderer.render_texture(&node, None))
+        });
+        match texture {
+            Some(t) => match t.save_to_png(path) {
+                Ok(()) => eprintln!(
+                    "harvest: screenshot saved to {path} ({}×{} px, scale {scale})",
+                    t.width(),
+                    t.height()
+                ),
+                Err(e) => eprintln!("harvest: cannot save screenshot: {e}"),
+            },
+            None => eprintln!("harvest: nothing to render"),
+        }
+    }
+}
