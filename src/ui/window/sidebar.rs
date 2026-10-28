@@ -16,13 +16,16 @@ use gettextrs::gettext;
 use gtk::{gdk, gio, glib};
 
 use super::HarvestWindow;
+use super::content::Scan;
 use crate::sources::{self, Source};
 use crate::volumes::{self, Event};
 
-/// A source and its item in the sidebar.
+/// A source, its item in the sidebar, and what is known of its files.
 pub struct Entry {
     pub source: Source,
     pub item: adw::SidebarItem,
+    /// `None` until the source is first shown.
+    pub scan: Option<Scan>,
 }
 
 impl HarvestWindow {
@@ -215,6 +218,7 @@ impl HarvestWindow {
             Entry {
                 source,
                 item: item.clone(),
+                scan: None,
             },
         );
         // The index of the item shown may have moved.
@@ -318,40 +322,6 @@ impl HarvestWindow {
             .map_or(gtk::INVALID_LIST_POSITION, |i| i.index());
         if imp.sidebar.selected() != index {
             imp.sidebar.set_selected(index);
-        }
-    }
-
-    /// Shows the source of the selected item, or the empty state. The
-    /// window is named after the source on the Import view only.
-    fn update_content(&self) {
-        let imp = self.imp();
-        if imp.view_stack.visible_child_name().as_deref() != Some("import") {
-            imp.window_title.set_title("Harvest");
-            return;
-        }
-        if !imp.ready.get() {
-            return;
-        }
-        let list = imp.sources.borrow();
-        let current = imp.current.borrow();
-        let source = current
-            .as_ref()
-            .and_then(|item| list.iter().find(|e| e.item == *item))
-            .map(|e| &e.source);
-        match source {
-            Some(source) => {
-                let path = sources::display_path(&source.path, &glib::home_dir());
-                imp.source_page.set_icon_name(Some(icon_name(source)));
-                imp.source_page.set_title(&source.name);
-                imp.source_page
-                    .set_description(Some(&glib::markup_escape_text(&path)));
-                imp.source_stack.set_visible_child_name("source");
-                imp.window_title.set_title(&source.name);
-            }
-            None => {
-                imp.source_stack.set_visible_child_name("empty");
-                imp.window_title.set_title("Harvest");
-            }
         }
     }
 
@@ -501,7 +471,7 @@ impl HarvestWindow {
     }
 }
 
-fn icon_name(source: &Source) -> &'static str {
+pub(super) fn icon_name(source: &Source) -> &'static str {
     if source.is_card() {
         "media-flash-symbolic"
     } else {

@@ -50,6 +50,15 @@ impl Source {
         matches!(self.kind, SourceKind::Card(_))
     }
 
+    /// The folder scanned for photos and videos: `DCIM` on a card, the
+    /// chosen folder itself.
+    pub fn scan_root(&self) -> PathBuf {
+        match self.kind {
+            SourceKind::Card(_) => self.path.join("DCIM"),
+            SourceKind::Folder => self.path.clone(),
+        }
+    }
+
     pub fn mount(&self) -> Option<&gio::Mount> {
         match &self.kind {
             SourceKind::Card(mount) => Some(mount),

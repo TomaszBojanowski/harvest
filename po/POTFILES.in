@@ -3,5 +3,6 @@ data/me.bojanowski.Harvest.gschema.xml
 data/me.bojanowski.Harvest.metainfo.xml.in
 src/application.rs
 src/ui/shortcuts-dialog.ui
+src/ui/window/content.rs
 src/ui/window/sidebar.rs
 src/ui/window.ui

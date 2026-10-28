@@ -1,3 +1,4 @@
+mod content;
 mod sidebar;
 
 use adw::prelude::*;
@@ -38,7 +39,15 @@ mod imp {
         #[template_child]
         pub source_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub source_page: TemplateChild<adw::StatusPage>,
+        pub scanning_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub file_list: TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub scan_note: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub nothing_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub failed_page: TemplateChild<adw::StatusPage>,
         pub settings: OnceCell<gio::Settings>,
         /// The sources in the order of the sidebar: cards, then folders.
         pub sources: RefCell<Vec<sidebar::Entry>>,
@@ -48,6 +57,8 @@ mod imp {
         pub menu_item: RefCell<Option<adw::SidebarItem>>,
         /// The cards mounted at start have been found.
         pub ready: Cell<bool>,
+        /// The number of the next scan, to tell their events apart.
+        pub next_scan: Cell<u64>,
         pub watcher: RefCell<Option<volumes::Watcher>>,
     }
 
@@ -89,6 +100,7 @@ mod imp {
                 obj.add_css_class("devel");
             }
             obj.load_window_state();
+            obj.setup_content();
             obj.setup_sources();
         }
     }

@@ -1,5 +1,9 @@
 mod application;
 mod config;
+mod dates;
+mod metadata;
+mod mp4;
+mod scan;
 mod sources;
 mod ui;
 mod volumes;
@@ -18,6 +22,12 @@ fn main() -> glib::ExitCode {
 
     gio::resources_register_include!("harvest.gresource")
         .expect("the resource bundle is built into the program");
+
+    // Before any scan starts a thread. Without it photos get the time they
+    // were modified.
+    if let Err(e) = metadata::init() {
+        eprintln!("harvest: cannot read EXIF: {e}");
+    }
 
     glib::set_application_name("Harvest");
     application::run()

@@ -20,6 +20,8 @@ endif
 # GNOME 50 is the minimum.
 gtk_dep = dependency('gtk4', version: '>= 4.22')
 adw_dep = dependency('libadwaita-1', version: '>= 1.9')
+# EXIF; linked by build.rs, checked here so that a missing one shows at setup.
+dependency('gexiv2-0.16', version: ['>= 0.16', '< 0.17'])
 
 # The widgets and properties of GNOME 51 (the `gnome_51` Cargo feature):
 # on by default when libadwaita 1.10 and GTK 4.24 are found.

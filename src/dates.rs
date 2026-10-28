@@ -1,0 +1,206 @@
+//! The date and time a photo or video was taken, as the clock of the camera
+//! showed it (PLAN.md 4.4).
+//!
+//! A plain date and time without a time zone: EXIF stores the wall clock
+//! of the camera, and a `glib::DateTime` in the local zone would move a
+//! time that does not exist there (the hour skipped in spring).
+
+use std::cmp::Ordering;
+
+use gtk::glib;
+
+#[derive(Clone, Debug)]
+pub struct LocalTime {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    /// The digits of a fraction of a second as EXIF `SubSecTime*` has
+    /// them: `832` is 0.832 s, `05` is 0.05 s.
+    pub subsec: Option<String>,
+}
+
+impl LocalTime {
+    /// EXIF `YYYY:MM:DD HH:MM:SS` with the digits of `SubSecTime*`. Empty
+    /// or zeroed values (`0000:00:00 00:00:00`, blanks) give `None`; a bad
+    /// fraction is left out.
+    pub fn from_exif(datetime: &str, subsec: Option<&str>) -> Option<Self> {
+        let b = datetime
+            .trim_matches(|c: char| c.is_whitespace() || c == '\0')
+            .as_bytes();
+        if b.len() != 19 || b[4] != b':' || b[7] != b':' || !matches!(b[10], b' ' | b'T') {
+            return None;
+        }
+        if b[13] != b':' || b[16] != b':' {
+            return None;
+        }
+        let num = |r: std::ops::Range<usize>| -> Option<u32> {
+            let part = std::str::from_utf8(&b[r]).ok()?;
+            part.bytes()
+                .all(|c| c.is_ascii_digit())
+                .then(|| part.parse().ok())?
+        };
+        let time = Self {
+            year: num(0..4)? as i32,
+            month: num(5..7)? as u8,
+            day: num(8..10)? as u8,
+            hour: num(11..13)? as u8,
+            minute: num(14..16)? as u8,
+            second: num(17..19)? as u8,
+            subsec: subsec.and_then(subseconds),
+        };
+        time.is_valid().then_some(time)
+    }
+
+    /// `secs` seconds since 1970 (UTC) as a clock in `zone` showed them.
+    pub fn from_unix(secs: i64, zone: &glib::TimeZone) -> Option<Self> {
+        let time = glib::DateTime::from_unix_utc(secs)
+            .ok()?
+            .to_timezone(zone)
+            .ok()?;
+        Some(Self {
+            year: time.year(),
+            month: time.month() as u8,
+            day: time.day_of_month() as u8,
+            hour: time.hour() as u8,
+            minute: time.minute() as u8,
+            second: time.second() as u8,
+            subsec: None,
+        })
+    }
+
+    fn is_valid(&self) -> bool {
+        self.year > 0
+            && (1..=12).contains(&self.month)
+            && (1..=31).contains(&self.day)
+            && self.hour < 24
+            && self.minute < 60
+            && self.second <= 60
+    }
+
+    fn nanos(&self) -> u32 {
+        self.subsec.as_deref().map_or(0, |digits| {
+            let value: u32 = digits.parse().unwrap_or(0);
+            value * 10u32.pow(9 - digits.len() as u32)
+        })
+    }
+
+    fn key(&self) -> (i32, u8, u8, u8, u8, u8, u32) {
+        (
+            self.year,
+            self.month,
+            self.day,
+            self.hour,
+            self.minute,
+            self.second,
+            self.nanos(),
+        )
+    }
+
+    /// `2026-10-07 20:03:04.832`
+    pub fn iso(&self) -> String {
+        let mut s = format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+            self.year, self.month, self.day, self.hour, self.minute, self.second
+        );
+        if let Some(subsec) = &self.subsec {
+            s.push('.');
+            s.push_str(subsec);
+        }
+        s
+    }
+}
+
+/// The digits of EXIF `SubSecTime*`, at most nine of them.
+fn subseconds(s: &str) -> Option<String> {
+    let s = s.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    (!s.is_empty() && s.len() <= 9 && s.bytes().all(|c| c.is_ascii_digit())).then(|| s.to_owned())
+}
+
+/// The same moment, whatever the number of digits of the fraction.
+impl PartialEq for LocalTime {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for LocalTime {}
+
+impl PartialOrd for LocalTime {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for LocalTime {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.key().cmp(&other.key())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exif(s: &str) -> Option<String> {
+        LocalTime::from_exif(s, None).map(|t| t.iso())
+    }
+
+    #[test]
+    fn exif_dates() {
+        assert_eq!(
+            exif("2026:10:07 20:03:04").as_deref(),
+            Some("2026-10-07 20:03:04")
+        );
+        assert_eq!(
+            exif(" 2026:10:07 20:03:04\0").as_deref(),
+            Some("2026-10-07 20:03:04")
+        );
+        for bad in [
+            "",
+            "0000:00:00 00:00:00",
+            "    :  :     :  :  ",
+            "2026-10-07 20:03:04",
+            "2026:10:07 20:03:04 junk",
+            "2026:13:01 00:00:00",
+            "2026:01:01 24:00:00",
+            "2026:0a:01 00:00:00",
+        ] {
+            assert_eq!(exif(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_fraction_of_a_second_is_kept_as_written() {
+        let time = LocalTime::from_exif("2026:10:07 20:03:04", Some(" 832\0")).unwrap();
+        assert_eq!(time.iso(), "2026-10-07 20:03:04.832");
+        for bad in ["", "8a", "1234567890"] {
+            let time = LocalTime::from_exif("2026:10:07 20:03:04", Some(bad)).unwrap();
+            assert_eq!(time.subsec, None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn times_are_ordered_by_the_fraction_too() {
+        let at = |subsec| LocalTime::from_exif("2026:10:07 20:03:04", subsec).unwrap();
+        assert!(at(Some("05")) < at(Some("5")));
+        assert!(at(Some("832")) < at(Some("9")));
+        assert!(at(None) < at(Some("001")));
+        assert_eq!(at(Some("5")), at(Some("500")));
+        let later = LocalTime::from_exif("2026:10:07 20:03:05", None).unwrap();
+        assert!(at(Some("999")) < later);
+    }
+
+    #[test]
+    fn utc_becomes_the_time_of_the_zone() {
+        let warsaw = glib::TimeZone::from_identifier(Some("Europe/Warsaw")).unwrap();
+        // The video of the Lumix S5II: mvhd 09:37:13 UTC, EXIF 11:37:13 +02:00.
+        let summer = LocalTime::from_unix(1_791_538_633, &warsaw).unwrap();
+        assert_eq!(summer.iso(), "2026-10-09 11:37:13");
+        // After 25 October Poland is an hour ahead of UTC, not two.
+        let winter = LocalTime::from_unix(1_796_126_400, &warsaw).unwrap();
+        assert_eq!(winter.iso(), "2026-12-01 13:00:00");
+    }
+}

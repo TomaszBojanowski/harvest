@@ -1,0 +1,465 @@
+//! Reading a source: its photos and videos, with the time each was taken
+//! (PLAN.md 4.2, 4.4). A scan runs on a thread of its own and reports to
+//! the window through [`Event`]s, so the window never waits for the card
+//! (PLAN.md 1.4).
+//!
+//! The time comes from EXIF `DateTimeOriginal` for photos and from `mvhd`
+//! for videos; a file without one gets the time it was modified, marked as
+//! such.
+
+use std::fs;
+use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use gtk::glib;
+
+use crate::dates::LocalTime;
+use crate::{metadata, mp4};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Photo,
+    Raw,
+    Video,
+}
+
+/// Where the time of a file comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DateSource {
+    /// EXIF `DateTimeOriginal`, with `SubSecTimeOriginal`.
+    Exif,
+    /// The `mvhd` box of the video, in UTC, as local time.
+    Video,
+    /// The time the file was modified: the file has no time of its own.
+    Modified,
+}
+
+#[derive(Clone, Debug)]
+pub struct Taken {
+    pub time: LocalTime,
+    pub source: DateSource,
+}
+
+#[derive(Clone, Debug)]
+pub struct MediaFile {
+    pub path: PathBuf,
+    /// The path from the folder scanned, as people see it.
+    pub name: String,
+    pub kind: Kind,
+    pub size: u64,
+    pub taken: Option<Taken>,
+}
+
+#[derive(Debug, Default)]
+pub struct Contents {
+    /// In the order they were taken; files without a time last.
+    pub files: Vec<MediaFile>,
+    /// Files that are neither photos nor videos.
+    pub others: Vec<PathBuf>,
+    /// Folders and files that cannot be read, with the reason.
+    pub unreadable: Vec<(PathBuf, String)>,
+}
+
+pub enum Event {
+    /// `done` of the `total` photos and videos found have their time.
+    Progress { done: usize, total: usize },
+    /// The folder scanned itself cannot be read when it is an error.
+    Finished(io::Result<Contents>),
+}
+
+/// Nested deeper than this, a folder is reported as unreadable.
+const MAX_DEPTH: usize = 32;
+
+/// How often progress is reported.
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+
+/// Scans `root` and the folders in it on a new thread. Setting `stop`
+/// ends the scan without a [`Event::Finished`].
+pub fn start(root: PathBuf, stop: Arc<AtomicBool>) -> async_channel::Receiver<Event> {
+    let (tx, rx) = async_channel::unbounded();
+    let spawned = thread::Builder::new()
+        .name("scan".into())
+        .spawn(move || run(&root, &stop, &tx));
+    if let Err(e) = spawned {
+        glib::g_warning!("harvest", "cannot start a scan: {e}");
+    }
+    rx
+}
+
+fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
+    let started = Instant::now();
+    let listing = match list(root, stop) {
+        Ok(listing) => listing,
+        Err(e) => {
+            let _ = tx.send_blocking(Event::Finished(Err(e)));
+            return;
+        }
+    };
+    // The listing stopped half way.
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
+    let total = listing.media.len();
+    if tx
+        .send_blocking(Event::Progress { done: 0, total })
+        .is_err()
+    {
+        return;
+    }
+
+    let zone = glib::TimeZone::local();
+    let mut files = Vec::with_capacity(total);
+    let mut reported = Instant::now();
+    for (i, found) in listing.media.into_iter().enumerate() {
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        let taken = time_of(&found, &zone);
+        files.push(MediaFile {
+            name: display_name(&found.path, root),
+            path: found.path,
+            kind: found.kind,
+            size: found.size,
+            taken,
+        });
+        if reported.elapsed() >= PROGRESS_EVERY {
+            reported = Instant::now();
+            let progress = Event::Progress { done: i + 1, total };
+            if tx.send_blocking(progress).is_err() {
+                return;
+            }
+        }
+    }
+    files.sort_by(|a, b| by_time(a, b).then_with(|| a.path.cmp(&b.path)));
+    glib::g_debug!(
+        "harvest",
+        "scanned {} in {:.1} s: {} photos and videos, {} other files, {} unreadable",
+        root.display(),
+        started.elapsed().as_secs_f64(),
+        files.len(),
+        listing.others.len(),
+        listing.unreadable.len()
+    );
+    let _ = tx.send_blocking(Event::Finished(Ok(Contents {
+        files,
+        others: listing.others,
+        unreadable: listing.unreadable,
+    })));
+}
+
+fn by_time(a: &MediaFile, b: &MediaFile) -> std::cmp::Ordering {
+    match (&a.taken, &b.taken) {
+        (Some(a), Some(b)) => a.time.cmp(&b.time),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    }
+}
+
+/// The kind of a file from its extension, in any case. RAW files are
+/// listed as well: PLAN.md 2 imports the other images on the card too.
+pub fn kind_of(path: &Path) -> Option<Kind> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" | "heic" | "heif" | "hif" | "hsp" | "avif" | "png" | "tif" | "tiff"
+        | "webp" => Some(Kind::Photo),
+        "rw2" | "raw" | "dng" | "cr2" | "cr3" | "crw" | "nef" | "nrw" | "arw" | "srf" | "sr2"
+        | "orf" | "raf" | "pef" | "srw" | "rwl" | "3fr" | "iiq" | "x3f" | "erf" | "kdc" | "mrw" => {
+            Some(Kind::Raw)
+        }
+        "mp4" | "mov" | "m4v" => Some(Kind::Video),
+        _ => None,
+    }
+}
+
+#[derive(Debug)]
+struct Found {
+    path: PathBuf,
+    kind: Kind,
+    size: u64,
+    modified: Option<SystemTime>,
+}
+
+#[derive(Debug, Default)]
+struct Listing {
+    media: Vec<Found>,
+    others: Vec<PathBuf>,
+    unreadable: Vec<(PathBuf, String)>,
+}
+
+/// The files in `root` and the folders in it. Hidden files and folders
+/// (`.fseventsd`, `._P1000001.JPG` from macOS) are left out; links to
+/// files count as the files, links to folders are not followed.
+fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
+    let mut listing = Listing::default();
+    let entries = fs::read_dir(root)?;
+    let mut folders = vec![(root.to_path_buf(), 0, Some(entries))];
+    while let Some((folder, depth, entries)) = folders.pop() {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let entries = match entries.map_or_else(|| fs::read_dir(&folder), Ok) {
+            Ok(entries) => entries,
+            Err(e) => {
+                listing.unreadable.push((folder, e.to_string()));
+                continue;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    listing.unreadable.push((folder.clone(), e.to_string()));
+                    continue;
+                }
+            };
+            if entry.file_name().as_bytes().starts_with(b".") {
+                continue;
+            }
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(t) if t.is_dir() => {
+                    if depth < MAX_DEPTH {
+                        folders.push((path, depth + 1, None));
+                    } else {
+                        listing
+                            .unreadable
+                            .push((path, "too many folders inside each other".into()));
+                    }
+                    continue;
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    listing.unreadable.push((path, e.to_string()));
+                    continue;
+                }
+            }
+            let meta = match fs::metadata(&path) {
+                Ok(meta) => meta,
+                Err(e) => {
+                    listing.unreadable.push((path, e.to_string()));
+                    continue;
+                }
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            match kind_of(&path) {
+                Some(kind) => listing.media.push(Found {
+                    path,
+                    kind,
+                    size: meta.len(),
+                    modified: meta.modified().ok(),
+                }),
+                None => listing.others.push(path),
+            }
+        }
+    }
+    Ok(listing)
+}
+
+fn time_of(found: &Found, zone: &glib::TimeZone) -> Option<Taken> {
+    let own = match found.kind {
+        Kind::Photo | Kind::Raw => metadata::date_taken(&found.path).map(|time| Taken {
+            time,
+            source: DateSource::Exif,
+        }),
+        Kind::Video => video_time(&found.path, zone).map(|time| Taken {
+            time,
+            source: DateSource::Video,
+        }),
+    };
+    own.or_else(|| {
+        let modified = found.modified?;
+        let secs = match modified.duration_since(UNIX_EPOCH) {
+            Ok(d) => i64::try_from(d.as_secs()).ok()?,
+            Err(e) => -i64::try_from(e.duration().as_secs()).ok()?,
+        };
+        Some(Taken {
+            time: LocalTime::from_unix(secs, zone)?,
+            source: DateSource::Modified,
+        })
+    })
+}
+
+fn video_time(path: &Path, zone: &glib::TimeZone) -> Option<LocalTime> {
+    let mut file = metadata::head::open(path).ok()?;
+    let secs = mp4::creation_time(&mut file).ok()??;
+    LocalTime::from_unix(secs, zone)
+}
+
+/// `103_PANA/P1034126.JPG` for a file in `root/103_PANA`.
+fn display_name(path: &Path, root: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metadata;
+
+    /// A folder of its own under the temporary folder, removed afterwards.
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("harvest-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        fn file(&self, name: &str, contents: &[u8]) -> PathBuf {
+            let path = self.0.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, contents).unwrap();
+            path
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scan(root: &Path) -> io::Result<Contents> {
+        let (tx, rx) = async_channel::unbounded();
+        run(root, &AtomicBool::new(false), &tx);
+        drop(tx);
+        let mut finished = None;
+        while let Ok(event) = rx.recv_blocking() {
+            if let Event::Finished(result) = event {
+                finished = Some(result);
+            }
+        }
+        finished.expect("a scan always finishes")
+    }
+
+    #[test]
+    fn files_are_told_apart_by_their_extension() {
+        assert_eq!(kind_of(Path::new("P1034126.JPG")), Some(Kind::Photo));
+        assert_eq!(kind_of(Path::new("a.jpeg")), Some(Kind::Photo));
+        assert_eq!(kind_of(Path::new("P1034577.RW2")), Some(Kind::Raw));
+        assert_eq!(kind_of(Path::new("P1034609.MP4")), Some(Kind::Video));
+        assert_eq!(kind_of(Path::new("clip.mov")), Some(Kind::Video));
+        assert_eq!(kind_of(Path::new("notes.txt")), None);
+        assert_eq!(kind_of(Path::new("JPG")), None);
+    }
+
+    #[test]
+    fn a_card_is_listed_with_the_time_of_each_file() {
+        metadata::init().unwrap();
+        let dir = TestDir::new("scan");
+        let exif = metadata::tests::exif_jpeg;
+        dir.file(
+            "103_PANA/P1034578.JPG",
+            &exif("2026:10:07 20:03:05", Some("1")),
+        );
+        dir.file(
+            "103_PANA/P1034577.JPG",
+            &exif("2026:10:07 20:03:04", Some("832")),
+        );
+        dir.file(
+            "103_PANA/P1034577.RW2",
+            &exif("2026:10:07 20:03:04", Some("832")),
+        );
+        // No EXIF: the time it was modified.
+        dir.file("103_PANA/P1034579.JPG", b"\xFF\xD8\xFF\xD9");
+        dir.file("103_PANA/notes.txt", b"");
+        dir.file("103_PANA/._P1034577.JPG", b"");
+        dir.file(".fseventsd/x.jpg", b"");
+
+        let contents = scan(&dir.0).unwrap();
+        let names: Vec<_> = contents.files.iter().map(|f| f.name.as_str()).collect();
+        // The JPEG and the RAW of one shot side by side, by time then path.
+        assert_eq!(
+            names,
+            [
+                "103_PANA/P1034577.JPG",
+                "103_PANA/P1034577.RW2",
+                "103_PANA/P1034578.JPG",
+                "103_PANA/P1034579.JPG"
+            ]
+        );
+        let first = &contents.files[0];
+        assert_eq!(first.kind, Kind::Photo);
+        let taken = first.taken.as_ref().unwrap();
+        assert_eq!(taken.source, DateSource::Exif);
+        assert_eq!(taken.time.iso(), "2026-10-07 20:03:04.832");
+        assert_eq!(contents.files[1].kind, Kind::Raw);
+        assert_eq!(
+            contents.files[3].taken.as_ref().map(|t| t.source),
+            Some(DateSource::Modified)
+        );
+        assert_eq!(contents.others, [dir.0.join("103_PANA/notes.txt")]);
+        assert!(contents.unreadable.is_empty());
+    }
+
+    #[test]
+    fn a_video_has_the_time_of_mvhd_in_local_time() {
+        let dir = TestDir::new("scan-video");
+        // moov with a version 0 mvhd: 2026-10-09 09:37:13 UTC.
+        let mut mvhd = vec![0, 0, 0, 0];
+        mvhd.extend_from_slice(&((1_791_538_633u64 + 2_082_844_800) as u32).to_be_bytes());
+        mvhd.extend_from_slice(&[0; 92]);
+        let mut moov = ((mvhd.len() + 16) as u32).to_be_bytes().to_vec();
+        moov.extend_from_slice(b"moov");
+        moov.extend_from_slice(&((mvhd.len() + 8) as u32).to_be_bytes());
+        moov.extend_from_slice(b"mvhd");
+        moov.extend_from_slice(&mvhd);
+        let path = dir.file("P1034609.MP4", &moov);
+
+        let zone = glib::TimeZone::from_identifier(Some("Europe/Warsaw")).unwrap();
+        let found = Found {
+            path,
+            kind: Kind::Video,
+            size: 0,
+            modified: None,
+        };
+        let taken = time_of(&found, &zone).unwrap();
+        assert_eq!(taken.source, DateSource::Video);
+        assert_eq!(taken.time.iso(), "2026-10-09 11:37:13");
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_reported() {
+        let dir = TestDir::new("scan-missing");
+        assert!(scan(&dir.0.join("DCIM")).is_err());
+
+        dir.file("DCIM/100/a.jpg", b"");
+        let locked = dir.0.join("DCIM/101");
+        fs::create_dir_all(&locked).unwrap();
+        fs::write(locked.join("b.jpg"), b"").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let contents = scan(&dir.0.join("DCIM"));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let contents = contents.unwrap();
+        assert_eq!(contents.files.len(), 1);
+        // Root reads anything; elsewhere the folder is reported.
+        if !contents.unreadable.is_empty() {
+            assert_eq!(contents.unreadable[0].0, locked);
+        }
+    }
+
+    #[test]
+    fn a_stopped_scan_does_not_finish() {
+        let dir = TestDir::new("scan-stop");
+        dir.file("a.jpg", b"");
+        let (tx, rx) = async_channel::unbounded();
+        run(&dir.0, &AtomicBool::new(true), &tx);
+        drop(tx);
+        while let Ok(event) = rx.recv_blocking() {
+            assert!(!matches!(event, Event::Finished(_)));
+        }
+    }
+}
