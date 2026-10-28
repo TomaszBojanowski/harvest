@@ -15,13 +15,14 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 **W wersji 1:**
 - karty SD w czytniku (nośnik zamontowany jako dysk z katalogiem `DCIM/`) oraz dowolny katalog wskazany ręcznie,
 - zdjęcia JPEG i filmy MP4/MOV z Lumixa S5II (inne formaty obrazów kopiowane, jeśli są na karcie),
+- pliki RAW (RW2 z Lumixa S5II) jako pełnoprawne zdjęcia: data z EXIF przez gexiv2, miniatura z osadzonego podglądu JPEG; para JPG+RW2 o tej samej nazwie bazowej to jedno ujęcie (4.2, D14),
 - import do `~/Obrazy` według konfigurowalnego wzorca, weryfikacja kopii, pomijanie duplikatów, wysyłka do Immicha, opcjonalne usunięcie z karty,
 - zmiana nazw plików już leżących na dysku (np. według daty wykonania zdjęcia) — tym samym silnikiem wzorców co import (punkt 4.11).
 
 **Później (poza wersją 1):**
 - aparat podłączony kablem USB (PTP/MTP przez gvfs),
-- druga kopia lokalna w trakcie importu (np. udział na NAS-ie),
-- obsługa RAW (gdy pojawią się pliki RW2).
+- **iPhone po kablu** (gvfs `afc://` / `gphoto2://`, libimobiledevice): to samo `DCIM/`, ale przez GIO, nie przez ścieżkę w `/run/media`. Do rozwiązania: (a) HEIC — kopiowany bajt w bajt, ale miniatury i data EXIF wymagają libheif, Immich przyjmuje, Kadr na razie nie; (b) komunikat, gdy telefon nie zaufał komputerowi (gvfs pokazuje wtedy pusty katalog); (c) zdjęcia idą też przez aplikację Immicha na telefonie — dedup po SHA-1 to załatwia, bo gvfs oddaje oryginalny plik bez konwersji; (d) brak `posix_fadvise` i wolniejszy odczyt przez gvfs — weryfikacja bez pomijania cache. W Flatpaku dostęp do gvfs przez `--filesystem=xdg-run/gvfs` i `--talk-name=org.gtk.vfs.*`,
+- druga kopia lokalna w trakcie importu (np. udział na NAS-ie).
 
 **Świadomie poza zakresem:**
 - autoobrót, konwersja do DNG, zapis metadanych do plików (łamią zasadę 1),
@@ -34,7 +35,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 - Rust, gtk4-rs, libadwaita — jak w Kadrze (ten sam układ projektu i system budowania).
 - **Wersja docelowa: libadwaita 1.9 / GTK 4.22 (GNOME 50) jako minimum**, z opcjonalnym użyciem libadwaita 1.10 / GTK 4.24 (GNOME 51) za flagą feature `gnome_51` w Cargo (Meson włącza ją sam, gdy znajdzie obie biblioteki); Flatpak na `org.gnome.Platform//51`. Sprawdzone przy M1 krok 1 (2026-10-28): crate'y `gtk4` 0.11.5 (feature `gnome_50`, `v4_24`) i `libadwaita` 0.9.2 (`v1_9`, `v1_10`).
 - Metadane: własne wiązanie do gexiv2 0.16 skopiowane z Kadru (wspólny crate można wydzielić później).
-- Filmy: data z atomu `mvhd` kontenera MP4/MOV (crate do parsowania MP4), miniatura z pierwszej klatki przez GStreamer.
+- Filmy: data z atomu `mvhd` kontenera MP4/MOV (własny parser: czyta tylko nagłówki atomów w drodze do `moov`, bez crate'a do MP4), miniatura z pierwszej klatki przez GStreamer.
 - Baza: SQLite (rusqlite) w katalogu danych aplikacji.
 - Sumy: SHA-1 (ten sam skrót, którego Immich używa do deduplikacji).
 - Wykrywanie nośników, wysuwanie: GIO (`GVolumeMonitor`, `g_mount_eject_with_operation`).
@@ -55,6 +56,7 @@ Dwa mechanizmy, oba w wersji 1:
 
 ### 4.2. Podgląd zawartości karty
 - Siatka miniatur z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki.
+- **Para RAW+JPG** (JPG i RW2 o tej samej nazwie bazowej w tym samym katalogu) to w siatce jeden kafelek z plakietką „RAW+JPG”, z miniaturą z JPG. Sam RAW ma miniaturę z osadzonego podglądu JPEG (exiv2), a gdy go brak — ikonę zastępczą. Import i zmiana nazw traktują parę razem.
 - **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (domyślnie 90 min, ustawialny). Nagłówek grupy: data, zakres godzin, liczba plików.
 - Zaznaczanie pojedynczo, grupami i wszystkiego.
 - **Pliki już zaimportowane wyszarzone i domyślnie odznaczone** (z etykietą „już zaimportowane”); można je mimo to zaznaczyć.
@@ -73,7 +75,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Podgląd na żywo: przykładowa ścieżka wynikowa dla zaznaczonego pliku.
 - Zapisywane szablony (presety) wzorców.
 - **Licznik ciągły**: nie zeruje się między importami; wartość widoczna i ustawialna w ustawieniach.
-- Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie).
+- Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie). Na kartach z exFAT/FAT czas modyfikacji jest przesunięty o strefę czasową (system plików nie zapisuje strefy; na karcie z Lumixa S5II +2 h względem EXIF), więc to tylko ostateczny fallback.
 - Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
 
 ### 4.5. Silnik kopiowania z weryfikacją
@@ -157,7 +159,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - Tabela „stara nazwa → nowa nazwa” aktualizowana na żywo przy zmianie wzorca; konflikty i pliki bez daty podświetlone, przycisk „Zmień nazwy” nieaktywny, dopóki jest konflikt.
 - Nigdy nie nadpisuje istniejącego pliku.
 - Zmiana dwufazowa (najpierw nazwy tymczasowe, potem docelowe), żeby zamiany typu A→B i B→A działały poprawnie.
-- **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem**: sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. przyszłe RW2 obok JPG).
+- **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem**: sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. RW2 obok JPG, 4.2).
 - **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów.
 - Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu dokańczana albo cofana — nigdy nie zostaje pół na pół.
 
@@ -176,7 +178,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik**: lista importów i zmian nazw, szczegóły.
 
-Makiety (6 ekranów, jasny i ciemny motyw) zrobione i zaakceptowane 2026-10-28.
+Makiety (6 ekranów, jasny i ciemny motyw) zrobione i zaakceptowane 2026-10-28 — leżą w `docs/makiety/` (pliki `.html` i `.png`, opis z mapowaniem elementów na widżety libadwaita w `docs/makiety/README.md`). Claude Code czyta README i ogląda PNG przed każdym krokiem, który dotyka interfejsu.
 
 ### 5.1. Spójność wizualna i nowe widżety libadwaita
 
@@ -187,14 +189,14 @@ Zasady obowiązujące przy każdym ekranie (Claude Code sprawdza je w teście ka
 3. **Odstępy z HIG**: 6/12/18/24 px, karty i listy w `.boxed-list`, grupy w `AdwPreferencesGroup` z tytułami, marginesy stron 12–18 px; zawartość główna w `AdwClamp` tam, gdzie jest tekst.
 4. **Ikony wyłącznie symboliczne z motywu Adwaita** (`*-symbolic`), bez emoji i bez własnych kolorowych ikon w UI; w GNOME 51 ikony SVG renderuje GtkSvg, więc symboliczne przebarwiają się poprawnie we wszystkich stanach.
 5. **Ruch**: tylko animacje wbudowane w libadwaita (przejścia AdwNavigationView, AdwDialog, toasty). Libadwaita 1.9+ samo respektuje `prefers-reduced-motion`; nie dodawać własnych animacji.
-6. **Adaptacyjność** przez `AdwBreakpoint`: przy wąskim oknie boczny panel staje się stroną (tryb `page` w AdwSidebar), panel importu staje się `AdwBottomSheet`, nagłówki się zwijają. Minimum 360 px szerokości.
+6. **Adaptacyjność** przez `AdwBreakpoint`: boczny panel chowany pod przyciskiem (F9) poniżej 900 px, przełącznik widoków na dół poniżej 600 px, panel importu staje się `AdwBottomSheet`, nagłówki się zwijają. Minimum 360 px szerokości.
 7. **Tekst**: zdania bez kropki w etykietach, pełne zdania w opisach; polski przez gettext w konwencji zespołu GNOME.
 
 Widżety z najnowszych wydań, które mają być użyte (zamiast składania z GtkBox/GtkListBox):
 
 | Element programu | Widżet | Od wersji |
 |---|---|---|
-| Boczny panel źródeł (karty, katalogi, miejsce docelowe) z sekcjami, licznikami w sufiksie i upuszczaniem katalogu z Plików na listę | `AdwSidebar` (`mode` page przy wąskim oknie, `prefix`/`suffix`) | 1.9 / 1.10 |
+| Boczny panel źródeł (karty, katalogi, miejsce docelowe) z sekcjami, licznikami w sufiksie i upuszczaniem katalogu z Plików na listę | `AdwSidebar` w `AdwOverlaySplitView` (chowany przy wąskim oknie), `prefix`/`suffix` | 1.9 / 1.10 |
 | Przełącznik Import · Zmień nazwy · Dziennik w pasku nagłówka | `AdwInlineViewSwitcher` + `AdwViewStack` | 1.7 |
 | Pasek nagłówka i dolny pasek z przyciskiem „Importuj” | `AdwToolbarView` (styl `raised` dla dolnego paska) | 1.4 |
 | Panel importu i tryb „Zmień nazwy” (ustawienia obok treści) | `AdwOverlaySplitView`; przy wąskim oknie `AdwBottomSheet` | 1.4 / 1.6 |
@@ -269,7 +271,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 ### M7 — wydanie
 1. Ikona (runda propozycji jak przy Kadrze).
-2. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service.
+2. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service; exiv2 i gexiv2 jako moduły manifestu (jak w Loupe), bo `org.gnome.Platform` ich nie ma.
 3. Metainfo, zrzuty ekranu, README.
 4. Polskie tłumaczenie.
 5. Pierwsze wydanie.
@@ -298,3 +300,4 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 | D11 | Nazwa **Harvest** (`me.bojanowski.Harvest`), wybrana 2026-10-28 z drugiej rundy propozycji; sprawdzona — brak kolizji na Flathubie i wśród importerów zdjęć. Ikona: motyw zbiorów (np. snop/kłos w ramce zdjęcia), paleta GNOME. |
 | D12 | Rozbudowany moduł zmiany nazw także dla plików już na dysku (np. według daty wykonania), na wspólnym silniku wzorców z importem; podgląd, pliki towarzyszące, cofanie. Osobny kamień milowy M6, wydanie przesunięte na M7. |
 | D13 | Wbudowany preset „Do pokazu slajdów (Kdenlive)”: `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}`, licznik od 1 w katalogu — żeby sekwencja obrazów w MLT (sortowanie `strcmp`) szła w kolejności wykonania także przy zdjęciach z kilku aparatów. |
+| D14 | RAW (RW2) w wersji 1 jako pełnoprawne zdjęcia: data z EXIF przez gexiv2, miniatura z osadzonego podglądu JPEG (gdy brak — ikona zastępcza). Para JPG+RW2 o tej samej nazwie bazowej to jedno ujęcie: jeden kafelek „RAW+JPG”, import i zmiana nazw razem. Decyzja 2026-10-28, po pierwszej karcie z RW2 (53 z 653 plików). |
