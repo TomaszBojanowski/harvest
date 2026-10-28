@@ -1,3 +1,5 @@
+mod sidebar;
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gio, glib};
@@ -5,16 +7,40 @@ use gtk::{gio, glib};
 use crate::config;
 
 mod imp {
-    use std::cell::OnceCell;
+    use std::cell::{Cell, OnceCell, RefCell};
 
     use super::*;
+    use crate::volumes;
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/window.ui")]
     pub struct HarvestWindow {
         #[template_child]
+        pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+        #[template_child]
+        pub window_title: TemplateChild<adw::WindowTitle>,
+        #[template_child]
         pub view_stack: TemplateChild<adw::ViewStack>,
+        #[template_child]
+        pub sidebar: TemplateChild<adw::Sidebar>,
+        #[template_child]
+        pub cards_section: TemplateChild<adw::SidebarSection>,
+        #[template_child]
+        pub choose_folder_item: TemplateChild<adw::SidebarItem>,
+        #[template_child]
+        pub destination_item: TemplateChild<adw::SidebarItem>,
+        #[template_child]
+        pub source_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub source_page: TemplateChild<adw::StatusPage>,
         pub settings: OnceCell<gio::Settings>,
+        /// The sources in the order of the sidebar: cards, then folders.
+        pub sources: RefCell<Vec<sidebar::Entry>>,
+        /// The item of the source shown.
+        pub current: RefCell<Option<adw::SidebarItem>>,
+        /// The cards mounted at start have been found.
+        pub ready: Cell<bool>,
+        pub watcher: RefCell<Option<volumes::Watcher>>,
     }
 
     #[glib::object_subclass]
@@ -25,6 +51,12 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
+            klass.install_action_async("win.choose-folder", None, |window, _, _| async move {
+                window.choose_folder().await;
+            });
+            klass.install_action_async("win.choose-destination", None, |window, _, _| async move {
+                window.choose_destination().await;
+            });
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
@@ -41,6 +73,7 @@ mod imp {
                 obj.add_css_class("devel");
             }
             obj.load_window_state();
+            obj.setup_sources();
         }
     }
 
@@ -78,6 +111,10 @@ impl HarvestWindow {
         } else {
             glib::g_warning!("harvest", "no view named {name}");
         }
+    }
+
+    fn toast(&self, title: &str) {
+        self.imp().toast_overlay.add_toast(adw::Toast::new(title));
     }
 
     fn settings(&self) -> &gio::Settings {

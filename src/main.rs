@@ -1,6 +1,8 @@
 mod application;
 mod config;
+mod sources;
 mod ui;
+mod volumes;
 
 use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, setlocale, textdomain};
 use gtk::{gio, glib};

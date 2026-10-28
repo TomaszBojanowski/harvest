@@ -9,6 +9,12 @@
         <property name="title" translatable="yes" context="shortcut window">General</property>
         <child>
           <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Choose a Folder to Import From</property>
+            <property name="action-name">win.choose-folder</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
             <property name="title" translatable="yes" context="shortcut window">Keyboard Shortcuts</property>
             <property name="action-name">app.shortcuts</property>
           </object>

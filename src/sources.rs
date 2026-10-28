@@ -1,0 +1,168 @@
+//! The places photos are imported from: camera cards found through GIO
+//! and folders chosen by the user (PLAN.md 4.1).
+
+use std::path::{Path, PathBuf};
+
+use gtk::gio;
+use gtk::prelude::*;
+
+#[derive(Clone, Debug)]
+pub enum SourceKind {
+    /// A mounted volume with a `DCIM` folder at its root.
+    Card(gio::Mount),
+    /// A folder chosen by the user.
+    Folder,
+}
+
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub kind: SourceKind,
+    /// The folder the files are read from: the root of the card, or the
+    /// chosen folder.
+    pub path: PathBuf,
+    /// The label of the card, or the name of the folder.
+    pub name: String,
+}
+
+impl Source {
+    pub fn card(mount: gio::Mount, path: PathBuf) -> Self {
+        let name = mount.name().to_string();
+        Self {
+            kind: SourceKind::Card(mount),
+            path,
+            name,
+        }
+    }
+
+    pub fn folder(path: PathBuf) -> Self {
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        Self {
+            kind: SourceKind::Folder,
+            path,
+            name,
+        }
+    }
+
+    pub fn is_card(&self) -> bool {
+        matches!(self.kind, SourceKind::Card(_))
+    }
+
+    pub fn mount(&self) -> Option<&gio::Mount> {
+        match &self.kind {
+            SourceKind::Card(mount) => Some(mount),
+            SourceKind::Folder => None,
+        }
+    }
+}
+
+/// `path` for people: `~/Obrazy` for a folder in `home`, `~` for `home`
+/// itself, otherwise as it is.
+pub fn display_path(path: &Path, home: &Path) -> String {
+    match path.strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+/// The destination folder of the `destination-folder` setting: empty
+/// means the pictures folder of the user, and a leading `~/` stands for
+/// `home`.
+pub fn destination_folder(setting: &str, home: &Path, pictures: Option<PathBuf>) -> PathBuf {
+    if setting.is_empty() {
+        return pictures.unwrap_or_else(|| home.join("Pictures"));
+    }
+    if setting == "~" {
+        return home.to_owned();
+    }
+    match setting.strip_prefix("~/") {
+        Some(rest) => home.join(rest),
+        None => PathBuf::from(setting),
+    }
+}
+
+/// Where cards and folders go in a list of `cards` cards followed by
+/// `folders` folders: a new card after the other cards, a new folder at
+/// the end.
+pub fn insert_position(is_card: bool, cards: usize, folders: usize) -> usize {
+    if is_card { cards } else { cards + folders }
+}
+
+/// Which of the sources left is shown after the one at `removed` goes
+/// away from a list of `len` sources: the one that takes its place, or
+/// the one before it when it was the last.
+pub fn next_after_removal(len: usize, removed: usize) -> Option<usize> {
+    let left = len.checked_sub(1)?;
+    if left == 0 {
+        None
+    } else {
+        Some(removed.min(left - 1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_in_home_start_with_a_tilde() {
+        let home = Path::new("/home/ala");
+        assert_eq!(
+            display_path(Path::new("/home/ala/Obrazy"), home),
+            "~/Obrazy"
+        );
+        assert_eq!(display_path(Path::new("/home/ala"), home), "~");
+        assert_eq!(
+            display_path(Path::new("/run/media/ala/LUMIX"), home),
+            "/run/media/ala/LUMIX"
+        );
+        // Not a folder in home, only a name that starts the same.
+        assert_eq!(display_path(Path::new("/home/alan"), home), "/home/alan");
+    }
+
+    #[test]
+    fn the_destination_defaults_to_the_pictures_folder() {
+        let home = Path::new("/home/ala");
+        let pictures = PathBuf::from("/home/ala/Obrazy");
+        assert_eq!(
+            destination_folder("", home, Some(pictures.clone())),
+            pictures
+        );
+        assert_eq!(destination_folder("", home, None), home.join("Pictures"));
+        assert_eq!(
+            destination_folder("~/Zdjęcia", home, None),
+            home.join("Zdjęcia")
+        );
+        assert_eq!(destination_folder("~", home, None), home);
+        assert_eq!(
+            destination_folder("/mnt/nas", home, None),
+            PathBuf::from("/mnt/nas")
+        );
+    }
+
+    #[test]
+    fn a_folder_is_named_after_its_last_component() {
+        assert_eq!(Source::folder(PathBuf::from("/home/ala/Hel")).name, "Hel");
+        assert_eq!(Source::folder(PathBuf::from("/")).name, "/");
+    }
+
+    #[test]
+    fn cards_come_before_folders() {
+        // Two cards and one folder: a card goes third, a folder fourth.
+        assert_eq!(insert_position(true, 2, 1), 2);
+        assert_eq!(insert_position(false, 2, 1), 3);
+        assert_eq!(insert_position(true, 0, 0), 0);
+    }
+
+    #[test]
+    fn the_next_source_takes_the_place_of_a_removed_one() {
+        assert_eq!(next_after_removal(1, 0), None);
+        assert_eq!(next_after_removal(3, 0), Some(0));
+        assert_eq!(next_after_removal(3, 1), Some(1));
+        assert_eq!(next_after_removal(3, 2), Some(1));
+        assert_eq!(next_after_removal(0, 0), None);
+    }
+}

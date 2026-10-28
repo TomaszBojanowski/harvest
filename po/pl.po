@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 17:51+0100\n"
+"POT-Creation-Date: 2026-10-28 18:01+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -24,7 +24,7 @@ msgid "Harvest"
 msgstr "Harvest"
 
 #: data/me.bojanowski.Harvest.desktop.in:3
-#: data/me.bojanowski.Harvest.metainfo.xml.in:7 src/application.rs:66
+#: data/me.bojanowski.Harvest.metainfo.xml.in:7 src/application.rs:67
 msgid "Import photos and videos from camera cards"
 msgstr "Importowanie zdjęć i filmów z kart pamięci aparatu"
 
@@ -33,14 +33,26 @@ msgid "photo;picture;video;import;camera;card;SD;"
 msgstr "zdjęcie;zdjęcia;obraz;film;wideo;import;aparat;karta;SD;photo;picture;video;camera;card;"
 
 #: data/me.bojanowski.Harvest.gschema.xml:6
+msgid "Destination folder"
+msgstr "Katalog docelowy"
+
+#: data/me.bojanowski.Harvest.gschema.xml:7
+msgid ""
+"Folder the photos and videos are imported to. Empty means the pictures "
+"folder of the user. A leading “~/” stands for the home folder."
+msgstr ""
+"Katalog, do którego są importowane zdjęcia i filmy. Pusta wartość oznacza "
+"katalog obrazów użytkownika. Początkowe „~/” oznacza katalog domowy."
+
+#: data/me.bojanowski.Harvest.gschema.xml:11
 msgid "Window width"
 msgstr "Szerokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:10
+#: data/me.bojanowski.Harvest.gschema.xml:15
 msgid "Window height"
 msgstr "Wysokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:14
+#: data/me.bojanowski.Harvest.gschema.xml:19
 msgid "Window maximized"
 msgstr "Zmaksymalizowane okno"
 
@@ -55,15 +67,15 @@ msgstr ""
 "jakie zapisał aparat."
 
 #. Translators: your name and email, one translator per line.
-#: src/application.rs:70
+#: src/application.rs:71
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
 
-#: src/application.rs:75
+#: src/application.rs:76
 msgid "Browse and organize your photos"
 msgstr "Przeglądanie i porządkowanie zdjęć"
 
-#: src/application.rs:80
+#: src/application.rs:81
 msgid "Other Apps by the Author"
 msgstr "Inne programy autora"
 
@@ -74,18 +86,59 @@ msgstr "Ogólne"
 
 #: src/ui/shortcuts-dialog.ui:12
 msgctxt "shortcut window"
+msgid "Choose a Folder to Import From"
+msgstr "Wybranie katalogu do importu"
+
+#: src/ui/shortcuts-dialog.ui:18
+msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: src/ui/shortcuts-dialog.ui:18
+#: src/ui/shortcuts-dialog.ui:24
 msgctxt "shortcut window"
 msgid "Close Window"
 msgstr "Zamknięcie okna"
 
-#: src/ui/shortcuts-dialog.ui:24
+#: src/ui/shortcuts-dialog.ui:30
 msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zakończenie działania"
+
+#: src/ui/window/sidebar.rs:250
+msgid "Choose Folder"
+msgstr "Wybór katalogu"
+
+#: src/ui/window/sidebar.rs:268
+msgid "Cannot import from this location"
+msgstr "Nie można importować z tego położenia"
+
+#: src/ui/window/sidebar.rs:300
+msgid "Only folders can be imported from"
+msgstr "Można importować tylko z katalogów"
+
+#: src/ui/window/sidebar.rs:305
+msgid "Choose Destination Folder"
+msgstr "Wybór katalogu docelowego"
+
+#: src/ui/window/sidebar.rs:319
+msgid "Cannot import to this location"
+msgstr "Nie można importować do tego położenia"
+
+#: src/ui/window/sidebar.rs:343
+msgid "Choose the destination folder"
+msgstr "Wybierz katalog docelowy"
+
+#. Translators: the size of a card and its free space.
+#: src/ui/window/sidebar.rs:418
+#, rust-format
+msgid "{size} · {free} free"
+msgstr "{size} · {free} wolne"
+
+#. Translators: the free space on the disk of the destination folder.
+#: src/ui/window/sidebar.rs:423
+#, rust-format
+msgid "{free} free"
+msgstr "{free} wolne"
 
 #: src/ui/window.ui:8
 msgid "_Keyboard Shortcuts"
@@ -95,35 +148,47 @@ msgstr "_Skróty klawiszowe"
 msgid "_About Harvest"
 msgstr "_O programie"
 
-#: src/ui/window.ui:38
+#: src/ui/window.ui:40
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:58
+#: src/ui/window.ui:60
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:63
+#: src/ui/window.ui:71
+msgid "Cards and Cameras"
+msgstr "Karty i aparaty"
+
+#: src/ui/window.ui:74
+msgid "Choose Folder…"
+msgstr "Wybierz katalog…"
+
+#: src/ui/window.ui:83
+msgid "Destination"
+msgstr "Miejsce docelowe"
+
+#: src/ui/window.ui:113
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę z aparatu"
 
-#: src/ui/window.ui:64
+#: src/ui/window.ui:114
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:68
+#: src/ui/window.ui:117
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
-#: src/ui/window.ui:85
+#: src/ui/window.ui:149
 msgid "Rename"
 msgstr "Zmień nazwy"
 
-#: src/ui/window.ui:90
+#: src/ui/window.ui:154
 msgid "Rename Files"
 msgstr "Zmiana nazw plików"
 
-#: src/ui/window.ui:91
+#: src/ui/window.ui:155
 msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
@@ -131,14 +196,14 @@ msgstr ""
 "Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
-#: src/ui/window.ui:99
+#: src/ui/window.ui:163
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:104
+#: src/ui/window.ui:168
 msgid "No Imports Yet"
 msgstr "Brak importów"
 
-#: src/ui/window.ui:105
+#: src/ui/window.ui:169
 msgid "Imports and renamed files will appear here."
 msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

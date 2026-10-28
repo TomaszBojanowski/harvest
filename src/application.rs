@@ -55,6 +55,7 @@ fn setup_actions(app: &adw::Application) {
     app.add_action_entries([quit, about]);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
+    app.set_accels_for_action("win.choose-folder", &["<Control>o"]);
 }
 
 fn show_about(app: &adw::Application) {
@@ -96,7 +97,8 @@ mod debug {
     }
 
     /// Before the window is shown: `HARVEST_DEBUG_SIZE=360x700` gives it
-    /// that size, `HARVEST_DEBUG_VIEW=rename` opens that view.
+    /// that size, `HARVEST_DEBUG_FOLDERS=/a:/b` adds those folders as
+    /// sources, `HARVEST_DEBUG_VIEW=rename` opens that view.
     pub fn prepare(window: &HarvestWindow) {
         if let Some((w, h)) = var("HARVEST_DEBUG_SIZE").and_then(|s| {
             let (w, h) = s.split_once('x')?;
@@ -104,6 +106,12 @@ mod debug {
         }) {
             window.unmaximize();
             window.set_default_size(w, h);
+        }
+        for folder in var("HARVEST_DEBUG_FOLDERS")
+            .iter()
+            .flat_map(|s| s.split(':'))
+        {
+            window.add_folder(folder.into());
         }
         if let Some(view) = var("HARVEST_DEBUG_VIEW") {
             window.show_view(&view);

@@ -1,0 +1,436 @@
+//! The sidebar of the Import view: the cards found by GIO and the folders
+//! chosen by the user, then the destination (PLAN.md 4.1, 5.1).
+//!
+//! "Choose Folder…" and the destination are items of the sidebar, but act
+//! as buttons. An `AdwSidebar` always selects the item clicked, so the
+//! selection goes back to the source shown, and the click runs an action.
+
+use std::path::{Path, PathBuf};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::gettext;
+use gtk::{gdk, gio, glib};
+
+use super::HarvestWindow;
+use crate::sources::{self, Source};
+use crate::volumes::{self, Event};
+
+/// A source and its item in the sidebar.
+pub struct Entry {
+    pub source: Source,
+    pub item: adw::SidebarItem,
+}
+
+impl HarvestWindow {
+    pub(super) fn setup_sources(&self) {
+        let imp = self.imp();
+        imp.sidebar.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.selection_changed()
+        ));
+        imp.sidebar.connect_activated(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |sidebar, index| {
+                let imp = window.imp();
+                let action = match sidebar.item(index) {
+                    Some(item) if item == *imp.choose_folder_item => "win.choose-folder",
+                    Some(item) if item == *imp.destination_item => "win.choose-destination",
+                    _ => return,
+                };
+                if let Err(e) = WidgetExt::activate_action(&window, action, None) {
+                    glib::g_warning!("harvest", "cannot activate {action}: {e}");
+                }
+            }
+        ));
+
+        // The sidebar selects its first item, "Choose Folder…", when built.
+        imp.sidebar.set_selected(gtk::INVALID_LIST_POSITION);
+
+        // Folders dragged from Files onto the list become sources.
+        imp.sidebar
+            .setup_drop_target(gdk::DragAction::COPY, &[gdk::FileList::static_type()]);
+        imp.sidebar.connect_drop(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, _, value, _| {
+                let Ok(files) = value.get::<gdk::FileList>() else {
+                    return false;
+                };
+                window.add_dropped(files.files());
+                true
+            }
+        ));
+
+        self.settings().connect_changed(
+            Some("destination-folder"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.update_destination()
+            ),
+        );
+        self.update_destination();
+
+        let watcher = volumes::Watcher::start(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |event| window.volume_event(event)
+        ));
+        imp.watcher.replace(Some(watcher));
+    }
+
+    fn volume_event(&self, event: Event) {
+        let imp = self.imp();
+        match event {
+            Event::Added(source) => {
+                let item = self.add_source(source);
+                // A card inserted into an open window is shown at once
+                // (PLAN.md 4.1); at start, the first one found.
+                if imp.ready.get() {
+                    imp.view_stack.set_visible_child_name("import");
+                    self.show_item(Some(&item));
+                } else if imp.current.borrow().is_none() {
+                    self.show_item(Some(&item));
+                }
+            }
+            Event::Removed(mount) => self.remove_card(&mount),
+            Event::Changed(mount) => self.rename_card(&mount),
+            Event::Ready => {
+                imp.ready.set(true);
+                self.update_content();
+            }
+        }
+    }
+
+    /// Adds `source` to the sidebar, after the other cards or at the end of
+    /// the folders. A path already listed is not added again.
+    fn add_source(&self, source: Source) -> adw::SidebarItem {
+        let imp = self.imp();
+        if let Some(entry) = imp
+            .sources
+            .borrow()
+            .iter()
+            .find(|e| e.source.path == source.path)
+        {
+            return entry.item.clone();
+        }
+
+        let home = glib::home_dir();
+        let item = adw::SidebarItem::builder()
+            .title(&source.name)
+            .icon_name(icon_name(&source))
+            .tooltip(glib::markup_escape_text(&sources::display_path(
+                &source.path,
+                &home,
+            )))
+            .drag_motion_activate(false)
+            .build();
+        if source.is_card() {
+            show_space(&item, &source.path, true);
+        } else if let Some(parent) = source.path.parent() {
+            // The folder it is in: a long path would lose its end, which
+            // tells folders of the same name apart.
+            item.set_subtitle(Some(&sources::display_path(parent, &home)));
+        }
+
+        let position = {
+            let list = imp.sources.borrow();
+            let cards = list.iter().filter(|e| e.source.is_card()).count();
+            sources::insert_position(source.is_card(), cards, list.len() - cards)
+        };
+        imp.cards_section.insert(item.clone(), position as i32);
+        imp.sources.borrow_mut().insert(
+            position,
+            Entry {
+                source,
+                item: item.clone(),
+            },
+        );
+        // The index of the item shown may have moved.
+        let current = imp.current.borrow().clone();
+        self.show_item(current.as_ref());
+        item
+    }
+
+    fn remove_card(&self, mount: &gio::Mount) {
+        let imp = self.imp();
+        let Some(position) = imp
+            .sources
+            .borrow()
+            .iter()
+            .position(|e| e.source.mount() == Some(mount))
+        else {
+            return;
+        };
+        let entry = imp.sources.borrow_mut().remove(position);
+        if imp.current.borrow().as_ref() == Some(&entry.item) {
+            let list = imp.sources.borrow();
+            let next =
+                sources::next_after_removal(list.len() + 1, position).map(|i| list[i].item.clone());
+            imp.current.replace(next);
+        }
+        imp.cards_section.remove(&entry.item);
+        let current = imp.current.borrow().clone();
+        self.show_item(current.as_ref());
+    }
+
+    fn rename_card(&self, mount: &gio::Mount) {
+        let imp = self.imp();
+        let mut list = imp.sources.borrow_mut();
+        let Some(entry) = list.iter_mut().find(|e| e.source.mount() == Some(mount)) else {
+            return;
+        };
+        entry.source.name = mount.name().to_string();
+        entry.item.set_title(Some(&entry.source.name));
+        drop(list);
+        self.update_content();
+    }
+
+    /// Selects `item` and shows its source; `None` shows the empty state.
+    fn show_item(&self, item: Option<&adw::SidebarItem>) {
+        let imp = self.imp();
+        imp.current.replace(item.cloned());
+        imp.sidebar
+            .set_selected(item.map_or(gtk::INVALID_LIST_POSITION, |i| i.index()));
+        self.update_content();
+    }
+
+    fn selection_changed(&self) {
+        let imp = self.imp();
+        let selected = imp.sidebar.selected_item();
+        let is_source = selected
+            .as_ref()
+            .is_some_and(|s| imp.sources.borrow().iter().any(|e| e.item == *s));
+        if is_source {
+            if *imp.current.borrow() != selected {
+                imp.current.replace(selected);
+                self.update_content();
+            }
+            return;
+        }
+        // Not a source: back to the one shown.
+        let index = imp
+            .current
+            .borrow()
+            .as_ref()
+            .map_or(gtk::INVALID_LIST_POSITION, |i| i.index());
+        if imp.sidebar.selected() != index {
+            imp.sidebar.set_selected(index);
+        }
+    }
+
+    /// Shows the source of the selected item, or the empty state.
+    fn update_content(&self) {
+        let imp = self.imp();
+        if !imp.ready.get() {
+            return;
+        }
+        let list = imp.sources.borrow();
+        let current = imp.current.borrow();
+        let source = current
+            .as_ref()
+            .and_then(|item| list.iter().find(|e| e.item == *item))
+            .map(|e| &e.source);
+        match source {
+            Some(source) => {
+                let path = sources::display_path(&source.path, &glib::home_dir());
+                imp.source_page.set_icon_name(Some(icon_name(source)));
+                imp.source_page.set_title(&source.name);
+                imp.source_page
+                    .set_description(Some(&glib::markup_escape_text(&path)));
+                imp.source_stack.set_visible_child_name("source");
+                imp.window_title.set_title(&source.name);
+            }
+            None => {
+                imp.source_stack.set_visible_child_name("empty");
+                imp.window_title.set_title("Harvest");
+            }
+        }
+    }
+
+    pub(super) async fn choose_folder(&self) {
+        let dialog = gtk::FileDialog::builder()
+            .title(gettext("Choose Folder"))
+            .modal(true)
+            .build();
+        let file = match dialog.select_folder_future(Some(self)).await {
+            Ok(file) => file,
+            Err(e) => {
+                if !e.matches(gtk::DialogError::Dismissed) {
+                    glib::g_warning!("harvest", "cannot choose a folder: {e}");
+                }
+                return;
+            }
+        };
+        match local_path(&file) {
+            Some(path) => self.add_folder(path),
+            None => self.toast(&gettext("Cannot import from this location")),
+        }
+    }
+
+    /// Adds a chosen folder to the sources and shows it.
+    pub fn add_folder(&self, path: PathBuf) {
+        let item = self.add_source(Source::folder(path));
+        self.imp().view_stack.set_visible_child_name("import");
+        self.show_item(Some(&item));
+    }
+
+    /// Adds the folders among `files`, dropped onto the sidebar, and shows
+    /// the last one. Their types are looked up off the main thread.
+    fn add_dropped(&self, files: Vec<gio::File>) {
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let mut added = None;
+                let mut refused = false;
+                for file in files {
+                    match local_path(&file) {
+                        Some(path) if is_folder(&file).await => {
+                            added = Some(window.add_source(Source::folder(path)));
+                        }
+                        _ => refused = true,
+                    }
+                }
+                if let Some(item) = added {
+                    window.show_item(Some(&item));
+                }
+                if refused {
+                    window.refuse_dropped();
+                }
+            }
+        ));
+    }
+
+    fn refuse_dropped(&self) {
+        self.toast(&gettext("Only folders can be imported from"));
+    }
+
+    pub(super) async fn choose_destination(&self) {
+        let dialog = gtk::FileDialog::builder()
+            .title(gettext("Choose Destination Folder"))
+            .initial_folder(&gio::File::for_path(self.destination()))
+            .modal(true)
+            .build();
+        let file = match dialog.select_folder_future(Some(self)).await {
+            Ok(file) => file,
+            Err(e) => {
+                if !e.matches(gtk::DialogError::Dismissed) {
+                    glib::g_warning!("harvest", "cannot choose a folder: {e}");
+                }
+                return;
+            }
+        };
+        let Some(path) = local_path(&file) else {
+            self.toast(&gettext("Cannot import to this location"));
+            return;
+        };
+        if let Err(e) = self
+            .settings()
+            .set_string("destination-folder", &path.to_string_lossy())
+        {
+            glib::g_warning!("harvest", "cannot save the destination folder: {e}");
+        }
+    }
+
+    fn destination(&self) -> PathBuf {
+        sources::destination_folder(
+            &self.settings().string("destination-folder"),
+            &glib::home_dir(),
+            glib::user_special_dir(glib::UserDirectory::Pictures),
+        )
+    }
+
+    fn update_destination(&self) {
+        let item = &self.imp().destination_item;
+        let path = self.destination();
+        item.set_title(Some(&sources::display_path(&path, &glib::home_dir())));
+        item.set_tooltip(Some(&glib::markup_escape_text(&gettext(
+            "Choose the destination folder",
+        ))));
+        item.set_subtitle(None);
+        show_space(item, &path, false);
+    }
+}
+
+fn icon_name(source: &Source) -> &'static str {
+    if source.is_card() {
+        "media-flash-symbolic"
+    } else {
+        "folder-symbolic"
+    }
+}
+
+/// The path of `file` when it is on this computer.
+fn local_path(file: &gio::File) -> Option<PathBuf> {
+    file.is_native().then(|| file.path()).flatten()
+}
+
+async fn is_folder(file: &gio::File) -> bool {
+    file.query_info_future(
+        gio::FILE_ATTRIBUTE_STANDARD_TYPE,
+        gio::FileQueryInfoFlags::NONE,
+        glib::Priority::DEFAULT,
+    )
+    .await
+    .is_ok_and(|info| info.file_type() == gio::FileType::Directory)
+}
+
+/// Writes the free space of the file system of `path` into the subtitle
+/// of `item`, with its size when `with_size`: “63.9 GB · 42.1 GB free”.
+fn show_space(item: &adw::SidebarItem, path: &Path, with_size: bool) {
+    let file = gio::File::for_path(path);
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        item,
+        async move {
+            let info = match file
+                .query_filesystem_info_future(
+                    &format!(
+                        "{},{}",
+                        gio::FILE_ATTRIBUTE_FILESYSTEM_SIZE,
+                        gio::FILE_ATTRIBUTE_FILESYSTEM_FREE
+                    ),
+                    glib::Priority::DEFAULT,
+                )
+                .await
+            {
+                Ok(info) => info,
+                Err(e) => {
+                    glib::g_warning!(
+                        "harvest",
+                        "cannot read the free space of {}: {e}",
+                        file.uri()
+                    );
+                    return;
+                }
+            };
+            let size =
+                with_size.then(|| info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_SIZE));
+            let free = info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE);
+            item.set_subtitle(Some(&space_text(size, free)));
+        }
+    ));
+}
+
+/// “63.9 GB · 42.1 GB free”, or without the size “42.1 GB free”. Outside
+/// the `glib::clone!` above: xgettext does not look into macros called by
+/// a path.
+fn space_text(size: Option<u64>, free: u64) -> String {
+    let free = glib::format_size(free);
+    match size {
+        Some(size) => {
+            // Translators: the size of a card and its free space.
+            gettext("{size} · {free} free")
+                .replace("{size}", &glib::format_size(size))
+                .replace("{free}", &free)
+        }
+        // Translators: the free space on the disk of the destination folder.
+        None => gettext("{free} free").replace("{free}", &free),
+    }
+}
