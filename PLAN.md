@@ -32,7 +32,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 ## 3. Stos technologiczny
 
 - Rust, gtk4-rs, libadwaita — jak w Kadrze (ten sam układ projektu i system budowania).
-- **Wersja docelowa: libadwaita 1.9 / GTK 4.22 (GNOME 50) jako minimum**, z opcjonalnym użyciem 1.10 / GTK 4.23 (GNOME 51) za flagą feature w Cargo; Flatpak na `org.gnome.Platform//51`. Sprawdzić wersje crate'ów `libadwaita` i `gtk4` przy M1 krok 1 (muszą mieć feature `v1_9`/`v1_10`).
+- **Wersja docelowa: libadwaita 1.9 / GTK 4.22 (GNOME 50) jako minimum**, z opcjonalnym użyciem libadwaita 1.10 / GTK 4.24 (GNOME 51) za flagą feature `gnome_51` w Cargo (Meson włącza ją sam, gdy znajdzie obie biblioteki); Flatpak na `org.gnome.Platform//51`. Sprawdzone przy M1 krok 1 (2026-10-28): crate'y `gtk4` 0.11.5 (feature `gnome_50`, `v4_24`) i `libadwaita` 0.9.2 (`v1_9`, `v1_10`).
 - Metadane: własne wiązanie do gexiv2 0.16 skopiowane z Kadru (wspólny crate można wydzielić później).
 - Filmy: data z atomu `mvhd` kontenera MP4/MOV (crate do parsowania MP4), miniatura z pierwszej klatki przez GStreamer.
 - Baza: SQLite (rusqlite) w katalogu danych aplikacji.
