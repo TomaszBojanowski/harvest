@@ -4,6 +4,9 @@
 //! "Choose Folder…" and the destination are items of the sidebar, but act
 //! as buttons. An `AdwSidebar` always selects the item clicked, so the
 //! selection goes back to the source shown, and the click runs an action.
+//!
+//! The chosen folders are remembered in the `folders` setting; the cards
+//! are not.
 
 use std::path::{Path, PathBuf};
 
@@ -96,6 +99,18 @@ impl HarvestWindow {
         );
         self.update_destination();
 
+        // "Remove from List" of the folders acts on the item clicked.
+        imp.sidebar.connect_setup_menu(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, item| {
+                window.imp().menu_item.replace(item.cloned());
+            }
+        ));
+        for folder in self.settings().strv("folders") {
+            self.add_source(Source::folder(PathBuf::from(folder.as_str())));
+        }
+
         let watcher = volumes::Watcher::start(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -137,17 +152,32 @@ impl HarvestWindow {
         }
     }
 
-    /// Adds `source` to the sidebar, after the other cards or at the end of
-    /// the folders. A path already listed is not added again.
+    /// Adds `source` to the sidebar, after the other cards or after the
+    /// other folders. A path already listed is not added again, except
+    /// that a card takes the place of a folder at its root: the folder may
+    /// have been remembered, or chosen before the card was found. It is
+    /// forgotten then, as the card is found without it.
     fn add_source(&self, source: Source) -> adw::SidebarItem {
         let imp = self.imp();
-        if let Some(entry) = imp
+        let listed = imp
             .sources
             .borrow()
             .iter()
-            .find(|e| e.source.path == source.path)
-        {
-            return entry.item.clone();
+            .position(|e| e.source.path == source.path);
+        if let Some(position) = listed {
+            let entry_item = imp.sources.borrow()[position].item.clone();
+            let is_card = imp.sources.borrow()[position].source.is_card();
+            if is_card || !source.is_card() {
+                return entry_item;
+            }
+            let shown = imp.current.borrow().as_ref() == Some(&entry_item);
+            self.remove_entry(position);
+            self.forget_folder(&source.path);
+            let item = self.add_source(source);
+            if shown {
+                self.show_item(Some(&item));
+            }
+            return item;
         }
 
         let home = glib::home_dir();
@@ -168,12 +198,18 @@ impl HarvestWindow {
             item.set_subtitle(Some(&sources::display_path(parent, &home)));
         }
 
-        let position = {
+        let (position, cards) = {
             let list = imp.sources.borrow();
             let cards = list.iter().filter(|e| e.source.is_card()).count();
-            sources::insert_position(source.is_card(), cards, list.len() - cards)
+            let position = sources::insert_position(source.is_card(), cards, list.len() - cards);
+            (position, cards)
         };
-        imp.cards_section.insert(item.clone(), position as i32);
+        if source.is_card() {
+            imp.cards_section.insert(item.clone(), position as i32);
+        } else {
+            imp.folders_section
+                .insert(item.clone(), (position - cards) as i32);
+        }
         imp.sources.borrow_mut().insert(
             position,
             Entry {
@@ -197,6 +233,32 @@ impl HarvestWindow {
         else {
             return;
         };
+        self.remove_entry(position);
+    }
+
+    /// Removes the folder whose context menu was opened, from the list and
+    /// from the `folders` setting.
+    pub(super) fn remove_folder_of_menu(&self) {
+        let imp = self.imp();
+        let Some(item) = imp.menu_item.take() else {
+            return;
+        };
+        let Some(position) = imp
+            .sources
+            .borrow()
+            .iter()
+            .position(|e| e.item == item && !e.source.is_card())
+        else {
+            return;
+        };
+        let entry = self.remove_entry(position);
+        self.forget_folder(&entry.source.path);
+    }
+
+    /// Removes the source at `position`; when it was shown, the next one
+    /// is shown instead.
+    fn remove_entry(&self, position: usize) -> Entry {
+        let imp = self.imp();
         let entry = imp.sources.borrow_mut().remove(position);
         if imp.current.borrow().as_ref() == Some(&entry.item) {
             let list = imp.sources.borrow();
@@ -204,9 +266,14 @@ impl HarvestWindow {
                 sources::next_after_removal(list.len() + 1, position).map(|i| list[i].item.clone());
             imp.current.replace(next);
         }
-        imp.cards_section.remove(&entry.item);
+        if entry.source.is_card() {
+            imp.cards_section.remove(&entry.item);
+        } else {
+            imp.folders_section.remove(&entry.item);
+        }
         let current = imp.current.borrow().clone();
         self.show_item(current.as_ref());
+        entry
     }
 
     fn rename_card(&self, mount: &gio::Mount) {
@@ -303,16 +370,56 @@ impl HarvestWindow {
             }
         };
         match local_path(&file) {
-            Some(path) => self.add_folder(path),
+            Some(path) => {
+                self.add_folder(path.clone());
+                self.remember_folder(&path);
+            }
             None => self.toast(&gettext("Cannot import from this location")),
         }
     }
 
-    /// Adds a chosen folder to the sources and shows it.
+    /// Adds a folder to the sources and shows it.
     pub fn add_folder(&self, path: PathBuf) {
         let item = self.add_source(Source::folder(path));
         self.imp().view_stack.set_visible_child_name("import");
         self.show_item(Some(&item));
+    }
+
+    /// Adds `path` to the `folders` setting, when it is listed as a folder
+    /// (and not as a card).
+    fn remember_folder(&self, path: &Path) {
+        let listed = self
+            .imp()
+            .sources
+            .borrow()
+            .iter()
+            .any(|e| e.source.path == path && !e.source.is_card());
+        if listed {
+            self.change_folders(path, sources::folder_added);
+        }
+    }
+
+    fn forget_folder(&self, path: &Path) {
+        self.change_folders(path, sources::folder_removed);
+    }
+
+    fn change_folders(&self, path: &Path, change: fn(&[String], &str) -> Option<Vec<String>>) {
+        // GSettings strings are UTF-8.
+        let Some(path) = path.to_str() else {
+            glib::g_warning!("harvest", "cannot remember {}", path.display());
+            return;
+        };
+        let settings = self.settings();
+        let folders: Vec<String> = settings
+            .strv("folders")
+            .iter()
+            .map(|f| f.to_string())
+            .collect();
+        if let Some(folders) = change(&folders, path)
+            && let Err(e) = settings.set_strv("folders", folders)
+        {
+            glib::g_warning!("harvest", "cannot save the folders: {e}");
+        }
     }
 
     /// Adds the folders among `files`, dropped onto the sidebar, and shows
@@ -327,7 +434,8 @@ impl HarvestWindow {
                 for file in files {
                     match local_path(&file) {
                         Some(path) if is_folder(&file).await => {
-                            added = Some(window.add_source(Source::folder(path)));
+                            added = Some(window.add_source(Source::folder(path.clone())));
+                            window.remember_folder(&path);
                         }
                         _ => refused = true,
                     }

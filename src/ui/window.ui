@@ -14,6 +14,14 @@
       </item>
     </section>
   </menu>
+  <menu id="folder_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Remove from List</attribute>
+        <attribute name="action">win.remove-folder</attribute>
+      </item>
+    </section>
+  </menu>
   <template class="HarvestWindow" parent="AdwApplicationWindow">
     <property name="title">Harvest</property>
     <property name="width-request">360</property>
@@ -90,7 +98,9 @@
                         <property name="sidebar">
                           <!-- The sources, then the destination. "Choose Folder…"
                                and the destination act as buttons: the selection
-                               stays on the source shown (window/sidebar.rs). -->
+                               stays on the source shown (window/sidebar.rs). The
+                               chosen folders have a section of their own, as a
+                               context menu belongs to a whole section. -->
                           <object class="AdwSidebar" id="sidebar">
                             <child>
                               <object class="AdwSidebarSection" id="cards_section">
@@ -102,6 +112,12 @@
                                     <property name="drag-motion-activate">False</property>
                                   </object>
                                 </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwSidebarSection" id="folders_section">
+                                <property name="title" translatable="yes">Folders</property>
+                                <property name="menu-model">folder_menu</property>
                               </object>
                             </child>
                             <child>

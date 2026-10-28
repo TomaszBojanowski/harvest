@@ -32,6 +32,8 @@ mod imp {
         #[template_child]
         pub choose_folder_item: TemplateChild<adw::SidebarItem>,
         #[template_child]
+        pub folders_section: TemplateChild<adw::SidebarSection>,
+        #[template_child]
         pub destination_item: TemplateChild<adw::SidebarItem>,
         #[template_child]
         pub source_stack: TemplateChild<gtk::Stack>,
@@ -42,6 +44,8 @@ mod imp {
         pub sources: RefCell<Vec<sidebar::Entry>>,
         /// The item of the source shown.
         pub current: RefCell<Option<adw::SidebarItem>>,
+        /// The item whose context menu is open.
+        pub menu_item: RefCell<Option<adw::SidebarItem>>,
         /// The cards mounted at start have been found.
         pub ready: Cell<bool>,
         pub watcher: RefCell<Option<volumes::Watcher>>,
@@ -60,6 +64,9 @@ mod imp {
             });
             klass.install_action_async("win.choose-destination", None, |window, _, _| async move {
                 window.choose_destination().await;
+            });
+            klass.install_action("win.remove-folder", None, |window, _, _| {
+                window.remove_folder_of_menu();
             });
             // Enabled while the button is shown.
             klass.install_action("win.toggle-sidebar", None, |window, _, _| {

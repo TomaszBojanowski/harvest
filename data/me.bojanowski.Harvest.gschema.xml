@@ -6,6 +6,11 @@
       <summary>Destination folder</summary>
       <description>Folder the photos and videos are imported to. Empty means the pictures folder of the user. A leading “~/” stands for the home folder.</description>
     </key>
+    <key name="folders" type="as">
+      <default>[]</default>
+      <summary>Folders to import from</summary>
+      <description>Folders chosen to import from, listed in the sidebar under the cards.</description>
+    </key>
     <key name="window-width" type="i">
       <default>1200</default>
       <summary>Window width</summary>

@@ -91,6 +91,22 @@ pub fn insert_position(is_card: bool, cards: usize, folders: usize) -> usize {
     if is_card { cards } else { cards + folders }
 }
 
+/// `folders` with `folder` at the end, or `None` when it is there already.
+pub fn folder_added(folders: &[String], folder: &str) -> Option<Vec<String>> {
+    if folders.iter().any(|f| f == folder) {
+        return None;
+    }
+    let mut folders = folders.to_vec();
+    folders.push(folder.to_owned());
+    Some(folders)
+}
+
+/// `folders` without `folder`, or `None` when it was not there.
+pub fn folder_removed(folders: &[String], folder: &str) -> Option<Vec<String>> {
+    let left: Vec<String> = folders.iter().filter(|f| *f != folder).cloned().collect();
+    (left.len() != folders.len()).then_some(left)
+}
+
 /// Which of the sources left is shown after the one at `removed` goes
 /// away from a list of `len` sources: the one that takes its place, or
 /// the one before it when it was the last.
@@ -155,6 +171,18 @@ mod tests {
         assert_eq!(insert_position(true, 2, 1), 2);
         assert_eq!(insert_position(false, 2, 1), 3);
         assert_eq!(insert_position(true, 0, 0), 0);
+    }
+
+    #[test]
+    fn a_folder_is_remembered_once() {
+        let folders = vec!["/a".to_owned(), "/b".to_owned()];
+        assert_eq!(
+            folder_added(&folders, "/c"),
+            Some(vec!["/a".to_owned(), "/b".to_owned(), "/c".to_owned()])
+        );
+        assert_eq!(folder_added(&folders, "/b"), None);
+        assert_eq!(folder_removed(&folders, "/a"), Some(vec!["/b".to_owned()]));
+        assert_eq!(folder_removed(&folders, "/c"), None);
     }
 
     #[test]
