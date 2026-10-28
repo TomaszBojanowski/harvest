@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harvest — postęp</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:Inter,"Adwaita Sans","Cantarell",system-ui,sans-serif;color:#1e1e1e}
+a{color:#1c71d8}a:hover{color:#1a5fb4}
+.win{width:1200px;height:800px;box-sizing:border-box;background:#fafafa;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;border:1px solid rgba(0,0,0,.14);box-shadow:0 2px 12px rgba(0,0,0,.12)}
+.hb{height:47px;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;gap:8px;background:#fafafa}
+.btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:7px;border:0;background:rgba(0,0,0,.08);font:inherit;font-size:14px;font-weight:600;color:#1e1e1e;cursor:pointer}
+.btn.icon{width:34px;padding:0;justify-content:center}
+.btn.flat{background:transparent}
+.card{background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:12px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat b{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.stat span{font-size:12px;color:#5e5c64}
+.li{display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid rgba(0,0,0,.07);font-size:13px}
+.li:first-child{border-top:0}
+.mono{font-family:"JetBrains Mono","Source Code Pro",ui-monospace,monospace}
+.ok{color:#26a269;font-weight:600}
+.step{display:flex;align-items:center;gap:8px;font-size:13px;color:#5e5c64}
+.step i{width:8px;height:8px;border-radius:50%;background:rgba(0,0,0,.18);display:inline-block}
+.step.done{color:#26a269}.step.done i{background:#26a269}
+.step.now{color:#1e1e1e;font-weight:600}.step.now i{background:#3584e4;box-shadow:0 0 0 4px rgba(53,132,228,.2)}
+</style>
+<style>html,body{background:#e8e8e8;margin:0} body{display:flex;justify-content:center;padding:24px;box-sizing:border-box}</style>
+</head>
+<body>
+<div class="win">
+  <div class="hb">
+    <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="#1e1e1e" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <span style="margin-left:auto;margin-right:auto;font-weight:700;font-size:14px">Importowanie z LUMIX</span>
+    <button class="btn flat icon" aria-label="Zamknij"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="#1e1e1e" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+
+  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;gap:24px">
+    <div class="card" style="width:720px;padding:28px 32px;display:flex;flex-direction:column;gap:22px">
+      <div style="display:flex;align-items:baseline;gap:14px">
+        <h1 style="margin:0;font-size:22px;font-weight:700">Kopiowanie i weryfikacja</h1>
+        <span style="font-size:14px;color:#5e5c64">plik 87 z 141</span>
+        <span style="margin-left:auto;font-size:14px;color:#5e5c64">zostało ok. 1 min 10 s</span>
+      </div>
+
+      <div>
+        <div style="height:10px;border-radius:5px;background:rgba(0,0,0,.1);overflow:hidden"><div style="width:62%;height:100%;background:#3584e4;border-radius:5px"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#5e5c64;margin-top:6px"><span>9,9 GB z 16,1 GB</span><span>62 %</span></div>
+      </div>
+
+      <div style="display:flex;gap:28px">
+        <div class="stat"><b>94 MB/s</b><span>szybkość</span></div>
+        <div class="stat"><b>86</b><span>zweryfikowanych</span></div>
+        <div class="stat"><b>0</b><span>błędów</span></div>
+        <div class="stat"><b>12</b><span>w kolejce do Immicha</span></div>
+      </div>
+
+      <div class="card" style="background:#fafafa;padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px;font-size:13px">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="2" fill="none" stroke="#5e5c64" stroke-width="1.5"/><path d="M5 12l3-4 2.5 3 1.5-2 2 3" fill="none" stroke="#5e5c64" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <span class="mono" style="font-weight:600">P1021394.JPG</span>
+          <span style="color:#5e5c64">→</span>
+          <span class="mono" style="color:#5e5c64">2026/2026-10-25 Hel — spacer plażą/P1021394.JPG</span>
+          <span style="margin-left:auto;color:#5e5c64">24,3 MB</span>
+        </div>
+        <div style="display:flex;gap:18px">
+          <span class="step done"><i></i>Odczyt z karty + suma</span>
+          <span class="step done"><i></i>Zapis .part + fsync</span>
+          <span class="step now"><i></i>Odczyt kopii + porównanie</span>
+          <span class="step"><i></i>Zmiana nazwy, czas pliku</span>
+        </div>
+      </div>
+
+      <div class="card" style="overflow:hidden">
+        <div class="li"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#26a269"/><path d="M4.5 8l2.5 2.5 4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span class="mono">P1021393.JPG</span><span class="ok">zweryfikowany</span><span style="margin-left:auto;color:#5e5c64">sha1 7f3a…c91e</span></div>
+        <div class="li"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#26a269"/><path d="M4.5 8l2.5 2.5 4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span class="mono">P1021392.MP4</span><span class="ok">zweryfikowany</span><span style="margin-left:auto;color:#5e5c64">sha1 b02d…4a77</span></div>
+        <div class="li"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#26a269"/><path d="M4.5 8l2.5 2.5 4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span class="mono">P1021391.JPG</span><span class="ok">zweryfikowany</span><span style="margin-left:auto;color:#5e5c64">sha1 e8c1…0f52</span></div>
+        <div class="li" style="color:#5e5c64"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="rgba(0,0,0,.15)"/><path d="M8 4v4l2.5 1.5" fill="none" stroke="#5e5c64" stroke-width="1.6" stroke-linecap="round"/></svg><span class="mono">P1021390.JPG</span><span>pominięty — już w ~/Obrazy</span><span style="margin-left:auto">ten sam plik</span></div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-size:12px;color:#5e5c64;line-height:1.4">Pliki kopiowane po kolei. Wyjęcie karty lub zamknięcie programu nie psuje importu — dokończysz go po ponownym włożeniu karty.</span>
+        <button class="btn" style="margin-left:auto">Anuluj po bieżącym pliku</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

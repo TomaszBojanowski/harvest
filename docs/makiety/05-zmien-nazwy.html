@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harvest — zmień nazwy</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:Inter,"Adwaita Sans","Cantarell",system-ui,sans-serif;color:#1e1e1e}
+a{color:#1c71d8}a:hover{color:#1a5fb4}
+.win{width:1200px;height:800px;box-sizing:border-box;background:#fafafa;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;border:1px solid rgba(0,0,0,.14);box-shadow:0 2px 12px rgba(0,0,0,.12)}
+.hb{height:47px;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;gap:8px;background:#fafafa}
+.btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:7px;border:0;background:rgba(0,0,0,.08);font:inherit;font-size:14px;font-weight:600;color:#1e1e1e;cursor:pointer}
+.btn.icon{width:34px;padding:0;justify-content:center}
+.btn.flat{background:transparent}
+.btn.suggested{background:#3584e4;color:#fff;border-radius:999px;padding:0 18px}
+.segs{display:flex;background:rgba(0,0,0,.08);border-radius:7px;padding:2px}
+.segs span{padding:0 14px;height:30px;display:flex;align-items:center;font-size:13px;font-weight:600;border-radius:5px;color:#5e5c64}
+.segs span.on{background:#fff;color:#1e1e1e;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.side{width:380px;flex:none;box-sizing:border-box;background:#ebebed;border-right:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:14px;padding:16px;overflow:auto}
+.group{display:flex;flex-direction:column;gap:6px}
+.group h3{margin:0;font-size:12px;font-weight:700;color:#77767b;text-transform:uppercase;letter-spacing:.06em;padding:0 2px}
+.card{background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:10px;overflow:hidden}
+.r{display:flex;align-items:center;gap:10px;padding:9px 12px;min-height:42px;box-sizing:border-box;border-top:1px solid rgba(0,0,0,.08);font-size:13px}
+.r:first-child{border-top:0}
+.r .end{margin-left:auto;display:flex;align-items:center;gap:6px}
+.inp{height:30px;box-sizing:border-box;border-radius:8px;border:0;background:rgba(0,0,0,.06);padding:0 12px;font:inherit;font-size:13px;color:#1e1e1e}
+.mono{font-family:"JetBrains Mono","Source Code Pro",ui-monospace,monospace;font-size:12.5px}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.07);color:#1e1e1e}
+.chip.on{background:#3584e4;color:#fff}
+.tok{display:inline-block;padding:2px 6px;border-radius:5px;background:rgba(53,132,228,.12);color:#1a5fb4;font-size:11.5px;font-weight:600}
+.sw{width:40px;height:22px;border-radius:11px;background:#3584e4;position:relative;flex:none}
+.sw i{position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.sw.off{background:rgba(0,0,0,.2)}.sw.off i{right:auto;left:3px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-size:11px;font-weight:700;color:#77767b;text-transform:uppercase;letter-spacing:.06em;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.12);background:#fff;position:sticky;top:0}
+td{padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.07);vertical-align:middle}
+tr.warn td{background:rgba(229,165,10,.12)}
+tr.err td{background:rgba(224,27,36,.09)}
+.thumb{width:36px;height:24px;border-radius:4px;display:inline-block;vertical-align:middle}
+.tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px}
+</style>
+<style>html,body{background:#e8e8e8;margin:0} body{display:flex;justify-content:center;padding:24px;box-sizing:border-box}</style>
+</head>
+<body>
+<div class="win">
+  <div class="hb">
+    <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="#1e1e1e" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <div class="segs" role="tablist"><span>Import</span><span class="on">Zmień nazwy</span><span>Dziennik</span></div>
+    <div style="margin-left:auto;margin-right:auto;display:flex;flex-direction:column;align-items:center"><span style="font-weight:700;font-size:14px">~/Obrazy/2024/Rower — Kaszuby</span><span style="font-size:12px;color:#5e5c64">312 plików · 2 aparaty · 1 bez daty EXIF</span></div>
+    <button class="btn flat">Cofnij ostatnią zmianę</button>
+    <button class="btn flat icon" aria-label="Zamknij"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="#1e1e1e" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+
+  <div style="display:flex;flex:1;min-height:0">
+    <aside class="side" aria-label="Ustawienia zmiany nazw">
+      <div class="group">
+        <h3>Pliki</h3>
+        <div class="card">
+          <div class="r"><span>Katalog</span><div class="end"><span class="mono">~/Obrazy/2024/Rower — Kaszuby</span><button class="btn" style="height:28px;font-size:12px;padding:0 10px">Zmień…</button></div></div>
+          <div class="r"><span>Z podkatalogami</span><div class="end"><span class="sw off" role="img" aria-label="wyłączone"><i></i></span></div></div>
+          <div class="r"><span>Typy</span><div class="end"><span class="chip on">Zdjęcia</span><span class="chip">Filmy</span><span class="chip">Wszystko</span></div></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>Wzorzec nazwy</h3>
+        <div class="card">
+          <div class="r" style="flex-wrap:wrap;gap:6px"><span class="chip">Data i godzina</span><span class="chip">Data, sesja, licznik</span><span class="chip on">Do pokazu slajdów (Kdenlive)</span><span class="chip">Oryginalna z aparatu</span><span class="chip">Własny…</span></div>
+          <div class="r" style="flex-direction:column;align-items:stretch;gap:8px">
+            <input class="inp mono" type="text" value="{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}" aria-label="Wzorzec nazwy" style="width:100%">
+            <div style="font-size:12px;color:#5e5c64;line-height:1.4">Przykład: <span class="mono" style="color:#1e1e1e">2024-08-17_073012_0001.jpg</span> · <a href="#tokens">lista tokenów</a></div>
+            <div style="font-size:12px;color:#5e5c64;line-height:1.4;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.05)">Nazwy sortują się zgodnie z czasem wykonania także przy zdjęciach z kilku aparatów. Zegary aparatów muszą być zgodne; HEIC wyeksportuj wcześniej do JPEG.</div>
+          </div>
+          <div class="r"><span>Uporządkuj też katalogi</span><div class="end"><span class="sw off" role="img" aria-label="wyłączone"><i></i></span></div></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="card">
+          <a class="r" href="#more" style="text-decoration:none;color:#1e1e1e"><span>Więcej opcji</span><span style="font-size:12px;color:#5e5c64;margin-left:6px">licznik, znajdź i zamień, rozszerzenia</span><div class="end"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4" fill="none" stroke="#5e5c64" stroke-width="1.6" stroke-linecap="round"/></svg></div></a>
+        </div>
+      </div>
+
+      <div style="font-size:12px;color:#5e5c64;line-height:1.45;padding:0 4px">Data z EXIF, a gdy jej brak — z pliku (oznaczone w tabeli). Pliki .xmp zmieniają nazwę razem ze zdjęciem. Zawartość plików nie jest ruszana.</div>
+    </aside>
+
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+      <div style="flex:1;overflow:auto">
+        <table>
+          <thead><tr><th style="width:52px"></th><th>Obecna nazwa</th><th style="width:28px"></th><th>Nowa nazwa</th><th style="width:150px">Data wykonania</th><th style="width:120px">Uwagi</th></tr></thead>
+          <tbody>
+            <tr><td><span class="thumb" style="background:#8fa5b8"></span></td><td class="mono">P1020041.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_073012_0001.jpg</td><td>17 sie 2024, 07:30:12</td><td><span class="tag" style="background:rgba(53,132,228,.12);color:#1a5fb4">+ .xmp</span></td></tr>
+            <tr><td><span class="thumb" style="background:#a8b8a4"></span></td><td class="mono">P1020042.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_073148_0002.jpg</td><td>17 sie 2024, 07:31:48</td><td></td></tr>
+            <tr><td><span class="thumb" style="background:#c9b99a"></span></td><td class="mono">P1020043.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_073155_0003.jpg</td><td>17 sie 2024, 07:31:55</td><td></td></tr>
+            <tr><td><span class="thumb" style="background:#c9b99a"></span></td><td class="mono">P1020044.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_073155_0004.jpg</td><td>17 sie 2024, 07:31:55</td><td><span class="tag" style="background:rgba(0,0,0,.07)">seria</span></td></tr>
+            <tr><td><span class="thumb" style="background:#7d93a8"></span></td><td class="mono">P1020045.MP4</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_075502_0005.mp4</td><td>17 sie 2024, 07:55:02</td><td><span class="tag" style="background:rgba(0,0,0,.07)">z kontenera</span></td></tr>
+            <tr class="warn"><td><span class="thumb" style="background:#b7a58f"></span></td><td class="mono">IMG_3301.jpg</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_091120_0006.jpg</td><td>17 sie 2024, 09:11:20</td><td><span class="tag" style="background:rgba(0,0,0,.07)">iPhone</span></td></tr>
+            <tr><td><span class="thumb" style="background:#99aab5"></span></td><td class="mono">P1020046.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_101402_0007.jpg</td><td>17 sie 2024, 10:14:02</td><td></td></tr>
+            <tr class="warn"><td><span class="thumb" style="background:#a3b39c"></span></td><td class="mono">P1020047.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_110000_0008.jpg</td><td>17 sie 2024, 11:00:00</td><td><span class="tag" style="background:#e5a50a;color:#1e1e1e">czas pliku</span></td></tr>
+            <tr><td><span class="thumb" style="background:#8a9bad"></span></td><td class="mono">P1020048.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_110931_0009.jpg</td><td>17 sie 2024, 11:09:31</td><td></td></tr>
+            <tr><td><span class="thumb" style="background:#c2ad8e"></span></td><td class="mono">P1020049.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_112207_0010.jpg</td><td>17 sie 2024, 11:22:07</td><td></td></tr>
+            <tr><td><span class="thumb" style="background:#94a7b3"></span></td><td class="mono">P1020050.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_114850_0011.jpg</td><td>17 sie 2024, 11:48:50</td><td></td></tr>
+            <tr><td><span class="thumb" style="background:#aab49d"></span></td><td class="mono">P1020051.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_120311_0012.jpg</td><td>17 sie 2024, 12:03:11</td><td></td></tr>
+            <tr><td><span class="thumb" style="background:#c48f6a"></span></td><td class="mono">P1020052.JPG</td><td style="color:#5e5c64">→</td><td class="mono" style="font-weight:600">2024-08-17_124455_0013.jpg</td><td>17 sie 2024, 12:44:55</td><td></td></tr>
+            <tr><td colspan="6" style="color:#77767b;text-align:center;padding:10px">… 299 kolejnych</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid rgba(0,0,0,.08);background:#fafafa;font-size:13px">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6.5 12h-13z" fill="#e5a50a"/><path d="M8 6.5v3.5M8 12v.3" stroke="#1e1e1e" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span><strong>1 plik bez daty EXIF</strong> — <span class="mono">P1020047.JPG</span> dostał czas modyfikacji pliku; sprawdź, czy trafia we właściwe miejsce.</span>
+        <span style="margin-left:auto;color:#5e5c64">312 do zmiany · zawartość plików nietknięta</span>
+        <button class="btn suggested">Zmień nazwy 312 plików</button>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>
