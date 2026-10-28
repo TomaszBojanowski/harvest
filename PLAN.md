@@ -1,0 +1,300 @@
+# Harvest — plan projektu
+
+Natywna aplikacja GNOME do importu zdjęć i filmów z kart SD aparatu.
+Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium `harvest`). Wybrana 2026-10-28: zbiory — po dniu w terenie zbierasz plony z karty do spichlerza. Odrzucone wcześniej: „Offload” (trzy istniejące programy o tej nazwie w tej samej niszy).
+
+## 1. Zasady nadrzędne
+
+1. **Plik nigdy nie jest modyfikowany.** Kopia na dysku jest bajt w bajt identyczna z plikiem na karcie. Żadnego zapisu metadanych do JPEG/MP4, żadnego obracania, żadnej konwersji. Powód: zdjęcia trafiają do Immicha, który deduplikuje po sumie pliku — zmieniony plik to duplikat. Zmiana nazwy lub przeniesienie pliku jest dozwolone, bo nie zmienia jego zawartości.
+2. **Nic nie ginie po cichu.** Każdy problem (błąd odczytu, plik 0-bajtowy, niezgodna suma, brak miejsca) jest widoczny w oknie i w dzienniku importu.
+3. **Karta jest czyszczona tylko wtedy, gdy na pewno nie ma czego stracić** (bramka w punkcie 4.8).
+4. Szybkość i płynność: wszystkie operacje na plikach poza wątkiem interfejsu, interfejs nigdy się nie zawiesza.
+
+## 2. Zakres
+
+**W wersji 1:**
+- karty SD w czytniku (nośnik zamontowany jako dysk z katalogiem `DCIM/`) oraz dowolny katalog wskazany ręcznie,
+- zdjęcia JPEG i filmy MP4/MOV z Lumixa S5II (inne formaty obrazów kopiowane, jeśli są na karcie),
+- import do `~/Obrazy` według konfigurowalnego wzorca, weryfikacja kopii, pomijanie duplikatów, wysyłka do Immicha, opcjonalne usunięcie z karty,
+- zmiana nazw plików już leżących na dysku (np. według daty wykonania zdjęcia) — tym samym silnikiem wzorców co import (punkt 4.11).
+
+**Później (poza wersją 1):**
+- aparat podłączony kablem USB (PTP/MTP przez gvfs),
+- druga kopia lokalna w trakcie importu (np. udział na NAS-ie),
+- obsługa RAW (gdy pojawią się pliki RW2).
+
+**Świadomie poza zakresem:**
+- autoobrót, konwersja do DNG, zapis metadanych do plików (łamią zasadę 1),
+- raporty MHL i dowody w JSON-ie,
+- synchronizacja numeracji RAW+JPEG,
+- geotagowanie (od tego jest gpxfoto; ewentualnie kiedyś wywołanie gpxfoto po imporcie).
+
+## 3. Stos technologiczny
+
+- Rust, gtk4-rs, libadwaita — jak w Kadrze (ten sam układ projektu i system budowania).
+- **Wersja docelowa: libadwaita 1.9 / GTK 4.22 (GNOME 50) jako minimum**, z opcjonalnym użyciem 1.10 / GTK 4.23 (GNOME 51) za flagą feature w Cargo; Flatpak na `org.gnome.Platform//51`. Sprawdzić wersje crate'ów `libadwaita` i `gtk4` przy M1 krok 1 (muszą mieć feature `v1_9`/`v1_10`).
+- Metadane: własne wiązanie do gexiv2 0.16 skopiowane z Kadru (wspólny crate można wydzielić później).
+- Filmy: data z atomu `mvhd` kontenera MP4/MOV (crate do parsowania MP4), miniatura z pierwszej klatki przez GStreamer.
+- Baza: SQLite (rusqlite) w katalogu danych aplikacji.
+- Sumy: SHA-1 (ten sam skrót, którego Immich używa do deduplikacji).
+- Wykrywanie nośników, wysuwanie: GIO (`GVolumeMonitor`, `g_mount_eject_with_operation`).
+- Immich: klient HTTP (reqwest lub ureq), klucz API w keyringu przez Secret Service (crate oo7).
+- Tłumaczenia: gettext, UI po angielsku, polski w `po/pl.po` w konwencji polskiego zespołu GNOME.
+
+## 4. Funkcje — specyfikacja
+
+### 4.1. Wykrywanie karty
+Dwa mechanizmy, oba w wersji 1:
+- **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Działa tak samo dla aparatu po USB (PTP) w przyszłości.
+- **Monitor woluminów GIO w otwartym programie**: `GVolumeMonitor` reaguje na zamontowanie nośnika z `DCIM/` i dodaje je jako źródło / przełącza na nie okno.
+- Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import rusza sam z ostatnimi ustawieniami, niezależnie od tego, czy program uruchomił system, czy był już otwarty.
+- Bez pracy w tle i bez portalu Background — zamknięty program nic nie obserwuje; od tego jest mechanizm systemowy.
+- Flatpak: `--filesystem=/run/media` i `--filesystem=/media`, inaczej karta będzie widoczna jako pusta (znany błąd gnome-photos na Flathubie).
+- Ręcznie: przycisk „Wybierz katalog…”.
+- Obsługa kilku kart naraz: każda jako osobne źródło na liście.
+
+### 4.2. Podgląd zawartości karty
+- Siatka miniatur z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki.
+- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (domyślnie 90 min, ustawialny). Nagłówek grupy: data, zakres godzin, liczba plików.
+- Zaznaczanie pojedynczo, grupami i wszystkiego.
+- **Pliki już zaimportowane wyszarzone i domyślnie odznaczone** (z etykietą „już zaimportowane”); można je mimo to zaznaczyć.
+- Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
+
+### 4.3. Nazwa sesji
+- Token `{session}` we wzorcu.
+- Pole nazwy sesji z podpowiedziami: ostatnio użyte nazwy, posortowane od najświeższej.
+- Każda grupa z 4.2 może dostać inną nazwę sesji.
+- Gdy wzorzec używa `{session}`, a grupa nie ma nazwy — prośba o nazwę przed startem importu.
+
+### 4.4. Wzorzec ścieżki i nazwy
+- Jeden wzorzec na całą ścieżkę względem katalogu docelowego, osobno dla zdjęć i filmów (domyślnie ten sam).
+- Tokeny: `{YYYY}` `{YY}` `{MM}` `{DD}` `{HH}` `{mm}` `{ss}`, `{date}` (= `{YYYY}-{MM}-{DD}`), `{session}`, `{camera}` (model), `{name}` (oryginalna nazwa bez rozszerzenia), `{ext}` (oryginalne rozszerzenie), `{counter}` (licznik ciągły, z wiodącymi zerami, liczba cyfr ustawialna), `{type}` (Photos/Videos).
+- Domyślny wzorzec: `{YYYY}/{date}/{name}{ext}`.
+- Podgląd na żywo: przykładowa ścieżka wynikowa dla zaznaczonego pliku.
+- Zapisywane szablony (presety) wzorców.
+- **Licznik ciągły**: nie zeruje się między importami; wartość widoczna i ustawialna w ustawieniach.
+- Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie).
+- Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
+
+### 4.5. Silnik kopiowania z weryfikacją
+Dla każdego pliku:
+1. **Odczyt źródła i suma SHA-1** (osobny odczyt, pominięcie pamięci podręcznej przez `posix_fadvise(DONTNEED)`).
+2. Zapis do `plik.part` w katalogu docelowym, `fsync`.
+3. **Odczyt kopii** z pominięciem pamięci podręcznej, suma SHA-1, porównanie ze sumą źródła.
+4. Zgodne → atomowy `rename` do nazwy docelowej, odtworzenie czasu modyfikacji z karty, `fsync` katalogu.
+5. Niezgodne → jedna ponowna próba całego pliku; dalej niezgodne → błąd pliku, `.part` usunięty, wpis w dzienniku.
+
+Oraz:
+- **Kontrola wolnego miejsca przed pierwszym odczytem** — import się nie zaczyna, jeśli zaznaczenie się nie zmieści.
+- **Alarm o plikach 0-bajtowych** na karcie (zwykle objaw uszkodzonej karty) — ostrzeżenie przed startem.
+- **Kontrola kompletności na koniec**: każdy zaznaczony plik ma zweryfikowaną kopię na miejscu.
+- Pliki kopiowane po kolei (czytnik SD nie zyskuje na równoległości).
+- Postęp: pliki, bajty, szybkość, szacowany czas. „Anuluj” dokańcza bieżący plik.
+- **Wznawianie**: stan zadania i każdego pliku w bazie; po wyjęciu karty lub zamknięciu programu — przy ponownym włożeniu tej samej karty propozycja dokończenia zadania.
+
+### 4.6. Szablon metadanych (sidecar)
+- Opcjonalny szablon: autor, prawa autorskie, słowa kluczowe, miejsce/opis.
+- Zapis **wyłącznie do pliku .xmp obok zdjęcia**, ta sama konwencja nazwy co tryb sidecar w Kadrze. JPEG i MP4 nietknięte.
+- Pole na nazwę sesji jako zmienną w opisie (np. `{session}`).
+
+### 4.7. Dziennik importów i duplikaty
+- Tabela importów: data, źródło (etykieta i UUID woluminu), liczba plików, wynik.
+- Tabela plików: ścieżka na karcie, ścieżka docelowa, rozmiar, SHA-1, data zdjęcia, stan (`pending` / `copied` / `verified` / `uploaded` / `deleted_from_card` / `error`), komunikat błędu.
+- **Szybkie rozpoznanie duplikatu przy skanie karty** bez czytania całych plików: klucz (rozmiar, data z EXIF z ułamkiem sekundy, model aparatu). Pewność daje suma przy kopiowaniu.
+- Duplikat rozpoznawany po treści, nie po nazwie (licznik plików w Lumixie się zeruje).
+- **Jednorazowe zaindeksowanie istniejącej kolekcji** `~/Obrazy` (w tle, z postępem), żeby rozpoznawać zdjęcia zgrane wcześniej innymi programami.
+- Widok dziennika w aplikacji: lista importów, szczegóły, błędy.
+
+### 4.8. Usuwanie z karty — bramka
+Przycisk **„Usuń z karty”** jest aktywny tylko, gdy jednocześnie:
+- wszystkie pliki do usunięcia mają zweryfikowaną kopię (stan `verified` lub dalszy),
+- import zakończył się bez żadnego ostrzeżenia ani błędu,
+- jeśli w ustawieniach włączono „usuwaj dopiero po wysłaniu do Immicha” — pliki mają stan `uploaded`.
+
+Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. W dymku podpowiedź, że karta najlepiej formatować w aparacie.
+Gdy bramka jest zamknięta, przycisk pokazuje powód (np. „2 pliki nie przeszły weryfikacji”).
+
+### 4.9. Immich
+- Ustawienia: adres serwera, klucz API (w keyringu), opcjonalny album docelowy, „wysyłaj automatycznie po imporcie”.
+- Przed wysyłką: sprawdzenie, które pliki serwer już ma (po SHA-1) — tych nie wysyła.
+- Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
+- Kolejka wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu.
+- Postęp w oknie, błędy w dzienniku.
+- **Przed M4: sprawdzić aktualną dokumentację API Immicha** (punkty końcowe sprawdzania i wysyłki, format sumy, pole sidecara) i wersję serwera na NAS-ie.
+
+### 4.10. Po imporcie
+- Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”.
+- Powiadomienie systemowe z podsumowaniem (ile plików, ile pominiętych, ewentualne problemy).
+- Przycisk „Otwórz w Plikach” dla katalogu z importem.
+
+### 4.11. Zmiana nazw plików na dysku
+Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku — niezależnie od tego, czy przyszły przez importer.
+
+**Wybór plików**
+- Katalog (z opcją „z podkatalogami”), zaznaczone pliki przeciągnięte z Plików albo otwarte przez „Otwórz za pomocą”.
+- Filtr typów: zdjęcia, filmy, wszystko.
+
+**Wzorzec**
+- Ten sam silnik i te same tokeny co w imporcie (4.4), więc wzorzec raz ustawiony działa w obu miejscach. Domyślnie zmienia się tylko nazwa pliku; opcja „Uporządkuj też katalogi” pozwala użyć pełnej ścieżki (np. przenieść luźne zdjęcia do układu `{YYYY}/{date}/`).
+- Gotowe presety (wbudowane, nie do usunięcia; użytkownik może dodawać własne):
+  - **Data i godzina** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}`
+  - **Data, sesja, licznik** — `{date}_{session}_{counter}{ext|lower}`
+  - **Do pokazu slajdów (Kdenlive)** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}` z licznikiem „od 1 w katalogu”, 4 cyfry, rozszerzenia małymi literami. Cel: nazwy sortujące się bajt po bajcie zgodnie z czasem wykonania, bo producent `qimage`/`pixbuf` w MLT układa sekwencję obrazów przez `strcmp` po nazwach plików (nie naturalnie, z rozróżnianiem wielkości liter), a Kdenlive filtruje po jednym rozszerzeniu. Preset działa dla mieszanki aparatów (Lumix `P102xxxx.JPG` + iPhone `IMG_xxxx.jpg`), bo porządek bierze z daty EXIF, nie z nazwy aparatu; licznik rozstrzyga serie z tej samej sekundy. W opisie presetu w UI ostrzeżenie: zegary obu aparatów muszą być zgodne; HEIC z iPhone'a trzeba wcześniej wyeksportować do JPEG (Kdenlive go nie wczyta).
+  - **Oryginalna nazwa z aparatu** — przywraca nazwę zapisaną w dzienniku importu (tylko dla plików, które przeszły przez importer).
+- Później (poza wersją 1): korekta czasu dla jednego aparatu (np. „Lumix +00:01:30”), gdy zegary się rozjeżdżają.
+- Dodatkowe tokeny: `{num}` — sama część liczbowa oryginalnej nazwy (np. `1234` z `P1001234.JPG`), `{w}` — dzień tygodnia, `{subsec}` — ułamek sekundy, `{folder}` — nazwa katalogu nadrzędnego, `{exif:Klucz}` — dowolne pole EXIF.
+- Modyfikatory tokenów: wielkie/małe litery, wycinek znaków, wartość domyślna gdy pole puste, np. `{camera|lower}`, `{name|1:4}`, `{session|default:bez-nazwy}`.
+- Licznik w trzech trybach: ciągły (jak w imporcie), od 1 w każdym katalogu, od 1 w każdym dniu; ustawialny start, krok i liczba cyfr.
+- Znajdź i zamień (zwykły tekst lub wyrażenie regularne) jako ostatni etap.
+- Rozszerzenia ujednolicane opcjonalnie do małych liter (`.JPG` → `.jpg`).
+
+**Data wykonania**
+- Kolejność źródeł: EXIF `DateTimeOriginal` → data z kontenera MP4/MOV → data z sidecara .xmp → czas modyfikacji pliku.
+- Pliki, dla których użyto czasu modyfikacji, są wyraźnie oznaczone w podglądzie.
+- Dwa zdjęcia z tą samą sekundą (seria) rozróżniane ułamkiem sekundy, a gdy go brak — przyrostkiem `-1`, `-2`.
+
+**Podgląd i bezpieczeństwo**
+- Tabela „stara nazwa → nowa nazwa” aktualizowana na żywo przy zmianie wzorca; konflikty i pliki bez daty podświetlone, przycisk „Zmień nazwy” nieaktywny, dopóki jest konflikt.
+- Nigdy nie nadpisuje istniejącego pliku.
+- Zmiana dwufazowa (najpierw nazwy tymczasowe, potem docelowe), żeby zamiany typu A→B i B→A działały poprawnie.
+- **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem**: sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. przyszłe RW2 obok JPG).
+- **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów.
+- Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu dokańczana albo cofana — nigdy nie zostaje pół na pół.
+
+**Zgodność z resztą systemu**
+- Kadr: śledzi katalogi monitorem plików, więc zmianę nazwy wyłapie sam (to samo co przeniesienie w Nautilusie).
+- Immich: zmiana nazwy nie zmienia sumy pliku, więc nie powstaje duplikat; zdjęcie wysłane wcześniej zachowuje w Immichu starą nazwę.
+- Dziennik importu (4.7) aktualizuje ścieżki docelowe po zmianie nazwy, żeby rozpoznawanie duplikatów dalej działało.
+
+## 5. Interfejs (szkic)
+
+- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), siatka miniatur z grupami-sesjami po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, przycisk „Importuj”.
+- **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”.
+- **Ekran postępu**: pasek, bieżący plik, szybkość, „Anuluj”.
+- **Ekran podsumowania**: wynik, ostrzeżenia, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
+- **Ustawienia**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
+- **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
+- **Dziennik**: lista importów i zmian nazw, szczegóły.
+
+Makiety (6 ekranów, jasny i ciemny motyw) zrobione i zaakceptowane 2026-10-28.
+
+### 5.1. Spójność wizualna i nowe widżety libadwaita
+
+Zasady obowiązujące przy każdym ekranie (Claude Code sprawdza je w teście każdego kamienia milowego):
+
+1. **Tylko widżety libadwaita i GTK4, zero własnego CSS** poza kolorem akcentu systemu. Żadnych ręcznie rysowanych kontrolek, własnych cieni, gradientów ani własnych czcionek — wygląd ma być nieodróżnialny od aplikacji GNOME Core (Pliki, Loupe, Ustawienia).
+2. **Jeden akcent** — systemowy `accent-color` z AdwStyleManager (użytkownik wybiera w Ustawieniach GNOME). Kolory stanów tylko przez klasy `.success`, `.warning`, `.error`, `.accent` — nigdy hex w kodzie.
+3. **Odstępy z HIG**: 6/12/18/24 px, karty i listy w `.boxed-list`, grupy w `AdwPreferencesGroup` z tytułami, marginesy stron 12–18 px; zawartość główna w `AdwClamp` tam, gdzie jest tekst.
+4. **Ikony wyłącznie symboliczne z motywu Adwaita** (`*-symbolic`), bez emoji i bez własnych kolorowych ikon w UI; w GNOME 51 ikony SVG renderuje GtkSvg, więc symboliczne przebarwiają się poprawnie we wszystkich stanach.
+5. **Ruch**: tylko animacje wbudowane w libadwaita (przejścia AdwNavigationView, AdwDialog, toasty). Libadwaita 1.9+ samo respektuje `prefers-reduced-motion`; nie dodawać własnych animacji.
+6. **Adaptacyjność** przez `AdwBreakpoint`: przy wąskim oknie boczny panel staje się stroną (tryb `page` w AdwSidebar), panel importu staje się `AdwBottomSheet`, nagłówki się zwijają. Minimum 360 px szerokości.
+7. **Tekst**: zdania bez kropki w etykietach, pełne zdania w opisach; polski przez gettext w konwencji zespołu GNOME.
+
+Widżety z najnowszych wydań, które mają być użyte (zamiast składania z GtkBox/GtkListBox):
+
+| Element programu | Widżet | Od wersji |
+|---|---|---|
+| Boczny panel źródeł (karty, katalogi, miejsce docelowe) z sekcjami, licznikami w sufiksie i upuszczaniem katalogu z Plików na listę | `AdwSidebar` (`mode` page przy wąskim oknie, `prefix`/`suffix`) | 1.9 / 1.10 |
+| Przełącznik Import · Zmień nazwy · Dziennik w pasku nagłówka | `AdwInlineViewSwitcher` + `AdwViewStack` | 1.7 |
+| Pasek nagłówka i dolny pasek z przyciskiem „Importuj” | `AdwToolbarView` (styl `raised` dla dolnego paska) | 1.4 |
+| Panel importu i tryb „Zmień nazwy” (ustawienia obok treści) | `AdwOverlaySplitView`; przy wąskim oknie `AdwBottomSheet` | 1.4 / 1.6 |
+| Presety wzorca, tryby licznika, filtr typów | `AdwToggleGroup` | 1.7 |
+| Podpowiedzi nazw sesji („Ostatnie: …”) | `AdwWrapBox` z przyciskami `.pill` | 1.7 |
+| Ustawienia, lista presetów związana z modelem | `AdwPreferencesDialog`, `AdwPreferencesGroup::bind_model` | 1.5 / 1.8 |
+| Skanowanie karty, liczenie sum | `AdwSpinner` / `AdwSpinnerPaintable` w pasku stanu, nie modalne | 1.6 |
+| Potwierdzenie usunięcia z karty, konflikt nazw | `AdwAlertDialog` z przyciskiem `destructive` | 1.5 |
+| „Cofnij” po zmianie nazw i po imporcie | `AdwToast` z akcją | 1.0 |
+| Stany plików w tabeli (zweryfikowany/ostrzeżenie/błąd) → klasy CSS | `AdwCssClassBinding` (za flagą `v1_10`; na 1.9 ręczne `add_css_class`) | 1.10 |
+| Skróty klawiszowe | `AdwShortcutsDialog` ładowany automatycznie z `shortcuts-dialog.ui` | 1.8 |
+| Przycisk w liście („Zmień katalog…”, „Zaindeksuj kolekcję”) | `AdwButtonRow` | 1.6 |
+| Okno „O programie” | `AdwAboutDialog` (z `other-apps-title` → Kadr, gpxfoto, gpxfilm, openExpress) | 1.5 / 1.10 |
+| Siatka miniatur | `GtkGridView` z `GtkSignalListItemFactory` (recykling widżetów; 1000 zdjęć bez zacięć) + `AdwBin` z overlay na znacznik zaznaczenia | GTK4 |
+
+Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `GtkShortcutsWindow` (przestarzałe od 1.8), `AdwEnumListModel` (przestarzałe od 1.10, jest `GtkEnumList`), osobnych plików `style-dark.css` (zamiast tego media queries, ale i tak nie mamy własnego CSS).
+
+**Zasada wyglądu: ładnie, ale bez przytłaczania.** Czysta libadwaita bez własnego stylowania. Na ekranie głównym tylko: źródła, miniatury w sesjach, nazwa sesji i jeden przycisk „Importuj”; pasek nagłówka bez dodatkowych przycisków. Panel importu pokazuje tylko to, co zmienia się przy konkretnym imporcie (katalog, wzorzec, nazwy sesji, Immich, wysunięcie); reszta (szablon .xmp, osobny wzorzec dla filmów, lista tokenów, licznik, znajdź i zamień) w ustawieniach lub pod „Więcej opcji”. Domyślne wartości tak dobrane, żeby zwykły import nie wymagał dotykania niczego poza nazwą sesji. Ostrzeżenia tylko wtedy, gdy naprawdę coś jest nie tak.
+
+## 6. Kamienie milowe
+
+Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
+
+### M1 — okno i podgląd karty
+1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext, CLAUDE.md wykluczony przez `.git/info/exclude`).
+2. Wykrywanie nośnika z `DCIM/` przez GIO, lista źródeł, „Wybierz katalog…”.
+3. Skan karty: lista plików, daty z EXIF / MP4.
+4. Siatka miniatur z podglądów osadzonych i pierwszej klatki filmu.
+5. Grupowanie w sesje po przerwach, zaznaczanie, pasek wolnego miejsca.
+
+**Test:** włożenie karty z Lumixa otwiera okno, miniatury i grupy pokazują się w kilka sekund, interfejs płynny. Przegląd wyglądu wg 5.1: AdwSidebar z sekcjami, AdwInlineViewSwitcher, zero własnego CSS, zwężenie okna do 360 px nie psuje układu.
+
+### M2 — silnik kopiowania
+1. Wzorzec ścieżki z tokenami, podgląd na żywo, presety, licznik ciągły. Silnik wzorców od początku jako osobny moduł, niezależny od importu (użyje go M6).
+2. Kopiowanie z weryfikacją (4.5 pkt 1–5), zachowanie czasu modyfikacji.
+3. Kontrola miejsca, alarm 0-bajtowy, kontrola kompletności, kolizje nazw.
+4. Postęp, anulowanie, wznawianie po wyjęciu karty.
+5. Nazwa sesji z podpowiedziami, szablon metadanych do .xmp.
+
+**Test:** import karty; `sha1sum` kopii zgodny z kartą; czasy modyfikacji zachowane; wyjęcie karty w połowie i wznowienie kończą import poprawnie. Przegląd wyglądu wg 5.1.
+
+### M3 — dziennik i duplikaty
+1. Tabele importów i plików, stany plików.
+2. Szybkie rozpoznawanie duplikatów przy skanie, wyszarzenie w podglądzie.
+3. Indeksowanie istniejącej kolekcji `~/Obrazy` w tle.
+4. Widok dziennika.
+
+**Test:** ponowne włożenie tej samej karty — wszystko wyszarzone; zdjęcia zgrane wcześniej digiKamem też rozpoznane. Przegląd wyglądu wg 5.1.
+
+### M4 — Immich
+1. Ustawienia serwera, klucz w keyringu, test połączenia.
+2. Sprawdzanie, co serwer już ma; wysyłka z kolejką wznawialną.
+3. Sidecar .xmp w wysyłce, album docelowy.
+
+**Test:** import + wysyłka; ponowna wysyłka niczego nie dubluje; w Immichu ani jednego duplikatu względem wcześniejszych wysyłek przez immich-cli. Przegląd wyglądu wg 5.1.
+
+### M5 — karta po imporcie i automatyzacja
+1. Bramka i „Usuń z karty”.
+2. „Wysuń kartę”, opcja automatycznego wysuwania.
+3. Powiadomienia, wpis `x-content/image-dcf` w `.desktop` i uruchamianie z argumentem, automatyczny import po włożeniu karty.
+
+**Test:** bramka blokuje usuwanie przy jakimkolwiek błędzie; usunięte są tylko pliki z tego importu; Lumix czyta kartę bez problemu. Przegląd wyglądu wg 5.1.
+
+### M6 — zmiana nazw plików na dysku
+1. Wydzielenie silnika wzorców z M2 jako wspólnego modułu; dodatkowe tokeny, modyfikatory, tryby licznika, znajdź i zamień.
+2. Tryb „Zmień nazwy”: wybór plików/katalogu, odczyt dat, tabela podglądu z konfliktami.
+3. Zmiana dwufazowa z plikami towarzyszącymi, zapis w bazie, dokończenie lub cofnięcie przerwanej operacji.
+4. „Cofnij”, dziennik zmian nazw, aktualizacja ścieżek w dzienniku importu.
+5. Opcja „Uporządkuj też katalogi”, otwieranie plików z Plików.
+
+**Test:** zmiana nazw katalogu z kilkuset zdjęciami na `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}` — nazwy zgodne z datą wykonania, sidecary .xmp przemianowane razem, Kadr pokazuje zdjęcia pod nowymi nazwami, „Cofnij” przywraca wszystko; sumy plików przed i po identyczne. Przegląd wyglądu wg 5.1.
+
+### M7 — wydanie
+1. Ikona (runda propozycji jak przy Kadrze).
+2. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service.
+3. Metainfo, zrzuty ekranu, README.
+4. Polskie tłumaczenie.
+5. Pierwsze wydanie.
+
+## 7. Zasady repozytorium
+
+- Repozytorium lokalnie w `~/Dokumenty/dev/moje/harvest`.
+- Kod, commity, README, metainfo, teksty UI — po angielsku; `docs/` po polsku.
+- W repozytorium żadnych śladów AI; CLAUDE.md wykluczony przez `.git/info/exclude`.
+- Commity podpisane, bez dopisków Co-Authored-By.
+
+## 8. Decyzje
+
+| # | Decyzja |
+|---|---|
+| D1 | Osobna aplikacja, niezależna od Kadru; Kadr widzi nowe zdjęcia w `~/Obrazy`. |
+| D2 | Plik nigdy nie jest modyfikowany (bajt w bajt). |
+| D3 | Konfigurowalny wzorzec ścieżki z tokenami. |
+| D4 | Pomijanie duplikatów po treści, weryfikacja kopii, wysyłka do Immicha. |
+| D5 | Opcja usuwania z karty, tylko za bramką bezpieczeństwa; nigdy formatowanie. |
+| D6 | Z przeglądu innych programów: niezależna weryfikacja, alarm 0-bajtowy, kontrola kompletności, bramka usuwania, wznawianie, kontrola miejsca (narzędzia filmowe); sesje po przerwach w czasie i nazwy sesji z podpowiedziami (Rapid Photo Downloader); wyszarzanie już zaimportowanych (Lightroom); automatyczny import po włożeniu karty (Photo Mechanic); licznik ciągły (Capture One); druga kopia — później. |
+| D7 | Szablon metadanych zapisywany tylko do .xmp obok zdjęcia. |
+| D8 | Bez autoobrotu, konwersji DNG, raportów MHL i synchronizacji RAW+JPEG. |
+| D9 | Filmy MP4/MOV importowane tym samym wzorcem, data z kontenera z przeliczeniem z UTC. |
+| D10 | Wersja 1 tylko czytnik kart i katalogi; USB/PTP później. |
+| D11 | Nazwa **Harvest** (`me.bojanowski.Harvest`), wybrana 2026-10-28 z drugiej rundy propozycji; sprawdzona — brak kolizji na Flathubie i wśród importerów zdjęć. Ikona: motyw zbiorów (np. snop/kłos w ramce zdjęcia), paleta GNOME. |
+| D12 | Rozbudowany moduł zmiany nazw także dla plików już na dysku (np. według daty wykonania), na wspólnym silniku wzorców z importem; podgląd, pliki towarzyszące, cofanie. Osobny kamień milowy M6, wydanie przesunięte na M7. |
+| D13 | Wbudowany preset „Do pokazu slajdów (Kdenlive)”: `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}`, licznik od 1 w katalogu — żeby sekwencja obrazów w MLT (sortowanie `strcmp`) szła w kolejności wykonania także przy zdjęciach z kilku aparatów. |
