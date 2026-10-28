@@ -20,7 +20,11 @@ mod imp {
         #[template_child]
         pub window_title: TemplateChild<adw::WindowTitle>,
         #[template_child]
+        pub sidebar_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
         pub view_stack: TemplateChild<adw::ViewStack>,
+        #[template_child]
+        pub split_view: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
         pub sidebar: TemplateChild<adw::Sidebar>,
         #[template_child]
@@ -56,6 +60,11 @@ mod imp {
             });
             klass.install_action_async("win.choose-destination", None, |window, _, _| async move {
                 window.choose_destination().await;
+            });
+            // Enabled while the button is shown.
+            klass.install_action("win.toggle-sidebar", None, |window, _, _| {
+                let button = &window.imp().sidebar_button;
+                button.set_active(!button.is_active());
             });
         }
 

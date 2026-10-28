@@ -35,6 +35,10 @@ impl HarvestWindow {
             self,
             move |sidebar, index| {
                 let imp = window.imp();
+                // Over the content, the sidebar goes once a choice is made.
+                if imp.split_view.is_collapsed() {
+                    imp.split_view.set_show_sidebar(false);
+                }
                 let action = match sidebar.item(index) {
                     Some(item) if item == *imp.choose_folder_item => "win.choose-folder",
                     Some(item) if item == *imp.destination_item => "win.choose-destination",
@@ -45,6 +49,22 @@ impl HarvestWindow {
                 }
             }
         ));
+
+        imp.split_view.connect_collapsed_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.update_sidebar_button()
+        ));
+        imp.view_stack
+            .connect_visible_child_name_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| {
+                    window.update_sidebar_button();
+                    window.update_content();
+                }
+            ));
+        self.update_sidebar_button();
 
         // The sidebar selects its first item, "Choose Folder…", when built.
         imp.sidebar.set_selected(gtk::INVALID_LIST_POSITION);
@@ -82,6 +102,16 @@ impl HarvestWindow {
             move |event| window.volume_event(event)
         ));
         imp.watcher.replace(Some(watcher));
+    }
+
+    /// The button that shows the sidebar is there when the sidebar is
+    /// hidden, on the Import view only.
+    fn update_sidebar_button(&self) {
+        let imp = self.imp();
+        let shown = imp.split_view.is_collapsed()
+            && imp.view_stack.visible_child_name().as_deref() == Some("import");
+        imp.sidebar_button.set_visible(shown);
+        self.action_set_enabled("win.toggle-sidebar", shown);
     }
 
     fn volume_event(&self, event: Event) {
@@ -224,9 +254,14 @@ impl HarvestWindow {
         }
     }
 
-    /// Shows the source of the selected item, or the empty state.
+    /// Shows the source of the selected item, or the empty state. The
+    /// window is named after the source on the Import view only.
     fn update_content(&self) {
         let imp = self.imp();
+        if imp.view_stack.visible_child_name().as_deref() != Some("import") {
+            imp.window_title.set_title("Harvest");
+            return;
+        }
         if !imp.ready.get() {
             return;
         }

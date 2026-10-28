@@ -18,12 +18,23 @@
     <property name="title">Harvest</property>
     <property name="width-request">360</property>
     <property name="height-request">294</property>
-    <!-- The labels of the view switcher do not fit next to the title in a
-         narrow window: icons only. -->
+    <!-- Below 900 px the sidebar hides behind a button of the header bar
+         (docs/makiety/README.md). One breakpoint applies at a time, so the
+         narrower one repeats the setter. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 900sp</condition>
+        <setter object="split_view" property="collapsed">True</setter>
+      </object>
+    </child>
+    <!-- The view switcher and the title do not both fit in the header bar
+         of a narrow window: the switcher goes to the bottom. -->
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 600sp</condition>
-        <setter object="view_switcher" property="display-mode">icons</setter>
+        <setter object="split_view" property="collapsed">True</setter>
+        <setter object="view_switcher" property="visible">False</setter>
+        <setter object="switcher_bar" property="reveal">True</setter>
       </object>
     </child>
     <property name="content">
@@ -32,6 +43,16 @@
           <object class="AdwToolbarView">
             <child type="top">
               <object class="AdwHeaderBar">
+                <!-- Shown only on the Import view, when the sidebar is
+                     hidden (window/sidebar.rs). -->
+                <child type="start">
+                  <object class="GtkToggleButton" id="sidebar_button">
+                    <property name="icon-name">sidebar-show-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Show Sidebar</property>
+                    <property name="visible">False</property>
+                    <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
+                  </object>
+                </child>
                 <child type="start">
                   <object class="GtkMenuButton">
                     <property name="icon-name">open-menu-symbolic</property>
@@ -52,6 +73,11 @@
                 </property>
               </object>
             </child>
+            <child type="bottom">
+              <object class="AdwViewSwitcherBar" id="switcher_bar">
+                <property name="stack">view_stack</property>
+              </object>
+            </child>
             <property name="content">
               <object class="AdwViewStack" id="view_stack">
                 <child>
@@ -60,7 +86,7 @@
                     <property name="title" translatable="yes">Import</property>
                     <property name="icon-name">media-flash-symbolic</property>
                     <property name="child">
-                      <object class="AdwOverlaySplitView">
+                      <object class="AdwOverlaySplitView" id="split_view">
                         <property name="sidebar">
                           <!-- The sources, then the destination. "Choose Folder…"
                                and the destination act as buttons: the selection

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 18:01+0100\n"
+"POT-Creation-Date: 2026-10-28 20:55+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -24,7 +24,7 @@ msgid "Harvest"
 msgstr "Harvest"
 
 #: data/me.bojanowski.Harvest.desktop.in:3
-#: data/me.bojanowski.Harvest.metainfo.xml.in:7 src/application.rs:67
+#: data/me.bojanowski.Harvest.metainfo.xml.in:7 src/application.rs:68
 msgid "Import photos and videos from camera cards"
 msgstr "Importowanie zdjęć i filmów z kart pamięci aparatu"
 
@@ -67,15 +67,15 @@ msgstr ""
 "jakie zapisał aparat."
 
 #. Translators: your name and email, one translator per line.
-#: src/application.rs:71
+#: src/application.rs:72
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
 
-#: src/application.rs:76
+#: src/application.rs:77
 msgid "Browse and organize your photos"
 msgstr "Przeglądanie i porządkowanie zdjęć"
 
-#: src/application.rs:81
+#: src/application.rs:82
 msgid "Other Apps by the Author"
 msgstr "Inne programy autora"
 
@@ -91,51 +91,56 @@ msgstr "Wybranie katalogu do importu"
 
 #: src/ui/shortcuts-dialog.ui:18
 msgctxt "shortcut window"
+msgid "Show Sidebar"
+msgstr "Wyświetlenie panelu bocznego"
+
+#: src/ui/shortcuts-dialog.ui:24
+msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: src/ui/shortcuts-dialog.ui:24
+#: src/ui/shortcuts-dialog.ui:30
 msgctxt "shortcut window"
 msgid "Close Window"
 msgstr "Zamknięcie okna"
 
-#: src/ui/shortcuts-dialog.ui:30
+#: src/ui/shortcuts-dialog.ui:36
 msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zakończenie działania"
 
-#: src/ui/window/sidebar.rs:250
+#: src/ui/window/sidebar.rs:284
 msgid "Choose Folder"
 msgstr "Wybór katalogu"
 
-#: src/ui/window/sidebar.rs:268
+#: src/ui/window/sidebar.rs:298
 msgid "Cannot import from this location"
 msgstr "Nie można importować z tego położenia"
 
-#: src/ui/window/sidebar.rs:300
+#: src/ui/window/sidebar.rs:337
 msgid "Only folders can be imported from"
 msgstr "Można importować tylko z katalogów"
 
-#: src/ui/window/sidebar.rs:305
+#: src/ui/window/sidebar.rs:342
 msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
-#: src/ui/window/sidebar.rs:319
+#: src/ui/window/sidebar.rs:356
 msgid "Cannot import to this location"
 msgstr "Nie można importować do tego położenia"
 
-#: src/ui/window/sidebar.rs:343
+#: src/ui/window/sidebar.rs:380
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:418
+#: src/ui/window/sidebar.rs:455
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · {free} wolne"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:423
+#: src/ui/window/sidebar.rs:460
 #, rust-format
 msgid "{free} free"
 msgstr "{free} wolne"
@@ -148,47 +153,51 @@ msgstr "_Skróty klawiszowe"
 msgid "_About Harvest"
 msgstr "_O programie"
 
-#: src/ui/window.ui:40
+#: src/ui/window.ui:51
+msgid "Show Sidebar"
+msgstr "Wyświetl panel boczny"
+
+#: src/ui/window.ui:61
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:60
+#: src/ui/window.ui:86
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:71
+#: src/ui/window.ui:97
 msgid "Cards and Cameras"
 msgstr "Karty i aparaty"
 
-#: src/ui/window.ui:74
+#: src/ui/window.ui:100
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:83
+#: src/ui/window.ui:109
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
-#: src/ui/window.ui:113
+#: src/ui/window.ui:139
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę z aparatu"
 
-#: src/ui/window.ui:114
+#: src/ui/window.ui:140
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:117
+#: src/ui/window.ui:143
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
-#: src/ui/window.ui:149
+#: src/ui/window.ui:175
 msgid "Rename"
 msgstr "Zmień nazwy"
 
-#: src/ui/window.ui:154
+#: src/ui/window.ui:180
 msgid "Rename Files"
 msgstr "Zmiana nazw plików"
 
-#: src/ui/window.ui:155
+#: src/ui/window.ui:181
 msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
@@ -196,14 +205,14 @@ msgstr ""
 "Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
-#: src/ui/window.ui:163
+#: src/ui/window.ui:189
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:168
+#: src/ui/window.ui:194
 msgid "No Imports Yet"
 msgstr "Brak importów"
 
-#: src/ui/window.ui:169
+#: src/ui/window.ui:195
 msgid "Imports and renamed files will appear here."
 msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

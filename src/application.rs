@@ -56,6 +56,7 @@ fn setup_actions(app: &adw::Application) {
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
     app.set_accels_for_action("win.choose-folder", &["<Control>o"]);
+    app.set_accels_for_action("win.toggle-sidebar", &["F9"]);
 }
 
 fn show_about(app: &adw::Application) {
