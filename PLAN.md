@@ -125,6 +125,10 @@ Gdy bramka jest zamknięta, przycisk pokazuje powód (np. „2 pliki nie przesz�
 - Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
 - Kolejka wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu.
 - Postęp w oknie, błędy w dzienniku.
+- Wysyłane są wyłącznie pliki w stanie `verified`. Ustawienie „wysyłaj automatycznie po imporcie” oznacza: po weryfikacji kopii (D28).
+- Wysyłka idzie z kopii w katalogu docelowym, nie z karty; kartę można wyjąć po zakończeniu importu. Sidecar .xmp brany jest z tego samego katalogu.
+- Gdy serwer jest niedostępny przy imporcie: import kończy się normalnie, pliki zostają w kolejce w stanie `verified`, podsumowanie importu podaje, ile plików czeka na wysyłkę. Wysyłka rusza przy następnym uruchomieniu programu albo po ręcznym „Wyślij teraz”. Błąd trafia do dziennika.
+- Przy włączonym „usuwaj dopiero po wysłaniu do Immicha” pliki niewysłane nie przechodzą bramki usuwania i zostają na karcie.
 - **Przed M4: sprawdzić aktualną dokumentację API Immicha** (punkty końcowe sprawdzania i wysyłki, format sumy, pole sidecara) i wersję serwera na NAS-ie.
 
 ### 4.10. Po imporcie
