@@ -17,4 +17,6 @@ their newer widgets.
 ## License
 
 The program is licensed under the GNU General Public License, version 3 or
-later (GPL-3.0-or-later).
+later (GPL-3.0-or-later). The application icons in `data/icons/` are licensed
+under the Creative Commons Attribution-ShareAlike 4.0 International license
+(CC-BY-SA-4.0).

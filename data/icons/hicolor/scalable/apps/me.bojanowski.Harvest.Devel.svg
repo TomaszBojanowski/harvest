@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Harvest application icon. Copyright 2026 Tomasz Bojanowski. SPDX-License-Identifier: CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<path fill="#3d3846" d="M34,14 H82 L102,34 V110 a8,8 0 0 1 -8,8 H34 a8,8 0 0 1 -8,-8 V22 a8,8 0 0 1 8,-8 z"/>
+<clipPath id="b"><path d="M34,10 H82 L102,30 V106 a8,8 0 0 1 -8,8 H34 a8,8 0 0 1 -8,-8 V18 a8,8 0 0 1 8,-8 z"/></clipPath>
+<g clip-path="url(#b)">
+<rect x="20" y="4" width="90" height="116" fill="#f5c211"/>
+<path fill="#3d3846" d="M-200,120 L-84,4 H-74 L-190,120 z"/>
+<path fill="#3d3846" d="M-180,120 L-64,4 H-54 L-170,120 z"/>
+<path fill="#3d3846" d="M-160,120 L-44,4 H-34 L-150,120 z"/>
+<path fill="#3d3846" d="M-140,120 L-24,4 H-14 L-130,120 z"/>
+<path fill="#3d3846" d="M-120,120 L-4,4 H6 L-110,120 z"/>
+<path fill="#3d3846" d="M-100,120 L16,4 H26 L-90,120 z"/>
+<path fill="#3d3846" d="M-80,120 L36,4 H46 L-70,120 z"/>
+<path fill="#3d3846" d="M-60,120 L56,4 H66 L-50,120 z"/>
+<path fill="#3d3846" d="M-40,120 L76,4 H86 L-30,120 z"/>
+<path fill="#3d3846" d="M-20,120 L96,4 H106 L-10,120 z"/>
+<path fill="#3d3846" d="M0,120 L116,4 H126 L10,120 z"/>
+<path fill="#3d3846" d="M20,120 L136,4 H146 L30,120 z"/>
+<path fill="#3d3846" d="M40,120 L156,4 H166 L50,120 z"/>
+<path fill="#3d3846" d="M60,120 L176,4 H186 L70,120 z"/>
+<path fill="#3d3846" d="M80,120 L196,4 H206 L90,120 z"/>
+<path fill="#3d3846" d="M100,120 L216,4 H226 L110,120 z"/>
+<path fill="#3d3846" d="M120,120 L236,4 H246 L130,120 z"/>
+<path fill="#3d3846" d="M140,120 L256,4 H266 L150,120 z"/>
+<path fill="#3d3846" d="M160,120 L276,4 H286 L170,120 z"/>
+<path fill="#3d3846" d="M180,120 L296,4 H306 L190,120 z"/>
+<path fill="#3d3846" d="M200,120 L316,4 H326 L210,120 z"/>
+<path fill="#3d3846" d="M220,120 L336,4 H346 L230,120 z"/>
+<rect x="20" y="4" width="90" height="34" fill="#5e5c64"/>
+</g>
+<rect x="35.0" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="43.5" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="52.0" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="60.5" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="69.0" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="77.5" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="26" y="44" width="4" height="12" fill="#3d3846"/>
+<rect x="34" y="43" width="60" height="62" rx="6" fill="#f6f5f4"/>
+<clipPath id="p"><rect x="38" y="47" width="52" height="54" rx="3"/></clipPath>
+<g clip-path="url(#p)">
+<rect x="38" y="47" width="52" height="54" fill="#99c1f1"/>
+<circle cx="74.4" cy="63.2" r="7.280000000000001" fill="#f9f06b"/>
+<path fill="#f5c211" d="M38,80.47999999999999 Q53.6,70.76 70.24000000000001,79.4 T90,77.24000000000001 V101 H38 z"/>
+<path fill="#e5a50a" d="M38,90.2 Q58.8,81.56 90,91.28 V101 H38 z"/>
+</g>
+</svg>

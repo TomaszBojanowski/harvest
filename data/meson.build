@@ -40,13 +40,13 @@ if appstreamcli.found()
   )
 endif
 
-# Until the icon of M7 there is one icon for both profiles, installed under
-# the ID of each.
+# The development icon, with stripes, is installed under its own ID; the
+# symbolic icon is the same for both profiles, under the ID of each. The
+# icon cache is refreshed after installing (gnome.post_install).
 icons_dir = datadir / 'icons' / 'hicolor'
 install_data(
-  'icons/hicolor/scalable/apps/@0@.svg'.format(base_id),
+  'icons/hicolor/scalable/apps/@0@.svg'.format(app_id),
   install_dir: icons_dir / 'scalable' / 'apps',
-  rename: '@0@.svg'.format(app_id),
 )
 install_data(
   'icons/hicolor/symbolic/apps/@0@-symbolic.svg'.format(base_id),
