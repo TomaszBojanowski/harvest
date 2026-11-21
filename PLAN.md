@@ -224,9 +224,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1 kroki 1–4 (szkielet, karty i katalogi, skan z datami, miniatury); ikony aplikacji (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8); decyzje w `docs/DECYZJE.md`.
-- **W toku:** przejście przez aplikację w testach (`tour`) z kartą testową.
-- **Następne:** M1 krok 5 — sesje, zaznaczanie, klawiatura, pasek zaznaczenia i wolnego miejsca; potem czyszczenie pamięci podręcznej miniatur nieużywanych od 30 dni.
+- **Zrobione:** M1 kroki 1–4; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno (§8); decyzje w `docs/DECYZJE.md`.
+- **W toku:** M1 krok 5 — sesje, zaznaczanie, klawiatura, pasek zaznaczenia i wolnego miejsca.
+- **Następne:** czyszczenie pamięci podręcznej miniatur nieużywanych od 30 dni.
 - **Później:** M2–M7.
 
 ### M1 — okno i podgląd karty
@@ -241,7 +241,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 ### M2 — silnik kopiowania
 1. Wzorzec ścieżki z tokenami, podgląd na żywo, presety, licznik ciągły. Silnik wzorców od początku jako osobny moduł, niezależny od importu (użyje go M6).
 2. Kopiowanie z weryfikacją (4.5 pkt 1–5), zachowanie czasu modyfikacji.
-3. Kontrola miejsca, alarm 0-bajtowy, kontrola kompletności, kolizje nazw.
+3. Kontrola miejsca, alarm 0-bajtowy, kontrola kompletności, kolizje nazw. Nieistniejący katalog docelowy powstaje przy imporcie; odczyt jego wolnego miejsca nie daje ostrzeżenia GLib.
 4. Postęp, anulowanie, wznawianie po wyjęciu karty.
 5. Nazwa sesji z podpowiedziami, szablon metadanych do .xmp.
 
@@ -249,7 +249,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 ### M3 — dziennik i duplikaty
 1. Tabele importów i plików, stany plików.
-2. Szybkie rozpoznawanie duplikatów przy skanie, wyszarzenie w podglądzie.
+2. Szybkie rozpoznawanie duplikatów przy skanie, wyszarzenie w podglądzie, odróżnione od przygaszenia odznaczonych ujęć (D20).
 3. Indeksowanie istniejącej kolekcji `~/Obrazy` w tle.
 4. Widok dziennika.
 
