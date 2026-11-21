@@ -15,6 +15,12 @@
         </child>
         <child>
           <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Refresh the Folder</property>
+            <property name="action-name">win.refresh</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
             <property name="title" translatable="yes" context="shortcut window">Show Sidebar</property>
             <property name="action-name">win.toggle-sidebar</property>
           </object>

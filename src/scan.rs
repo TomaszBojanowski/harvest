@@ -52,7 +52,12 @@ pub struct MediaFile {
     pub name: String,
     pub kind: Kind,
     pub size: u64,
+    /// The time it was modified, in nanoseconds since 1970: with the path
+    /// and size, the key of its thumbnail.
+    pub mtime_ns: i128,
     pub taken: Option<Taken>,
+    /// Of a video, in seconds.
+    pub duration: Option<f64>,
 }
 
 #[derive(Debug, Default)]
@@ -119,12 +124,17 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
         if stop.load(Ordering::Relaxed) {
             return;
         }
-        let taken = time_of(&found, &zone);
+        let header = (found.kind == Kind::Video)
+            .then(|| movie_header(&found.path))
+            .flatten();
+        let taken = time_of(&found, header.as_ref(), &zone);
         files.push(MediaFile {
+            duration: header.and_then(|h| h.duration),
             name: display_name(&found.path, root),
             path: found.path,
             kind: found.kind,
             size: found.size,
+            mtime_ns: found.modified.map_or(0, nanos_since_epoch),
             taken,
         });
         if reported.elapsed() >= PROGRESS_EVERY {
@@ -263,16 +273,23 @@ fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
     Ok(listing)
 }
 
-fn time_of(found: &Found, zone: &glib::TimeZone) -> Option<Taken> {
+fn time_of(
+    found: &Found,
+    header: Option<&mp4::MovieHeader>,
+    zone: &glib::TimeZone,
+) -> Option<Taken> {
     let own = match found.kind {
         Kind::Photo | Kind::Raw => metadata::date_taken(&found.path).map(|time| Taken {
             time,
             source: DateSource::Exif,
         }),
-        Kind::Video => video_time(&found.path, zone).map(|time| Taken {
-            time,
-            source: DateSource::Video,
-        }),
+        Kind::Video => header
+            .and_then(|h| h.created)
+            .and_then(|secs| LocalTime::from_unix(secs, zone))
+            .map(|time| Taken {
+                time,
+                source: DateSource::Video,
+            }),
     };
     own.or_else(|| {
         let modified = found.modified?;
@@ -287,10 +304,16 @@ fn time_of(found: &Found, zone: &glib::TimeZone) -> Option<Taken> {
     })
 }
 
-fn video_time(path: &Path, zone: &glib::TimeZone) -> Option<LocalTime> {
+fn movie_header(path: &Path) -> Option<mp4::MovieHeader> {
     let mut file = metadata::head::open(path).ok()?;
-    let secs = mp4::creation_time(&mut file).ok()??;
-    LocalTime::from_unix(secs, zone)
+    mp4::movie_header(&mut file).ok()?
+}
+
+fn nanos_since_epoch(time: SystemTime) -> i128 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_nanos() as i128,
+        Err(e) => -(e.duration().as_nanos() as i128),
+    }
 }
 
 /// `103_PANA/P1034126.JPG` for a file in `root/103_PANA`.
@@ -419,13 +442,14 @@ mod tests {
         let path = dir.file("P1034609.MP4", &moov);
 
         let zone = glib::TimeZone::from_identifier(Some("Europe/Warsaw")).unwrap();
+        let header = movie_header(&path);
         let found = Found {
             path,
             kind: Kind::Video,
             size: 0,
             modified: None,
         };
-        let taken = time_of(&found, &zone).unwrap();
+        let taken = time_of(&found, header.as_ref(), &zone).unwrap();
         assert_eq!(taken.source, DateSource::Video);
         assert_eq!(taken.time.iso(), "2026-10-09 11:37:13");
     }

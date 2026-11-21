@@ -1,0 +1,97 @@
+//! The first frame of a video, through GStreamer: a `playbin` without
+//! sound, paused on its first frame, which `convert-sample` hands over as
+//! RGBA at the width of a thumbnail (as Totem's thumbnailer does).
+
+use std::path::Path;
+use std::sync::OnceLock;
+
+use gstreamer as gst;
+use gstreamer::prelude::*;
+use image::{DynamicImage, RgbImage};
+
+use super::{THUMB_SIZE, ThumbError};
+
+/// A video whose first frame takes longer is given up.
+const TIMEOUT_SECONDS: u64 = 10;
+
+fn init() -> Result<(), ThumbError> {
+    static INIT: OnceLock<Result<(), String>> = OnceLock::new();
+    INIT.get_or_init(|| gst::init().map_err(|e| e.to_string()))
+        .clone()
+        .map_err(ThumbError::Video)
+}
+
+fn video_error(e: impl std::fmt::Display) -> ThumbError {
+    ThumbError::Video(e.to_string())
+}
+
+pub fn first_frame(path: &Path) -> Result<DynamicImage, ThumbError> {
+    init()?;
+    let uri = gst::glib::filename_to_uri(path, None).map_err(video_error)?;
+    let playbin = gst::ElementFactory::make("playbin")
+        .property("uri", uri.as_str())
+        .property(
+            "video-sink",
+            gst::ElementFactory::make("fakesink")
+                .build()
+                .map_err(video_error)?,
+        )
+        .build()
+        .map_err(video_error)?;
+    // The picture only: no sound, no subtitles to decode.
+    playbin.set_property_from_str("flags", "video");
+    let frame = paused_frame(&playbin);
+    let _ = playbin.set_state(gst::State::Null);
+    frame
+}
+
+fn paused_frame(playbin: &gst::Element) -> Result<DynamicImage, ThumbError> {
+    playbin.set_state(gst::State::Paused).map_err(video_error)?;
+    let bus = playbin.bus().ok_or_else(|| video_error("no bus"))?;
+    let message = bus.timed_pop_filtered(
+        gst::ClockTime::from_seconds(TIMEOUT_SECONDS),
+        &[gst::MessageType::AsyncDone, gst::MessageType::Error],
+    );
+    match message.as_ref().map(|m| m.view()) {
+        Some(gst::MessageView::AsyncDone(_)) => {}
+        Some(gst::MessageView::Error(e)) => return Err(video_error(e.error())),
+        _ => return Err(video_error("no frame in time")),
+    }
+
+    let caps = gst::Caps::builder("video/x-raw")
+        .field("format", "RGBA")
+        .field("width", THUMB_SIZE as i32)
+        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+        .build();
+    let sample = playbin
+        .emit_by_name::<Option<gst::Sample>>("convert-sample", &[&caps])
+        .ok_or_else(|| video_error("cannot convert the frame"))?;
+    let structure = sample
+        .caps()
+        .and_then(|c| c.structure(0).map(|s| s.to_owned()))
+        .ok_or_else(|| video_error("a frame without caps"))?;
+    let width = structure.get::<i32>("width").map_err(video_error)?;
+    let height = structure.get::<i32>("height").map_err(video_error)?;
+    let (width, height) = (
+        u32::try_from(width).map_err(video_error)?,
+        u32::try_from(height).map_err(video_error)?,
+    );
+    let buffer = sample
+        .buffer()
+        .ok_or_else(|| video_error("a frame without data"))?;
+    let map = buffer.map_readable().map_err(video_error)?;
+    // RGBA rows have no padding.
+    let pixels = width as usize * height as usize;
+    if map.len() < pixels * 4 {
+        return Err(video_error("a frame too short"));
+    }
+    let rgb: Vec<u8> = map[..pixels * 4]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
+    RgbImage::from_raw(width, height, rgb)
+        .map(DynamicImage::ImageRgb8)
+        .ok_or_else(|| video_error("a frame of a wrong size"))
+}

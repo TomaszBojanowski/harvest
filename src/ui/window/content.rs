@@ -2,8 +2,9 @@
 //! scan reads them (PLAN.md 4.2), or the empty state.
 //!
 //! A source is scanned the first time it is shown, on a thread of its own;
-//! what it found stays until the source goes away. Until M1 step 4 the
-//! files are a plain list with their time and size.
+//! what it found stays until the source goes away, or a folder is
+//! refreshed. The shots are a grid of thumbnails (PLAN.md 5.1): a tile a
+//! shot, a JPEG and its RAW file together (D14).
 
 use std::io;
 use std::sync::Arc;
@@ -12,12 +13,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
-use gtk::{gio, glib, pango};
+use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::sidebar::icon_name;
+use crate::config;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
+use crate::shots::{self, Shot};
 use crate::sources::Source;
+use crate::thumbs::ThumbKey;
+use crate::ui::thumbnails::ThumbnailLoader;
+use crate::ui::tile::{Tile, TileContent};
 
 /// What is known of the files of a source.
 pub enum Scan {
@@ -30,7 +36,7 @@ pub enum Scan {
     },
     Done {
         contents: Contents,
-        /// The files, as `glib::BoxedAnyObject`s holding a `MediaFile`.
+        /// The shots, as `glib::BoxedAnyObject`s holding a `Shot`.
         model: gio::ListStore,
     },
     Failed(io::Error),
@@ -48,7 +54,35 @@ impl Drop for Stop {
 
 impl HarvestWindow {
     pub(super) fn setup_content(&self) {
-        self.imp().file_list.set_factory(Some(&file_factory()));
+        let imp = self.imp();
+        let cache = glib::user_cache_dir()
+            .join(config::APP_ID)
+            .join("thumbnails");
+        let loader = ThumbnailLoader::new(cache);
+        loader.set_viewport(&imp.grid_scroll);
+        imp.file_grid.set_factory(Some(&tile_factory(&loader)));
+        let _ = imp.thumbnails.set(loader);
+    }
+
+    /// Reads the folder shown again (`win.refresh`): its files may have
+    /// changed. A card does not change while it is in the reader.
+    pub(super) fn refresh(&self) {
+        let imp = self.imp();
+        let current = imp.current.borrow().clone();
+        let mut list = imp.sources.borrow_mut();
+        let Some(entry) = list
+            .iter_mut()
+            .find(|e| Some(&e.item) == current.as_ref() && !e.source.is_card())
+        else {
+            return;
+        };
+        // Dropping the scan stops it if it still runs.
+        entry.scan = None;
+        drop(list);
+        if let Some(loader) = imp.thumbnails.get() {
+            loader.clear_failures();
+        }
+        self.update_content();
     }
 
     /// Shows the files of the source of the selected item, scanning it
@@ -56,6 +90,7 @@ impl HarvestWindow {
     /// the Import view only.
     pub(super) fn update_content(&self) {
         let imp = self.imp();
+        self.action_set_enabled("win.refresh", self.shows_folder());
         if imp.view_stack.visible_child_name().as_deref() != Some("import") {
             imp.window_title.set_title("Harvest");
             imp.window_title.set_subtitle("");
@@ -173,10 +208,8 @@ impl HarvestWindow {
                 }
                 Event::Finished(Ok(contents)) => {
                     let model = gio::ListStore::new::<glib::BoxedAnyObject>();
-                    let items: Vec<_> = contents
-                        .files
-                        .iter()
-                        .cloned()
+                    let items: Vec<_> = shots::shots(&contents.files)
+                        .into_iter()
                         .map(glib::BoxedAnyObject::new)
                         .collect();
                     model.extend_from_slice(&items);
@@ -198,85 +231,152 @@ impl HarvestWindow {
         }
     }
 
-    /// Puts `model` into the list, unless it is there already: setting it
-    /// again would scroll back to the top.
+    /// Scrolls the grid to `fraction` of its height (debug builds).
+    #[cfg(debug_assertions)]
+    pub fn scroll_files(&self, fraction: f64) {
+        let adjustment = self.imp().grid_scroll.vadjustment();
+        let range = adjustment.upper() - adjustment.page_size();
+        adjustment.set_value(adjustment.lower() + range * fraction.clamp(0.0, 1.0));
+    }
+
+    /// The Import view shows a folder chosen by the user.
+    fn shows_folder(&self) -> bool {
+        let imp = self.imp();
+        let on_import = imp.view_stack.visible_child_name().as_deref() == Some("import");
+        let current = imp.current.borrow();
+        on_import
+            && imp
+                .sources
+                .borrow()
+                .iter()
+                .any(|e| Some(&e.item) == current.as_ref() && !e.source.is_card())
+    }
+
+    /// Puts `model` into the grid, unless it is there already: setting it
+    /// again would scroll back to the top. The thumbnails of the shots not
+    /// on screen are made meanwhile, in their order.
     fn show_files(&self, model: &gio::ListStore) {
-        let list = &self.imp().file_list;
-        let shown = list
+        let imp = self.imp();
+        let grid = &imp.file_grid;
+        let shown = grid
             .model()
             .and_downcast::<gtk::NoSelection>()
             .and_then(|s| s.model());
-        if shown.as_ref() != Some(model.upcast_ref()) {
-            list.set_model(Some(&gtk::NoSelection::new(Some(model.clone()))));
+        if shown.as_ref() == Some(model.upcast_ref()) {
+            return;
+        }
+        grid.set_model(Some(&gtk::NoSelection::new(Some(model.clone()))));
+        if let Some(loader) = imp.thumbnails.get() {
+            let keys = model
+                .iter::<glib::BoxedAnyObject>()
+                .flatten()
+                .map(|shot| key_of(&shot.borrow::<Shot>().main))
+                .collect();
+            loader.prefetch(keys);
         }
     }
 }
 
-/// Rows of an icon, the name of the file, and its time and size below.
-fn file_factory() -> gtk::SignalListItemFactory {
+/// A tile a shot; it asks `loader` for its thumbnail while bound.
+fn tile_factory(loader: &ThumbnailLoader) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, item| {
+    let setup_loader = loader.clone();
+    factory.connect_setup(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let name = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(pango::EllipsizeMode::Middle)
-            .build();
-        let detail = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(pango::EllipsizeMode::End)
-            .css_classes(["caption", "dimmed"])
-            .build();
-        let texts = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .valign(gtk::Align::Center)
-            .hexpand(true)
-            .build();
-        texts.append(&name);
-        texts.append(&detail);
-        let row = gtk::Box::builder()
-            .spacing(12)
-            .margin_top(6)
-            .margin_bottom(6)
-            .margin_start(12)
-            .margin_end(12)
-            .build();
-        row.append(&gtk::Image::new());
-        row.append(&texts);
-        item.set_child(Some(&row));
+        let tile = Tile::default();
+        let loader = setup_loader.clone();
+        tile.connect_bounds_changed(move |tile| loader.refresh(tile));
+        item.set_child(Some(&tile));
     });
-    factory.connect_bind(|_, item| {
+    let bind_loader = loader.clone();
+    factory.connect_bind(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let (Some(file), Some(row)) = (
+        let (Some(shot), Some(tile)) = (
             item.item().and_downcast::<glib::BoxedAnyObject>(),
-            item.child(),
+            item.child().and_downcast::<Tile>(),
         ) else {
             return;
         };
-        let file = file.borrow::<MediaFile>();
-        let icon = row.first_child().and_downcast::<gtk::Image>();
-        let texts = icon.as_ref().and_then(|i| i.next_sibling());
-        let name = texts
-            .and_then(|t| t.first_child())
-            .and_downcast::<gtk::Label>();
-        let detail = name
-            .as_ref()
-            .and_then(|n| n.next_sibling())
-            .and_downcast::<gtk::Label>();
-        let (Some(icon), Some(name), Some(detail)) = (icon, name, detail) else {
+        let content = tile_content(&shot.borrow::<Shot>());
+        let key = content.key.clone();
+        tile.set_content(content);
+        bind_loader.request(&key, &tile);
+    });
+    let unbind_loader = loader.clone();
+    factory.connect_unbind(move |_, item| {
+        let Some(tile) = item
+            .downcast_ref::<gtk::ListItem>()
+            .and_then(|i| i.child())
+            .and_downcast::<Tile>()
+        else {
             return;
         };
-        icon.set_icon_name(Some(match file.kind {
-            Kind::Photo | Kind::Raw => "image-x-generic-symbolic",
-            Kind::Video => "video-x-generic-symbolic",
-        }));
-        name.set_label(&file.name);
-        detail.set_label(&detail_text(&file));
+        unbind_loader.release(&tile);
+        tile.clear();
     });
     factory
+}
+
+fn tile_content(shot: &Shot) -> TileContent {
+    let main = &shot.main;
+    let taken = main.taken.as_ref();
+    let badge = match (main.kind, &shot.raw) {
+        (Kind::Video, _) => Some(video_badge(main)),
+        (_, Some(_)) => Some("RAW+JPG".to_owned()),
+        (Kind::Raw, None) => Some("RAW".to_owned()),
+        _ => None,
+    };
+    let mut tooltip = main.name.clone();
+    if let Some(raw) = &shot.raw {
+        tooltip.push('\n');
+        tooltip.push_str(&raw.name);
+    }
+    tooltip.push('\n');
+    tooltip.push_str(&detail_text(main));
+    TileContent {
+        key: key_of(main),
+        video: main.kind == Kind::Video,
+        time: taken.map(|t| format!("{:02}:{:02}", t.time.hour, t.time.minute)),
+        modified: taken.is_some_and(|t| t.source == DateSource::Modified),
+        badge,
+        tooltip,
+    }
+}
+
+fn key_of(file: &MediaFile) -> ThumbKey {
+    ThumbKey {
+        path: file.path.clone(),
+        size: file.size,
+        mtime_ns: file.mtime_ns,
+    }
+}
+
+/// “MP4 · 0:42”: the kind of file and how long it is.
+fn video_badge(file: &MediaFile) -> String {
+    let ext = file
+        .path
+        .extension()
+        .map(|e| e.to_string_lossy().to_uppercase())
+        .unwrap_or_default();
+    match file.duration {
+        Some(seconds) => format!("{ext} · {}", duration_text(seconds)),
+        None => ext,
+    }
+}
+
+/// `0:42`, `12:05`, `1:02:03`.
+fn duration_text(seconds: f64) -> String {
+    let total = seconds.round() as u64;
+    let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 fn reading_title(source: &Source) -> String {
@@ -395,4 +495,17 @@ fn failure_texts(source: &Source, error: &io::Error) -> (String, String) {
         gettext("Cannot Read Folder")
     };
     (title, error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::duration_text;
+
+    #[test]
+    fn durations_read_like_a_clock() {
+        assert_eq!(duration_text(1.92), "0:02");
+        assert_eq!(duration_text(42.0), "0:42");
+        assert_eq!(duration_text(725.4), "12:05");
+        assert_eq!(duration_text(3723.0), "1:02:03");
+    }
 }

@@ -17,13 +17,30 @@ adw = { package = "libadwaita", version = "0.9.2", features = ["v1_9"] }
 # Progress and results of a scan, from its thread to the window (as in Kadr).
 async-channel = "2.5.0"
 gettext-rs = { version = "0.8.0", features = ["gettext-system"] }
+# The first frame of a video for its thumbnail.
+gstreamer = "0.25.4"
+# Thumbnails: decoding the embedded previews, scaling, the JPEG cache (as in Kadr).
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # posix_fadvise: no read-ahead while reading the head of each file on a card.
 libc = "0.2.191"
+# The key of a cached thumbnail (as in Kadr).
+sha2 = "0.11.1"
+# A JPEG without a preview, decoded at a reduced DCT scale (as in Kadr).
+turbojpeg = { version = "1.5.1", default-features = false, features = ["pkg-config"] }
 
 [build-dependencies]
 glib-build-tools = "0.22.8"
 # Links gexiv2 0.16, the EXIF reader (as in Kadr).
 pkg-config = "0.3.34"
+
+# Decoding and scaling images without optimization is several times slower;
+# the generic code of `image` compiles in our crate, so it gets opt-level 1 too
+# (as in Kadr).
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 lto = "thin"

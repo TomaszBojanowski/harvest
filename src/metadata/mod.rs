@@ -8,8 +8,7 @@ pub mod head;
 
 use std::path::Path;
 
-use gexiv2::Metadata;
-pub use gexiv2::init;
+pub use gexiv2::{Error, Metadata, init};
 
 use crate::dates::LocalTime;
 

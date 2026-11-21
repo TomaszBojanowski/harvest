@@ -84,6 +84,21 @@ unsafe fn take_string(p: *mut c_char) -> Option<String> {
     }
 }
 
+/// Borrowed `const gchar *` (transfer none).
+unsafe fn borrowed_string(p: *const c_char) -> Option<String> {
+    // SAFETY: a NUL-terminated string from gexiv2, or NULL.
+    (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
+}
+
+/// One embedded preview, in the order Exiv2 lists them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewInfo {
+    pub index: usize,
+    pub mime_type: String,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// The metadata of one file. Owned by one thread at a time.
 pub struct Metadata(NonNull<ffi::GExiv2Metadata>);
 
@@ -144,6 +159,68 @@ impl Metadata {
     fn has_tag(&self, tag: &str) -> Result<bool, Error> {
         let c = c_string(tag)?;
         Ok(call(|e| unsafe { ffi::gexiv2_metadata_has_tag(self.ptr(), c.as_ptr(), e) })? != GFALSE)
+    }
+
+    /// EXIF orientation, 1–8; `None` when not set.
+    pub fn orientation(&self) -> Result<Option<u8>, Error> {
+        let o = call(|e| unsafe { ffi::gexiv2_metadata_get_orientation(self.ptr(), e) })?;
+        Ok(u8::try_from(o).ok().filter(|o| (1..=8).contains(o)))
+    }
+
+    /// The previews embedded in the file.
+    pub fn previews(&self) -> Vec<PreviewInfo> {
+        // SAFETY: transfer none; the array lives as long as `self`.
+        unsafe {
+            let list = ffi::gexiv2_metadata_get_preview_properties(self.ptr());
+            if list.is_null() {
+                return Vec::new();
+            }
+            let mut out = Vec::new();
+            let mut i = 0;
+            while !(*list.add(i)).is_null() {
+                let p = *list.add(i);
+                out.push(PreviewInfo {
+                    index: i,
+                    mime_type: borrowed_string(ffi::gexiv2_preview_properties_get_mime_type(p))
+                        .unwrap_or_default(),
+                    width: ffi::gexiv2_preview_properties_get_width(p),
+                    height: ffi::gexiv2_preview_properties_get_height(p),
+                });
+                i += 1;
+            }
+            out
+        }
+    }
+
+    /// The bytes of preview `index` of [`Metadata::previews`].
+    pub fn preview_data(&self, index: usize) -> Result<Vec<u8>, Error> {
+        // SAFETY: the property array is borrowed from `self` and checked for
+        // length; the image is transfer full and released before returning.
+        unsafe {
+            let list = ffi::gexiv2_metadata_get_preview_properties(self.ptr());
+            if list.is_null() {
+                return Err(Error("no previews".into()));
+            }
+            for i in 0..=index {
+                if (*list.add(i)).is_null() {
+                    return Err(Error(format!("no preview {index}")));
+                }
+            }
+            let props = *list.add(index);
+            let image = call(|e| ffi::gexiv2_metadata_get_preview_image(self.ptr(), props, e))?;
+            if image.is_null() {
+                return Err(Error(format!("cannot load preview {index}")));
+            }
+            let mut size = 0u32;
+            let data = ffi::gexiv2_preview_image_get_data(image, &mut size);
+            let bytes = if data.is_null() {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(data, size as usize).to_vec()
+            };
+            g_object_unref(image.cast());
+            Ok(bytes)
+        }
     }
 
     /// The value of `tag` as a string, `None` when the file has no such tag.

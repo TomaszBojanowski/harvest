@@ -1,10 +1,15 @@
 mod application;
 mod config;
 mod dates;
+mod jpeg;
 mod metadata;
 mod mp4;
 mod scan;
+mod shots;
 mod sources;
+#[cfg(test)]
+mod testutil;
+mod thumbs;
 mod ui;
 mod volumes;
 

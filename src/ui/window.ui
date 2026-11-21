@@ -4,6 +4,13 @@
   <requires lib="libadwaita" version="1.9"/>
   <menu id="primary_menu">
     <section>
+      <!-- For a folder: its files may have changed. -->
+      <item>
+        <attribute name="label" translatable="yes">Re_fresh</attribute>
+        <attribute name="action">win.refresh</attribute>
+      </item>
+    </section>
+    <section>
       <item>
         <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
         <attribute name="action">app.shortcuts</attribute>
@@ -184,8 +191,6 @@
                                 </property>
                               </object>
                             </child>
-                            <!-- Until the thumbnails of M1 step 4: a row a file,
-                                 with its time and size. -->
                             <child>
                               <object class="GtkStackPage">
                                 <property name="name">files</property>
@@ -193,11 +198,15 @@
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property>
                                     <child>
-                                      <object class="GtkScrolledWindow">
+                                      <object class="GtkScrolledWindow" id="grid_scroll">
                                         <property name="vexpand">True</property>
                                         <property name="hscrollbar-policy">never</property>
                                         <property name="child">
-                                          <object class="GtkListView" id="file_list"/>
+                                          <!-- Six a row as on the mockup, three in a
+                                               narrow window (the width of a tile). -->
+                                          <object class="GtkGridView" id="file_grid">
+                                            <property name="max-columns">6</property>
+                                          </object>
                                         </property>
                                       </object>
                                     </child>

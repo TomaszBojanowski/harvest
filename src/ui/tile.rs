@@ -1,0 +1,291 @@
+//! One cell of the grid: the thumbnail of a shot on a `.card`, 3:2, with
+//! the time it was taken at the bottom left and, for a video or a RAW+JPG
+//! pair, a label at the top right (docs/makiety/README.md, 01). Built of
+//! GTK widgets: a picture and labels on an overlay.
+//!
+//! The thumbnail threads scale the texture to the tile's size in physical
+//! pixels (its pixel bounds), so that it is drawn pixel for pixel; until it
+//! comes, or when there is none, the tile shows an icon.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+use gtk::{gdk, glib};
+
+use crate::thumbs::ThumbKey;
+
+/// The narrowest tile, without its margins: three fit in 360 px.
+const MIN_WIDTH: i32 = 100;
+const NATURAL_WIDTH: i32 = 150;
+const MARGIN: i32 = 6;
+
+/// Called when the pixel bounds of a tile change.
+type BoundsChanged = Rc<dyn Fn(&Tile)>;
+
+/// What a tile shows of its shot.
+pub struct TileContent {
+    pub key: ThumbKey,
+    pub video: bool,
+    /// “14:03”.
+    pub time: Option<String>,
+    /// The time is only when the file was modified (PLAN.md 4.4).
+    pub modified: bool,
+    /// “RAW+JPG”, “MP4 · 0:42”.
+    pub badge: Option<String>,
+    pub tooltip: String,
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Tile {
+        pub overlay: gtk::Overlay,
+        pub picture: gtk::Picture,
+        pub icon: gtk::Image,
+        pub time_box: gtk::Box,
+        pub modified_icon: gtk::Image,
+        pub time: gtk::Label,
+        pub badge_box: gtk::Box,
+        pub badge: gtk::Label,
+        pub key: RefCell<Option<ThumbKey>>,
+        pub has_texture: Cell<bool>,
+        /// The pixel bounds the texture was scaled to cover.
+        pub texture_bounds: Cell<Option<(u32, u32)>>,
+        /// The pixel bounds at the last allocation or scale change.
+        pub bounds: Cell<Option<(u32, u32)>>,
+        pub on_bounds_changed: RefCell<Option<BoundsChanged>>,
+        /// The surface whose scale the tile follows, and the handler.
+        pub scale_watch: RefCell<Option<(glib::WeakRef<gdk::Surface>, glib::SignalHandlerId)>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Tile {
+        const NAME: &'static str = "HarvestTile";
+        type Type = super::Tile;
+        type ParentType = gtk::Widget;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_accessible_role(gtk::AccessibleRole::Img);
+        }
+    }
+
+    impl ObjectImpl for Tile {
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            obj.add_css_class("card");
+            // The picture takes the rounded corners of the card.
+            obj.set_overflow(gtk::Overflow::Hidden);
+            obj.set_margin_top(MARGIN);
+            obj.set_margin_bottom(MARGIN);
+            obj.set_margin_start(MARGIN);
+            obj.set_margin_end(MARGIN);
+
+            self.picture.set_content_fit(gtk::ContentFit::Cover);
+            self.picture.set_can_shrink(true);
+            self.overlay.set_child(Some(&self.picture));
+
+            self.icon.set_pixel_size(32);
+            self.icon.set_halign(gtk::Align::Center);
+            self.icon.set_valign(gtk::Align::Center);
+            self.icon.add_css_class("dimmed");
+            self.overlay.add_overlay(&self.icon);
+
+            let label = |label: &gtk::Label, extra: Option<&str>| {
+                label.set_margin_start(6);
+                label.set_margin_end(6);
+                label.set_margin_top(2);
+                label.set_margin_bottom(2);
+                if let Some(class) = extra {
+                    label.add_css_class(class);
+                }
+            };
+            label(&self.time, Some("numeric"));
+            self.modified_icon
+                .set_icon_name(Some("document-edit-symbolic"));
+            self.modified_icon.set_margin_start(6);
+            self.time_box.append(&self.modified_icon);
+            self.time_box.append(&self.time);
+            self.time_box.add_css_class("osd");
+            self.time_box.set_halign(gtk::Align::Start);
+            self.time_box.set_valign(gtk::Align::End);
+            self.time_box.set_margin_start(6);
+            self.time_box.set_margin_bottom(6);
+            self.overlay.add_overlay(&self.time_box);
+
+            label(&self.badge, Some("caption"));
+            self.badge_box.append(&self.badge);
+            self.badge_box.add_css_class("osd");
+            self.badge_box.set_halign(gtk::Align::End);
+            self.badge_box.set_valign(gtk::Align::Start);
+            self.badge_box.set_margin_end(6);
+            self.badge_box.set_margin_top(6);
+            self.overlay.add_overlay(&self.badge_box);
+
+            self.overlay.set_parent(&*obj);
+        }
+
+        fn dispose(&self) {
+            self.overlay.unparent();
+        }
+    }
+
+    impl WidgetImpl for Tile {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        /// 3:2 at any width.
+        fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            match orientation {
+                gtk::Orientation::Horizontal => (MIN_WIDTH, NATURAL_WIDTH, -1, -1),
+                _ => {
+                    let width = if for_size > 0 {
+                        for_size
+                    } else {
+                        NATURAL_WIDTH
+                    };
+                    let height = width * 2 / 3;
+                    (height, height, -1, -1)
+                }
+            }
+        }
+
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.overlay.allocate(width, height, baseline, None);
+            self.obj().update_bounds();
+        }
+
+        fn realize(&self) {
+            self.parent_realize();
+            let obj = self.obj();
+            if let Some(surface) = obj.native().and_then(|n| n.surface()) {
+                let weak = obj.downgrade();
+                let id = surface.connect_scale_notify(move |_| {
+                    if let Some(tile) = weak.upgrade() {
+                        tile.update_bounds();
+                    }
+                });
+                self.scale_watch.replace(Some((surface.downgrade(), id)));
+            }
+        }
+
+        fn unrealize(&self) {
+            if let Some((surface, id)) = self.scale_watch.take()
+                && let Some(surface) = surface.upgrade()
+            {
+                surface.disconnect(id);
+            }
+            self.parent_unrealize();
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Tile(ObjectSubclass<imp::Tile>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Default for Tile {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+impl Tile {
+    /// Shows `content`, with its icon until the thumbnail comes.
+    pub fn set_content(&self, content: TileContent) {
+        let imp = self.imp();
+        imp.key.replace(Some(content.key));
+        imp.has_texture.set(false);
+        imp.texture_bounds.set(None);
+        imp.picture.set_paintable(gdk::Paintable::NONE);
+        imp.icon.set_icon_name(Some(if content.video {
+            "video-x-generic-symbolic"
+        } else {
+            "image-x-generic-symbolic"
+        }));
+        imp.icon.set_visible(true);
+        imp.time_box.set_visible(content.time.is_some());
+        imp.time
+            .set_label(content.time.as_deref().unwrap_or_default());
+        imp.modified_icon.set_visible(content.modified);
+        imp.badge_box.set_visible(content.badge.is_some());
+        imp.badge
+            .set_label(content.badge.as_deref().unwrap_or_default());
+        self.set_tooltip_text(Some(&content.tooltip));
+        self.update_property(&[gtk::accessible::Property::Label(&content.tooltip)]);
+    }
+
+    /// Back to empty, when the grid lets go of the tile.
+    pub fn clear(&self) {
+        let imp = self.imp();
+        imp.key.replace(None);
+        imp.has_texture.set(false);
+        imp.texture_bounds.set(None);
+        imp.picture.set_paintable(gdk::Paintable::NONE);
+    }
+
+    pub fn key(&self) -> Option<ThumbKey> {
+        self.imp().key.borrow().clone()
+    }
+
+    /// The tile's size in physical pixels, once allocated.
+    pub fn pixel_bounds(&self) -> Option<(u32, u32)> {
+        self.imp().bounds.get()
+    }
+
+    /// It has a texture made for its present bounds.
+    pub fn texture_fits(&self) -> bool {
+        let imp = self.imp();
+        imp.has_texture.get() && imp.texture_bounds.get() == imp.bounds.get()
+    }
+
+    pub fn has_texture(&self) -> bool {
+        self.imp().has_texture.get()
+    }
+
+    /// `f` runs when the pixel bounds change while the tile shows a shot.
+    pub fn connect_bounds_changed(&self, f: impl Fn(&Self) + 'static) {
+        self.imp().on_bounds_changed.replace(Some(Rc::new(f)));
+    }
+
+    pub fn set_texture(&self, texture: &gdk::Texture, bounds: (u32, u32)) {
+        let imp = self.imp();
+        imp.picture.set_paintable(Some(texture));
+        imp.icon.set_visible(false);
+        imp.has_texture.set(true);
+        imp.texture_bounds.set(Some(bounds));
+    }
+
+    /// No thumbnail can be made: the icon stays.
+    pub fn set_failed(&self) {
+        self.imp().icon.set_visible(true);
+    }
+
+    fn update_bounds(&self) {
+        let imp = self.imp();
+        let scale = self
+            .native()
+            .and_then(|n| n.surface())
+            .map_or(1.0, |s| s.scale());
+        let (width, height) = (self.width(), self.height());
+        let bounds = (width > 0 && height > 0).then(|| {
+            (
+                (f64::from(width) * scale).round() as u32,
+                (f64::from(height) * scale).round() as u32,
+            )
+        });
+        if imp.bounds.replace(bounds) == bounds || imp.key.borrow().is_none() {
+            return;
+        }
+        let callback = imp.on_bounds_changed.borrow().clone();
+        if let Some(f) = callback {
+            f(self);
+        }
+    }
+}

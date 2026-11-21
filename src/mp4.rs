@@ -1,5 +1,6 @@
-//! The time a video was recorded, from the `mvhd` box of an MP4 or MOV
-//! file (ISO/IEC 14496-12, 8.2.2; the movie header atom of QuickTime).
+//! The time a video was recorded and how long it is, from the `mvhd` box
+//! of an MP4 or MOV file (ISO/IEC 14496-12, 8.2.2; the movie header atom
+//! of QuickTime).
 //!
 //! Only the headers of the boxes are read on the way to `moov`, so a long
 //! video costs a few small reads, wherever the camera put `moov`.
@@ -12,9 +13,16 @@ const SECONDS_1904_TO_1970: u64 = 2_082_844_800;
 /// A malformed file must not keep the scan busy.
 const MAX_BOXES: usize = 10_000;
 
-/// The creation time of the movie in `file`, in seconds since 1970 (UTC).
-/// `None` when there is no `mvhd`, or it holds no time.
-pub fn creation_time(file: &mut (impl Read + Seek)) -> io::Result<Option<i64>> {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MovieHeader {
+    /// Seconds since 1970 (UTC); `None` when the camera wrote no time.
+    pub created: Option<i64>,
+    /// In seconds.
+    pub duration: Option<f64>,
+}
+
+/// The `mvhd` box of the movie in `file`, `None` when there is none.
+pub fn movie_header(file: &mut (impl Read + Seek)) -> io::Result<Option<MovieHeader>> {
     let end = file.seek(SeekFrom::End(0))?;
     let Some((moov, moov_end)) = find_box(file, 0, end, b"moov")? else {
         return Ok(None);
@@ -23,25 +31,39 @@ pub fn creation_time(file: &mut (impl Read + Seek)) -> io::Result<Option<i64>> {
         return Ok(None);
     };
     file.seek(SeekFrom::Start(mvhd))?;
-    let mut version_and_flags = [0; 4];
-    file.read_exact(&mut version_and_flags)?;
-    let created = if version_and_flags[0] == 1 {
-        let mut b = [0; 8];
-        file.read_exact(&mut b)?;
-        u64::from_be_bytes(b)
-    } else {
-        let mut b = [0; 4];
-        file.read_exact(&mut b)?;
-        u64::from(u32::from_be_bytes(b))
-    };
+    let version = read_be(file, 4)? >> 24;
+    // Version 1 has 64-bit times and duration.
+    let wide = if version == 1 { 8 } else { 4 };
+    let created = read_be(file, wide)?;
     if file.stream_position()? > mvhd_end {
         return Ok(None);
     }
-    // Zero stands for no time; nothing was filmed before 1970 either.
-    Ok(created
-        .checked_sub(SECONDS_1904_TO_1970)
-        .filter(|&s| s > 0)
-        .and_then(|s| i64::try_from(s).ok()))
+    // The rest may be cut off; the time is enough.
+    let duration = (|| {
+        let _modified = read_be(file, wide)?;
+        let timescale = read_be(file, 4)?;
+        let duration = read_be(file, wide)?;
+        io::Result::Ok((timescale, duration))
+    })()
+    .ok()
+    .filter(|_| file.stream_position().is_ok_and(|p| p <= mvhd_end))
+    .filter(|&(timescale, duration)| timescale > 0 && duration > 0 && duration != u64::MAX)
+    .map(|(timescale, duration)| duration as f64 / timescale as f64);
+    Ok(Some(MovieHeader {
+        // Zero stands for no time; nothing was filmed before 1970 either.
+        created: created
+            .checked_sub(SECONDS_1904_TO_1970)
+            .filter(|&s| s > 0)
+            .and_then(|s| i64::try_from(s).ok()),
+        duration,
+    }))
+}
+
+/// A big-endian number of `len` bytes, at most 8.
+fn read_be(file: &mut impl Read, len: usize) -> io::Result<u64> {
+    let mut b = [0; 8];
+    file.read_exact(&mut b[8 - len..])?;
+    Ok(u64::from_be_bytes(b))
 }
 
 /// The first box of type `kind` between `start` and `end`: where its
@@ -98,26 +120,30 @@ mod tests {
         b
     }
 
-    /// `mvhd` version 0 (32-bit times) or 1 (64-bit times).
+    /// `mvhd` version 0 (32-bit times) or 1 (64-bit times), 1.92 s long.
     fn mvhd(version: u8, created: u64) -> Vec<u8> {
         let mut b = vec![version, 0, 0, 0];
         if version == 1 {
             b.extend_from_slice(&created.to_be_bytes());
             b.extend_from_slice(&created.to_be_bytes());
             b.extend_from_slice(&1000u32.to_be_bytes());
-            b.extend_from_slice(&0u64.to_be_bytes());
+            b.extend_from_slice(&1920u64.to_be_bytes());
         } else {
             b.extend_from_slice(&(created as u32).to_be_bytes());
             b.extend_from_slice(&(created as u32).to_be_bytes());
             b.extend_from_slice(&1000u32.to_be_bytes());
-            b.extend_from_slice(&0u32.to_be_bytes());
+            b.extend_from_slice(&1920u32.to_be_bytes());
         }
         b.extend_from_slice(&[0; 80]);
         boxed(b"mvhd", &b)
     }
 
     fn time_of(file: Vec<u8>) -> Option<i64> {
-        creation_time(&mut Cursor::new(file)).unwrap()
+        header_of(file).and_then(|h| h.created)
+    }
+
+    fn header_of(file: Vec<u8>) -> Option<MovieHeader> {
+        movie_header(&mut Cursor::new(file)).unwrap()
     }
 
     /// 2026-10-09 09:37:13 UTC, as the Lumix S5II wrote it.
@@ -140,7 +166,19 @@ mod tests {
     #[test]
     fn version_1_has_64_bit_times() {
         let moov = boxed(b"moov", &mvhd(1, LUMIX));
-        assert_eq!(time_of(moov), Some(1_791_538_633));
+        assert_eq!(
+            header_of(moov),
+            Some(MovieHeader {
+                created: Some(1_791_538_633),
+                duration: Some(1.92)
+            })
+        );
+    }
+
+    #[test]
+    fn the_duration_is_in_seconds() {
+        let moov = boxed(b"moov", &mvhd(0, LUMIX));
+        assert_eq!(header_of(moov).unwrap().duration, Some(1.92));
     }
 
     #[test]
@@ -175,9 +213,15 @@ mod tests {
             let mut file = 1000u32.to_be_bytes().to_vec();
             file.extend_from_slice(b"moov");
             file.extend_from_slice(&mvhd(0, LUMIX)[..keep]);
-            creation_time(&mut Cursor::new(file))
+            movie_header(&mut Cursor::new(file))
         };
-        assert_eq!(cut(20).unwrap(), Some(1_791_538_633));
-        assert!(!matches!(cut(10), Ok(Some(_))));
+        assert_eq!(
+            cut(20).unwrap(),
+            Some(MovieHeader {
+                created: Some(1_791_538_633),
+                duration: None
+            })
+        );
+        assert!(cut(10).is_err());
     }
 }

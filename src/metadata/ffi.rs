@@ -5,9 +5,11 @@
 //! In 0.16 the functions without the `_try` prefix take a `GError **` as
 //! the last argument; calling them without it is undefined behaviour.
 //!
-//! Ownership, from the gexiv2 documentation: `gexiv2_metadata_new` is
-//! transfer full (`g_object_unref`), `gchar *` results are transfer full
-//! (`g_free`).
+//! Ownership, from the gexiv2 documentation: `gexiv2_metadata_new` and
+//! `gexiv2_metadata_get_preview_image` are transfer full (`g_object_unref`),
+//! `gchar *` results are transfer full (`g_free`);
+//! `gexiv2_metadata_get_preview_properties`, `..._get_mime_type` and
+//! `gexiv2_preview_image_get_data` are transfer none.
 
 #![allow(non_camel_case_types)]
 
@@ -19,6 +21,19 @@ use gtk::glib::ffi::{GError, gboolean};
 pub struct GExiv2Metadata {
     _private: [u8; 0],
 }
+
+#[repr(C)]
+pub struct GExiv2PreviewProperties {
+    _private: [u8; 0],
+}
+
+#[repr(C)]
+pub struct GExiv2PreviewImage {
+    _private: [u8; 0],
+}
+
+/// `GExiv2Orientation`: 0 = unspecified, 1–8 as in EXIF.
+pub type GExiv2Orientation = c_int;
 
 /// `GExiv2LogLevel`
 pub type GExiv2LogLevel = c_int;
@@ -52,4 +67,26 @@ unsafe extern "C" {
         tag: *const c_char,
         error: *mut *mut GError,
     ) -> *mut c_char;
+    pub fn gexiv2_metadata_get_orientation(
+        this: *mut GExiv2Metadata,
+        error: *mut *mut GError,
+    ) -> GExiv2Orientation;
+
+    pub fn gexiv2_metadata_get_preview_properties(
+        this: *mut GExiv2Metadata,
+    ) -> *mut *mut GExiv2PreviewProperties;
+    pub fn gexiv2_metadata_get_preview_image(
+        this: *mut GExiv2Metadata,
+        props: *mut GExiv2PreviewProperties,
+        error: *mut *mut GError,
+    ) -> *mut GExiv2PreviewImage;
+    pub fn gexiv2_preview_properties_get_mime_type(
+        this: *mut GExiv2PreviewProperties,
+    ) -> *const c_char;
+    pub fn gexiv2_preview_properties_get_width(this: *mut GExiv2PreviewProperties) -> u32;
+    pub fn gexiv2_preview_properties_get_height(this: *mut GExiv2PreviewProperties) -> u32;
+    pub fn gexiv2_preview_image_get_data(
+        this: *mut GExiv2PreviewImage,
+        size: *mut u32,
+    ) -> *const u8;
 }

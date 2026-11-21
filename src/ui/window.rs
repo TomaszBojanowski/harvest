@@ -11,6 +11,7 @@ mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
 
     use super::*;
+    use crate::ui::thumbnails::ThumbnailLoader;
     use crate::volumes;
 
     #[derive(Default, gtk::CompositeTemplate)]
@@ -41,7 +42,9 @@ mod imp {
         #[template_child]
         pub scanning_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub file_list: TemplateChild<gtk::ListView>,
+        pub grid_scroll: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub file_grid: TemplateChild<gtk::GridView>,
         #[template_child]
         pub scan_note: TemplateChild<gtk::Label>,
         #[template_child]
@@ -59,6 +62,7 @@ mod imp {
         pub ready: Cell<bool>,
         /// The number of the next scan, to tell their events apart.
         pub next_scan: Cell<u64>,
+        pub thumbnails: OnceCell<ThumbnailLoader>,
         pub watcher: RefCell<Option<volumes::Watcher>>,
     }
 
@@ -75,6 +79,9 @@ mod imp {
             });
             klass.install_action_async("win.choose-destination", None, |window, _, _| async move {
                 window.choose_destination().await;
+            });
+            klass.install_action("win.refresh", None, |window, _, _| {
+                window.refresh();
             });
             klass.install_action("win.remove-folder", None, |window, _, _| {
                 window.remove_folder_of_menu();
