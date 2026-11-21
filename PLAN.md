@@ -1,7 +1,9 @@
 # Harvest — plan projektu
 
+Specyfikacja: jak aplikacja działa dziś i co jest w planie. Decyzje z datami są w `docs/DECYZJE.md`, a przebieg prac w historii gita.
+
 Natywna aplikacja GNOME do importu zdjęć i filmów z kart SD aparatu.
-Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium `harvest`). Wybrana 2026-10-28: zbiory — po dniu w terenie zbierasz plony z karty do spichlerza. Odrzucone wcześniej: „Offload” (trzy istniejące programy o tej nazwie w tej samej niszy).
+Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium `harvest`) — zbiory: po dniu w terenie zbierasz plony z karty do spichlerza (D11).
 
 ## 1. Zasady nadrzędne
 
@@ -33,7 +35,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 ## 3. Stos technologiczny
 
 - Rust, gtk4-rs, libadwaita — jak w Kadrze (ten sam układ projektu i system budowania).
-- **Wersja docelowa: libadwaita 1.9 / GTK 4.22 (GNOME 50) jako minimum**, z opcjonalnym użyciem libadwaita 1.10 / GTK 4.24 (GNOME 51) za flagą feature `gnome_51` w Cargo (Meson włącza ją sam, gdy znajdzie obie biblioteki); Flatpak na `org.gnome.Platform//51`. Sprawdzone przy M1 krok 1 (2026-10-28): crate'y `gtk4` 0.11.5 (feature `gnome_50`, `v4_24`) i `libadwaita` 0.9.2 (`v1_9`, `v1_10`).
+- **Wersja docelowa: GNOME 51 jako minimum** (GTK 4.24, libadwaita 1.10; D16); Flatpak na `org.gnome.Platform//51`. Crate'y `gtk4` 0.11.5 (cechy `gnome_50` i `v4_24`) i `libadwaita` 0.9.2 (`v1_10`).
 - Metadane: własne wiązanie do gexiv2 0.16 skopiowane z Kadru (wspólny crate można wydzielić później).
 - Filmy: data z atomu `mvhd` kontenera MP4/MOV (własny parser: czyta tylko nagłówki atomów w drodze do `moov`, bez crate'a do MP4), miniatura z pierwszej klatki przez GStreamer.
 - Baza: SQLite (rusqlite) w katalogu danych aplikacji.
@@ -55,10 +57,10 @@ Dwa mechanizmy, oba w wersji 1:
 - Obsługa kilku kart naraz: każda jako osobne źródło na liście.
 
 ### 4.2. Podgląd zawartości karty
-- Siatka miniatur z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki.
+- Miniatury z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki. Ujęcia w sesjach jako lista rzędów kafelków z nagłówkami sesji (D17).
 - **Para RAW+JPG** (JPG i RW2 o tej samej nazwie bazowej w tym samym katalogu) to w siatce jeden kafelek z plakietką „RAW+JPG”, z miniaturą z JPG. Sam RAW ma miniaturę z osadzonego podglądu JPEG (exiv2), a gdy go brak — ikonę zastępczą. Import i zmiana nazw traktują parę razem.
-- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (domyślnie 90 min, ustawialny). Nagłówek grupy: data, zakres godzin, liczba plików.
-- Zaznaczanie pojedynczo, grupami i wszystkiego.
+- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (90 min; ustawienie razem z oknem Preferencji, D21). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba plików.
+- Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), domyślnie wszystko zaznaczone (D22).
 - **Pliki już zaimportowane wyszarzone i domyślnie odznaczone** (z etykietą „już zaimportowane”); można je mimo to zaznaczyć.
 - Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
 
@@ -76,6 +78,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Zapisywane szablony (presety) wzorców.
 - **Licznik ciągły**: nie zeruje się między importami; wartość widoczna i ustawialna w ustawieniach.
 - Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie). Na kartach z exFAT/FAT czas modyfikacji jest przesunięty o strefę czasową (system plików nie zapisuje strefy; na karcie z Lumixa S5II +2 h względem EXIF), więc to tylko ostateczny fallback.
+- Czas z daty pliku jest używany bez korekty. Na kartach exFAT może być przesunięty o różnicę strefy czasowej, więc plik bez daty w metadanych może trafić do innej sesji; jest oznaczony „~”. Korekta przesunięcia wejdzie, gdy pojawi się rzeczywista karta z takimi plikami (D27).
 - Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
 
 ### 4.5. Silnik kopiowania z weryfikacją
@@ -170,7 +173,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 ## 5. Interfejs (szkic)
 
-- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), siatka miniatur z grupami-sesjami po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, przycisk „Importuj”.
+- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, przycisk „Importuj”.
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”.
 - **Ekran postępu**: pasek, bieżący plik, szybkość, „Anuluj”.
 - **Ekran podsumowania**: wynik, ostrzeżenia, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
@@ -178,17 +181,17 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik**: lista importów i zmian nazw, szczegóły.
 
-Makiety (6 ekranów, jasny i ciemny motyw) zrobione i zaakceptowane 2026-10-28 — leżą w `docs/makiety/` (pliki `.html` i `.png`, opis z mapowaniem elementów na widżety libadwaita w `docs/makiety/README.md`). Claude Code czyta README i ogląda PNG przed każdym krokiem, który dotyka interfejsu.
+Makiety (6 ekranów, jasny i ciemny motyw) leżą w `docs/makiety/` (pliki `.html` i `.png`; mapowanie elementów na widżety libadwaita i odstępstwa w `docs/makiety/README.md`). Przed każdym krokiem interfejsu makiety są czytane i oglądane.
 
 ### 5.1. Spójność wizualna i nowe widżety libadwaita
 
-Zasady obowiązujące przy każdym ekranie (Claude Code sprawdza je w teście każdego kamienia milowego):
+Zasady obowiązujące przy każdym ekranie, sprawdzane w teście każdego kamienia milowego:
 
 1. **Tylko widżety libadwaita i GTK4, zero własnego CSS** poza kolorem akcentu systemu. Żadnych ręcznie rysowanych kontrolek, własnych cieni, gradientów ani własnych czcionek — wygląd ma być nieodróżnialny od aplikacji GNOME Core (Pliki, Loupe, Ustawienia).
 2. **Jeden akcent** — systemowy `accent-color` z AdwStyleManager (użytkownik wybiera w Ustawieniach GNOME). Kolory stanów tylko przez klasy `.success`, `.warning`, `.error`, `.accent` — nigdy hex w kodzie.
 3. **Odstępy z HIG**: 6/12/18/24 px, karty i listy w `.boxed-list`, grupy w `AdwPreferencesGroup` z tytułami, marginesy stron 12–18 px; zawartość główna w `AdwClamp` tam, gdzie jest tekst.
 4. **Ikony wyłącznie symboliczne z motywu Adwaita** (`*-symbolic`), bez emoji i bez własnych kolorowych ikon w UI; w GNOME 51 ikony SVG renderuje GtkSvg, więc symboliczne przebarwiają się poprawnie we wszystkich stanach.
-5. **Ruch**: tylko animacje wbudowane w libadwaita (przejścia AdwNavigationView, AdwDialog, toasty). Libadwaita 1.9+ samo respektuje `prefers-reduced-motion`; nie dodawać własnych animacji.
+5. **Ruch**: tylko animacje wbudowane w libadwaita (przejścia AdwNavigationView, AdwDialog, toasty). Libadwaita sama respektuje `prefers-reduced-motion`; nie dodawać własnych animacji.
 6. **Adaptacyjność** przez `AdwBreakpoint`: boczny panel chowany pod przyciskiem (F9) poniżej 900 px, przełącznik widoków na dół poniżej 600 px, panel importu staje się `AdwBottomSheet`, nagłówki się zwijają. Minimum 360 px szerokości.
 7. **Tekst**: zdania bez kropki w etykietach, pełne zdania w opisach; polski przez gettext w konwencji zespołu GNOME.
 
@@ -206,11 +209,11 @@ Widżety z najnowszych wydań, które mają być użyte (zamiast składania z Gt
 | Skanowanie karty, liczenie sum | `AdwSpinner` / `AdwSpinnerPaintable` w pasku stanu, nie modalne | 1.6 |
 | Potwierdzenie usunięcia z karty, konflikt nazw | `AdwAlertDialog` z przyciskiem `destructive` | 1.5 |
 | „Cofnij” po zmianie nazw i po imporcie | `AdwToast` z akcją | 1.0 |
-| Stany plików w tabeli (zweryfikowany/ostrzeżenie/błąd) → klasy CSS | `AdwCssClassBinding` (za flagą `v1_10`; na 1.9 ręczne `add_css_class`) | 1.10 |
+| Stany plików w tabeli (zweryfikowany/ostrzeżenie/błąd) → klasy CSS | `AdwCssClassBinding` | 1.10 |
 | Skróty klawiszowe | `AdwShortcutsDialog` ładowany automatycznie z `shortcuts-dialog.ui` | 1.8 |
 | Przycisk w liście („Zmień katalog…”, „Zaindeksuj kolekcję”) | `AdwButtonRow` | 1.6 |
-| Okno „O programie” | `AdwAboutDialog` (z `other-apps-title` → Kadr, gpxfoto, gpxfilm, openExpress) | 1.5 / 1.10 |
-| Siatka miniatur | `GtkGridView` z `GtkSignalListItemFactory` (recykling widżetów; 1000 zdjęć bez zacięć) + `AdwBin` z overlay na znacznik zaznaczenia | GTK4 |
+| Okno „O programie” | `AdwAboutDialog` (z `other-apps-title` → Kadr; pozostałe programy, gdy dostaną identyfikator AppStream) | 1.5 / 1.10 |
+| Ujęcia w sesjach | `GtkListView` z nagłówkami sesji (`header-factory`); wiersz to rząd kafelków przeliczany przy zmianie szerokości; recykling widżetów (1000 zdjęć bez zacięć); kafelek: `.card` → `GtkOverlay` → `GtkPicture` + nakładki, pole wyboru `.selection-mode` w rogu (D17, D20) | GTK 4.12 |
 
 Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `GtkShortcutsWindow` (przestarzałe od 1.8), `AdwEnumListModel` (przestarzałe od 1.10, jest `GtkEnumList`), osobnych plików `style-dark.css` (zamiast tego media queries, ale i tak nie mamy własnego CSS).
 
@@ -220,8 +223,14 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
+**Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
+- **Zrobione:** M1 kroki 1–4 (szkielet, karty i katalogi, skan z datami, miniatury); ikony aplikacji (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8); decyzje w `docs/DECYZJE.md`.
+- **W toku:** przejście przez aplikację w testach (`tour`) z kartą testową.
+- **Następne:** M1 krok 5 — sesje, zaznaczanie, klawiatura, pasek zaznaczenia i wolnego miejsca; potem czyszczenie pamięci podręcznej miniatur nieużywanych od 30 dni.
+- **Później:** M2–M7.
+
 ### M1 — okno i podgląd karty
-1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext, CLAUDE.md wykluczony przez `.git/info/exclude`).
+1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
 2. Wykrywanie nośnika z `DCIM/` przez GIO, lista źródeł, „Wybierz katalog…”.
 3. Skan karty: lista plików, daty z EXIF / MP4.
 4. Siatka miniatur z podglądów osadzonych i pierwszej klatki filmu.
@@ -270,34 +279,38 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 **Test:** zmiana nazw katalogu z kilkuset zdjęciami na `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}` — nazwy zgodne z datą wykonania, sidecary .xmp przemianowane razem, Kadr pokazuje zdjęcia pod nowymi nazwami, „Cofnij” przywraca wszystko; sumy plików przed i po identyczne. Przegląd wyglądu wg 5.1.
 
 ### M7 — wydanie
-1. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service; exiv2 i gexiv2 jako moduły manifestu (jak w Loupe), bo `org.gnome.Platform` ich nie ma.
-2. Dystrybucja przez wspólne repozytorium Flatpak flatpak.bojanowski.me (razem z openExpress, Vumi i Baseboard).
-3. Metainfo, zrzuty ekranu, README.
+1. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service; exiv2 i gexiv2 jako moduły manifestu (jak w Loupe), bo `org.gnome.Platform` ich nie ma; exiv2 budowany z obsługą BMFF (daty z HEIC).
+2. Dystrybucja przez wspólne repozytorium Flatpak flatpak.bojanowski.me (razem z openExpress, Vumi i Baseboard; D19).
+3. Metainfo: `url` (strona, zgłoszenia, repozytorium, wsparcie), `translation`, `provides`/`binary`, `screenshots`, `branding`, `releases`; zrzuty ekranu, README.
 4. Polskie tłumaczenie.
 5. Pierwsze wydanie.
 
+Miniatury HEIC: do rozstrzygnięcia przed M6.
+
 ## 7. Zasady repozytorium
 
-- Repozytorium lokalnie w `~/Dokumenty/dev/moje/harvest`.
 - Kod, commity, README, metainfo, teksty UI — po angielsku; `docs/` po polsku.
-- W repozytorium żadnych śladów AI; CLAUDE.md wykluczony przez `.git/info/exclude`.
-- Commity podpisane, bez dopisków Co-Authored-By.
+- Commity podpisane, bez dopisków w stopce wiadomości.
 
-## 8. Decyzje
+## 8. Jakość — wymagania wspólne dla wszystkich kroków
 
-| # | Decyzja |
-|---|---|
-| D1 | Osobna aplikacja, niezależna od Kadru; Kadr widzi nowe zdjęcia w `~/Obrazy`. |
-| D2 | Plik nigdy nie jest modyfikowany (bajt w bajt). |
-| D3 | Konfigurowalny wzorzec ścieżki z tokenami. |
-| D4 | Pomijanie duplikatów po treści, weryfikacja kopii, wysyłka do Immicha. |
-| D5 | Opcja usuwania z karty, tylko za bramką bezpieczeństwa; nigdy formatowanie. |
-| D6 | Z przeglądu innych programów: niezależna weryfikacja, alarm 0-bajtowy, kontrola kompletności, bramka usuwania, wznawianie, kontrola miejsca (narzędzia filmowe); sesje po przerwach w czasie i nazwy sesji z podpowiedziami (Rapid Photo Downloader); wyszarzanie już zaimportowanych (Lightroom); automatyczny import po włożeniu karty (Photo Mechanic); licznik ciągły (Capture One); druga kopia — później. |
-| D7 | Szablon metadanych zapisywany tylko do .xmp obok zdjęcia. |
-| D8 | Bez autoobrotu, konwersji DNG, raportów MHL i synchronizacji RAW+JPEG. |
-| D9 | Filmy MP4/MOV importowane tym samym wzorcem, data z kontenera z przeliczeniem z UTC. |
-| D10 | Wersja 1 tylko czytnik kart i katalogi; USB/PTP później. |
-| D11 | Nazwa **Harvest** (`me.bojanowski.Harvest`), wybrana 2026-10-28 z drugiej rundy propozycji; sprawdzona — brak kolizji na Flathubie i wśród importerów zdjęć. Ikona wybrana: karta SD z etykietą w postaci zdjęcia złotego pola ze słońcem (rodzina z ikoną Kadru); zestaw: kolorowa 128 px, wariant Devel w paski, symboliczna 16 px; licencja CC-BY-SA-4.0. |
-| D12 | Rozbudowany moduł zmiany nazw także dla plików już na dysku (np. według daty wykonania), na wspólnym silniku wzorców z importem; podgląd, pliki towarzyszące, cofanie. Osobny kamień milowy M6, wydanie przesunięte na M7. |
-| D13 | Wbudowany preset „Do pokazu slajdów (Kdenlive)”: `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}`, licznik od 1 w katalogu — żeby sekwencja obrazów w MLT (sortowanie `strcmp`) szła w kolejności wykonania także przy zdjęciach z kilku aparatów. |
-| D14 | RAW (RW2) w wersji 1 jako pełnoprawne zdjęcia: data z EXIF przez gexiv2, miniatura z osadzonego podglądu JPEG (gdy brak — ikona zastępcza). Para JPG+RW2 o tej samej nazwie bazowej to jedno ujęcie: jeden kafelek „RAW+JPG”, import i zmiana nazw razem. Decyzja 2026-10-28, po pierwszej karcie z RW2 (53 z 653 plików). |
+- Jedno polecenie sprawdza wszystko: `build-aux/check.sh` — formatowanie, clippy w buildzie debug i release z `-D warnings`, `meson test`. Z `--quick` (formatowanie, clippy debug, testy) przed każdym commitem.
+- Linty jako błąd (`[lints]` w `Cargo.toml`): `unsafe_code`, `unused_qualifications`, a z clippy `undocumented_unsafe_blocks`, `too_many_lines` (próg 150 linii w `clippy.toml`), `allow_attributes_without_reason`, `match_same_arms`, `option_option`, `ref_option`, `needless_pass_by_value`, `unnecessary_wraps`, `unused_self`, `redundant_else`. Świadomy wyjątek to `#[expect(…, reason = "…")]` przy kodzie. `unsafe` tylko w modułach FFI, każdy blok z komentarzem `// SAFETY:`.
+- Bez nieużywanych zależności (`unused_crate_dependencies`) i bez martwego kodu; kod tylko dla buildu debug sprawdza clippy w buildzie release.
+- Zmiana układu usuwa w tym samym commicie stary kod, testy, teksty, zasoby i wiersze makiet; wiadomość commita wymienia je w części „Removed:”.
+- Nowa opcja, klucz ustawień, parametr albo abstrakcja dopiero przy drugim użyciu. Test `options`: każdy klucz schematu jest czytany, każda cecha Cargo i każda akcja są używane.
+- Każdy nowy test raz nie przechodzi na zepsutym kodzie; wiadomość commita mówi jak („Fails without the change:”).
+- Przejście przez aplikację (`tour`, tylko build debug, na niewidocznym ekranie) klika każdy klikalny element; klikalny element bez oczekiwania albo brak oczekiwanego elementu to błąd testu. Ostrzeżenie albo błąd GTK lub GLib w testach to błąd.
+- Żaden test nie pomija się po cichu: `meson test` ustawia `HARVEST_TESTS_STRICT=1`, wtedy brak narzędzia albo biblioteki to błąd.
+- Tłumaczenia kompletne, bez wpisów fuzzy i przestarzałych (`translations`); każdy tekst z kodu trafia do szablonu tłumaczeń (`gettext-extract`).
+- Zasoby bez sierot, bez własnego arkusza stylów, tylko klasy GTK i libadwaita, bez kolorów w kodzie (`resources`).
+- Zgodność z makietami: element jak w `docs/makiety/README.md` albo odstępstwo zapisane tam w kolumnie „Odstępstwo”; zrzuty `build-aux/zrzuty.sh` przy 1200 i 360 px, w jasnym i ciemnym motywie.
+- Kod wzięty z Kadru ma w drugiej linii źródło i commit Kadru: „unchanged” albo „adapted” z powodem; `build-aux/kadr-drift.py` porównuje go z Kadrem.
+- Komentarze i dokumenty opisują, jak jest dziś; przebieg prac jest w historii gita (`history`), daty tylko w `docs/DECYZJE.md`. „Stan prac” to krótka lista zastępowana w commicie kończącym krok (`work-status`).
+- `LICENSE` i linia SPDX w każdym pliku źródłowym (`spdx`): GPL-3.0-or-later, metainfo CC0-1.0, ikony CC-BY-SA-4.0.
+- Commity małe, podpisane, temat po angielsku do 72 znaków; zmiana planu w osobnym commicie.
+- CI po założeniu zdalnego repozytorium: te same sprawdzenia w kontenerze `fedora:45`.
+
+## 9. Decyzje
+
+Decyzje z datami są w `docs/DECYZJE.md`; odwołania „Dxx” w tym dokumencie prowadzą tam.
