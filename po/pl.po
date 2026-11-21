@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 21:48+0100\n"
+"POT-Creation-Date: 2026-11-21 07:11+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -122,6 +122,12 @@ msgstr "Zamknięcie okna"
 msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zakończenie działania"
+
+#. Translators: on the time of a photo or video that has no date of its
+#. own, so the time the file was modified stands in.
+#: src/ui/tile.rs:299
+msgid "Time from the file date — no date in the metadata"
+msgstr "Czas z daty pliku — brak daty w metadanych"
 
 #: src/ui/window/content.rs:384
 msgid "Reading Card…"

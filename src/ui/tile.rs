@@ -1,7 +1,9 @@
 //! One cell of the grid: the thumbnail of a shot on a `.card`, 3:2, with
 //! the time it was taken at the bottom left and, for a video or a RAW+JPG
 //! pair, a label at the top right (docs/makiety/README.md, 01). Built of
-//! GTK widgets: a picture and labels on an overlay.
+//! GTK widgets: a picture and labels on an overlay. A time that is only
+//! the date of the file reads “~14:32”, with a tooltip saying so
+//! (PLAN.md 4.4).
 //!
 //! The thumbnail threads scale the texture to the tile's size in physical
 //! pixels (its pixel bounds), so that it is drawn pixel for pixel; until it
@@ -10,6 +12,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gettextrs::gettext;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib};
@@ -46,7 +49,6 @@ mod imp {
         pub picture: gtk::Picture,
         pub icon: gtk::Image,
         pub time_box: gtk::Box,
-        pub modified_icon: gtk::Image,
         pub time: gtk::Label,
         pub badge_box: gtk::Box,
         pub badge: gtk::Label,
@@ -104,10 +106,6 @@ mod imp {
                 }
             };
             label(&self.time, Some("numeric"));
-            self.modified_icon
-                .set_icon_name(Some("document-edit-symbolic"));
-            self.modified_icon.set_margin_start(6);
-            self.time_box.append(&self.modified_icon);
             self.time_box.append(&self.time);
             self.time_box.add_css_class("osd");
             self.time_box.set_halign(gtk::Align::Start);
@@ -211,9 +209,14 @@ impl Tile {
         }));
         imp.icon.set_visible(true);
         imp.time_box.set_visible(content.time.is_some());
-        imp.time
-            .set_label(content.time.as_deref().unwrap_or_default());
-        imp.modified_icon.set_visible(content.modified);
+        let time = content.time.unwrap_or_default();
+        if content.modified {
+            imp.time.set_label(&format!("~{time}"));
+            imp.time_box.set_tooltip_text(Some(&file_date_tooltip()));
+        } else {
+            imp.time.set_label(&time);
+            imp.time_box.set_tooltip_text(None);
+        }
         imp.badge_box.set_visible(content.badge.is_some());
         imp.badge
             .set_label(content.badge.as_deref().unwrap_or_default());
@@ -288,4 +291,10 @@ impl Tile {
             f(self);
         }
     }
+}
+
+fn file_date_tooltip() -> String {
+    // Translators: on the time of a photo or video that has no date of its
+    // own, so the time the file was modified stands in.
+    gettext("Time from the file date — no date in the metadata")
 }
