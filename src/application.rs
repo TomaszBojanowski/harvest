@@ -77,9 +77,6 @@ fn show_about(app: &adw::Application) {
         "Kadr",
         &gettext("Browse and organize your photos"),
     );
-    // Before libadwaita 1.10 the section is called “Other Apps by
-    // <developer name>”.
-    #[cfg(feature = "gnome_51")]
     dialog.set_other_apps_title(&gettext("Other Apps by the Author"));
     dialog.present(app.active_window().as_ref());
 }

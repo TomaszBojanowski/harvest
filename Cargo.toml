@@ -6,14 +6,11 @@ rust-version = "1.92"
 license = "GPL-3.0-or-later"
 publish = false
 
-[features]
-# Widgets and properties of GNOME 51 (libadwaita 1.10, GTK 4.24). The build
-# without it runs on GNOME 50. Meson turns it on when both are found.
-gnome_51 = ["adw/v1_10", "gtk/v4_24"]
-
 [dependencies]
-gtk = { package = "gtk4", version = "0.11.5", features = ["gnome_50"] }
-adw = { package = "libadwaita", version = "0.9.2", features = ["v1_9"] }
+# GNOME 51 (GTK 4.24, libadwaita 1.10) is the minimum. gtk4 0.11.5 has no
+# `gnome_51` feature: the set of GNOME 50 and GTK 4.24.
+gtk = { package = "gtk4", version = "0.11.5", features = ["gnome_50", "v4_24"] }
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_10"] }
 # Progress and results of a scan, from its thread to the window (as in Kadr).
 async-channel = "2.5.0"
 gettext-rs = { version = "0.8.0", features = ["gettext-system"] }

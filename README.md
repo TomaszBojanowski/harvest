@@ -5,10 +5,9 @@ byte as the camera wrote them.
 
 ## Building
 
-Harvest needs GTK 4.22 and libadwaita 1.9 (GNOME 50) or newer, gexiv2 0.16,
+Harvest needs GTK 4.24 and libadwaita 1.10 (GNOME 51) or newer, gexiv2 0.16,
 GStreamer 1.24 with a decoder for the videos of the camera, libjpeg-turbo,
-Rust 1.92 and Meson. With libadwaita 1.10 and GTK 4.24 (GNOME 51) it also uses
-their newer widgets.
+Rust 1.92 and Meson.
 
     meson setup build -Dprofile=development
     ninja -C build

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface domain="harvest">
-  <requires lib="gtk" version="4.22"/>
-  <requires lib="libadwaita" version="1.9"/>
+  <requires lib="gtk" version="4.24"/>
+  <requires lib="libadwaita" version="1.10"/>
   <menu id="primary_menu">
     <section>
       <!-- For a folder: its files may have changed. -->

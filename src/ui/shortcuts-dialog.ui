@@ -2,7 +2,7 @@
 <!-- libadwaita shows this dialog for app.shortcuts (Ctrl+?). The keys come
      from the accelerators of the actions. -->
 <interface domain="harvest">
-  <requires lib="libadwaita" version="1.9"/>
+  <requires lib="libadwaita" version="1.10"/>
   <object class="AdwShortcutsDialog" id="shortcuts_dialog">
     <child>
       <object class="AdwShortcutsSection">

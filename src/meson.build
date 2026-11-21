@@ -3,10 +3,6 @@ cargo_options = [
   '--target-dir', meson.project_build_root() / 'src',
 ]
 
-if gnome51
-  cargo_options += ['--features', 'gnome_51']
-endif
-
 if get_option('buildtype') == 'release'
   cargo_options += ['--release']
   rust_target = 'release'
