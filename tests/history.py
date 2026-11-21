@@ -5,7 +5,8 @@
 # the history is in git:
 # - comments without history: "previously", "no longer", "used to", the
 #   steps of the plan;
-# - in the documents, dates only in the tables of decisions.
+# - in the documents, dates only in the tables of decisions; a date in
+#   inline code (an example path) is data, not history.
 #
 # Usage: history.py SOURCE_ROOT
 
@@ -20,6 +21,7 @@ HISTORY = re.compile(
     re.IGNORECASE,
 )
 DATE = re.compile(r"\b20\d\d-\d\d-\d\d\b")
+INLINE_CODE = re.compile(r"`[^`]*`")
 BINARY = {".png", ".jpg", ".svg", ".lock", ".mp4"}
 # The decisions are dated; mock data of the mockups is content.
 DECISIONS = "docs/DECYZJE.md"
@@ -57,7 +59,7 @@ def main():
         text = path.read_text(errors="replace")
         if rel.endswith(".md"):
             for number, line in enumerate(text.splitlines(), 1):
-                if DATE.search(line) and not line.startswith("| D"):
+                if DATE.search(INLINE_CODE.sub("", line)) and not line.startswith("| D"):
                     problems.append(f"{rel}:{number}: a date outside the table of decisions")
         elif not (rel.startswith(MOCKUPS) and rel.endswith(".html")):
             for number, comment in comments(rel, text):

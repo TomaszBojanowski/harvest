@@ -45,7 +45,7 @@ subdir('src')
 # HARVEST_TESTS_STRICT=1 a missing tool fails a check instead of skipping it.
 python = find_program('python3')
 strict = ['HARVEST_TESTS_STRICT=1']
-foreach check : ['gettext_extract', 'resources', 'options', 'history', 'spdx']
+foreach check : ['gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status']
   test(check.replace('_', '-'), python,
     args: [meson.project_source_root() / 'tests' / check + '.py', meson.project_source_root()],
     env: strict,
