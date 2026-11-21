@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-/target
-/build
-/_build
+
+# The build folder, the only one: meson, and cargo through .cargo/config.toml.
+/build/
+/target/
+
+# Translations: compiled catalogues and the template of harvest-update-po.
+*.mo
+/po/*.pot

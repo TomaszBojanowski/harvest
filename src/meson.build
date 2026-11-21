@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# The same folder as plain cargo uses (.cargo/config.toml), so that
+# nothing is built twice.
 cargo_options = [
   '--manifest-path', meson.project_source_root() / 'Cargo.toml',
-  '--target-dir', meson.project_build_root() / 'src',
+  '--target-dir', meson.project_build_root() / 'cargo',
 ]
 
 if get_option('buildtype') == 'release'
@@ -26,7 +28,7 @@ custom_target(
     'env', cargo_env,
     cargo, 'build', cargo_options,
     '&&',
-    'cp', 'src' / rust_target / meson.project_name(), '@OUTPUT@',
+    'cp', 'cargo' / rust_target / meson.project_name(), '@OUTPUT@',
   ],
 )
 
