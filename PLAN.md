@@ -59,8 +59,8 @@ Dwa mechanizmy, oba w wersji 1:
 ### 4.2. Podgląd zawartości karty
 - Miniatury z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki. Ujęcia w sesjach jako lista rzędów kafelków z nagłówkami sesji (D17).
 - **Para RAW+JPG** (JPG i RW2 o tej samej nazwie bazowej w tym samym katalogu) to w siatce jeden kafelek z plakietką „RAW+JPG”, z miniaturą z JPG. Sam RAW ma miniaturę z osadzonego podglądu JPEG (exiv2), a gdy go brak — ikonę zastępczą. Import i zmiana nazw traktują parę razem.
-- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (90 min; ustawienie razem z oknem Preferencji, D21). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba plików.
-- Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), domyślnie wszystko zaznaczone (D22).
+- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (90 min; ustawienie razem z oknem Preferencji, D21). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba ujęć (D29).
+- Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30), domyślnie wszystko zaznaczone (D22).
 - **Pliki już zaimportowane wyszarzone i domyślnie odznaczone** (z etykietą „już zaimportowane”); można je mimo to zaznaczyć.
 - Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
 
@@ -118,6 +118,7 @@ Przycisk **„Usuń z karty”** jest aktywny tylko, gdy jednocześnie:
 
 Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. W dymku podpowiedź, że karta najlepiej formatować w aparacie.
 Gdy bramka jest zamknięta, przycisk pokazuje powód (np. „2 pliki nie przeszły weryfikacji”).
+Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero po wysłaniu do Immicha” jest wyłączone: bramka dotyczy kopii i weryfikacji (D28).
 
 ### 4.9. Immich
 - Ustawienia: adres serwera, klucz API (w keyringu), opcjonalny album docelowy, „wysyłaj automatycznie po imporcie”.
@@ -129,6 +130,7 @@ Gdy bramka jest zamknięta, przycisk pokazuje powód (np. „2 pliki nie przesz�
 - Wysyłka idzie z kopii w katalogu docelowym, nie z karty; kartę można wyjąć po zakończeniu importu. Sidecar .xmp brany jest z tego samego katalogu.
 - Gdy serwer jest niedostępny przy imporcie: import kończy się normalnie, pliki zostają w kolejce w stanie `verified`, podsumowanie importu podaje, ile plików czeka na wysyłkę. Wysyłka rusza przy następnym uruchomieniu programu albo po ręcznym „Wyślij teraz”. Błąd trafia do dziennika.
 - Przy włączonym „usuwaj dopiero po wysłaniu do Immicha” pliki niewysłane nie przechodzą bramki usuwania i zostają na karcie.
+- Niewysłane pliki są w podsumowaniu informacją („N plików czeka na wysyłkę”), nie ostrzeżeniem importu.
 - **Przed M4: sprawdzić aktualną dokumentację API Immicha** (punkty końcowe sprawdzania i wysyłki, format sumy, pole sidecara) i wersję serwera na NAS-ie.
 
 ### 4.10. Po imporcie
@@ -177,7 +179,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 ## 5. Interfejs (szkic)
 
-- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, przycisk „Importuj”.
+- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” i „Odznacz wszystko” (D30), przycisk „Importuj”.
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”.
 - **Ekran postępu**: pasek, bieżący plik, szybkość, „Anuluj”.
 - **Ekran podsumowania**: wynik, ostrzeżenia, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
@@ -263,6 +265,8 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 1. Ustawienia serwera, klucz w keyringu, test połączenia.
 2. Sprawdzanie, co serwer już ma; wysyłka z kolejką wznawialną.
 3. Sidecar .xmp w wysyłce, album docelowy.
+
+Sprawa otwarta: miejsce na „Wyślij teraz” na makiecie podsumowania (04).
 
 **Test:** import + wysyłka; ponowna wysyłka niczego nie dubluje; w Immichu ani jednego duplikatu względem wcześniejszych wysyłek przez immich-cli. Przegląd wyglądu wg 5.1.
 
