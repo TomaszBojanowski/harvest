@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The shots of a source in sessions and rows (PLAN.md 4.2). A session ends
+//! where the clock of the camera shows a break of more than 90 minutes
+//! between two shots (D21); the time zone does not count, as the camera
+//! keeps none. A time from the date of the file counts as any other (D27).
+//! The shots without a time make a session of their own, the last one.
+//!
+//! The window shows each session in rows of as many tiles as it has
+//! columns (D17); the last row of a session may be shorter.
+
+use std::ops::Range;
+
+use crate::dates::LocalTime;
+use crate::shots::Shot;
+
+/// A longer break between two shots starts a new session (D21).
+pub const BREAK_SECONDS: i64 = 90 * 60;
+/// The most tiles in a row, as on the mockup.
+pub const MAX_COLUMNS: usize = 6;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    /// A range of the shots of the source.
+    pub shots: Range<usize>,
+    /// Its shots have a time; only the last session may have none.
+    pub dated: bool,
+}
+
+/// A row of tiles: some shots of one session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub session: usize,
+    /// A range of the shots of the source.
+    pub shots: Range<usize>,
+}
+
+/// The sessions of `shots`, which are in the order they were taken, those
+/// without a time last.
+pub fn sessions(shots: &[Shot]) -> Vec<Session> {
+    let time = |i: usize| shots[i].main.taken.as_ref().map(|t| clock_seconds(&t.time));
+    let mut sessions: Vec<Session> = Vec::new();
+    for i in 0..shots.len() {
+        let starts = match (i.checked_sub(1).map(time), time(i)) {
+            (None, _) => true,
+            (Some(Some(before)), Some(now)) => now - before > BREAK_SECONDS,
+            (Some(before), now) => before.is_some() != now.is_some(),
+        };
+        if starts {
+            sessions.push(Session {
+                shots: i..i + 1,
+                dated: time(i).is_some(),
+            });
+        } else if let Some(last) = sessions.last_mut() {
+            last.shots.end = i + 1;
+        }
+    }
+    sessions
+}
+
+/// The rows of `sessions`, `columns` shots each but the last of a session.
+pub fn rows(sessions: &[Session], columns: usize) -> Vec<Row> {
+    let columns = columns.max(1);
+    let mut rows = Vec::new();
+    for (session, s) in sessions.iter().enumerate() {
+        let mut start = s.shots.start;
+        while start < s.shots.end {
+            let end = (start + columns).min(s.shots.end);
+            rows.push(Row {
+                session,
+                shots: start..end,
+            });
+            start = end;
+        }
+    }
+    rows
+}
+
+/// The row that shows the shot `shot`.
+pub fn row_of(rows: &[Row], shot: usize) -> Option<usize> {
+    let row = rows.partition_point(|r| r.shots.end <= shot);
+    rows.get(row)
+        .filter(|r| r.shots.contains(&shot))
+        .map(|_| row)
+}
+
+/// How many tiles of at least `tile` pixels, their margins included, fit
+/// in `width` pixels: one at least, [`MAX_COLUMNS`] at most.
+pub fn columns(width: i32, tile: i32) -> usize {
+    let fit = usize::try_from(width / tile.max(1)).unwrap_or(0);
+    fit.clamp(1, MAX_COLUMNS)
+}
+
+/// The seconds of the clock of the camera since a day long ago: only the
+/// difference of two of them counts.
+fn clock_seconds(t: &LocalTime) -> i64 {
+    let days = days_from_civil(i64::from(t.year), i64::from(t.month), i64::from(t.day));
+    days * 86_400 + i64::from(t.hour) * 3_600 + i64::from(t.minute) * 60 + i64::from(t.second)
+}
+
+/// The number of the day of a date of the Gregorian calendar, 1 January
+/// 1970 being 0 (the algorithm of Howard Hinnant).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let month_from_march = (month + 9) % 12;
+    let day_of_year = (153 * month_from_march + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::Instant;
+
+    use super::*;
+    use crate::scan::{DateSource, Kind, MediaFile, Taken};
+    use crate::shots;
+
+    fn file(name: &str, kind: Kind, time: Option<&str>) -> MediaFile {
+        MediaFile {
+            path: PathBuf::from(format!("/card/DCIM/100/{name}")),
+            name: name.to_owned(),
+            kind,
+            size: 1,
+            mtime_ns: 0,
+            taken: time.map(|t| Taken {
+                time: LocalTime::from_exif(t, None).unwrap(),
+                source: DateSource::Exif,
+            }),
+            duration: None,
+        }
+    }
+
+    fn photos(times: &[Option<&str>]) -> Vec<Shot> {
+        let files: Vec<MediaFile> = times
+            .iter()
+            .enumerate()
+            .map(|(i, t)| file(&format!("P{i:07}.JPG"), Kind::Photo, *t))
+            .collect();
+        shots::shots(&files)
+    }
+
+    fn ranges(sessions: &[Session]) -> Vec<Range<usize>> {
+        sessions.iter().map(|s| s.shots.clone()).collect()
+    }
+
+    #[test]
+    fn a_break_of_more_than_90_minutes_starts_a_session() {
+        let shots = photos(&[
+            Some("2026:10:25 08:00:00"),
+            Some("2026:10:25 09:30:00"),
+            Some("2026:10:25 11:00:01"),
+        ]);
+        assert_eq!(ranges(&sessions(&shots)), [0..2, 2..3]);
+    }
+
+    #[test]
+    fn the_break_is_read_on_the_clock_across_days_and_months() {
+        let shots = photos(&[
+            Some("2024:02:28 23:30:00"),
+            Some("2024:02:29 00:59:59"),
+            Some("2024:03:01 00:00:00"),
+            Some("2024:03:01 01:30:00"),
+            Some("2026:12:31 23:00:00"),
+            Some("2027:01:01 00:00:00"),
+        ]);
+        assert_eq!(ranges(&sessions(&shots)), [0..2, 2..4, 4..6]);
+    }
+
+    #[test]
+    fn shots_without_a_time_are_the_last_session() {
+        let shots = photos(&[Some("2026:10:25 08:00:00"), None, None]);
+        let found = sessions(&shots);
+        assert_eq!(ranges(&found), [0..1, 1..3]);
+        assert!(found[0].dated);
+        assert!(!found[1].dated);
+        let undated = sessions(&photos(&[None, None]));
+        assert_eq!((undated.len(), &undated[0].shots), (1, &(0..2)));
+        assert!(sessions(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_pair_is_one_shot_of_its_session() {
+        let files = [
+            file("P1.JPG", Kind::Photo, Some("2026:10:25 08:00:00")),
+            file("P1.RW2", Kind::Raw, Some("2026:10:25 08:00:00")),
+            file("P2.MP4", Kind::Video, Some("2026:10:25 08:05:00")),
+        ];
+        let shots = shots::shots(&files);
+        let found = sessions(&shots);
+        assert_eq!((found.len(), &found[0].shots), (1, &(0..2)));
+    }
+
+    #[test]
+    fn a_session_is_cut_into_rows_of_the_columns() {
+        let sessions = [
+            Session {
+                shots: 0..7,
+                dated: true,
+            },
+            Session {
+                shots: 7..9,
+                dated: false,
+            },
+        ];
+        let rows = rows(&sessions, 3);
+        let found: Vec<(usize, Range<usize>)> =
+            rows.iter().map(|r| (r.session, r.shots.clone())).collect();
+        assert_eq!(found, [(0, 0..3), (0, 3..6), (0, 6..7), (1, 7..9)]);
+    }
+
+    #[test]
+    fn a_shot_keeps_its_row_found_when_the_columns_change() {
+        let sessions = [
+            Session {
+                shots: 0..7,
+                dated: true,
+            },
+            Session {
+                shots: 7..9,
+                dated: true,
+            },
+        ];
+        let three = rows(&sessions, 3);
+        assert_eq!(row_of(&three, 0), Some(0));
+        assert_eq!(row_of(&three, 6), Some(2));
+        assert_eq!(row_of(&three, 7), Some(3));
+        assert_eq!(row_of(&three, 9), None);
+        let two = rows(&sessions, 2);
+        assert_eq!(row_of(&two, 6), Some(3));
+        assert_eq!(two[row_of(&two, 7).unwrap()].shots, 7..9);
+    }
+
+    #[test]
+    fn the_columns_come_from_the_width() {
+        // A tile of 100 px with margins of 6 px: three in 360 px.
+        assert_eq!(columns(360, 112), 3);
+        assert_eq!(columns(335, 112), 2);
+        assert_eq!(columns(940, 112), MAX_COLUMNS);
+        assert_eq!(columns(50, 112), 1);
+        assert_eq!(columns(0, 0), 1);
+    }
+
+    #[test]
+    fn three_thousand_shots_are_in_rows_within_5_ms() {
+        let times: Vec<String> = (0..3000)
+            .map(|i| {
+                format!(
+                    "2026:10:{:02} {:02}:{:02}:00",
+                    1 + i / 600,
+                    i / 60 % 10,
+                    i % 60
+                )
+            })
+            .collect();
+        let shots = photos(&times.iter().map(|t| Some(t.as_str())).collect::<Vec<_>>());
+        let started = Instant::now();
+        let sessions = sessions(&shots);
+        for columns in 1..=MAX_COLUMNS {
+            let rows = rows(&sessions, columns);
+            assert_eq!(rows.last().map(|r| r.shots.end), Some(3000));
+        }
+        let elapsed = started.elapsed();
+        assert_eq!(sessions.len(), 5);
+        assert!(elapsed.as_millis() < 5, "{elapsed:?}");
+    }
+}

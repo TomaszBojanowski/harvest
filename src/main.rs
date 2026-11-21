@@ -9,6 +9,14 @@ mod jpeg;
 mod metadata;
 mod mp4;
 mod scan;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the window shows the shots in a grid, not in sessions"
+    )
+)]
+mod sessions;
 mod shots;
 mod sources;
 #[cfg(test)]
