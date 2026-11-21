@@ -137,8 +137,8 @@ impl HarvestWindow {
         glib::Object::builder().property("application", app).build()
     }
 
-    /// Opens a view: `import`, `rename` or `log`.
-    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    /// Opens a view: `import`, `rename` or `log` (debug builds).
+    #[cfg(debug_assertions)]
     pub fn show_view(&self, name: &str) {
         let stack = &self.imp().view_stack;
         if stack.child_by_name(name).is_some() {

@@ -11,7 +11,8 @@
 //! `gexiv2_metadata_get_preview_properties`, `..._get_mime_type` and
 //! `gexiv2_preview_image_get_data` are transfer none.
 
-#![allow(non_camel_case_types)]
+#![allow(unsafe_code, reason = "declarations of the C API of gexiv2")]
+#![allow(non_camel_case_types, reason = "the names of the C types")]
 
 use std::os::raw::{c_char, c_int, c_long};
 

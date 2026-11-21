@@ -25,6 +25,28 @@ sha2 = "0.11.1"
 # A JPEG without a preview, decoded at a reduced DCT scale (as in Kadr).
 turbojpeg = { version = "1.5.1", default-features = false, features = ["pkg-config"] }
 
+# Unsafe code only in the FFI modules, each of which opts in with
+# `#![allow(unsafe_code, reason = "…")]` and documents every block with
+# `// SAFETY:`.
+[lints.rust]
+unsafe_code = "deny"
+unused_qualifications = "warn"
+
+# Lints aimed at code nobody needs, not at style; clippy runs with
+# `-D warnings`. A deliberate exception is an `#[expect(…, reason = "…")]`
+# next to the code.
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+too_many_lines = "warn"
+allow_attributes_without_reason = "warn"
+match_same_arms = "warn"
+option_option = "warn"
+ref_option = "warn"
+needless_pass_by_value = "warn"
+unnecessary_wraps = "warn"
+unused_self = "warn"
+redundant_else = "warn"
+
 [build-dependencies]
 glib-build-tools = "0.22.8"
 # Links gexiv2 0.16, the EXIF reader (as in Kadr).

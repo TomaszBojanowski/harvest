@@ -4,6 +4,8 @@
 //! Every call passes a `GError **` and turns a set error into `Err`; every
 //! returned string and object is freed exactly once.
 
+#![allow(unsafe_code, reason = "the safe wrapper over the C API of gexiv2")]
+
 use std::ffi::{CStr, CString};
 use std::fmt;
 use std::os::raw::c_char;
@@ -37,6 +39,8 @@ static INITIALIZED: OnceLock<bool> = OnceLock::new();
 /// Reads may overlap in several threads. Writing XMP (the sidecars of M2)
 /// must not overlap any read: see `XMP_TOOLKIT` in Kadr.
 pub fn init() -> Result<(), Error> {
+    // SAFETY: plain calls without arguments that own anything; the
+    // `OnceLock` runs them once.
     let ok = *INITIALIZED.get_or_init(|| unsafe {
         let ok = ffi::gexiv2_initialize() != GFALSE;
         ffi::gexiv2_log_set_level(ffi::GEXIV2_LOG_LEVEL_ERROR);
@@ -136,6 +140,8 @@ impl Metadata {
         let m = Self::new()?;
         let c = CString::new(path.as_os_str().as_bytes())
             .map_err(|_| Error(format!("NUL byte in {}", path.display())))?;
+        // SAFETY: `m` and `c` are alive for the call; the error location
+        // comes from `call`.
         let ok = call(|e| unsafe { ffi::gexiv2_metadata_open_path(m.ptr(), c.as_ptr(), e) })?;
         if ok == GFALSE {
             return Err(Error(format!("cannot open {}", path.display())));
@@ -148,6 +154,8 @@ impl Metadata {
         let m = Self::new()?;
         let len = std::os::raw::c_long::try_from(data.len())
             .map_err(|_| Error("buffer too large".into()))?;
+        // SAFETY: `data` is alive and `len` bytes long for the call; gexiv2
+        // copies what it keeps.
         let ok =
             call(|e| unsafe { ffi::gexiv2_metadata_open_buf(m.ptr(), data.as_ptr(), len, e) })?;
         if ok == GFALSE {
@@ -158,11 +166,13 @@ impl Metadata {
 
     fn has_tag(&self, tag: &str) -> Result<bool, Error> {
         let c = c_string(tag)?;
+        // SAFETY: `self` and `c` are alive for the call.
         Ok(call(|e| unsafe { ffi::gexiv2_metadata_has_tag(self.ptr(), c.as_ptr(), e) })? != GFALSE)
     }
 
     /// EXIF orientation, 1–8; `None` when not set.
     pub fn orientation(&self) -> Result<Option<u8>, Error> {
+        // SAFETY: `self` is alive for the call.
         let o = call(|e| unsafe { ffi::gexiv2_metadata_get_orientation(self.ptr(), e) })?;
         Ok(u8::try_from(o).ok().filter(|o| (1..=8).contains(o)))
     }
@@ -229,6 +239,8 @@ impl Metadata {
             return Ok(None);
         }
         let c = c_string(tag)?;
+        // SAFETY: `self` and `c` are alive for the call; the string it
+        // returns is taken below.
         let p =
             call(|e| unsafe { ffi::gexiv2_metadata_get_tag_string(self.ptr(), c.as_ptr(), e) })?;
         // SAFETY: transfer full.

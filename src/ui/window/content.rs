@@ -58,7 +58,7 @@ impl HarvestWindow {
         let cache = glib::user_cache_dir()
             .join(config::APP_ID)
             .join("thumbnails");
-        let loader = ThumbnailLoader::new(cache);
+        let loader = ThumbnailLoader::new(&cache);
         loader.set_viewport(&imp.grid_scroll);
         imp.file_grid.set_factory(Some(&tile_factory(&loader)));
         let _ = imp.thumbnails.set(loader);

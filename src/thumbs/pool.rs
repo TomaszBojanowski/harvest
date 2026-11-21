@@ -14,7 +14,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::panic::{self, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
@@ -66,8 +66,8 @@ pub struct ThumbPool {
 impl ThumbPool {
     pub fn new(
         threads: usize,
-        cache_root: PathBuf,
-        results: async_channel::Sender<ThumbResult>,
+        cache_root: &Path,
+        results: &async_channel::Sender<ThumbResult>,
     ) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
@@ -76,7 +76,7 @@ impl ThumbPool {
         let workers = (0..threads.max(1))
             .map(|i| {
                 let shared = Arc::clone(&shared);
-                let cache_root = cache_root.clone();
+                let cache_root = cache_root.to_path_buf();
                 let results = results.clone();
                 thread::Builder::new()
                     .name(format!("thumbnails-{i}"))
@@ -136,11 +136,7 @@ impl Drop for ThumbPool {
     }
 }
 
-fn worker(
-    shared: &Shared,
-    cache_root: &std::path::Path,
-    results: &async_channel::Sender<ThumbResult>,
-) {
+fn worker(shared: &Shared, cache_root: &Path, results: &async_channel::Sender<ThumbResult>) {
     loop {
         let work = {
             let mut state = shared.lock();
@@ -193,6 +189,7 @@ mod tests {
     use super::*;
     use crate::jpeg::testutil::*;
     use crate::testutil::TestDir;
+    use std::path::PathBuf;
     use std::time::Duration;
 
     fn key(name: &str) -> ThumbKey {
@@ -249,7 +246,7 @@ mod tests {
         let bad = dir.write("bad.jpg", b"nope");
 
         let (tx, rx) = async_channel::unbounded();
-        let pool = ThumbPool::new(2, dir.path().join("cache"), tx);
+        let pool = ThumbPool::new(2, &dir.path().join("cache"), &tx);
         let k1 = ThumbKey {
             path: photo,
             size: 1,
@@ -319,7 +316,7 @@ mod tests {
             .collect();
 
         let (tx, rx) = async_channel::unbounded();
-        let pool = ThumbPool::new(2, cache.clone(), tx);
+        let pool = ThumbPool::new(2, &cache, &tx);
         pool.set_background(keys.clone());
         let start = std::time::Instant::now();
         while !keys.iter().all(|k| cache_path(&cache, k).exists()) {

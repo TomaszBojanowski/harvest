@@ -1,3 +1,5 @@
+#![warn(unused_crate_dependencies)]
+
 mod application;
 mod config;
 mod dates;
@@ -16,6 +18,10 @@ mod volumes;
 use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, setlocale, textdomain};
 use gtk::{gio, glib};
 
+#[allow(
+    unsafe_code,
+    reason = "setlocale must run before any other thread starts"
+)]
 fn main() -> glib::ExitCode {
     // SAFETY: called first thing in main, before any other thread exists.
     unsafe {

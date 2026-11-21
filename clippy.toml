@@ -1,0 +1,2 @@
+# A function longer than this is split.
+too-many-lines-threshold = 150

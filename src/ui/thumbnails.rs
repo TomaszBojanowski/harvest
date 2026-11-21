@@ -15,7 +15,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
@@ -67,14 +67,14 @@ struct Place {
 }
 
 impl ThumbnailLoader {
-    pub fn new(cache_root: PathBuf) -> Self {
+    pub fn new(cache_root: &Path) -> Self {
         let (sender, receiver) = async_channel::unbounded();
         // Two: one reads the card while the other decodes. More read the
         // card at once and get less from it: on the Lumix card (cache
         // dropped) 292 thumbnails in the first 12 s with two threads, 265
         // with three, 251 with four.
         let inner = Rc::new(Inner {
-            pool: ThumbPool::new(2, cache_root, sender),
+            pool: ThumbPool::new(2, cache_root, &sender),
             cache: RefCell::new(ByteLru::new(CACHE_BUDGET_BYTES)),
             pending: RefCell::default(),
             failed: RefCell::default(),
