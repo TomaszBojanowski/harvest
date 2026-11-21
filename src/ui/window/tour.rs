@@ -29,6 +29,9 @@ use crate::ui::tile::Tile;
 /// The shots of the test card: a photo, a RAW+JPG pair, a video and a
 /// photo without EXIF.
 const SHOTS: usize = 4;
+/// Its sessions: a morning of three shots, and the photo without EXIF at
+/// the time of its file, the time of the copy.
+const SESSIONS: usize = 2;
 const RAW_BADGE: &str = "RAW+JPG";
 const VIDEO_BADGE: &str = "MP4 · ";
 /// How long a change of the window takes to show: its layout and drawing.
@@ -174,11 +177,19 @@ impl Tour {
         }
     }
 
-    /// The tiles of the source shown: one for each shot, each with its
-    /// thumbnail, the RAW+JPG pair and the video with their badges, the
-    /// photo without EXIF with the time of its file.
+    /// The tiles of the source shown, under the headers of its sessions:
+    /// one for each shot, each with its thumbnail, the RAW+JPG pair and the
+    /// video with their badges, the photo without EXIF with the time of its
+    /// file.
     async fn files(&self) {
-        let tiles = || find_all::<Tile>(self.imp().file_grid.upcast_ref());
+        let list = self.imp().shot_list.upcast_ref::<gtk::Widget>();
+        let headers = find_all::<adw::WrapBox>(list);
+        let titles: Vec<Vec<String>> = headers.iter().map(|h| texts(h.upcast_ref())).collect();
+        self.check(
+            headers.len() == SESSIONS,
+            &format!("{SESSIONS} session headers: {titles:?}"),
+        );
+        let tiles = || find_all::<Tile>(list);
         let shown = until(10_000, || tiles().len() == SHOTS).await;
         self.check(shown, &format!("{SHOTS} tiles: {}", tiles().len()));
         let loaded = until(10_000, || tiles().iter().all(Tile::has_texture)).await;

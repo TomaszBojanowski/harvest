@@ -199,15 +199,12 @@
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property>
                                     <child>
-                                      <object class="GtkScrolledWindow" id="grid_scroll">
+                                      <object class="GtkScrolledWindow" id="list_scroll">
                                         <property name="vexpand">True</property>
                                         <property name="hscrollbar-policy">never</property>
                                         <property name="child">
-                                          <!-- Six a row as on the mockup, three in a
-                                               narrow window (the width of a tile). -->
-                                          <object class="GtkGridView" id="file_grid">
-                                            <property name="max-columns">6</property>
-                                          </object>
+                                          <!-- Sessions of rows of tiles (window/shot_list.rs). -->
+                                          <object class="GtkListView" id="shot_list"/>
                                         </property>
                                       </object>
                                     </child>

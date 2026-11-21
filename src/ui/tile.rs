@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! One cell of the grid: the thumbnail of a shot on a `.card`, 3:2, with
+//! A tile of the list of shots: the thumbnail of a shot on a `.card`, 3:2, with
 //! the time it was taken at the bottom left and, for a video or a RAW+JPG
 //! pair, a label at the top right (docs/makiety/README.md, 01). Built of
 //! GTK widgets: a picture and labels on an overlay. A time that is only
@@ -21,10 +21,13 @@ use gtk::{gdk, glib};
 
 use crate::thumbs::ThumbKey;
 
-/// The narrowest tile, without its margins: three fit in 360 px.
+/// The narrowest tile the list makes, without its margins: three fit in
+/// 360 px.
 const MIN_WIDTH: i32 = 100;
 const NATURAL_WIDTH: i32 = 150;
-const MARGIN: i32 = 6;
+pub const MARGIN: i32 = 6;
+/// The place of the narrowest tile in a row, its margins included.
+pub const MIN_SLOT: i32 = MIN_WIDTH + 2 * MARGIN;
 
 /// Called when the pixel bounds of a tile change.
 type BoundsChanged = Rc<dyn Fn(&Tile)>;
@@ -138,17 +141,17 @@ mod imp {
             gtk::SizeRequestMode::HeightForWidth
         }
 
-        /// 3:2 at any width.
+        /// 3:2 at any width. The list decides how many tiles fit in a
+        /// row (`MIN_SLOT`), so a tile asks for no width of its own: while
+        /// the window narrows, the rows of the old width do not hold it.
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
             match orientation {
-                gtk::Orientation::Horizontal => (MIN_WIDTH, NATURAL_WIDTH, -1, -1),
+                gtk::Orientation::Horizontal => (0, NATURAL_WIDTH, -1, -1),
+                // Without a width: none at the narrowest, 3:2 of the
+                // natural width.
+                _ if for_size <= 0 => (0, NATURAL_WIDTH * 2 / 3, -1, -1),
                 _ => {
-                    let width = if for_size > 0 {
-                        for_size
-                    } else {
-                        NATURAL_WIDTH
-                    };
-                    let height = width * 2 / 3;
+                    let height = for_size * 2 / 3;
                     (height, height, -1, -1)
                 }
             }
@@ -226,7 +229,7 @@ impl Tile {
         self.update_property(&[gtk::accessible::Property::Label(&content.tooltip)]);
     }
 
-    /// Back to empty, when the grid lets go of the tile.
+    /// Back to empty, when the list lets go of the tile.
     pub fn clear(&self) {
         let imp = self.imp();
         imp.key.replace(None);

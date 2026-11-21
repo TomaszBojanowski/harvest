@@ -1,0 +1,633 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The shots of the source shown, in sessions (PLAN.md 4.2, D17): a list of
+//! rows of tiles, with a header for each session. A row has as many tiles
+//! as fit in the width of the list, one to six; when that number changes,
+//! the rows are made again and the shot at the top of the list stays
+//! there.
+//!
+//! The list is flattened from one list of rows a session, which makes each
+//! session a section of the list view, with its header.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Instant;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::{gio, glib};
+
+use super::HarvestWindow;
+use super::content::{Scan, count_text, key_of, tile_content};
+use crate::dates::LocalTime;
+use crate::scan::{DateSource, Kind, MediaFile};
+use crate::sessions::{self, Row, Session};
+use crate::shots::Shot;
+use crate::ui::thumbnails::{ThumbnailLoader, after_next_frame};
+use crate::ui::tile::{self, Tile};
+
+/// The margin of a row at each side: with the margins of its tiles, the
+/// tiles are 12 px from the edge of the list.
+const ROW_MARGIN: i32 = 6;
+
+/// The shots of a source as the list shows them.
+pub struct ShotList {
+    shots: Rc<[Shot]>,
+    sessions: Rc<[Session]>,
+    rows: RefCell<Vec<Row>>,
+    /// A list of rows for each session.
+    sections: gio::ListStore,
+    model: gtk::NoSelection,
+    columns: Cell<usize>,
+}
+
+/// An item of the list: a row of shots, with what its header needs.
+struct RowItem {
+    shots: Rc<[Shot]>,
+    sessions: Rc<[Session]>,
+    row: Row,
+    columns: usize,
+}
+
+impl ShotList {
+    pub fn new(shots: Vec<Shot>) -> Self {
+        let shots: Rc<[Shot]> = shots.into();
+        let sessions: Rc<[Session]> = sessions::sessions(&shots).into();
+        let sections = gio::ListStore::new::<gio::ListStore>();
+        let flat = gtk::FlattenListModel::new(Some(sections.clone()));
+        Self {
+            shots,
+            sessions,
+            rows: RefCell::default(),
+            sections,
+            model: gtk::NoSelection::new(Some(flat)),
+            columns: Cell::new(0),
+        }
+    }
+
+    pub fn model(&self) -> &gtk::NoSelection {
+        &self.model
+    }
+
+    pub fn shots(&self) -> &[Shot] {
+        &self.shots
+    }
+
+    pub fn session_count(&self) -> usize {
+        self.sessions.len()
+    }
+
+    /// Makes the rows for `columns`, unless they are made for it already.
+    fn set_columns(&self, columns: usize) -> bool {
+        if self.columns.replace(columns) == columns {
+            return false;
+        }
+        let started = Instant::now();
+        let rows = sessions::rows(&self.sessions, columns);
+        let mut items: Vec<Vec<glib::BoxedAnyObject>> = vec![Vec::new(); self.sessions.len()];
+        for row in &rows {
+            items[row.session].push(glib::BoxedAnyObject::new(RowItem {
+                shots: self.shots.clone(),
+                sessions: self.sessions.clone(),
+                row: row.clone(),
+                columns,
+            }));
+        }
+        let stores: Vec<gio::ListStore> = items
+            .iter()
+            .map(|items| {
+                let store = gio::ListStore::new::<glib::BoxedAnyObject>();
+                store.extend_from_slice(items);
+                store
+            })
+            .collect();
+        self.sections.splice(0, self.sections.n_items(), &stores);
+        glib::g_debug!(
+            "harvest",
+            "{} shots in {} rows of {columns} in {:.2} ms",
+            self.shots.len(),
+            rows.len(),
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+        self.rows.replace(rows);
+        true
+    }
+
+    /// The position in the list of the row of the shot `shot`.
+    fn position_of(&self, shot: usize) -> Option<u32> {
+        sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row).ok())
+    }
+
+    /// The shot whose tile shows `file`.
+    fn shot_of(&self, file: &std::path::Path) -> Option<usize> {
+        self.shots.iter().position(|shot| shot.main.path == file)
+    }
+}
+
+impl HarvestWindow {
+    pub(super) fn setup_shot_list(&self, loader: &ThumbnailLoader) {
+        let imp = self.imp();
+        let list = &imp.shot_list;
+        list.set_factory(Some(&row_factory(loader)));
+        list.set_header_factory(Some(&header_factory()));
+        // The width of the list is the page of its horizontal adjustment.
+        list.hadjustment()
+            .expect("the scrolled window gives the list its adjustments")
+            .connect_page_size_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| {
+                    // Not while the list is being allocated.
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        window,
+                        move || window.update_columns()
+                    ));
+                }
+            ));
+    }
+
+    /// The list of the source shown, when it has been scanned.
+    fn shown_list(&self) -> Option<Rc<ShotList>> {
+        let imp = self.imp();
+        let current = imp.current.borrow();
+        imp.sources
+            .borrow()
+            .iter()
+            .find(|e| Some(&e.item) == current.as_ref())
+            .and_then(|e| match &e.scan {
+                Some(Scan::Done { list, .. }) => Some(list.clone()),
+                _ => None,
+            })
+    }
+
+    /// Puts `list` into the list view, unless it is there already: setting
+    /// it again would scroll back to the top. The thumbnails of the shots
+    /// not on screen are made meanwhile, in their order.
+    pub(super) fn show_shots(&self, list: &Rc<ShotList>) {
+        let imp = self.imp();
+        let view = &imp.shot_list;
+        list.set_columns(self.fitting_columns());
+        if view.model().as_ref() == Some(list.model().upcast_ref()) {
+            return;
+        }
+        view.set_model(Some(list.model()));
+        self.scroll_to_top();
+        if let Some(loader) = imp.thumbnails.get() {
+            loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
+        }
+    }
+
+    /// How many tiles fit in a row of the list as wide as it is now.
+    fn fitting_columns(&self) -> usize {
+        let width = self.imp().shot_list.width();
+        if width <= 0 {
+            // Not allocated yet: as many as on the mockup, until it is.
+            return sessions::MAX_COLUMNS;
+        }
+        sessions::columns(width - 2 * ROW_MARGIN, tile::MIN_SLOT)
+    }
+
+    /// Makes the rows again when another number of tiles fits in them; the
+    /// shot at the top of the list stays at the top.
+    fn update_columns(&self) {
+        let Some(list) = self.shown_list() else {
+            return;
+        };
+        let imp = self.imp();
+        if imp.shot_list.model().as_ref() != Some(list.model().upcast_ref()) {
+            return;
+        }
+        let top = self.top_shot(&list);
+        if !list.set_columns(self.fitting_columns()) {
+            return;
+        }
+        match top {
+            Some(shot) => self.keep_at_top(&list, shot),
+            None => self.scroll_to_top(),
+        }
+    }
+
+    /// Scrolls to the top of the list, the header of its first session
+    /// included, once the list is shown and laid out: a list view keeps its
+    /// first row at the top, but not the header above it.
+    fn scroll_to_top(&self) {
+        let scroll = self.imp().list_scroll.clone();
+        after_shown(self.imp().shot_list.upcast_ref(), move || {
+            let adjustment = scroll.vadjustment();
+            adjustment.set_value(adjustment.lower());
+        });
+    }
+
+    /// The first shot of the highest row on screen, unless the list is at
+    /// its top.
+    fn top_shot(&self, list: &ShotList) -> Option<usize> {
+        let imp = self.imp();
+        if imp.list_scroll.vadjustment().value() <= 0.0 {
+            return None;
+        }
+        let (_, file) = self.highest_tile()?;
+        list.shot_of(&file)
+    }
+
+    /// The tile on screen nearest the top left of the list: its top and the
+    /// file it shows.
+    fn highest_tile(&self) -> Option<(f32, std::path::PathBuf)> {
+        let imp = self.imp();
+        let scroll: &gtk::Widget = imp.list_scroll.upcast_ref();
+        tiles(imp.shot_list.upcast_ref())
+            .into_iter()
+            .filter_map(|tile| {
+                let bounds = tile.compute_bounds(scroll)?;
+                let path = tile.key()?.path;
+                (bounds.y() + bounds.height() > 0.0).then_some((bounds.y(), bounds.x(), path))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
+            .map(|(y, _, path)| (y, path))
+    }
+
+    /// Scrolls the row of `shot` to the top of the list: into view first,
+    /// then, once it is laid out, to the top.
+    fn keep_at_top(&self, list: &ShotList, shot: usize) {
+        let Some(position) = list.position_of(shot) else {
+            return;
+        };
+        let imp = self.imp();
+        imp.shot_list
+            .scroll_to(position, gtk::ListScrollFlags::NONE, None);
+        let Some(file) = list.shots().get(shot).map(|s| s.main.path.clone()) else {
+            return;
+        };
+        let window = self.downgrade();
+        after_shown(imp.shot_list.upcast_ref(), move || {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let imp = window.imp();
+            let scroll: &gtk::Widget = imp.list_scroll.upcast_ref();
+            let top = tiles(imp.shot_list.upcast_ref())
+                .into_iter()
+                .find(|t| t.key().is_some_and(|k| k.path == file))
+                .and_then(|t| t.compute_bounds(scroll))
+                .map(|b| b.y());
+            if let Some(top) = top {
+                let adjustment = imp.list_scroll.vadjustment();
+                let margin = f64::from(tile::MARGIN);
+                adjustment.set_value(adjustment.value() + f64::from(top) - margin);
+            }
+        });
+    }
+}
+
+/// Runs `f` after the next frame in which `widget` is shown: at once when
+/// it is, or once it is mapped.
+fn after_shown(widget: &gtk::Widget, f: impl FnOnce() + 'static) {
+    if widget.is_mapped() {
+        after_next_frame(widget, f);
+        return;
+    }
+    let f = RefCell::new(Some(f));
+    let handler: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
+    let handler_in = handler.clone();
+    let id = widget.connect_map(move |widget| {
+        if let Some(id) = handler_in.take() {
+            widget.disconnect(id);
+        }
+        if let Some(f) = f.borrow_mut().take() {
+            after_next_frame(widget, f);
+        }
+    });
+    handler.set(Some(id));
+}
+
+/// The tiles shown under `root`.
+fn tiles(root: &gtk::Widget) -> Vec<Tile> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if widget.is_mapped() {
+            match widget.clone().downcast::<Tile>() {
+                Ok(tile) => found.push(tile),
+                Err(widget) => found.extend(tiles(&widget)),
+            }
+        }
+        child = widget.next_sibling();
+    }
+    found
+}
+
+/// A row: tiles in equal parts of its width. A row of a session that has
+/// fewer shots than columns keeps the places of the missing tiles empty.
+fn row_factory(loader: &ThumbnailLoader) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        // The tiles are what the user acts on, not the rows.
+        item.set_activatable(false);
+        item.set_selectable(false);
+        item.set_focusable(false);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.set_homogeneous(true);
+        row.set_margin_start(ROW_MARGIN);
+        row.set_margin_end(ROW_MARGIN);
+        item.set_child(Some(&row));
+    });
+    let bind_loader = loader.clone();
+    factory.connect_bind(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let (Some(object), Some(row)) = (
+            item.item().and_downcast::<glib::BoxedAnyObject>(),
+            item.child().and_downcast::<gtk::Box>(),
+        ) else {
+            return;
+        };
+        let data = object.borrow::<RowItem>();
+        for (i, tile) in fit_tiles(&row, data.columns, &bind_loader)
+            .iter()
+            .enumerate()
+        {
+            match data.shots.get(data.row.shots.start + i) {
+                Some(shot) if i < data.row.shots.len() => {
+                    tile.set_child_visible(true);
+                    let content = tile_content(shot);
+                    let key = content.key.clone();
+                    tile.set_content(content);
+                    bind_loader.request(&key, tile);
+                }
+                _ => {
+                    // Its place stays, empty.
+                    tile.set_child_visible(false);
+                }
+            }
+        }
+    });
+    let unbind_loader = loader.clone();
+    factory.connect_unbind(move |_, item| {
+        let Some(row) = item
+            .downcast_ref::<gtk::ListItem>()
+            .and_then(|i| i.child())
+            .and_downcast::<gtk::Box>()
+        else {
+            return;
+        };
+        for tile in row_tiles(&row) {
+            unbind_loader.release(&tile);
+            tile.clear();
+        }
+    });
+    factory
+}
+
+fn row_tiles(row: &gtk::Box) -> Vec<Tile> {
+    let mut found = Vec::new();
+    let mut child = row.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if let Ok(tile) = widget.downcast::<Tile>() {
+            found.push(tile);
+        }
+    }
+    found
+}
+
+/// Gives `row` exactly `columns` tiles, new ones asking `loader` again
+/// when their size changes.
+fn fit_tiles(row: &gtk::Box, columns: usize, loader: &ThumbnailLoader) -> Vec<Tile> {
+    let mut tiles = row_tiles(row);
+    while tiles.len() > columns {
+        if let Some(tile) = tiles.pop() {
+            loader.release(&tile);
+            row.remove(&tile);
+        }
+    }
+    while tiles.len() < columns {
+        let tile = Tile::default();
+        let loader = loader.clone();
+        tile.connect_bounds_changed(move |tile| loader.refresh(tile));
+        row.append(&tile);
+        tiles.push(tile);
+    }
+    tiles
+}
+
+/// The header of a session: its date, then its hours, what it has and its
+/// size, which go under the date when they do not fit beside it.
+fn header_factory() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let Some(header) = item.downcast_ref::<gtk::ListHeader>() else {
+            return;
+        };
+        let title = gtk::Label::new(None);
+        title.add_css_class("title-3");
+        title.set_xalign(0.0);
+        let detail = gtk::Label::new(None);
+        detail.add_css_class("dimmed");
+        detail.set_xalign(0.0);
+        detail.set_wrap(true);
+        let line = adw::WrapBox::new();
+        line.set_child_spacing(12);
+        line.set_line_spacing(2);
+        line.set_align(0.0);
+        line.set_margin_top(18);
+        line.set_margin_bottom(6);
+        line.set_margin_start(12);
+        line.set_margin_end(12);
+        line.append(&title);
+        line.append(&detail);
+        header.set_child(Some(&line));
+    });
+    factory.connect_bind(|_, item| {
+        let Some(header) = item.downcast_ref::<gtk::ListHeader>() else {
+            return;
+        };
+        let Some(object) = header.item().and_downcast::<glib::BoxedAnyObject>() else {
+            return;
+        };
+        let data = object.borrow::<RowItem>();
+        let Some(session) = data.sessions.get(data.row.session) else {
+            return;
+        };
+        let shots = &data.shots[session.shots.clone()];
+        let (Some(title), Some(detail)) = (
+            header.child().and_then(|c| c.first_child()),
+            header
+                .child()
+                .and_then(|c| c.first_child())
+                .and_then(|c| c.next_sibling()),
+        ) else {
+            return;
+        };
+        let this_year = glib::DateTime::now_local().map_or(0, |now| now.year());
+        if let Some(label) = title.downcast_ref::<gtk::Label>() {
+            label.set_label(&session_title(shots, this_year));
+        }
+        if let Some(label) = detail.downcast_ref::<gtk::Label>() {
+            label.set_label(&session_detail(shots));
+        }
+    });
+    factory
+}
+
+/// “Saturday, October 25”, with the year when it is not this one (D26);
+/// “No Date” for the shots without a time.
+fn session_title(shots: &[Shot], this_year: i32) -> String {
+    let Some(taken) = shots.first().and_then(|s| s.main.taken.as_ref()) else {
+        return gettext("No Date");
+    };
+    date_text(&taken.time, this_year)
+}
+
+fn date_text(time: &LocalTime, this_year: i32) -> String {
+    let format = if time.year == this_year {
+        // Translators: the date of a session of photos: the day of the
+        // week, the month and the day, in the codes of
+        // g_date_time_format(); %B is the month as in a date (“25
+        // października” in Polish).
+        gettext("%A, %B %-d")
+    } else {
+        // Translators: the date of a session of photos of another year:
+        // the day of the week, the month, the day and the year, in the
+        // codes of g_date_time_format().
+        gettext("%A, %B %-d, %Y")
+    };
+    let text = glib::DateTime::from_utc(
+        time.year,
+        i32::from(time.month),
+        i32::from(time.day),
+        12,
+        0,
+        0.0,
+    )
+    .and_then(|date| date.format(&format))
+    .map(|s| s.to_string())
+    .unwrap_or_else(|_| time.iso());
+    // The day of the week starts the header: “Sobota”, not “sobota”.
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+/// “07:52–11:18 · 96 photos, 2 videos · 11.2 GB”: the hours, from the date
+/// of a file marked “~” (PLAN.md 4.4), the files of each kind, the size.
+fn session_detail(shots: &[Shot]) -> String {
+    let files: Vec<&MediaFile> = shots
+        .iter()
+        .flat_map(|s| std::iter::once(&s.main).chain(s.raw.as_ref()))
+        .collect();
+    let mut parts = Vec::new();
+    let clock = |shot: Option<&Shot>| {
+        let taken = shot?.main.taken.as_ref()?;
+        let mark = if taken.source == DateSource::Modified {
+            "~"
+        } else {
+            ""
+        };
+        Some(format!(
+            "{mark}{:02}:{:02}",
+            taken.time.hour, taken.time.minute
+        ))
+    };
+    match (clock(shots.first()), clock(shots.last())) {
+        (Some(first), Some(last)) if first != last => parts.push(format!("{first}–{last}")),
+        (Some(first), _) => parts.push(first),
+        _ => {}
+    }
+    let counts: Vec<String> = [Kind::Photo, Kind::Raw, Kind::Video]
+        .into_iter()
+        .filter_map(|kind| {
+            let n = files.iter().filter(|f| f.kind == kind).count();
+            (n > 0).then(|| count_text(kind, n))
+        })
+        .collect();
+    parts.push(counts.join(", "));
+    let size: u64 = files.iter().map(|f| f.size).sum();
+    parts.push(glib::format_size(size).to_string());
+    parts.join(" · ")
+}
+
+/// “3 sessions”, for the subtitle of the window.
+pub(super) fn sessions_text(n: usize) -> String {
+    ngettext(
+        "{n} session",
+        "{n} sessions",
+        u32::try_from(n).unwrap_or(u32::MAX),
+    )
+    .replace("{n}", &n.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::scan::Taken;
+    use crate::shots;
+
+    fn file(name: &str, kind: Kind, time: &str, source: DateSource, size: u64) -> MediaFile {
+        MediaFile {
+            path: PathBuf::from(format!("/card/{name}")),
+            name: name.to_owned(),
+            kind,
+            size,
+            mtime_ns: 0,
+            taken: Some(Taken {
+                time: LocalTime::from_exif(time, None).unwrap(),
+                source,
+            }),
+            duration: None,
+        }
+    }
+
+    #[test]
+    fn the_date_has_its_year_only_when_it_is_not_this_one() {
+        let time = LocalTime::from_exif("2025:10:25 08:00:00", None).unwrap();
+        // The tests run in the C locale, with the texts untranslated.
+        assert_eq!(date_text(&time, 2025), "Saturday, October 25");
+        assert_eq!(date_text(&time, 2026), "Saturday, October 25, 2025");
+    }
+
+    #[test]
+    fn the_detail_of_a_session_has_its_hours_its_files_and_its_size() {
+        let exif = DateSource::Exif;
+        let files = [
+            file(
+                "P1.JPG",
+                Kind::Photo,
+                "2026:10:25 07:52:10",
+                exif,
+                1_000_000,
+            ),
+            file("P1.RW2", Kind::Raw, "2026:10:25 07:52:10", exif, 2_000_000),
+            file(
+                "P2.MP4",
+                Kind::Video,
+                "2026:10:25 09:05:00",
+                exif,
+                3_000_000,
+            ),
+            file(
+                "P3.JPG",
+                Kind::Photo,
+                "2026:10:25 11:18:59",
+                DateSource::Modified,
+                500_000,
+            ),
+        ];
+        let shots = shots::shots(&files);
+        assert_eq!(
+            session_detail(&shots),
+            "07:52–~11:18 · 2 photos, 1 RAW file, 1 video · 6.5\u{a0}MB"
+        );
+        assert_eq!(
+            session_detail(&shots[..1]),
+            "07:52 · 1 photo, 1 RAW file · 3.0\u{a0}MB"
+        );
+    }
+}

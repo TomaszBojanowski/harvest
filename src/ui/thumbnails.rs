@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/ui/thumbnail_loader.rs (e79beaa), adapted: the tiles of one grid, without the details panel.
+// From Kadr: src/ui/thumbnail_loader.rs (e79beaa), adapted: the tiles of one list, without the details panel; the waiting tiles by their address, as a list view keeps a thousand tiles.
 
-//! Connects the tiles of the grid with the thumbnail threads, from Kadr.
+//! Connects the tiles of the list of shots with the thumbnail threads, from Kadr.
 //! Lives in the UI thread: textures are made here and kept in an LRU
 //! cache limited in bytes.
 //!
@@ -10,7 +10,7 @@
 //! the tile draws the texture pixel for pixel. When a tile's size changes
 //! (the window, the scale) it asks again once the size settles.
 //!
-//! The grid binds many more tiles than it shows, so a request goes to the
+//! The list binds many more tiles than it shows, so a request goes to the
 //! threads not when a tile is bound but after the next frame, and only
 //! while the tile is on screen; the top left one is sent last, so that the
 //! LIFO queue takes it first. A request whose tile has left the screen is
@@ -48,10 +48,11 @@ struct Pending {
 struct Inner {
     pool: ThumbPool,
     cache: RefCell<ByteLru<ThumbJob, gdk::Texture>>,
-    /// At most one entry per tile.
-    pending: RefCell<Vec<Pending>>,
+    /// The waiting tiles, by address. A list view keeps up to 200 rows, of
+    /// up to six tiles each: a tile is found without going through them.
+    pending: RefCell<HashMap<usize, Pending>>,
     failed: RefCell<HashSet<ThumbKey>>,
-    /// The scrolled window of the grid: what shows in it is sent.
+    /// The scrolled window of the list: what shows in it is sent.
     viewport: RefCell<Option<glib::WeakRef<gtk::ScrolledWindow>>>,
     flush_queued: Cell<bool>,
     /// Tiles whose size changed, by address, with the time of the last
@@ -97,7 +98,7 @@ impl ThumbnailLoader {
         Self(inner)
     }
 
-    /// The grid's scrolled window: what shows in it decides what is sent.
+    /// The list's scrolled window: what shows in it decides what is sent.
     pub fn set_viewport(&self, viewport: &gtk::ScrolledWindow) {
         self.0.viewport.replace(Some(viewport.downgrade()));
         let flush_later = |weak: Weak<Inner>| {
@@ -138,20 +139,27 @@ impl ThumbnailLoader {
             }
         }
         let mut pending = self.0.pending.borrow_mut();
+        // An entry of a tile that is gone, at the same address, is replaced.
+        let address = tile.as_ptr() as usize;
         match pending
-            .iter_mut()
-            .find(|p| p.tile.upgrade().as_ref() == Some(tile))
+            .get_mut(&address)
+            .filter(|p| p.tile.upgrade().as_ref() == Some(tile))
         {
             Some(p) if p.key == *key => {}
             Some(p) => {
                 // Not released before another shot: the flush drops the old job.
                 p.key = key.clone();
             }
-            None => pending.push(Pending {
-                tile: tile.downgrade(),
-                key: key.clone(),
-                sent: None,
-            }),
+            None => {
+                pending.insert(
+                    address,
+                    Pending {
+                        tile: tile.downgrade(),
+                        key: key.clone(),
+                        sent: None,
+                    },
+                );
+            }
         }
         drop(pending);
         self.queue_flush();
@@ -227,27 +235,26 @@ impl ThumbnailLoader {
         }
     }
 
-    /// Drops the entry of `tile` (and of tiles that are gone) and cancels
-    /// their jobs if no other tile waits for them.
+    /// Drops the entry of `tile` and cancels its job if no other tile
+    /// waits for it. The entries of tiles that are gone go at the next
+    /// flush.
     fn forget(&self, tile: &Tile) {
-        let mut dropped = Vec::new();
-        self.0.pending.borrow_mut().retain_mut(|p| {
-            let gone = p.tile.upgrade().is_none_or(|t| t == *tile);
-            if gone {
-                dropped.extend(p.sent.take());
-            }
-            !gone
-        });
-        for job in dropped {
-            let wanted = self
-                .0
-                .pending
-                .borrow()
-                .iter()
-                .any(|p| p.sent.as_ref() == Some(&job));
-            if !wanted {
-                self.0.pool.cancel(&job);
-            }
+        let removed = self
+            .0
+            .pending
+            .borrow_mut()
+            .remove(&(tile.as_ptr() as usize));
+        let Some(job) = removed.and_then(|p| p.sent) else {
+            return;
+        };
+        let wanted = self
+            .0
+            .pending
+            .borrow()
+            .values()
+            .any(|p| p.sent.as_ref() == Some(&job));
+        if !wanted {
+            self.0.pool.cancel(&job);
         }
     }
 
@@ -301,7 +308,7 @@ impl ThumbnailLoader {
         let mut dropped = Vec::new();
         {
             let mut cache = self.0.cache.borrow_mut();
-            self.0.pending.borrow_mut().retain_mut(|p| {
+            self.0.pending.borrow_mut().retain(|_, p| {
                 let Some(tile) = p
                     .tile
                     .upgrade()
@@ -343,7 +350,7 @@ impl ThumbnailLoader {
         if !dropped.is_empty() {
             let pending = self.0.pending.borrow();
             let wanted: HashSet<&ThumbJob> =
-                pending.iter().filter_map(|p| p.sent.as_ref()).collect();
+                pending.values().filter_map(|p| p.sent.as_ref()).collect();
             for job in dropped.iter().filter(|j| !wanted.contains(j)) {
                 self.0.pool.cancel(job);
             }
@@ -360,7 +367,7 @@ impl ThumbnailLoader {
                 let bytes = thumb.rgb.len();
                 let texture = texture_from(thumb);
                 let (mut fitting, mut stand_in) = (Vec::new(), Vec::new());
-                self.0.pending.borrow_mut().retain_mut(|p| {
+                self.0.pending.borrow_mut().retain(|_, p| {
                     if p.key != job.key {
                         return true;
                     }
@@ -397,7 +404,7 @@ impl ThumbnailLoader {
                     eprintln!("harvest: no thumbnail for {}: {e}", job.key.path.display());
                 }
                 let mut tiles = Vec::new();
-                self.0.pending.borrow_mut().retain(|p| {
+                self.0.pending.borrow_mut().retain(|_, p| {
                     if p.key != job.key {
                         return true;
                     }
@@ -452,7 +459,7 @@ fn texture_from(thumb: Thumbnail) -> gdk::Texture {
 
 /// Runs `f` once, after the next frame of `widget`'s window has been laid
 /// out and drawn; on the next idle when the window is not realized.
-fn after_next_frame(widget: &impl IsA<gtk::Widget>, f: impl FnOnce() + 'static) {
+pub fn after_next_frame(widget: &impl IsA<gtk::Widget>, f: impl FnOnce() + 'static) {
     let clock = widget
         .root()
         .and_then(|root| root.frame_clock())

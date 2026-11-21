@@ -5,19 +5,21 @@
 //!
 //! A source is scanned the first time it is shown, on a thread of its own;
 //! what it found stays until the source goes away, or a folder is
-//! refreshed. The shots are a grid of thumbnails (PLAN.md 5.1): a tile a
+//! refreshed. The shots are shown in sessions (`shot_list.rs`): a tile a
 //! shot, a JPEG and its RAW file together (D14).
 
 use std::io;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
-use gtk::{gio, glib};
+use gtk::glib;
 
 use super::HarvestWindow;
+use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
 use crate::config;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
@@ -25,7 +27,7 @@ use crate::shots::{self, Shot};
 use crate::sources::Source;
 use crate::thumbs::ThumbKey;
 use crate::ui::thumbnails::ThumbnailLoader;
-use crate::ui::tile::{Tile, TileContent};
+use crate::ui::tile::TileContent;
 
 /// What is known of the files of a source.
 pub enum Scan {
@@ -38,8 +40,7 @@ pub enum Scan {
     },
     Done {
         contents: Contents,
-        /// The shots, as `glib::BoxedAnyObject`s holding a `Shot`.
-        model: gio::ListStore,
+        list: Rc<ShotList>,
     },
     Failed(io::Error),
 }
@@ -61,8 +62,8 @@ impl HarvestWindow {
             .join(config::APP_ID)
             .join("thumbnails");
         let loader = ThumbnailLoader::new(&cache);
-        loader.set_viewport(&imp.grid_scroll);
-        imp.file_grid.set_factory(Some(&tile_factory(&loader)));
+        loader.set_viewport(&imp.list_scroll);
+        self.setup_shot_list(&loader);
         let _ = imp.thumbnails.set(loader);
     }
 
@@ -138,8 +139,8 @@ impl HarvestWindow {
                 );
                 imp.source_stack.set_visible_child_name("nothing");
             }
-            Scan::Done { contents, model } => {
-                self.show_files(model);
+            Scan::Done { contents, list } => {
+                self.show_shots(list);
                 let note = note_text(contents);
                 imp.scan_note.set_label(&note);
                 imp.scan_note.set_visible(!note.is_empty());
@@ -148,7 +149,7 @@ impl HarvestWindow {
                         .then(|| note_details(contents))
                         .as_deref(),
                 );
-                subtitle = summary_text(contents);
+                subtitle = summary_text(contents, list.session_count());
                 imp.source_stack.set_visible_child_name("files");
             }
             Scan::Failed(e) => {
@@ -209,13 +210,8 @@ impl HarvestWindow {
                     }
                 }
                 Event::Finished(Ok(contents)) => {
-                    let model = gio::ListStore::new::<glib::BoxedAnyObject>();
-                    let items: Vec<_> = shots::shots(&contents.files)
-                        .into_iter()
-                        .map(glib::BoxedAnyObject::new)
-                        .collect();
-                    model.extend_from_slice(&items);
-                    entry.scan = Some(Scan::Done { contents, model });
+                    let list = Rc::new(ShotList::new(shots::shots(&contents.files)));
+                    entry.scan = Some(Scan::Done { contents, list });
                 }
                 Event::Finished(Err(e)) => {
                     glib::g_warning!(
@@ -233,10 +229,10 @@ impl HarvestWindow {
         }
     }
 
-    /// Scrolls the grid to `fraction` of its height (debug builds).
+    /// Scrolls the list to `fraction` of its height (debug builds).
     #[cfg(debug_assertions)]
     pub fn scroll_files(&self, fraction: f64) {
-        let adjustment = self.imp().grid_scroll.vadjustment();
+        let adjustment = self.imp().list_scroll.vadjustment();
         let range = adjustment.upper() - adjustment.page_size();
         adjustment.set_value(adjustment.lower() + range * fraction.clamp(0.0, 1.0));
     }
@@ -253,77 +249,9 @@ impl HarvestWindow {
                 .iter()
                 .any(|e| Some(&e.item) == current.as_ref() && !e.source.is_card())
     }
-
-    /// Puts `model` into the grid, unless it is there already: setting it
-    /// again would scroll back to the top. The thumbnails of the shots not
-    /// on screen are made meanwhile, in their order.
-    fn show_files(&self, model: &gio::ListStore) {
-        let imp = self.imp();
-        let grid = &imp.file_grid;
-        let shown = grid
-            .model()
-            .and_downcast::<gtk::NoSelection>()
-            .and_then(|s| s.model());
-        if shown.as_ref() == Some(model.upcast_ref()) {
-            return;
-        }
-        grid.set_model(Some(&gtk::NoSelection::new(Some(model.clone()))));
-        if let Some(loader) = imp.thumbnails.get() {
-            let keys = model
-                .iter::<glib::BoxedAnyObject>()
-                .flatten()
-                .map(|shot| key_of(&shot.borrow::<Shot>().main))
-                .collect();
-            loader.prefetch(keys);
-        }
-    }
 }
 
-/// A tile a shot; it asks `loader` for its thumbnail while bound.
-fn tile_factory(loader: &ThumbnailLoader) -> gtk::SignalListItemFactory {
-    let factory = gtk::SignalListItemFactory::new();
-    let setup_loader = loader.clone();
-    factory.connect_setup(move |_, item| {
-        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        let tile = Tile::default();
-        let loader = setup_loader.clone();
-        tile.connect_bounds_changed(move |tile| loader.refresh(tile));
-        item.set_child(Some(&tile));
-    });
-    let bind_loader = loader.clone();
-    factory.connect_bind(move |_, item| {
-        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        let (Some(shot), Some(tile)) = (
-            item.item().and_downcast::<glib::BoxedAnyObject>(),
-            item.child().and_downcast::<Tile>(),
-        ) else {
-            return;
-        };
-        let content = tile_content(&shot.borrow::<Shot>());
-        let key = content.key.clone();
-        tile.set_content(content);
-        bind_loader.request(&key, &tile);
-    });
-    let unbind_loader = loader.clone();
-    factory.connect_unbind(move |_, item| {
-        let Some(tile) = item
-            .downcast_ref::<gtk::ListItem>()
-            .and_then(|i| i.child())
-            .and_downcast::<Tile>()
-        else {
-            return;
-        };
-        unbind_loader.release(&tile);
-        tile.clear();
-    });
-    factory
-}
-
-fn tile_content(shot: &Shot) -> TileContent {
+pub(super) fn tile_content(shot: &Shot) -> TileContent {
     let main = &shot.main;
     let taken = main.taken.as_ref();
     let badge = match (main.kind, &shot.raw) {
@@ -349,7 +277,7 @@ fn tile_content(shot: &Shot) -> TileContent {
     }
 }
 
-fn key_of(file: &MediaFile) -> ThumbKey {
+pub(super) fn key_of(file: &MediaFile) -> ThumbKey {
     ThumbKey {
         path: file.path.clone(),
         size: file.size,
@@ -415,9 +343,9 @@ fn detail_text(file: &MediaFile) -> String {
     format!("{time} · {}", glib::format_size(file.size))
 }
 
-/// “590 photos, 53 RAW files, 10 videos · 9.0 GB”, for the subtitle of the
-/// window.
-fn summary_text(contents: &Contents) -> String {
+/// “590 photos, 53 RAW files, 10 videos · 3 sessions · 9.0 GB”, for the
+/// subtitle of the window.
+fn summary_text(contents: &Contents, sessions: usize) -> String {
     let parts: Vec<String> = [Kind::Photo, Kind::Raw, Kind::Video]
         .into_iter()
         .filter_map(|kind| {
@@ -426,11 +354,16 @@ fn summary_text(contents: &Contents) -> String {
         })
         .collect();
     let size: u64 = contents.files.iter().map(|f| f.size).sum();
-    format!("{} · {}", parts.join(", "), glib::format_size(size))
+    format!(
+        "{} · {} · {}",
+        parts.join(", "),
+        sessions_text(sessions),
+        glib::format_size(size)
+    )
 }
 
 /// “590 photos”, “53 RAW files”, “10 videos”.
-fn count_text(kind: Kind, n: usize) -> String {
+pub(super) fn count_text(kind: Kind, n: usize) -> String {
     let text = match kind {
         Kind::Photo => ngettext("{n} photo", "{n} photos", n as u32),
         Kind::Raw => ngettext("{n} RAW file", "{n} RAW files", n as u32),

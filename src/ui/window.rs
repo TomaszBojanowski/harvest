@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod content;
+mod shot_list;
 mod sidebar;
 #[cfg(debug_assertions)]
 mod tour;
@@ -46,9 +47,9 @@ mod imp {
         #[template_child]
         pub scanning_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub grid_scroll: TemplateChild<gtk::ScrolledWindow>,
+        pub list_scroll: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
-        pub file_grid: TemplateChild<gtk::GridView>,
+        pub shot_list: TemplateChild<gtk::ListView>,
         #[template_child]
         pub scan_note: TemplateChild<gtk::Label>,
         #[template_child]
