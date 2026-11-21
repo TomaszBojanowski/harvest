@@ -423,6 +423,15 @@ impl Tour {
                 .all(|t| t.accessible_role() == gtk::AccessibleRole::Checkbox),
             "a tile is a check box to a screen reader",
         );
+        let spoken: Vec<String> = self
+            .ordered_tiles()
+            .first()
+            .map(|t| spoken_inside(t.upcast_ref()))
+            .unwrap_or_default();
+        self.check(
+            spoken.is_empty(),
+            &format!("a screen reader gets nothing from inside a tile: {spoken:?}"),
+        );
         self.click_tile(0).await;
         self.check(
             self.window.focused_shot() == self.shot_of_tile(0),
@@ -1028,6 +1037,24 @@ fn find_all<W: IsA<gtk::Widget>>(root: &gtk::Widget) -> Vec<W> {
                 Ok(w) => found.push(w),
                 Err(widget) => found.extend(find_all::<W>(&widget)),
             }
+        }
+        child = widget.next_sibling();
+    }
+    found
+}
+
+/// The widgets under `root` a screen reader gets: as with AT-SPI, a widget
+/// with no role of its own (presentation) keeps all under it out.
+fn spoken_inside(root: &gtk::Widget) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if !matches!(
+            widget.accessible_role(),
+            gtk::AccessibleRole::Presentation | gtk::AccessibleRole::None
+        ) {
+            found.push(widget.type_().name().to_owned());
+            found.extend(spoken_inside(&widget));
         }
         child = widget.next_sibling();
     }

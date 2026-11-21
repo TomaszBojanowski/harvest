@@ -62,7 +62,6 @@ pub struct TileContent {
 mod imp {
     use super::*;
 
-    #[derive(Default)]
     pub struct Tile {
         pub overlay: gtk::Overlay,
         pub picture: gtk::Picture,
@@ -82,6 +81,37 @@ mod imp {
         pub on_bounds_changed: RefCell<Option<BoundsChanged>>,
         /// The surface whose scale the tile follows, and the handler.
         pub scale_watch: RefCell<Option<(glib::WeakRef<gdk::Surface>, glib::SignalHandlerId)>>,
+    }
+
+    /// A widget the tile draws: no part of what a screen reader gets, as
+    /// the tile itself says it all. GTK takes the role only when the
+    /// widget is made; a hidden state does not keep it out.
+    fn drawn<W: IsA<gtk::Widget> + IsA<glib::Object> + glib::object::IsClass>() -> W {
+        glib::Object::builder()
+            .property("accessible-role", gtk::AccessibleRole::Presentation)
+            .build()
+    }
+
+    impl Default for Tile {
+        fn default() -> Self {
+            Self {
+                overlay: drawn(),
+                picture: drawn(),
+                icon: drawn(),
+                time_box: drawn(),
+                time: drawn(),
+                badge_box: drawn(),
+                badge: drawn(),
+                check: drawn(),
+                shot: Cell::default(),
+                key: RefCell::default(),
+                has_texture: Cell::default(),
+                texture_bounds: Cell::default(),
+                bounds: Cell::default(),
+                on_bounds_changed: RefCell::default(),
+                scale_watch: RefCell::default(),
+            }
+        }
     }
 
     #[glib::object_subclass]
@@ -156,11 +186,8 @@ mod imp {
             self.overlay.add_overlay(&self.check);
 
             self.overlay.set_parent(&*obj);
-            // The tile says it all to a screen reader, and takes the focus
-            // itself: Shift+Tab into it would stop at the check box, which
-            // takes none.
-            self.overlay
-                .update_state(&[gtk::accessible::State::Hidden(true)]);
+            // The tile takes the focus itself: Shift+Tab into it would stop
+            // at the check box, which takes none.
             self.overlay.set_can_focus(false);
             obj.set_focusable(false);
         }
