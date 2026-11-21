@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/metadata/gexiv2.rs (e79beaa), adapted: reading only.
 
 //! Safe wrapper over the gexiv2 functions declared in `ffi`, from the
 //! binding of Kadr.

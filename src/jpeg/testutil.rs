@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/jpeg/testutil.rs (e79beaa), adapted: without tiff_with_thumbnail, which no test here uses.
 
 //! Builders for synthetic JPEG files used in tests. No real photos are kept
 //! in the repository.

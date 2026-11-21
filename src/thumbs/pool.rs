@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/thumbs/pool.rs (e79beaa), adapted: covers the tile, fills the disk cache in the background.
 
 //! A small pool of threads that generate thumbnails.
 //!

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/metadata/ffi.rs (e79beaa), adapted: reading only.
 
 //! Raw declarations of the gexiv2 0.16 C API that Harvest uses, from the
 //! binding of Kadr: reading only, as a file from the card is never written

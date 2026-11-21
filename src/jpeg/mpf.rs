@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/jpeg/mpf.rs (e79beaa), unchanged.
 
 //! Large previews stored by cameras in the Multi-Picture Format (CIPA DC-007).
 //!

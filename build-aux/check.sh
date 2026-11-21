@@ -8,6 +8,8 @@
 #
 # Usage: build-aux/check.sh [--quick]. The build folder is build/ in the
 # source tree; it is set up with the development profile when missing.
+# With KADR_DIR set to a clone of Kadr, the code taken from Kadr is checked
+# against it too (build-aux/kadr-drift.py).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -45,5 +47,12 @@ if [ ! -d build/meson-info ]; then
     meson setup build -Dprofile=development
 fi
 
+status=0
 step "Meson tests"
-meson test -C build --print-errorlogs
+meson test -C build --print-errorlogs || status=1
+
+if [ -n "${KADR_DIR:-}" ]; then
+    step "Code taken from Kadr"
+    build-aux/kadr-drift.py "$PWD" "$KADR_DIR" || status=1
+fi
+exit $status

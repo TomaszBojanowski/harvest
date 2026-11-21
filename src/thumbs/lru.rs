@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/thumbs/lru.rs (e79beaa), adapted: without best_by and retain, which only other thumbnail sizes need.
 
 //! A least-recently-used cache limited by the total size of its values.
 

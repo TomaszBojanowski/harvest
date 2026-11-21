@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/jpeg/mod.rs (e79beaa), adapted: without the digest of the picture, which only a metadata writer needs.
 
 //! A small, defensive reader for the structure of JPEG files.
 //!

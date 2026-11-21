@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/thumbs/mod.rs (e79beaa), adapted: previews of RW2 files and videos, cover instead of fit.
 
 //! Thumbnails, from Kadr: generation, a disk cache and a pool of threads.
 //! Returns pixels; turning them into textures is the job of the window.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/testutil.rs (e79beaa), adapted: the folder named after Harvest, without TestDir::file.
 
 //! Helpers shared by unit tests.
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From Kadr: src/ui/thumbnail_loader.rs (e79beaa), adapted: the tiles of one grid, without the details panel.
 
 //! Connects the tiles of the grid with the thumbnail threads, from Kadr.
 //! Lives in the UI thread: textures are made here and kept in an LRU
