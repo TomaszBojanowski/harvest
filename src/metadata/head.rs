@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The metadata segments of a JPEG, read without the rest of the file.
 //!
 //! A card answers slowly, so Harvest reads the few kilobytes Exiv2 needs

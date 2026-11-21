@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A small, defensive reader for the structure of JPEG files.
 //!
 //! It reads only the header segments (everything before the first scan) and

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The time a video was recorded and how long it is, from the `mvhd` box
 //! of an MP4 or MOV file (ISO/IEC 14496-12, 8.2.2; the movie header atom
 //! of QuickTime).

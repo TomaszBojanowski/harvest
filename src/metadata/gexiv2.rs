@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Safe wrapper over the gexiv2 functions declared in `ffi`, from the
 //! binding of Kadr.
 //!

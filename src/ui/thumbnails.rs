@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Connects the tiles of the grid with the thumbnail threads, from Kadr.
 //! Lives in the UI thread: textures are made here and kept in an LRU
 //! cache limited in bytes.
@@ -154,8 +156,8 @@ impl ThumbnailLoader {
         self.queue_flush();
     }
 
-    /// `tile` no longer shows its shot; the work is cancelled if no other
-    /// tile waits for it.
+    /// `tile` lets go of its shot; the work is cancelled if no other tile
+    /// waits for it.
     pub fn release(&self, tile: &Tile) {
         self.forget(tile);
     }

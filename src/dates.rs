@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The date and time a photo or video was taken, as the clock of the camera
 //! showed it (PLAN.md 4.4).
 //!

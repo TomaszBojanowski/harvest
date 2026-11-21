@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 project(
   'harvest',
   version: '0.1.0',
@@ -38,6 +40,21 @@ localedir = prefix / get_option('localedir')
 subdir('data')
 subdir('po')
 subdir('src')
+
+# Checks of the source tree; each script says what it checks. Under
+# HARVEST_TESTS_STRICT=1 a missing tool fails a check instead of skipping it.
+python = find_program('python3')
+strict = ['HARVEST_TESTS_STRICT=1']
+foreach check : ['gettext_extract', 'resources', 'options', 'history', 'spdx']
+  test(check.replace('_', '-'), python,
+    args: [meson.project_source_root() / 'tests' / check + '.py', meson.project_source_root()],
+    env: strict,
+  )
+endforeach
+test('translations', find_program('sh'),
+  args: [meson.project_source_root() / 'tests' / 'translations.sh', meson.project_source_root() / 'po'],
+  env: strict,
+)
 
 # `meson devenv -C build ./src/harvest` runs the app without installing it,
 # with the settings schema and the translations of the build directory.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! EXIF values read straight from the APP1 segment, without Exiv2.
 
 use super::ifd::Tiff;

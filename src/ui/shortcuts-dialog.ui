@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- libadwaita shows this dialog for app.shortcuts (Ctrl+?). The keys come
      from the accelerators of the actions. -->
 <interface domain="harvest">

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Thumbnails, from Kadr: generation, a disk cache and a pool of threads.
 //! Returns pixels; turning them into textures is the job of the window.
 //!

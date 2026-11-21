@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A least-recently-used cache limited by the total size of its values.
 
 use std::collections::HashMap;

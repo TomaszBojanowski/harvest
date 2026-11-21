@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The first frame of a video, through GStreamer: a `playbin` without
 //! sound, paused on its first frame, which `convert-sample` hands over as
 //! RGBA at the width of a thumbnail (as Totem's thumbnailer does).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! One cell of the grid: the thumbnail of a shot on a `.card`, 3:2, with
 //! the time it was taken at the bottom left and, for a video or a RAW+JPG
 //! pair, a label at the top right (docs/makiety/README.md, 01). Built of

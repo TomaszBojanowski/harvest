@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The sidebar of the Import view: the cards found by GIO and the folders
 //! chosen by the user, then the destination (PLAN.md 4.1, 5.1).
 //!

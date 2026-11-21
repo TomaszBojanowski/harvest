@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Large previews stored by cameras in the Multi-Picture Format (CIPA DC-007).
 //!
 //! A Panasonic S5II JPEG holds the 6000×4000 photo followed by a 1620×1080

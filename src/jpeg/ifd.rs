@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Reading TIFF-structured data (image file directories), as used by EXIF
 //! and by the MPF index. Every access is bounds-checked.
 

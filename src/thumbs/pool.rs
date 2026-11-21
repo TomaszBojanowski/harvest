@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A small pool of threads that generate thumbnails.
 //!
 //! A job is one photo at one size: the thumbnail (from the disk cache, or

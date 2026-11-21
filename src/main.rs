@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #![warn(unused_crate_dependencies)]
 
 mod application;

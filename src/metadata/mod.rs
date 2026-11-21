@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The metadata of photos, read through gexiv2 0.16 with the binding of
 //! Kadr (PLAN.md 3), cut down to reading: Harvest never writes into a file
 //! from the card (PLAN.md 1.1).

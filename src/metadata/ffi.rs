@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Raw declarations of the gexiv2 0.16 C API that Harvest uses, from the
 //! binding of Kadr: reading only, as a file from the card is never written
 //! (PLAN.md 1.1).

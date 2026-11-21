@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The content of the Import view: the files of the source shown, as a
 //! scan reads them (PLAN.md 4.2), or the empty state.
 //!

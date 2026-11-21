@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Build-time configuration. Meson passes the install paths and the
 //! application ID through environment variables; plain `cargo build` falls
 //! back to defaults.

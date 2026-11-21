@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The places photos are imported from: camera cards found through GIO
 //! and folders chosen by the user (PLAN.md 4.1).
 

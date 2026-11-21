@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Finds camera cards: mounted volumes with a `DCIM` folder at their root
 //! (PLAN.md 4.1), those mounted at start and those mounted later. Only
 //! volumes with a local path count; a camera or phone over USB (PTP, MTP)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Builders for synthetic JPEG files used in tests. No real photos are kept
 //! in the repository.
 

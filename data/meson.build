@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # The desktop file and the metainfo carry the application ID of the profile.
 id_conf = configuration_data()
 id_conf.set('app_id', app_id)

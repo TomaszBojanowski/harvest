@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Polish translation for harvest.
 # Copyright © 2026 the harvest authors.
 # This file is distributed under the same license as the harvest package.
@@ -7,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 07:11+0100\n"
+"POT-Creation-Date: 2026-11-21 07:39+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -18,25 +19,25 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 "
 "|| n%100>=20) ? 1 : 2);\n"
 
-#: data/me.bojanowski.Harvest.desktop.in:2
-#: data/me.bojanowski.Harvest.metainfo.xml.in:6
+#: data/me.bojanowski.Harvest.desktop.in:4
+#: data/me.bojanowski.Harvest.metainfo.xml.in:7
 msgid "Harvest"
 msgstr "Harvest"
 
-#: data/me.bojanowski.Harvest.desktop.in:3
-#: data/me.bojanowski.Harvest.metainfo.xml.in:7 src/application.rs:69
+#: data/me.bojanowski.Harvest.desktop.in:5
+#: data/me.bojanowski.Harvest.metainfo.xml.in:8 src/application.rs:71
 msgid "Import photos and videos from camera cards"
 msgstr "Importowanie zdjęć i filmów z kart pamięci aparatu"
 
-#: data/me.bojanowski.Harvest.desktop.in:9
+#: data/me.bojanowski.Harvest.desktop.in:11
 msgid "photo;picture;video;import;camera;card;SD;"
 msgstr "zdjęcie;zdjęcia;obraz;film;wideo;import;aparat;karta;SD;photo;picture;video;camera;card;"
 
-#: data/me.bojanowski.Harvest.gschema.xml:6
+#: data/me.bojanowski.Harvest.gschema.xml:7
 msgid "Destination folder"
 msgstr "Katalog docelowy"
 
-#: data/me.bojanowski.Harvest.gschema.xml:7
+#: data/me.bojanowski.Harvest.gschema.xml:8
 msgid ""
 "Folder the photos and videos are imported to. Empty means the pictures "
 "folder of the user. A leading “~/” stands for the home folder."
@@ -44,28 +45,28 @@ msgstr ""
 "Katalog, do którego są importowane zdjęcia i filmy. Pusta wartość oznacza "
 "katalog obrazów użytkownika. Początkowe „~/” oznacza katalog domowy."
 
-#: data/me.bojanowski.Harvest.gschema.xml:11
+#: data/me.bojanowski.Harvest.gschema.xml:12
 msgid "Folders to import from"
 msgstr "Katalogi do importowania"
 
-#: data/me.bojanowski.Harvest.gschema.xml:12
+#: data/me.bojanowski.Harvest.gschema.xml:13
 msgid "Folders chosen to import from, listed in the sidebar under the cards."
 msgstr ""
 "Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:16
+#: data/me.bojanowski.Harvest.gschema.xml:17
 msgid "Window width"
 msgstr "Szerokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:20
+#: data/me.bojanowski.Harvest.gschema.xml:21
 msgid "Window height"
 msgstr "Wysokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:24
+#: data/me.bojanowski.Harvest.gschema.xml:25
 msgid "Window maximized"
 msgstr "Zmaksymalizowane okno"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:9
+#: data/me.bojanowski.Harvest.metainfo.xml.in:10
 msgid ""
 "Harvest copies photos and videos from the memory card of a camera to the "
 "pictures folder and checks every copy. The files stay exactly as the camera "
@@ -76,69 +77,69 @@ msgstr ""
 "jakie zapisał aparat."
 
 #. Translators: your name and email, one translator per line.
-#: src/application.rs:73
+#: src/application.rs:75
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
 
-#: src/application.rs:78
+#: src/application.rs:80
 msgid "Browse and organize your photos"
 msgstr "Przeglądanie i porządkowanie zdjęć"
 
-#: src/application.rs:83
+#: src/application.rs:82
 msgid "Other Apps by the Author"
 msgstr "Inne programy autora"
 
-#: src/ui/shortcuts-dialog.ui:9
+#: src/ui/shortcuts-dialog.ui:10
 msgctxt "shortcut window"
 msgid "General"
 msgstr "Ogólne"
 
-#: src/ui/shortcuts-dialog.ui:12
+#: src/ui/shortcuts-dialog.ui:13
 msgctxt "shortcut window"
 msgid "Choose a Folder to Import From"
 msgstr "Wybranie katalogu do importu"
 
-#: src/ui/shortcuts-dialog.ui:18
+#: src/ui/shortcuts-dialog.ui:19
 msgctxt "shortcut window"
 msgid "Refresh the Folder"
 msgstr "Odświeżenie katalogu"
 
-#: src/ui/shortcuts-dialog.ui:24
+#: src/ui/shortcuts-dialog.ui:25
 msgctxt "shortcut window"
 msgid "Show Sidebar"
 msgstr "Wyświetlenie panelu bocznego"
 
-#: src/ui/shortcuts-dialog.ui:30
+#: src/ui/shortcuts-dialog.ui:31
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: src/ui/shortcuts-dialog.ui:36
+#: src/ui/shortcuts-dialog.ui:37
 msgctxt "shortcut window"
 msgid "Close Window"
 msgstr "Zamknięcie okna"
 
-#: src/ui/shortcuts-dialog.ui:42
+#: src/ui/shortcuts-dialog.ui:43
 msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zakończenie działania"
 
 #. Translators: on the time of a photo or video that has no date of its
 #. own, so the time the file was modified stands in.
-#: src/ui/tile.rs:299
+#: src/ui/tile.rs:301
 msgid "Time from the file date — no date in the metadata"
 msgstr "Czas z daty pliku — brak daty w metadanych"
 
-#: src/ui/window/content.rs:384
+#: src/ui/window/content.rs:386
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:386
+#: src/ui/window/content.rs:388
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:393
+#: src/ui/window/content.rs:395
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -148,16 +149,16 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:408
+#: src/ui/window/content.rs:410
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:411
+#: src/ui/window/content.rs:413
 msgid "No date"
 msgstr "Brak daty"
 
-#: src/ui/window/content.rs:433
+#: src/ui/window/content.rs:435
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -165,7 +166,7 @@ msgstr[0] "{n} zdjęcie"
 msgstr[1] "{n} zdjęcia"
 msgstr[2] "{n} zdjęć"
 
-#: src/ui/window/content.rs:434
+#: src/ui/window/content.rs:436
 #, rust-format
 msgid "{n} RAW file"
 msgid_plural "{n} RAW files"
@@ -173,7 +174,7 @@ msgstr[0] "{n} plik RAW"
 msgstr[1] "{n} pliki RAW"
 msgstr[2] "{n} plików RAW"
 
-#: src/ui/window/content.rs:435
+#: src/ui/window/content.rs:437
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -181,7 +182,7 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:447
+#: src/ui/window/content.rs:449
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -189,7 +190,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:458
+#: src/ui/window/content.rs:460
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -197,127 +198,127 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:488
+#: src/ui/window/content.rs:490
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:489
+#: src/ui/window/content.rs:491
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:493
+#: src/ui/window/content.rs:495
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:495
+#: src/ui/window/content.rs:497
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
-#: src/ui/window/sidebar.rs:330
+#: src/ui/window/sidebar.rs:332
 msgid "Choose Folder"
 msgstr "Wybór katalogu"
 
-#: src/ui/window/sidebar.rs:347
+#: src/ui/window/sidebar.rs:349
 msgid "Cannot import from this location"
 msgstr "Nie można importować z tego położenia"
 
-#: src/ui/window/sidebar.rs:424
+#: src/ui/window/sidebar.rs:426
 msgid "Only folders can be imported from"
 msgstr "Można importować tylko z katalogów"
 
-#: src/ui/window/sidebar.rs:429
+#: src/ui/window/sidebar.rs:431
 msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
-#: src/ui/window/sidebar.rs:443
+#: src/ui/window/sidebar.rs:445
 msgid "Cannot import to this location"
 msgstr "Nie można importować do tego położenia"
 
-#: src/ui/window/sidebar.rs:467
+#: src/ui/window/sidebar.rs:469
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:542
+#: src/ui/window/sidebar.rs:544
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · {free} wolne"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:547
+#: src/ui/window/sidebar.rs:549
 #, rust-format
 msgid "{free} free"
 msgstr "{free} wolne"
 
-#: src/ui/window.ui:9
+#: src/ui/window.ui:10
 msgid "Re_fresh"
 msgstr "O_dśwież"
 
-#: src/ui/window.ui:15
+#: src/ui/window.ui:16
 msgid "_Keyboard Shortcuts"
 msgstr "_Skróty klawiszowe"
 
-#: src/ui/window.ui:19
+#: src/ui/window.ui:20
 msgid "_About Harvest"
 msgstr "_O programie"
 
-#: src/ui/window.ui:27
+#: src/ui/window.ui:28
 msgid "_Remove from List"
 msgstr "_Usuń z listy"
 
-#: src/ui/window.ui:66
+#: src/ui/window.ui:67
 msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
-#: src/ui/window.ui:76
+#: src/ui/window.ui:77
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:101
+#: src/ui/window.ui:102
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:114
+#: src/ui/window.ui:115
 msgid "Cards and Cameras"
 msgstr "Karty i aparaty"
 
-#: src/ui/window.ui:117
+#: src/ui/window.ui:118
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:126
+#: src/ui/window.ui:127
 msgid "Folders"
 msgstr "Katalogi"
 
-#: src/ui/window.ui:132
+#: src/ui/window.ui:133
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
-#: src/ui/window.ui:162
+#: src/ui/window.ui:163
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę z aparatu"
 
-#: src/ui/window.ui:163
+#: src/ui/window.ui:164
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:166
+#: src/ui/window.ui:167
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
-#: src/ui/window.ui:237
+#: src/ui/window.ui:238
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
-#: src/ui/window.ui:261
+#: src/ui/window.ui:262
 msgid "Rename"
 msgstr "Zmień nazwy"
 
-#: src/ui/window.ui:266
+#: src/ui/window.ui:267
 msgid "Rename Files"
 msgstr "Zmiana nazw plików"
 
-#: src/ui/window.ui:267
+#: src/ui/window.ui:268
 msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
@@ -325,14 +326,14 @@ msgstr ""
 "Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
-#: src/ui/window.ui:275
+#: src/ui/window.ui:276
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:280
+#: src/ui/window.ui:281
 msgid "No Imports Yet"
 msgstr "Brak importów"
 
-#: src/ui/window.ui:281
+#: src/ui/window.ui:282
 msgid "Imports and renamed files will appear here."
 msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

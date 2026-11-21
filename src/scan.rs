@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Reading a source: its photos and videos, with the time each was taken
 //! (PLAN.md 4.2, 4.4). A scan runs on a thread of its own and reports to
 //! the window through [`Event`]s, so the window never waits for the card

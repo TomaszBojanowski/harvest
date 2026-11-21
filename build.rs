@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Compiles the interface files and the icon into a GResource bundle that
 //! the binary includes, so that `cargo build` alone gives a working program,
 //! and links gexiv2. Its API changed incompatibly in 0.15 (errors through

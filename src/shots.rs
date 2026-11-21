@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Shots: what the grid shows as one tile. A JPEG and a RAW file of the
 //! same name in the same folder are one shot, as the camera took them
 //! together; import and renaming take them together too (PLAN.md 4.2,
