@@ -270,8 +270,8 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 **Test:** zmiana nazw katalogu z kilkuset zdjęciami na `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}` — nazwy zgodne z datą wykonania, sidecary .xmp przemianowane razem, Kadr pokazuje zdjęcia pod nowymi nazwami, „Cofnij” przywraca wszystko; sumy plików przed i po identyczne. Przegląd wyglądu wg 5.1.
 
 ### M7 — wydanie
-1. Ikona (runda propozycji jak przy Kadrze).
-2. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service; exiv2 i gexiv2 jako moduły manifestu (jak w Loupe), bo `org.gnome.Platform` ich nie ma.
+1. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service; exiv2 i gexiv2 jako moduły manifestu (jak w Loupe), bo `org.gnome.Platform` ich nie ma.
+2. Dystrybucja przez wspólne repozytorium Flatpak flatpak.bojanowski.me (razem z openExpress, Vumi i Baseboard).
 3. Metainfo, zrzuty ekranu, README.
 4. Polskie tłumaczenie.
 5. Pierwsze wydanie.
@@ -297,7 +297,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 | D8 | Bez autoobrotu, konwersji DNG, raportów MHL i synchronizacji RAW+JPEG. |
 | D9 | Filmy MP4/MOV importowane tym samym wzorcem, data z kontenera z przeliczeniem z UTC. |
 | D10 | Wersja 1 tylko czytnik kart i katalogi; USB/PTP później. |
-| D11 | Nazwa **Harvest** (`me.bojanowski.Harvest`), wybrana 2026-10-28 z drugiej rundy propozycji; sprawdzona — brak kolizji na Flathubie i wśród importerów zdjęć. Ikona: motyw zbiorów (np. snop/kłos w ramce zdjęcia), paleta GNOME. |
+| D11 | Nazwa **Harvest** (`me.bojanowski.Harvest`), wybrana 2026-10-28 z drugiej rundy propozycji; sprawdzona — brak kolizji na Flathubie i wśród importerów zdjęć. Ikona wybrana: karta SD z etykietą w postaci zdjęcia złotego pola ze słońcem (rodzina z ikoną Kadru); zestaw: kolorowa 128 px, wariant Devel w paski, symboliczna 16 px; licencja CC-BY-SA-4.0. |
 | D12 | Rozbudowany moduł zmiany nazw także dla plików już na dysku (np. według daty wykonania), na wspólnym silniku wzorców z importem; podgląd, pliki towarzyszące, cofanie. Osobny kamień milowy M6, wydanie przesunięte na M7. |
 | D13 | Wbudowany preset „Do pokazu slajdów (Kdenlive)”: `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}`, licznik od 1 w katalogu — żeby sekwencja obrazów w MLT (sortowanie `strcmp`) szła w kolejności wykonania także przy zdjęciach z kilku aparatów. |
 | D14 | RAW (RW2) w wersji 1 jako pełnoprawne zdjęcia: data z EXIF przez gexiv2, miniatura z osadzonego podglądu JPEG (gdy brak — ikona zastępcza). Para JPG+RW2 o tej samej nazwie bazowej to jedno ujęcie: jeden kafelek „RAW+JPG”, import i zmiana nazw razem. Decyzja 2026-10-28, po pierwszej karcie z RW2 (53 z 653 plików). |
