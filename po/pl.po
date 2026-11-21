@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 09:12+0100\n"
+"POT-Creation-Date: 2026-11-21 09:50+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -124,22 +124,83 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zakończenie działania"
 
+#: src/ui/shortcuts-dialog.ui:53
+msgctxt "shortcut window"
+msgid "Selection"
+msgstr "Zaznaczanie"
+
+#: src/ui/shortcuts-dialog.ui:56
+msgctxt "shortcut window"
+msgid "Select All Shots"
+msgstr "Zaznaczenie wszystkich ujęć"
+
+#: src/ui/shortcuts-dialog.ui:62
+msgctxt "shortcut window"
+msgid "Clear All Shots"
+msgstr "Odznaczenie wszystkich ujęć"
+
+#: src/ui/shortcuts-dialog.ui:68
+msgctxt "shortcut window"
+msgid "Select or Clear the Shot"
+msgstr "Zaznaczenie lub odznaczenie ujęcia"
+
+#: src/ui/shortcuts-dialog.ui:74
+msgctxt "shortcut window"
+msgid "Select or Clear the Shots From the One Toggled Last"
+msgstr "Zaznaczenie lub odznaczenie ujęć od ostatnio przełączonego"
+
+#: src/ui/shortcuts-dialog.ui:80
+msgctxt "shortcut window"
+msgid "Select or Clear the Session"
+msgstr "Zaznaczenie lub odznaczenie sesji"
+
+#: src/ui/shortcuts-dialog.ui:86
+msgctxt "shortcut window"
+msgid "Move Between Shots"
+msgstr "Przejście między ujęciami"
+
+#: src/ui/shortcuts-dialog.ui:92
+msgctxt "shortcut window"
+msgid "First or Last Shot"
+msgstr "Przejście do pierwszego lub ostatniego ujęcia"
+
+#: src/ui/shortcuts-dialog.ui:98
+msgctxt "shortcut window"
+msgid "A Screen Up or Down"
+msgstr "Przejście o ekran w górę lub w dół"
+
 #. Translators: on the time of a photo or video that has no date of its
 #. own, so the time the file was modified stands in.
-#: src/ui/tile.rs:347
+#: src/ui/tile.rs:365
 msgid "Time from the file date — no date in the metadata"
 msgstr "Czas z daty pliku — brak daty w metadanych"
 
-#: src/ui/window/content.rs:330
+#. Translators: said of a time that is the time the file was
+#. modified, as the photo or video has no time of its own.
+#: src/ui/window/content.rs:314
+msgid "time from the file date"
+msgstr "czas z daty pliku"
+
+#. Translators: the kind of a shot, said after its name and time.
+#: src/ui/window/content.rs:320
+msgid "photo"
+msgstr "zdjęcie"
+
+#. Translators: the kind of a shot, said after its name and time.
+#: src/ui/window/content.rs:324
+msgid "video"
+msgstr "film"
+
+#: src/ui/window/content.rs:372
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:332
+#: src/ui/window/content.rs:374
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:339
+#: src/ui/window/content.rs:381
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -149,16 +210,16 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:354
+#: src/ui/window/content.rs:396
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:357
+#: src/ui/window/content.rs:399
 msgid "No date"
 msgstr "Brak daty"
 
-#: src/ui/window/content.rs:386
+#: src/ui/window/content.rs:428
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -168,7 +229,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:393
+#: src/ui/window/content.rs:435
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -176,7 +237,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:404
+#: src/ui/window/content.rs:446
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -184,7 +245,7 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:422
+#: src/ui/window/content.rs:464
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -192,7 +253,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:433
+#: src/ui/window/content.rs:475
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -200,23 +261,30 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:463
+#: src/ui/window/content.rs:505
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:464
+#: src/ui/window/content.rs:506
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:468
+#: src/ui/window/content.rs:510
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:470
+#: src/ui/window/content.rs:512
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
-#: src/ui/window/shot_list.rs:538
+#. Translators: the check box of a session of photos, for a screen
+#. reader; {session} is its date, hours, shots and size.
+#: src/ui/window/shot_list.rs:585
+#, rust-format
+msgid "Select session: {session}"
+msgstr "Zaznacz sesję: {session}"
+
+#: src/ui/window/shot_list.rs:592
 msgid "No Date"
 msgstr "Bez daty"
 
@@ -224,18 +292,18 @@ msgstr "Bez daty"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:549
+#: src/ui/window/shot_list.rs:603
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:554
+#: src/ui/window/shot_list.rs:608
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:609
+#: src/ui/window/shot_list.rs:663
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"

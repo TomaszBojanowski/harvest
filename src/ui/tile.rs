@@ -5,7 +5,12 @@
 //! a label at the top right, and a check box at the bottom right that says
 //! whether the shot is selected; the picture of a shot not selected is
 //! dimmed (docs/makiety/README.md, 01; D20). The whole tile takes the
-//! clicks (D30), the list handles them. Built of
+//! clicks (D30), the list handles them.
+//!
+//! For a screen reader a tile is a check box, checked when its shot is
+//! selected, named after its file, its time and its kind; what it draws
+//! over the picture stays out. One tile of the list at a time takes the
+//! keyboard focus (`window/keyboard.rs`). Built of
 //! GTK widgets: a picture and labels on an overlay. A time that is only
 //! the date of the file reads “~14:32”, with a tooltip saying so
 //! (PLAN.md 4.4).
@@ -50,6 +55,8 @@ pub struct TileContent {
     /// “RAW+JPG”, “MP4 · 0:42”.
     pub badge: Option<String>,
     pub tooltip: String,
+    /// “P1034126.JPG, 10:08, photo RAW+JPG”, for a screen reader.
+    pub accessible: String,
 }
 
 mod imp {
@@ -84,7 +91,8 @@ mod imp {
         type ParentType = gtk::Widget;
 
         fn class_init(klass: &mut Self::Class) {
-            klass.set_accessible_role(gtk::AccessibleRole::Img);
+            // A shot to select, as the tile takes clicks and Space.
+            klass.set_accessible_role(gtk::AccessibleRole::Checkbox);
         }
     }
 
@@ -148,6 +156,13 @@ mod imp {
             self.overlay.add_overlay(&self.check);
 
             self.overlay.set_parent(&*obj);
+            // The tile says it all to a screen reader, and takes the focus
+            // itself: Shift+Tab into it would stop at the check box, which
+            // takes none.
+            self.overlay
+                .update_state(&[gtk::accessible::State::Hidden(true)]);
+            self.overlay.set_can_focus(false);
+            obj.set_focusable(false);
         }
 
         fn dispose(&self) {
@@ -246,7 +261,7 @@ impl Tile {
         imp.badge
             .set_label(content.badge.as_deref().unwrap_or_default());
         self.set_tooltip_text(Some(&content.tooltip));
-        self.update_property(&[gtk::accessible::Property::Label(&content.tooltip)]);
+        self.update_property(&[gtk::accessible::Property::Label(&content.accessible)]);
     }
 
     /// Back to empty, when the list lets go of the tile.
@@ -269,6 +284,12 @@ impl Tile {
     pub fn set_selected(&self, selected: bool) {
         let imp = self.imp();
         imp.check.set_active(selected);
+        let checked = if selected {
+            gtk::AccessibleTristate::True
+        } else {
+            gtk::AccessibleTristate::False
+        };
+        self.update_state(&[gtk::accessible::State::Checked(checked)]);
         let opacity = if selected { 1.0 } else { DIMMED };
         // Most tiles keep their state when the selection changes.
         if (imp.picture.opacity() - opacity).abs() > f64::EPSILON {

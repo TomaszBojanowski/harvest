@@ -26,7 +26,7 @@ use super::selecting::show_mixed;
 use crate::dates::LocalTime;
 use crate::scan::DateSource;
 use crate::selection::Selection;
-use crate::sessions::{self, Row, Session};
+use crate::sessions::{self, Move, Row, Session};
 use crate::shots::Shot;
 use crate::ui::thumbnails::{ThumbnailLoader, after_next_frame};
 use crate::ui::tile::{self, Tile};
@@ -40,6 +40,8 @@ pub struct ShotList {
     shots: Rc<[Shot]>,
     sessions: Rc<[Session]>,
     selection: Rc<RefCell<Selection>>,
+    /// The shot whose tile takes the keyboard focus.
+    focus: Rc<Cell<Option<usize>>>,
     rows: RefCell<Vec<Row>>,
     /// A list of rows for each session.
     sections: gio::ListStore,
@@ -52,6 +54,7 @@ struct RowItem {
     shots: Rc<[Shot]>,
     sessions: Rc<[Session]>,
     selection: Rc<RefCell<Selection>>,
+    focus: Rc<Cell<Option<usize>>>,
     row: Row,
     columns: usize,
 }
@@ -76,6 +79,7 @@ impl ShotList {
             shots,
             sessions,
             selection: Rc::new(RefCell::new(selection)),
+            focus: Rc::default(),
             rows: RefCell::default(),
             sections,
             model: gtk::NoSelection::new(Some(flat)),
@@ -100,6 +104,27 @@ impl ShotList {
         self.sessions.get(session).map(|s| s.shots.clone())
     }
 
+    /// The shots of the session of shot `shot`.
+    pub fn session_of(&self, shot: usize) -> Option<Range<usize>> {
+        self.sessions
+            .iter()
+            .find(|s| s.shots.contains(&shot))
+            .map(|s| s.shots.clone())
+    }
+
+    pub fn focus(&self) -> Option<usize> {
+        self.focus.get()
+    }
+
+    pub fn set_focus(&self, shot: Option<usize>) {
+        self.focus.set(shot);
+    }
+
+    /// The shot a key moves the focus to from `shot`.
+    pub fn moved(&self, shot: usize, step: Move) -> Option<usize> {
+        sessions::moved(&self.rows.borrow(), shot, step)
+    }
+
     pub fn selection(&self) -> Ref<'_, Selection> {
         self.selection.borrow()
     }
@@ -121,6 +146,7 @@ impl ShotList {
                 shots: self.shots.clone(),
                 sessions: self.sessions.clone(),
                 selection: self.selection.clone(),
+                focus: self.focus.clone(),
                 row: row.clone(),
                 columns,
             }));
@@ -146,7 +172,7 @@ impl ShotList {
     }
 
     /// The position in the list of the row of the shot `shot`.
-    fn position_of(&self, shot: usize) -> Option<u32> {
+    pub fn position_of(&self, shot: usize) -> Option<u32> {
         sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row).ok())
     }
 
@@ -231,6 +257,7 @@ impl HarvestWindow {
             return;
         }
         let top = self.top_shot(&list);
+        let focused = self.focused_shot();
         if !list.set_columns(self.fitting_columns()) {
             return;
         }
@@ -238,6 +265,16 @@ impl HarvestWindow {
             Some(shot) => self.keep_at_top(&list, shot),
             None => self.scroll_to_top(),
         }
+        // Its tile was bound to another row.
+        if let Some(shot) = focused {
+            self.focus_shot(shot);
+        }
+    }
+
+    /// The first shot of the highest row on screen.
+    pub(super) fn top_visible_shot(&self) -> Option<usize> {
+        let (_, file) = self.highest_tile()?;
+        self.shown_list()?.shot_of(&file)
     }
 
     /// Scrolls to the top of the list, the header of its first session
@@ -391,6 +428,7 @@ fn row_factory(loader: &ThumbnailLoader) -> gtk::SignalListItemFactory {
                     let key = content.key.clone();
                     tile.set_content(content);
                     tile.set_selected(selection.is_selected(index));
+                    tile.set_focusable(data.focus.get() == Some(index));
                     bind_loader.request(&key, tile);
                 }
                 _ => {
@@ -462,6 +500,9 @@ fn header_factory() -> gtk::SignalListItemFactory {
         let check = gtk::CheckButton::new();
         check.set_action_name(Some("win.toggle-session"));
         check.set_valign(gtk::Align::Center);
+        // The keyboard has Ctrl+Space on a tile for its session: Tab goes
+        // from the list on, not through every header.
+        check.set_focusable(false);
         let title = gtk::Label::new(None);
         title.add_css_class("title-3");
         title.set_xalign(0.0);
@@ -511,6 +552,13 @@ fn header_factory() -> gtk::SignalListItemFactory {
             &check,
             data.selection.borrow().state_of(session.shots.clone()),
         );
+        let this_year = glib::DateTime::now_local().map_or(0, |now| now.year());
+        let title_text = session_title(shots, this_year);
+        let detail_text = session_detail(shots);
+        check.update_property(&[gtk::accessible::Property::Label(&session_check_label(
+            &title_text,
+            &detail_text,
+        ))]);
         let Some(line) = check.next_sibling() else {
             return;
         };
@@ -520,15 +568,24 @@ fn header_factory() -> gtk::SignalListItemFactory {
         ) else {
             return;
         };
-        let this_year = glib::DateTime::now_local().map_or(0, |now| now.year());
         if let Some(label) = title.downcast_ref::<gtk::Label>() {
-            label.set_label(&session_title(shots, this_year));
+            label.set_label(&title_text);
         }
         if let Some(label) = detail.downcast_ref::<gtk::Label>() {
-            label.set_label(&session_detail(shots));
+            label.set_label(&detail_text);
         }
     });
     factory
+}
+
+/// What a screen reader says of the check box of a session: “Select
+/// session: Saturday, October 25, 07:52–11:18, 96 photos, 2 videos, 11.2
+/// GB”.
+fn session_check_label(title: &str, detail: &str) -> String {
+    let session = format!("{title}, {}", detail.replace(" · ", ", "));
+    // Translators: the check box of a session of photos, for a screen
+    // reader; {session} is its date, hours, shots and size.
+    gettext("Select session: {session}").replace("{session}", &session)
 }
 
 /// “Saturday, October 25”, with the year when it is not this one (D26);

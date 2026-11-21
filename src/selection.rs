@@ -24,6 +24,8 @@ pub enum Mixed {
 pub struct Selection {
     selected: Vec<bool>,
     drag: Option<Drag>,
+    /// The shot toggled last, where a range with Shift starts.
+    anchor: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -44,6 +46,7 @@ impl Selection {
         Self {
             selected: vec![true; n],
             drag: None,
+            anchor: None,
         }
     }
 
@@ -60,6 +63,7 @@ impl Selection {
                 .map(|path| before.get(path).copied().unwrap_or(true))
                 .collect(),
             drag: None,
+            anchor: None,
         }
     }
 
@@ -76,10 +80,26 @@ impl Selection {
         self.selected.iter().filter(|s| **s).count()
     }
 
+    /// Toggles `shot`, where a range with Shift starts then.
     pub fn toggle(&mut self, shot: usize) {
         if let Some(s) = self.selected.get_mut(shot) {
             *s = !*s;
+            self.anchor = Some(shot);
         }
+    }
+
+    /// Shift with a click or Space: the shots from the anchor to `shot`
+    /// get the state of the anchor. Without an anchor, `shot` toggles.
+    pub fn extend_to(&mut self, shot: usize) {
+        if shot >= self.len() {
+            return;
+        }
+        let Some(anchor) = self.anchor.filter(|a| *a < self.len()) else {
+            self.toggle(shot);
+            return;
+        };
+        let state = self.selected[anchor];
+        self.selected[anchor.min(shot)..=anchor.max(shot)].fill(state);
     }
 
     pub fn set_all(&mut self, state: bool) {
@@ -112,6 +132,7 @@ impl Selection {
         let before = self.selected.clone();
         let state = !before[shot];
         self.selected[shot] = state;
+        self.anchor = Some(shot);
         self.drag = Some(Drag {
             start: shot,
             state,
@@ -262,6 +283,27 @@ mod tests {
         s.set_all(false);
         assert_eq!(s.state_of(0..6), Mixed::None);
         assert_eq!(s.count(), 0);
+    }
+
+    #[test]
+    fn shift_gives_the_range_from_the_anchor_its_state() {
+        let mut s = with("xxxxxx");
+        // No anchor yet: the shot toggles and becomes it.
+        s.extend_to(1);
+        assert_eq!(shown(&s), "x.xxxx");
+        s.extend_to(4);
+        assert_eq!(shown(&s), "x....x");
+        // Backwards from the anchor, after a toggle elsewhere.
+        s.toggle(5);
+        assert_eq!(shown(&s), "x.....");
+        s.toggle(3);
+        s.extend_to(0);
+        assert_eq!(shown(&s), "xxxx..");
+        // A press sets the anchor too.
+        s.begin_drag(5);
+        s.end_drag();
+        s.extend_to(4);
+        assert_eq!(shown(&s), "xxxxxx");
     }
 
     #[test]

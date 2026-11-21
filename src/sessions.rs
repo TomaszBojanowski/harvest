@@ -84,6 +84,39 @@ pub fn row_of(rows: &[Row], shot: usize) -> Option<usize> {
         .map(|_| row)
 }
 
+/// A key that moves the focus between the shots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    /// To the shot before or after, across rows and sessions.
+    Back,
+    Forward,
+    /// To the same column `n` rows up or down; in a shorter row, to its
+    /// last shot.
+    Up(usize),
+    Down(usize),
+    First,
+    Last,
+}
+
+/// The shot the focus goes to from `shot` with `step`, in `rows`.
+pub fn moved(rows: &[Row], shot: usize, step: Move) -> Option<usize> {
+    let last = rows.last()?.shots.end.checked_sub(1)?;
+    let row = row_of(rows, shot)?;
+    let column = shot - rows[row].shots.start;
+    let in_row = |r: usize| {
+        let shots = &rows[r].shots;
+        (shots.start + column).min(shots.end - 1)
+    };
+    Some(match step {
+        Move::Back => shot.saturating_sub(1),
+        Move::Forward => (shot + 1).min(last),
+        Move::Up(n) => in_row(row.saturating_sub(n.max(1))),
+        Move::Down(n) => in_row((row + n.max(1)).min(rows.len() - 1)),
+        Move::First => 0,
+        Move::Last => last,
+    })
+}
+
 /// How many tiles of at least `tile` pixels, their margins included, fit
 /// in `width` pixels: one at least, [`MAX_COLUMNS`] at most.
 pub fn columns(width: i32, tile: i32) -> usize {
@@ -232,6 +265,40 @@ mod tests {
         let two = rows(&sessions, 2);
         assert_eq!(row_of(&two, 6), Some(3));
         assert_eq!(two[row_of(&two, 7).unwrap()].shots, 7..9);
+    }
+
+    #[test]
+    fn the_keys_move_across_rows_and_sessions() {
+        // Sessions of 7 and 2 shots in rows of 3: 0..3, 3..6, 6..7, 7..9.
+        let sessions = [
+            Session {
+                shots: 0..7,
+                dated: true,
+            },
+            Session {
+                shots: 7..9,
+                dated: true,
+            },
+        ];
+        let rows = rows(&sessions, 3);
+        let at = |shot, step| moved(&rows, shot, step);
+        // Past the end of a row, of a session, and back.
+        assert_eq!(at(2, Move::Forward), Some(3));
+        assert_eq!(at(6, Move::Forward), Some(7));
+        assert_eq!(at(7, Move::Back), Some(6));
+        assert_eq!(at(0, Move::Back), Some(0));
+        assert_eq!(at(8, Move::Forward), Some(8));
+        // The same column; a shorter row takes its last shot.
+        assert_eq!(at(4, Move::Down(1)), Some(6));
+        assert_eq!(at(5, Move::Down(2)), Some(8));
+        assert_eq!(at(8, Move::Up(1)), Some(6));
+        assert_eq!(at(8, Move::Up(3)), Some(1));
+        assert_eq!(at(1, Move::Up(1)), Some(1));
+        // A page of more rows than there are stops at the ends.
+        assert_eq!(at(1, Move::Down(10)), Some(8));
+        assert_eq!(at(5, Move::First), Some(0));
+        assert_eq!(at(5, Move::Last), Some(8));
+        assert_eq!(moved(&[], 0, Move::Last), None);
     }
 
     #[test]

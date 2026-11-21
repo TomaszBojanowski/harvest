@@ -46,5 +46,60 @@
         </child>
       </object>
     </child>
+    <!-- The keys of the list of shots (window/keyboard.rs); Space and the
+         arrows act on the tile with the focus, so they have no action. -->
+    <child>
+      <object class="AdwShortcutsSection">
+        <property name="title" translatable="yes" context="shortcut window">Selection</property>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Select All Shots</property>
+            <property name="action-name">win.select-all</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Clear All Shots</property>
+            <property name="action-name">win.select-none</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Select or Clear the Shot</property>
+            <property name="accelerator">space</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Select or Clear the Shots From the One Toggled Last</property>
+            <property name="accelerator">&lt;Shift&gt;space</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Select or Clear the Session</property>
+            <property name="accelerator">&lt;Control&gt;space</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Move Between Shots</property>
+            <property name="accelerator">Left Right Up Down</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">First or Last Shot</property>
+            <property name="accelerator">Home End</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">A Screen Up or Down</property>
+            <property name="accelerator">Page_Up Page_Down</property>
+          </object>
+        </child>
+      </object>
+    </child>
   </object>
 </interface>

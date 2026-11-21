@@ -91,6 +91,6 @@ To samo co 01. W kodzie nic nie trzeba robić: libadwaita przełącza motyw sama
 - Pusty stan (brak karty): `AdwStatusPage` z ikoną `media-flash-symbolic`, tytuł „Włóż kartę z aparatu”, opis „Harvest wykryje ją automatycznie. Możesz też wybrać katalog.”, przycisk „Wybierz katalog…”.
 - Dziennik (trzecia zakładka): `GtkListBox` `.boxed-list` z `AdwExpanderRow` na każdy import (tytuł = data i źródło, podtytuł = liczba plików i wynik), w środku lista plików z błędami.
 - Ustawienia: `AdwPreferencesDialog` ze stronami „Ogólne” (katalog, wzorce, presety, próg sesji, licznik), „Immich” (serwer, klucz, album, auto), „Po imporcie” (wysuwanie, usuwanie dopiero po Immichu, szablon .xmp).
-- Skróty: `AdwShortcutsDialog` z `shortcuts-dialog.ui` — Ctrl+I import, Ctrl+A zaznacz wszystko, Ctrl+Shift+A odznacz, Ctrl+E wysuń kartę, Ctrl+Z cofnij zmianę nazw, Ctrl+, ustawienia.
+- Skróty: `AdwShortcutsDialog` z `shortcuts-dialog.ui` — Ctrl+I import, Ctrl+A zaznacz wszystko, Ctrl+Shift+A odznacz, Ctrl+E wysuń kartę, Ctrl+Z cofnij zmianę nazw, Ctrl+, ustawienia; na liście ujęć strzałki, Home/End, PgUp/PgDn, Spacja (ujęcie), Shift+Spacja (zakres od ostatnio przełączonego), Ctrl+Spacja (sesja).
 - Okno „O programie”: `AdwAboutDialog` z `other-apps-title` „Inne programy autora” → Kadr; pozostałe programy dojdą, gdy dostaną identyfikator AppStream.
 - Wąskie okno (< 900 px): boczny panel chowa się (`AdwOverlaySplitView` collapsed, przycisk w nagłówku), panel importu staje się `AdwBottomSheet`; przy 360 px 3 kafelki w rzędzie.

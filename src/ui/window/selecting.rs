@@ -8,6 +8,9 @@
 //! and the range grows with it; the mouse wheel scrolls during a drag too.
 //! Esc cancels a drag.
 //!
+//! Shift and a press give the shots from the one toggled last to the tile
+//! pressed its state.
+//!
 //! A finger scrolls the list; a tap toggles a shot. The check box of a
 //! session selects all its shots, or none when all are; Ctrl+A and
 //! Ctrl+Shift+A select all the shots of the source or none.
@@ -65,7 +68,17 @@ impl HarvestWindow {
                 let touch = gesture
                     .current_event_device()
                     .is_some_and(|d| d.source() == gdk::InputSource::Touchscreen);
-                if touch || !window.drag_begin(x, y) {
+                let shift = gesture
+                    .current_event_state()
+                    .contains(gdk::ModifierType::SHIFT_MASK);
+                let taken = if touch {
+                    false
+                } else if shift {
+                    window.extend_at(x, y)
+                } else {
+                    window.drag_begin(x, y)
+                };
+                if !taken {
                     gesture.set_state(gtk::EventSequenceState::Denied);
                     return;
                 }
@@ -140,6 +153,7 @@ impl HarvestWindow {
         };
         self.drag_cancel();
         list.selection_mut().begin_drag(shot);
+        self.focus_shot(shot);
         self.imp().dragging.replace(Some(Dragging {
             list,
             x,
@@ -149,6 +163,20 @@ impl HarvestWindow {
             #[cfg(debug_assertions)]
             frames: Vec::new(),
         }));
+        self.show_selection();
+        true
+    }
+
+    /// Shift and a press at `x`, `y` of the list view: the shots from the one
+    /// toggled last to the tile there get its state. False when there is no
+    /// tile there.
+    pub(super) fn extend_at(&self, x: f64, y: f64) -> bool {
+        let (Some(list), Some(shot)) = (self.shown_list(), self.shot_at(x, y)) else {
+            return false;
+        };
+        self.drag_cancel();
+        list.selection_mut().extend_to(shot);
+        self.focus_shot(shot);
         self.show_selection();
         true
     }

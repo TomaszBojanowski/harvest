@@ -8,7 +8,8 @@
 //! in a narrow window, the main menu and its items, the views and the
 //! button of the empty state, and checks what each one opens; it clicks
 //! and drags across tiles, cancels a drag, clicks the check box of a
-//! session, selects none and all, and keeps a selection over "Refresh"; it
+//! session, selects none and all, keeps a selection over "Refresh", and
+//! goes through the tiles with the keys of the list and out with Tab; it
 //! removes the folder with the menu of the sidebar and closes the window
 //! last. It prints a line for each check and "harvest: tour done" when all
 //! of them passed.
@@ -128,6 +129,7 @@ impl Tour {
         if self.card.is_some() || self.folder.is_some() {
             self.files().await;
             self.selection().await;
+            self.keyboard().await;
             self.menu().await;
             self.sources().await;
             self.remove_folder().await;
@@ -346,6 +348,90 @@ impl Tour {
         self.activate("win.select-all");
         pause(SETTLE).await;
         self.check(self.selected() == all, "Ctrl+A selects all shots");
+    }
+
+    /// The shot of the `n`-th tile on screen.
+    fn shot_of_tile(&self, n: usize) -> Option<usize> {
+        self.ordered_tiles().get(n).and_then(Tile::shot)
+    }
+
+    fn key(&self, key: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
+        if !self.window.list_key(key, state) {
+            self.check(false, &format!("{key:?} acts on the list"));
+        }
+    }
+
+    /// The keys of the list (window/keyboard.rs): the arrows move the focus
+    /// from tile to tile, Space toggles, Shift+Space gives the shots from
+    /// the one toggled last its state, Ctrl+Space selects the session,
+    /// Home and End go to the ends, Tab leaves the list and Shift+Tab comes
+    /// back to the same tile. A tile is a check box to a screen reader.
+    async fn keyboard(&self) {
+        use gtk::gdk::{Key, ModifierType};
+        let none = ModifierType::empty();
+        self.check(
+            self.ordered_tiles()
+                .iter()
+                .all(|t| t.accessible_role() == gtk::AccessibleRole::Checkbox),
+            "a tile is a check box to a screen reader",
+        );
+        self.click_tile(0).await;
+        self.check(
+            self.window.focused_shot() == self.shot_of_tile(0),
+            "a click gives the tile the focus",
+        );
+        self.key(Key::Right, none);
+        pause(SETTLE).await;
+        self.check(
+            self.window.focused_shot() == self.shot_of_tile(1),
+            "Right moves the focus to the next tile",
+        );
+        // The click before cleared tile 0: select it again with all.
+        self.activate("win.select-all");
+        self.key(Key::space, none);
+        self.key(Key::Right, none);
+        pause(SETTLE).await;
+        self.key(Key::space, ModifierType::SHIFT_MASK);
+        pause(SETTLE).await;
+        let ranged = self.selected();
+        self.check(
+            ranged.starts_with("x..") && self.first_session() == '-',
+            &format!("Space clears a tile, Shift+Space the next one too: {ranged}"),
+        );
+        self.key(Key::space, ModifierType::CONTROL_MASK);
+        pause(SETTLE).await;
+        self.check(
+            self.first_session() == 'x',
+            "Ctrl+Space selects the session of the tile",
+        );
+        self.key(Key::End, none);
+        pause(SETTLE).await;
+        let last = self.ordered_tiles().last().and_then(Tile::shot);
+        self.check(
+            self.window.focused_shot() == last,
+            "End moves the focus to the last tile",
+        );
+        self.key(Key::Home, none);
+        pause(SETTLE).await;
+        self.check(
+            self.window.focused_shot() == self.shot_of_tile(0),
+            "Home moves the focus to the first tile",
+        );
+        let list = self.imp().shot_list.clone();
+        self.key(Key::Tab, none);
+        let outside = RootExt::focus(&self.window)
+            .is_some_and(|f| !f.is_ancestor(&list) && f != *list.upcast_ref::<gtk::Widget>());
+        let landed = RootExt::focus(&self.window).map(|f| describe(&f));
+        self.check(outside, &format!("Tab leaves the list: {landed:?}"));
+        self.window.child_focus(gtk::DirectionType::TabBackward);
+        pause(SETTLE).await;
+        let back = RootExt::focus(&self.window).map(|f| describe(&f));
+        self.check(
+            self.window.focused_shot() == self.shot_of_tile(0),
+            &format!("Shift+Tab comes back to the tile with the focus: {back:?}"),
+        );
+        self.activate("win.select-all");
+        pause(SETTLE).await;
     }
 
     /// The clickable elements of the window, each with what it is; fails

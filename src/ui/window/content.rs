@@ -282,6 +282,7 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
     }
     tooltip.push('\n');
     tooltip.push_str(&detail_text(main));
+    let accessible = accessible_text(main, shot.raw.is_some());
     TileContent {
         shot: index,
         key: key_of(main),
@@ -290,7 +291,48 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
         modified: taken.is_some_and(|t| t.source == DateSource::Modified),
         badge,
         tooltip,
+        accessible,
     }
+}
+
+/// What a screen reader says of a tile: “P1034126.JPG, 10:08, photo
+/// RAW+JPG”, “P1034127.MP4, 10:09, video 0:42”, “P1034128.JPG, ~10:08,
+/// time from the file date, photo”.
+fn accessible_text(file: &MediaFile, with_raw: bool) -> String {
+    let name = file
+        .path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut parts = vec![name];
+    if let Some(taken) = &file.taken {
+        let time = format!("{:02}:{:02}", taken.time.hour, taken.time.minute);
+        if taken.source == DateSource::Modified {
+            parts.push(format!("~{time}"));
+            // Translators: said of a time that is the time the file was
+            // modified, as the photo or video has no time of its own.
+            parts.push(gettext("time from the file date"));
+        } else {
+            parts.push(time);
+        }
+    }
+    // Translators: the kind of a shot, said after its name and time.
+    let photo = gettext("photo");
+    let kind = match file.kind {
+        Kind::Video => {
+            // Translators: the kind of a shot, said after its name and time.
+            let video = gettext("video");
+            match file.duration {
+                Some(seconds) => format!("{video} {}", duration_text(seconds)),
+                None => video,
+            }
+        }
+        Kind::Raw => format!("{photo} RAW"),
+        Kind::Photo if with_raw => format!("{photo} RAW+JPG"),
+        Kind::Photo => photo,
+    };
+    parts.push(kind);
+    parts.join(", ")
 }
 
 pub(super) fn key_of(file: &MediaFile) -> ThumbKey {

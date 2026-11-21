@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod content;
+mod keyboard;
 mod selecting;
 mod shot_list;
 mod sidebar;
@@ -136,6 +137,7 @@ mod imp {
             obj.load_window_state();
             obj.setup_content();
             obj.setup_selecting();
+            obj.setup_keyboard();
             obj.setup_sources();
         }
     }
