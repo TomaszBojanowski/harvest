@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 09:50+0100\n"
+"POT-Creation-Date: 2026-11-21 10:20+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -171,36 +171,51 @@ msgstr "Przejście o ekran w górę lub w dół"
 
 #. Translators: on the time of a photo or video that has no date of its
 #. own, so the time the file was modified stands in.
-#: src/ui/tile.rs:365
+#: src/ui/tile.rs:368
 msgid "Time from the file date — no date in the metadata"
 msgstr "Czas z daty pliku — brak daty w metadanych"
 
+#: src/ui/window/bar.rs:77
+#, rust-format
+msgid "{n} file selected"
+msgid_plural "{n} files selected"
+msgstr[0] "Zaznaczono {n} plik"
+msgstr[1] "Zaznaczono {n} pliki"
+msgstr[2] "Zaznaczono {n} plików"
+
+#. Translators: the free space on the disk of the destination
+#. folder, in the bar under the photos.
+#: src/ui/window/bar.rs:84
+#, rust-format
+msgid "{free} free on disk"
+msgstr "na dysku {free} wolne"
+
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:314
+#: src/ui/window/content.rs:319
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:320
+#: src/ui/window/content.rs:325
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:324
+#: src/ui/window/content.rs:329
 msgid "video"
 msgstr "film"
 
-#: src/ui/window/content.rs:372
+#: src/ui/window/content.rs:377
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:374
+#: src/ui/window/content.rs:379
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:381
+#: src/ui/window/content.rs:386
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -210,16 +225,16 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:396
+#: src/ui/window/content.rs:401
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:399
+#: src/ui/window/content.rs:404
 msgid "No date"
 msgstr "Brak daty"
 
-#: src/ui/window/content.rs:428
+#: src/ui/window/content.rs:433
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -229,7 +244,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:435
+#: src/ui/window/content.rs:440
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -237,7 +252,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:446
+#: src/ui/window/content.rs:451
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -245,7 +260,7 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:464
+#: src/ui/window/content.rs:469
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -253,7 +268,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:475
+#: src/ui/window/content.rs:480
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -261,30 +276,30 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:505
+#: src/ui/window/content.rs:510
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:506
+#: src/ui/window/content.rs:511
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:510
+#: src/ui/window/content.rs:515
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:512
+#: src/ui/window/content.rs:517
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
-#: src/ui/window/shot_list.rs:585
+#: src/ui/window/shot_list.rs:588
 #, rust-format
 msgid "Select session: {session}"
 msgstr "Zaznacz sesję: {session}"
 
-#: src/ui/window/shot_list.rs:592
+#: src/ui/window/shot_list.rs:595
 msgid "No Date"
 msgstr "Bez daty"
 
@@ -292,18 +307,18 @@ msgstr "Bez daty"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:603
+#: src/ui/window/shot_list.rs:606
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:608
+#: src/ui/window/shot_list.rs:611
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:663
+#: src/ui/window/shot_list.rs:666
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"
@@ -327,22 +342,22 @@ msgstr "Nie można importować do tego położenia"
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
-#: src/ui/window/sidebar.rs:477
+#: src/ui/window/sidebar.rs:511
 msgid "Choose Folder"
 msgstr "Wybór katalogu"
 
-#: src/ui/window/sidebar.rs:481
+#: src/ui/window/sidebar.rs:515
 msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:552
+#: src/ui/window/sidebar.rs:587
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · {free} wolne"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:557
+#: src/ui/window/sidebar.rs:592
 #, rust-format
 msgid "{free} free"
 msgstr "{free} wolne"
@@ -363,59 +378,67 @@ msgstr "_O programie"
 msgid "_Remove from List"
 msgstr "_Usuń z listy"
 
-#: src/ui/window.ui:67
+#: src/ui/window.ui:70
 msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
-#: src/ui/window.ui:77
+#: src/ui/window.ui:80
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:102
+#: src/ui/window.ui:123
+msgid "Select All"
+msgstr "Zaznacz wszystko"
+
+#: src/ui/window.ui:134
+msgid "Select None"
+msgstr "Odznacz wszystko"
+
+#: src/ui/window.ui:156
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:115
+#: src/ui/window.ui:169
 msgid "Cards and Cameras"
 msgstr "Karty i aparaty"
 
-#: src/ui/window.ui:118
+#: src/ui/window.ui:172
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:127
+#: src/ui/window.ui:181
 msgid "Folders"
 msgstr "Katalogi"
 
-#: src/ui/window.ui:133
+#: src/ui/window.ui:187
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
-#: src/ui/window.ui:163
+#: src/ui/window.ui:217
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę z aparatu"
 
-#: src/ui/window.ui:164
+#: src/ui/window.ui:218
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:167
+#: src/ui/window.ui:221
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
-#: src/ui/window.ui:235
+#: src/ui/window.ui:289
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
-#: src/ui/window.ui:259
+#: src/ui/window.ui:313
 msgid "Rename"
 msgstr "Zmień nazwy"
 
-#: src/ui/window.ui:264
+#: src/ui/window.ui:318
 msgid "Rename Files"
 msgstr "Zmiana nazw plików"
 
-#: src/ui/window.ui:265
+#: src/ui/window.ui:319
 msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
@@ -423,14 +446,14 @@ msgstr ""
 "Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
-#: src/ui/window.ui:273
+#: src/ui/window.ui:327
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:278
+#: src/ui/window.ui:332
 msgid "No Imports Yet"
 msgstr "Brak importów"
 
-#: src/ui/window.ui:279
+#: src/ui/window.ui:333
 msgid "Imports and renamed files will appear here."
 msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

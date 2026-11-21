@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod bar;
 mod content;
 mod keyboard;
 mod selecting;
@@ -57,6 +58,10 @@ mod imp {
         #[template_child]
         pub nothing_page: TemplateChild<adw::StatusPage>,
         #[template_child]
+        pub selection_bar: TemplateChild<gtk::ActionBar>,
+        #[template_child]
+        pub selection_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub failed_page: TemplateChild<adw::StatusPage>,
         pub settings: OnceCell<gio::Settings>,
         /// The sources in the order of the sidebar: cards, then folders.
@@ -70,6 +75,8 @@ mod imp {
         /// The number of the next scan, to tell their events apart.
         pub next_scan: Cell<u64>,
         pub thumbnails: OnceCell<ThumbnailLoader>,
+        /// The free space on the disk of the destination folder, once read.
+        pub destination_free: Cell<Option<u64>>,
         /// A drag of the mouse across the tiles.
         pub dragging: RefCell<Option<selecting::Dragging>>,
         pub watcher: RefCell<Option<volumes::Watcher>>,
@@ -138,6 +145,7 @@ mod imp {
             obj.setup_content();
             obj.setup_selecting();
             obj.setup_keyboard();
+            obj.setup_bar();
             obj.setup_sources();
         }
     }

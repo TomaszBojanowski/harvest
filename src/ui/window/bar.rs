@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The bar at the bottom of the window (PLAN.md 5; docs/makiety/README.md,
+//! 01): how many files are selected, their size and the free space on the
+//! disk of the destination folder, with “Select All” and “Select None”
+//! (D30). It counts files, not shots (D29): a RAW+JPG pair is two. It shows
+//! on the Import view while the shots of a source are shown, and follows
+//! the selection as it changes.
+//!
+//! The free space is read when the destination changes and when the
+//! window comes to the front: something else may have filled the disk.
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::glib;
+
+use super::HarvestWindow;
+use crate::selection::Selection;
+use crate::shots::Shot;
+
+impl HarvestWindow {
+    pub(super) fn setup_bar(&self) {
+        self.connect_is_active_notify(|window| {
+            if window.is_active() {
+                window.read_destination_space();
+            }
+        });
+    }
+
+    /// Shows the bar while the shots of a source are shown, with what is
+    /// selected now.
+    pub(super) fn update_bar(&self) {
+        let imp = self.imp();
+        let on_files = imp.view_stack.visible_child_name().as_deref() == Some("import")
+            && imp.source_stack.visible_child_name().as_deref() == Some("files");
+        let list = self.shown_list().filter(|_| on_files);
+        // At once, not slid in: the list under it is laid out once.
+        imp.selection_bar.set_visible(list.is_some());
+        let Some(list) = list else {
+            return;
+        };
+        let (files, size) = selected_files(list.shots(), &list.selection());
+        imp.selection_label
+            .set_label(&bar_text(files, size, imp.destination_free.get()));
+    }
+
+    /// The text of the bar now (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn bar_label(&self) -> String {
+        self.imp().selection_label.label().to_string()
+    }
+
+    /// The text the bar has for the selection of the source shown (debug
+    /// builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn expected_bar_label(&self) -> Option<String> {
+        let list = self.shown_list()?;
+        let (files, size) = selected_files(list.shots(), &list.selection());
+        Some(bar_text(files, size, self.imp().destination_free.get()))
+    }
+}
+
+/// The files of the selected shots, and their size.
+fn selected_files(shots: &[Shot], selection: &Selection) -> (usize, u64) {
+    shots
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| selection.is_selected(*i))
+        .flat_map(|(_, shot)| std::iter::once(&shot.main).chain(shot.raw.as_ref()))
+        .fold((0, 0), |(files, size), file| (files + 1, size + file.size))
+}
+
+/// “141 files selected · 16.1 GB · 718 GB free on disk”.
+fn bar_text(files: usize, size: u64, free: Option<u64>) -> String {
+    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    let mut parts = vec![
+        ngettext("{n} file selected", "{n} files selected", count)
+            .replace("{n}", &files.to_string()),
+        glib::format_size(size).to_string(),
+    ];
+    if let Some(free) = free {
+        // Translators: the free space on the disk of the destination
+        // folder, in the bar under the photos.
+        parts.push(gettext("{free} free on disk").replace("{free}", &glib::format_size(free)));
+    }
+    parts.join(" · ")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::scan::{Kind, MediaFile};
+    use crate::shots;
+
+    fn file(name: &str, kind: Kind, size: u64) -> MediaFile {
+        MediaFile {
+            path: PathBuf::from(format!("/card/{name}")),
+            name: name.to_owned(),
+            kind,
+            size,
+            mtime_ns: 0,
+            taken: None,
+            duration: None,
+        }
+    }
+
+    #[test]
+    fn the_bar_counts_the_files_of_the_selected_shots() {
+        let files = [
+            file("P1.JPG", Kind::Photo, 1_000_000),
+            file("P1.RW2", Kind::Raw, 2_000_000),
+            file("P2.MP4", Kind::Video, 30_000_000),
+            file("P3.JPG", Kind::Photo, 500_000),
+        ];
+        let shots = shots::shots(&files);
+        let mut selection = Selection::all(shots.len());
+        assert_eq!(selected_files(&shots, &selection), (4, 33_500_000));
+        // The pair is two files; the video is cleared.
+        selection.toggle(1);
+        assert_eq!(selected_files(&shots, &selection), (3, 3_500_000));
+        assert_eq!(
+            bar_text(3, 3_500_000, Some(718_000_000_000)),
+            "3 files selected · 3.5\u{a0}MB · 718.0\u{a0}GB free on disk"
+        );
+        assert_eq!(bar_text(1, 0, None), "1 file selected · 0 bytes");
+    }
+}

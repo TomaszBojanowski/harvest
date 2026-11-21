@@ -101,6 +101,11 @@ impl HarvestWindow {
     /// first, or the empty state. The window is named after the source on
     /// the Import view only.
     pub(super) fn update_content(&self) {
+        self.show_content();
+        self.update_bar();
+    }
+
+    fn show_content(&self) {
         let imp = self.imp();
         self.action_set_enabled("win.refresh", self.shows_folder());
         if imp.view_stack.visible_child_name().as_deref() != Some("import") {

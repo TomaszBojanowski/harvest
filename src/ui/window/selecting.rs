@@ -382,6 +382,8 @@ impl HarvestWindow {
             }
             child = widget.next_sibling().or_else(|| stack.pop());
         }
+        drop(selection);
+        self.update_bar();
     }
 }
 

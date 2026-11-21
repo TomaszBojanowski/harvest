@@ -8,7 +8,10 @@
 //!
 //! The list is flattened from one list of rows a session, which makes each
 //! session a section of the list view, with its header: the check box of
-//! the session, its date, its hours, its shots and their size.
+//! the session, its date, its hours, its shots and their size. Before them
+//! comes an empty section, of one empty row with no header: a list view
+//! keeps a row at its top when it is laid out again, and a header above
+//! that row would go out of sight, so the row there is the empty one.
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::ops::Range;
@@ -51,6 +54,8 @@ pub struct ShotList {
 
 /// An item of the list: a row of shots, with what its header needs.
 struct RowItem {
+    /// The empty row at the top of the list.
+    spacer: bool,
     shots: Rc<[Shot]>,
     sessions: Rc<[Session]>,
     selection: Rc<RefCell<Selection>>,
@@ -73,13 +78,31 @@ impl ShotList {
             ),
             None => Selection::all(shots.len()),
         };
+        let selection = Rc::new(RefCell::new(selection));
+        let focus: Rc<Cell<Option<usize>>> = Rc::default();
+        // It stays when the rows are made again, so that the list view
+        // keeps it at its top.
+        let spacer = gio::ListStore::new::<glib::BoxedAnyObject>();
+        spacer.append(&glib::BoxedAnyObject::new(RowItem {
+            spacer: true,
+            shots: shots.clone(),
+            sessions: sessions.clone(),
+            selection: selection.clone(),
+            focus: focus.clone(),
+            row: Row {
+                session: 0,
+                shots: 0..0,
+            },
+            columns: 0,
+        }));
         let sections = gio::ListStore::new::<gio::ListStore>();
+        sections.append(&spacer);
         let flat = gtk::FlattenListModel::new(Some(sections.clone()));
         Self {
             shots,
             sessions,
-            selection: Rc::new(RefCell::new(selection)),
-            focus: Rc::default(),
+            selection,
+            focus,
             rows: RefCell::default(),
             sections,
             model: gtk::NoSelection::new(Some(flat)),
@@ -143,6 +166,7 @@ impl ShotList {
         let mut items: Vec<Vec<glib::BoxedAnyObject>> = vec![Vec::new(); self.sessions.len()];
         for row in &rows {
             items[row.session].push(glib::BoxedAnyObject::new(RowItem {
+                spacer: false,
                 shots: self.shots.clone(),
                 sessions: self.sessions.clone(),
                 selection: self.selection.clone(),
@@ -159,7 +183,9 @@ impl ShotList {
                 store
             })
             .collect();
-        self.sections.splice(0, self.sections.n_items(), &stores);
+        // The empty section stays first.
+        self.sections
+            .splice(1, self.sections.n_items() - 1, &stores);
         glib::g_debug!(
             "harvest",
             "{} shots in {} rows of {columns} in {:.2} ms",
@@ -171,9 +197,10 @@ impl ShotList {
         true
     }
 
-    /// The position in the list of the row of the shot `shot`.
+    /// The position in the list of the row of the shot `shot`, after the
+    /// empty one.
     pub fn position_of(&self, shot: usize) -> Option<u32> {
-        sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row).ok())
+        sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row + 1).ok())
     }
 
     /// The shot whose tile shows `file`.
@@ -230,7 +257,6 @@ impl HarvestWindow {
             return;
         }
         view.set_model(Some(list.model()));
-        self.scroll_to_top();
         if let Some(loader) = imp.thumbnails.get() {
             loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
         }
@@ -261,9 +287,8 @@ impl HarvestWindow {
         if !list.set_columns(self.fitting_columns()) {
             return;
         }
-        match top {
-            Some(shot) => self.keep_at_top(&list, shot),
-            None => self.scroll_to_top(),
+        if let Some(shot) = top {
+            self.keep_at_top(&list, shot);
         }
         // Its tile was bound to another row.
         if let Some(shot) = focused {
@@ -275,17 +300,6 @@ impl HarvestWindow {
     pub(super) fn top_visible_shot(&self) -> Option<usize> {
         let (_, file) = self.highest_tile()?;
         self.shown_list()?.shot_of(&file)
-    }
-
-    /// Scrolls to the top of the list, the header of its first session
-    /// included, once the list is shown and laid out: a list view keeps its
-    /// first row at the top, but not the header above it.
-    fn scroll_to_top(&self) {
-        let scroll = self.imp().list_scroll.clone();
-        after_shown(self.imp().shot_list.upcast_ref(), move || {
-            let adjustment = scroll.vadjustment();
-            adjustment.set_value(adjustment.lower());
-        });
     }
 
     /// The first shot of the highest row on screen, unless the list is at
@@ -316,7 +330,8 @@ impl HarvestWindow {
     }
 
     /// Scrolls the row of `shot` to the top of the list: into view first,
-    /// then, once it is laid out, to the top.
+    /// then, once it is laid out, to the top. The first row of a session
+    /// goes there with the header of the session above it.
     fn keep_at_top(&self, list: &ShotList, shot: usize) {
         let Some(position) = list.position_of(shot) else {
             return;
@@ -327,6 +342,13 @@ impl HarvestWindow {
         let Some(file) = list.shots().get(shot).map(|s| s.main.path.clone()) else {
             return;
         };
+        let first_row = list
+            .session_of(shot)
+            .zip(list.position_of(shot))
+            .is_some_and(|(session, row)| list.position_of(session.start) == Some(row));
+        let session = list
+            .session_of(shot)
+            .and_then(|range| list.sessions.iter().position(|s| s.shots == range));
         let window = self.downgrade();
         after_shown(imp.shot_list.upcast_ref(), move || {
             let Some(window) = window.upgrade() else {
@@ -334,18 +356,46 @@ impl HarvestWindow {
             };
             let imp = window.imp();
             let scroll: &gtk::Widget = imp.list_scroll.upcast_ref();
-            let top = tiles(imp.shot_list.upcast_ref())
-                .into_iter()
-                .find(|t| t.key().is_some_and(|k| k.path == file))
-                .and_then(|t| t.compute_bounds(scroll))
+            let header = session
+                .filter(|_| first_row)
+                .and_then(|session| session_header(imp.shot_list.upcast_ref(), session))
+                .and_then(|h| h.compute_bounds(scroll))
                 .map(|b| b.y());
-            if let Some(top) = top {
+            let tile = || {
+                tiles(imp.shot_list.upcast_ref())
+                    .into_iter()
+                    .find(|t| t.key().is_some_and(|k| k.path == file))
+                    .and_then(|t| t.compute_bounds(scroll))
+                    .map(|b| b.y() - tile::MARGIN as f32)
+            };
+            if let Some(top) = header.or_else(tile) {
                 let adjustment = imp.list_scroll.vadjustment();
-                let margin = f64::from(tile::MARGIN);
-                adjustment.set_value(adjustment.value() + f64::from(top) - margin);
+                adjustment.set_value(adjustment.value() + f64::from(top));
             }
         });
     }
+}
+
+/// The header of session `session` under `root`, while it is bound: the
+/// header that holds its check box.
+fn session_header(root: &gtk::Widget, session: usize) -> Option<gtk::Widget> {
+    let target = u32::try_from(session).ok()?;
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        // A hidden header (the empty one) may keep an old target.
+        if let Some(check) = widget.downcast_ref::<gtk::CheckButton>()
+            && check.is_mapped()
+            && check.action_target_value().and_then(|v| v.get::<u32>()) == Some(target)
+        {
+            // The check box is in the box of the header, in the header.
+            return check.parent()?.parent();
+        }
+        if let Some(found) = session_header(&widget, session) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
 }
 
 /// Runs `f` after the next frame in which `widget` is shown: at once when
@@ -496,8 +546,10 @@ fn header_factory() -> gtk::SignalListItemFactory {
         let Some(header) = item.downcast_ref::<gtk::ListHeader>() else {
             return;
         };
-        // Its target, the number of the session, comes with each session.
+        // Its target, the number of the session, comes with each session;
+        // the empty header keeps the first one, never shown.
         let check = gtk::CheckButton::new();
+        check.set_action_target_value(Some(&0u32.to_variant()));
         check.set_action_name(Some("win.toggle-session"));
         check.set_valign(gtk::Align::Center);
         // The keyboard has Ctrl+Space on a tile for its session: Tab goes
@@ -535,6 +587,12 @@ fn header_factory() -> gtk::SignalListItemFactory {
             return;
         };
         let data = object.borrow::<RowItem>();
+        if let Some(child) = header.child() {
+            child.set_visible(!data.spacer);
+        }
+        if data.spacer {
+            return;
+        }
         let Some(session) = data.sessions.get(data.row.session) else {
             return;
         };

@@ -66,6 +66,9 @@ enum Target {
     Tile,
     /// The check box of a session.
     SessionCheck,
+    /// “Select All” and “Select None” in the bar.
+    SelectAll,
+    SelectNone,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -348,6 +351,51 @@ impl Tour {
         self.activate("win.select-all");
         pause(SETTLE).await;
         self.check(self.selected() == all, "Ctrl+A selects all shots");
+        self.bar().await;
+    }
+
+    /// The bar: shown with the shots, it counts the selected files as the
+    /// selection changes; its buttons select all and none.
+    async fn bar(&self) {
+        let imp = self.imp();
+        self.check(
+            imp.selection_bar.is_visible(),
+            "the bar shows with the shots",
+        );
+        let found = self.survey("the Import view with the bar", &self.import_targets());
+        let button = |target: Target| {
+            found
+                .iter()
+                .find(|(t, _)| *t == target)
+                .map(|(_, w)| w.clone())
+        };
+        let matches = || Some(self.window.bar_label()) == self.window.expected_bar_label();
+        self.check(
+            matches(),
+            &format!("the bar counts the files: {}", self.window.bar_label()),
+        );
+        if let Some(none) = button(Target::SelectNone) {
+            none.activate();
+            let cleared = until(2_000, || self.selected() == ".".repeat(SHOTS)).await;
+            self.check(
+                cleared && matches(),
+                &format!(
+                    "\"Select None\" clears all and the bar says so: {}",
+                    self.window.bar_label()
+                ),
+            );
+        }
+        if let Some(all) = button(Target::SelectAll) {
+            all.activate();
+            let selected = until(2_000, || self.selected() == "x".repeat(SHOTS)).await;
+            self.check(
+                selected && matches(),
+                &format!(
+                    "\"Select All\" selects all and the bar says so: {}",
+                    self.window.bar_label()
+                ),
+            );
+        }
     }
 
     /// The shot of the `n`-th tile on screen.
@@ -500,6 +548,8 @@ impl Tour {
         match action.as_str() {
             "window.close" => Some(Target::Close),
             "win.toggle-session" => Some(Target::SessionCheck),
+            "win.select-all" => Some(Target::SelectAll),
+            "win.select-none" => Some(Target::SelectNone),
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
             }
@@ -526,6 +576,8 @@ impl Tour {
         if self.page() == "files" {
             targets.push(Target::Tile);
             targets.push(Target::SessionCheck);
+            targets.push(Target::SelectAll);
+            targets.push(Target::SelectNone);
         }
         targets
     }
@@ -832,6 +884,12 @@ impl Tour {
             .await;
             self.check(shown, &format!("the view switcher shows {title}"));
             pause(SETTLE).await;
+            let bar = self.imp().selection_bar.is_visible();
+            let with_shots = import && self.page() == "files";
+            self.check(
+                bar == with_shots,
+                &format!("the bar shows on {title} only with shots: {bar}"),
+            );
             if import {
                 let expected = self.card.clone().or_else(|| self.listed_folder());
                 if let Some(name) = expected {

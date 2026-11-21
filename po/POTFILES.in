@@ -5,6 +5,7 @@ data/me.bojanowski.Harvest.metainfo.xml.in
 src/application.rs
 src/ui/shortcuts-dialog.ui
 src/ui/tile.rs
+src/ui/window/bar.rs
 src/ui/window/content.rs
 src/ui/window/shot_list.rs
 src/ui/window/sidebar.rs

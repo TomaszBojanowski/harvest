@@ -196,7 +196,7 @@ impl HarvestWindow {
             .drag_motion_activate(false)
             .build();
         if source.is_card() {
-            show_space(&item, &source.path, true);
+            show_space(&item, &source.path);
         } else if let Some(parent) = source.path.parent() {
             // The folder it is in: a long path would lose its end, which
             // tells folders of the same name apart.
@@ -469,7 +469,41 @@ impl HarvestWindow {
             "Choose the destination folder",
         ))));
         item.set_subtitle(None);
-        show_space(item, &path, false);
+        self.read_destination_space();
+    }
+
+    /// Reads the free space on the disk of the destination folder, for its
+    /// item in the sidebar and for the bar under the shots.
+    pub(super) fn read_destination_space(&self) {
+        let file = gio::File::for_path(self.destination());
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let free = match file
+                    .query_filesystem_info_future(
+                        gio::FILE_ATTRIBUTE_FILESYSTEM_FREE,
+                        glib::Priority::DEFAULT,
+                    )
+                    .await
+                {
+                    Ok(info) => Some(info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE)),
+                    Err(e) => {
+                        glib::g_warning!(
+                            "harvest",
+                            "cannot read the free space of {}: {e}",
+                            file.uri()
+                        );
+                        None
+                    }
+                };
+                let imp = window.imp();
+                imp.destination_free.set(free);
+                let subtitle = free.map(|free| space_text(None, free));
+                imp.destination_item.set_subtitle(subtitle.as_deref());
+                window.update_bar();
+            }
+        ));
     }
 }
 
@@ -506,7 +540,9 @@ async fn is_folder(file: &gio::File) -> bool {
 
 /// Writes the free space of the file system of `path` into the subtitle
 /// of `item`, with its size when `with_size`: “63.9 GB · 42.1 GB free”.
-fn show_space(item: &adw::SidebarItem, path: &Path, with_size: bool) {
+/// The size of the card at `path` and its free space, as the subtitle of
+/// its item.
+fn show_space(item: &adw::SidebarItem, path: &Path) {
     let file = gio::File::for_path(path);
     glib::spawn_future_local(glib::clone!(
         #[weak]
@@ -533,8 +569,7 @@ fn show_space(item: &adw::SidebarItem, path: &Path, with_size: bool) {
                     return;
                 }
             };
-            let size =
-                with_size.then(|| info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_SIZE));
+            let size = Some(info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_SIZE));
             let free = info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE);
             item.set_subtitle(Some(&space_text(size, free)));
         }

@@ -51,6 +51,9 @@
         <setter object="split_view" property="collapsed">True</setter>
         <setter object="view_switcher" property="visible">False</setter>
         <setter object="switcher_bar" property="reveal">True</setter>
+        <setter object="selection_box" property="orientation">vertical</setter>
+        <setter object="selection_buttons" property="halign">fill</setter>
+        <setter object="selection_buttons" property="homogeneous">True</setter>
       </object>
     </child>
     <property name="content">
@@ -87,6 +90,59 @@
                     <property name="title">Harvest</property>
                   </object>
                 </property>
+              </object>
+            </child>
+            <child type="bottom">
+              <!-- What is selected, its size and the free space where it
+                   goes, on the Import view (window/bar.rs). In a narrow
+                   window the buttons go under the text, half its width
+                   each; their labels may then take two lines, so that they
+                   do not hold the window wider than 360 px. -->
+              <object class="GtkActionBar" id="selection_bar">
+                <property name="visible">False</property>
+                <child type="start">
+                  <object class="GtkBox" id="selection_box">
+                    <property name="hexpand">True</property>
+                    <property name="spacing">12</property>
+                    <child>
+                      <object class="GtkLabel" id="selection_label">
+                        <property name="hexpand">True</property>
+                        <property name="xalign">0</property>
+                        <property name="wrap">True</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="selection_buttons">
+                        <property name="halign">end</property>
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="action-name">win.select-all</property>
+                            <property name="child">
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Select All</property>
+                                <property name="wrap">True</property>
+                                <property name="justify">center</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="action-name">win.select-none</property>
+                            <property name="child">
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Select None</property>
+                                <property name="wrap">True</property>
+                                <property name="justify">center</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
               </object>
             </child>
             <child type="bottom">
