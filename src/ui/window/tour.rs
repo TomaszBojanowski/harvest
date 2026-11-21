@@ -1,0 +1,732 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Debug builds only: `HARVEST_DEBUG_TOUR=1` walks through the window as a
+//! user would (PLAN.md §8). On each screen it finds every element that can
+//! be clicked and fails on one it has no expectation for, and on an
+//! expected one that is missing. It clicks the sources, "Choose Folder…"
+//! and the destination in the sidebar, the button that shows the sidebar
+//! in a narrow window, the main menu and its items, the views and the
+//! button of the empty state, and checks what each one opens; it removes
+//! the folder with the menu of the sidebar and closes the window last. It
+//! prints a line for each check and "harvest: tour done" when all of them
+//! passed.
+//!
+//! `tests/tour.sh` runs it on an invisible X server, with the test card of
+//! `tests/fixtures/karta` mounted as `HARVEST_TOUR_CARD` and the same
+//! folder added by `HARVEST_DEBUG_FOLDERS`, or with neither.
+
+use std::cell::Cell;
+use std::time::Duration;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::{gio, glib};
+
+use super::HarvestWindow;
+use super::sidebar::{choose_destination_title, choose_folder_title};
+use crate::ui::tile::Tile;
+
+/// The shots of the test card: a photo, a RAW+JPG pair, a video and a
+/// photo without EXIF.
+const SHOTS: usize = 4;
+const RAW_BADGE: &str = "RAW+JPG";
+const VIDEO_BADGE: &str = "MP4 · ";
+/// How long a change of the window takes to show: its layout and drawing.
+const SETTLE: u64 = 150;
+
+/// What can be clicked in the window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Target {
+    /// A card or a folder in the sidebar, by its name.
+    Source(String),
+    /// "Choose Folder…" in the sidebar.
+    ChooseFolder,
+    /// The destination in the sidebar.
+    Destination,
+    /// "Choose Folder…" of the empty state.
+    EmptyChooseFolder,
+    /// The button of the main menu.
+    MainMenu,
+    /// A view of the view switcher, by its title.
+    View(String),
+    /// The button that shows the hidden sidebar.
+    ShowSidebar,
+    /// The close button of the window.
+    Close,
+}
+
+fn var(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+impl HarvestWindow {
+    /// Starts the tour when `HARVEST_DEBUG_TOUR` is set.
+    pub fn start_tour(&self) {
+        if var("HARVEST_DEBUG_TOUR").is_none() {
+            return;
+        }
+        // Pages and the sidebar change at once, without animations.
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_enable_animations(false);
+        }
+        let folder = var("HARVEST_DEBUG_FOLDERS").and_then(|folders| {
+            let first = folders.split(':').next()?.to_owned();
+            let name = std::path::Path::new(&first).file_name()?;
+            Some(name.to_string_lossy().into_owned())
+        });
+        let Some(app) = self.application() else {
+            return;
+        };
+        let tour = Tour {
+            // The app stays while the window closes at the end of the tour.
+            _hold: app.hold(),
+            window: self.clone(),
+            card: var("HARVEST_TOUR_CARD"),
+            folder,
+            failed: Cell::new(0),
+        };
+        glib::spawn_future_local(async move {
+            tour.run().await;
+        });
+    }
+}
+
+struct Tour {
+    _hold: gio::ApplicationHoldGuard,
+    window: HarvestWindow,
+    /// The name of the test card, when it is mounted.
+    card: Option<String>,
+    /// The name of the folder added at start.
+    folder: Option<String>,
+    failed: Cell<u32>,
+}
+
+impl Tour {
+    async fn run(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        self.check(mapped, "the window is shown");
+        pause(SETTLE).await;
+        let narrow = self.window.imp().split_view.is_collapsed();
+        eprintln!(
+            "harvest: tour: {} px wide, {}",
+            self.window.width(),
+            if narrow { "narrow" } else { "wide" }
+        );
+        self.start().await;
+        if self.card.is_some() || self.folder.is_some() {
+            self.files().await;
+            self.menu().await;
+            self.sources().await;
+            self.remove_folder().await;
+        } else {
+            self.menu().await;
+            self.empty().await;
+            self.choosers().await;
+        }
+        self.views().await;
+        self.close().await;
+    }
+
+    fn check(&self, ok: bool, what: &str) {
+        if ok {
+            eprintln!("harvest: tour: ok: {what}");
+        } else {
+            self.failed.set(self.failed.get() + 1);
+            eprintln!("harvest: tour: FAILED: {what}");
+        }
+    }
+
+    fn imp(&self) -> &super::imp::HarvestWindow {
+        self.window.imp()
+    }
+
+    fn title(&self) -> String {
+        self.imp().window_title.title().to_string()
+    }
+
+    fn page(&self) -> String {
+        self.imp()
+            .source_stack
+            .visible_child_name()
+            .map(|n| n.to_string())
+            .unwrap_or_default()
+    }
+
+    /// The source shown at start: the folder, added before the cards are
+    /// found, or the card, or the empty state.
+    async fn start(&self) {
+        let expected = self.folder.clone().or_else(|| self.card.clone());
+        let ok = until(10_000, || match &expected {
+            Some(name) => self.title() == *name && self.page() == "files",
+            None => self.page() == "empty",
+        })
+        .await;
+        self.check(
+            ok,
+            &format!(
+                "at start the window shows {}",
+                expected.as_deref().unwrap_or("the empty state")
+            ),
+        );
+        if let Some(card) = &self.card {
+            let listed = until(10_000, || self.sidebar_titles().contains(card)).await;
+            self.check(listed, &format!("the card {card} is in the sidebar"));
+        }
+    }
+
+    /// The tiles of the source shown: one for each shot, each with its
+    /// thumbnail, the RAW+JPG pair and the video with their badges, the
+    /// photo without EXIF with the time of its file.
+    async fn files(&self) {
+        let tiles = || find_all::<Tile>(self.imp().file_grid.upcast_ref());
+        let shown = until(10_000, || tiles().len() == SHOTS).await;
+        self.check(shown, &format!("{SHOTS} tiles: {}", tiles().len()));
+        let loaded = until(10_000, || tiles().iter().all(Tile::has_texture)).await;
+        self.check(loaded, "every tile has its thumbnail");
+        let texts: Vec<String> = tiles().iter().flat_map(|t| texts(t.upcast_ref())).collect();
+        self.check(
+            texts.iter().any(|t| t == RAW_BADGE),
+            &format!("a tile says {RAW_BADGE}: {texts:?}"),
+        );
+        self.check(
+            texts.iter().any(|t| t.starts_with(VIDEO_BADGE)),
+            &format!("a tile says {VIDEO_BADGE}…"),
+        );
+        self.check(
+            texts.iter().filter(|t| t.starts_with('~')).count() == 1,
+            "one tile has the time of its file (~)",
+        );
+    }
+
+    /// The clickable elements of the window, each with what it is; fails
+    /// on one without an expectation and on a missing expected one.
+    fn survey(&self, place: &str, expected: &[Target]) -> Vec<(Target, gtk::Widget)> {
+        let mut found = Vec::new();
+        for widget in clickables(self.window.upcast_ref()) {
+            match self.target(&widget) {
+                Some(target) => found.push((target, widget)),
+                None => self.check(
+                    false,
+                    &format!("{place}: no expectation for {}", describe(&widget)),
+                ),
+            }
+        }
+        let targets: Vec<&Target> = found.iter().map(|(t, _)| t).collect();
+        for target in expected {
+            self.check(
+                targets.contains(&target),
+                &format!("{place}: {target:?} can be clicked"),
+            );
+        }
+        for target in &targets {
+            if !expected.contains(target) {
+                self.check(false, &format!("{place}: {target:?} is not expected here"));
+            }
+        }
+        found
+    }
+
+    fn target(&self, widget: &gtk::Widget) -> Option<Target> {
+        let imp = self.imp();
+        if let Some(row) = widget.downcast_ref::<gtk::ListBoxRow>() {
+            if !row.is_ancestor(&*imp.sidebar) {
+                return None;
+            }
+            let title = texts(widget).into_iter().next()?;
+            return Some(
+                if Some(title.as_str()) == imp.choose_folder_item.title().as_deref() {
+                    Target::ChooseFolder
+                } else if Some(title.as_str()) == imp.destination_item.title().as_deref() {
+                    Target::Destination
+                } else {
+                    Target::Source(title)
+                },
+            );
+        }
+        if widget == imp.sidebar_button.upcast_ref::<gtk::Widget>() {
+            return Some(Target::ShowSidebar);
+        }
+        if let Some(menu) = widget.parent().and_downcast::<gtk::MenuButton>() {
+            return menu.is_primary().then_some(Target::MainMenu);
+        }
+        let switcher = widget
+            .ancestor(adw::InlineViewSwitcher::static_type())
+            .or_else(|| widget.ancestor(adw::ViewSwitcherBar::static_type()));
+        if switcher.is_some() {
+            return texts(widget).into_iter().next().map(Target::View);
+        }
+        let action = widget
+            .dynamic_cast_ref::<gtk::Actionable>()
+            .and_then(|a| a.action_name())?;
+        match action.as_str() {
+            "window.close" => Some(Target::Close),
+            "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
+                Some(Target::EmptyChooseFolder)
+            }
+            _ => None,
+        }
+    }
+
+    /// What can be clicked on the Import view: the sidebar when it shows.
+    fn import_targets(&self) -> Vec<Target> {
+        let mut targets = self.header_targets();
+        let imp = self.imp();
+        if imp.split_view.is_collapsed() {
+            targets.push(Target::ShowSidebar);
+        }
+        if imp.split_view.shows_sidebar() {
+            targets.push(Target::ChooseFolder);
+            targets.push(Target::Destination);
+            targets.extend(self.card.clone().map(Target::Source));
+            targets.extend(self.listed_folder().map(Target::Source));
+        }
+        if self.page() == "empty" {
+            targets.push(Target::EmptyChooseFolder);
+        }
+        targets
+    }
+
+    fn header_targets(&self) -> Vec<Target> {
+        let mut targets = vec![Target::MainMenu, Target::Close];
+        targets.extend(self.view_titles().into_iter().map(Target::View));
+        targets
+    }
+
+    fn view_titles(&self) -> Vec<String> {
+        let pages = self.imp().view_stack.pages();
+        (0..pages.n_items())
+            .filter_map(|i| pages.item(i).and_downcast::<adw::ViewStackPage>())
+            .filter_map(|page| page.title().map(|t| t.to_string()))
+            .collect()
+    }
+
+    fn sidebar_titles(&self) -> Vec<String> {
+        let imp = self.imp();
+        let items = imp.sidebar.items();
+        (0..items.n_items())
+            .filter_map(|i| items.item(i).and_downcast::<adw::SidebarItem>())
+            .filter_map(|item| item.title().map(|t| t.to_string()))
+            .collect()
+    }
+
+    /// The folder, while it is in the sidebar.
+    fn listed_folder(&self) -> Option<String> {
+        self.folder
+            .clone()
+            .filter(|f| self.sidebar_titles().contains(f))
+    }
+
+    /// Shows the sidebar of a narrow window with its button, then finds
+    /// `target` in it.
+    async fn in_sidebar(&self, target: &Target) -> Option<gtk::Widget> {
+        let imp = self.imp();
+        if imp.split_view.is_collapsed() && !imp.split_view.shows_sidebar() {
+            let place = "the Import view, sidebar hidden";
+            let found = self.survey(place, &self.import_targets());
+            let button = found
+                .into_iter()
+                .find(|(t, _)| *t == Target::ShowSidebar)?
+                .1;
+            button.activate();
+            let shown = until(2_000, || imp.split_view.shows_sidebar()).await;
+            self.check(shown, "the sidebar button shows the sidebar");
+            pause(SETTLE).await;
+        }
+        let place = "the Import view";
+        let found = self.survey(place, &self.import_targets());
+        let widget = found.into_iter().find(|(t, _)| t == target).map(|(_, w)| w);
+        if widget.is_none() {
+            self.check(false, &format!("{target:?} is in the sidebar"));
+        }
+        widget
+    }
+
+    /// The sources in the sidebar: each shows its files.
+    async fn sources(&self) {
+        let names: Vec<String> = self.card.iter().chain(&self.folder).cloned().collect();
+        for name in names {
+            let Some(row) = self.in_sidebar(&Target::Source(name.clone())).await else {
+                continue;
+            };
+            row.activate();
+            let shown = until(10_000, || self.title() == name && self.page() == "files").await;
+            self.check(shown, &format!("{name} in the sidebar shows its files"));
+            if shown {
+                self.files().await;
+            }
+            self.hides_over_content();
+        }
+        self.choosers().await;
+    }
+
+    /// In a narrow window the sidebar goes once a choice is made.
+    fn hides_over_content(&self) {
+        let split = &self.imp().split_view;
+        if split.is_collapsed() {
+            self.check(
+                !split.shows_sidebar(),
+                "the sidebar over the content hides after a click",
+            );
+        }
+    }
+
+    /// "Choose Folder…" and the destination open a folder chooser and the
+    /// source shown stays.
+    async fn choosers(&self) {
+        let cases = [
+            (Target::ChooseFolder, choose_folder_title()),
+            (Target::Destination, choose_destination_title()),
+        ];
+        for (target, title) in cases {
+            let Some(row) = self.in_sidebar(&target).await else {
+                continue;
+            };
+            let before = self.title();
+            row.activate();
+            self.chooser(&format!("{target:?}"), &title).await;
+            self.check(
+                self.title() == before,
+                &format!("after {target:?} the window still shows {before}"),
+            );
+            self.hides_over_content();
+        }
+    }
+
+    /// A folder chooser titled `title` opens; the tour closes it.
+    async fn chooser(&self, what: &str, title: &str) {
+        let main: &gtk::Window = self.window.upcast_ref();
+        let other = || {
+            let toplevels = gtk::Window::toplevels();
+            (0..toplevels.n_items())
+                .filter_map(|i| toplevels.item(i).and_downcast::<gtk::Window>())
+                .find(|w| w != main && w.is_visible())
+        };
+        let opened = until(5_000, || other().is_some()).await;
+        let dialog = other();
+        let seen = dialog
+            .as_ref()
+            .and_then(|d| d.title())
+            .map(|t| t.to_string())
+            .unwrap_or_default();
+        self.check(
+            opened && seen == title,
+            &format!("{what} opens a folder chooser titled {title:?}: {seen:?}"),
+        );
+        if let Some(dialog) = dialog {
+            dialog.close();
+            let closed = until(2_000, || other().is_none()).await;
+            self.check(closed, &format!("the chooser of {what} closes"));
+        }
+    }
+
+    /// The folder goes with "Remove from List" in the menu of its section;
+    /// the card is shown then.
+    async fn remove_folder(&self) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let imp = self.imp();
+        let actions = imp
+            .folders_section
+            .menu_model()
+            .map(|m| menu_actions(&m))
+            .unwrap_or_default();
+        self.check(
+            actions == ["win.remove-folder"],
+            &format!("the menu of the folders has \"Remove from List\": {actions:?}"),
+        );
+        let items = imp.sidebar.items();
+        let item = (0..items.n_items())
+            .filter_map(|i| items.item(i).and_downcast::<adw::SidebarItem>())
+            .find(|item| item.title().as_deref() == Some(folder.as_str()));
+        let Some(item) = item else {
+            self.check(false, &format!("{folder} is in the sidebar"));
+            return;
+        };
+        // What a right click on the item does before the menu opens.
+        imp.sidebar
+            .emit_by_name::<()>("setup-menu", &[&Some(item.clone())]);
+        if let Err(e) = WidgetExt::activate_action(&self.window, "win.remove-folder", None) {
+            self.check(false, &format!("\"Remove from List\" can be clicked: {e}"));
+            return;
+        }
+        let gone = until(2_000, || !self.sidebar_titles().contains(&folder)).await;
+        self.check(gone, &format!("\"Remove from List\" removes {folder}"));
+        if let Some(card) = &self.card {
+            let shown = until(10_000, || self.title() == *card && self.page() == "files").await;
+            self.check(shown, &format!("{card} is shown after {folder} is removed"));
+        }
+    }
+
+    /// The main menu opens with its items; "Refresh" reads the folder
+    /// shown again, the others open their dialogs.
+    async fn menu(&self) {
+        let place = "the Import view";
+        let found = self.survey(place, &self.import_targets());
+        let Some(button) = found
+            .into_iter()
+            .find(|(t, _)| *t == Target::MainMenu)
+            .and_then(|(_, w)| w.parent().and_downcast::<gtk::MenuButton>())
+        else {
+            return;
+        };
+        let actions = button
+            .menu_model()
+            .map(|m| menu_actions(&m))
+            .unwrap_or_default();
+        let expected = ["win.refresh", "app.shortcuts", "app.about"];
+        self.check(
+            actions == expected,
+            &format!("the main menu has {expected:?}: {actions:?}"),
+        );
+        // The popover itself is not opened: on the invisible X server it
+        // warns of its frames. Its items run their actions.
+        for action in actions {
+            match action.as_str() {
+                "win.refresh" => self.refresh().await,
+                _ => self.dialog(&action).await,
+            }
+        }
+    }
+
+    /// "Refresh" reads a folder again; with no folder shown it does nothing.
+    async fn refresh(&self) {
+        let before = self.page();
+        if let Err(e) = WidgetExt::activate_action(&self.window, "win.refresh", None) {
+            self.check(false, &format!("win.refresh: {e}"));
+            return;
+        }
+        if self.folder.is_some() {
+            let read = self.page() == "scanning";
+            let done = until(10_000, || self.page() == "files").await;
+            self.check(read && done, "\"Refresh\" reads the folder again");
+            self.files().await;
+        } else {
+            pause(200).await;
+            self.check(
+                self.page() == before,
+                "\"Refresh\" does nothing without a folder shown",
+            );
+        }
+    }
+
+    async fn dialog(&self, action: &str) {
+        if let Err(e) = WidgetExt::activate_action(&self.window, action, None) {
+            self.check(false, &format!("{action}: {e}"));
+            return;
+        }
+        let opened = until(2_000, || self.window.visible_dialog().is_some()).await;
+        let dialog = self.window.visible_dialog();
+        let right = match action {
+            "app.about" => dialog.as_ref().is_some_and(|d| d.is::<adw::AboutDialog>()),
+            "app.shortcuts" => dialog
+                .as_ref()
+                .is_some_and(|d| d.is::<adw::ShortcutsDialog>()),
+            _ => false,
+        };
+        self.check(opened && right, &format!("{action} opens its dialog"));
+        if let Some(dialog) = dialog {
+            dialog.close();
+            let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
+            self.check(closed, &format!("the dialog of {action} closes"));
+        }
+    }
+
+    /// The button of the empty state opens a folder chooser.
+    async fn empty(&self) {
+        let found = self.survey("the empty state", &self.import_targets());
+        let Some(button) = found
+            .into_iter()
+            .find(|(t, _)| *t == Target::EmptyChooseFolder)
+            .map(|(_, w)| w)
+        else {
+            return;
+        };
+        button.activate();
+        self.chooser("the button of the empty state", &choose_folder_title())
+            .await;
+    }
+
+    /// Each view of the switcher shows itself; the sidebar button is on
+    /// the Import view only. The Import view comes last.
+    async fn views(&self) {
+        let titles = self.view_titles();
+        let mut order: Vec<&String> = titles.iter().skip(1).collect();
+        order.extend(titles.first());
+        for title in order {
+            let import = Some(title) == titles.first();
+            let place = "before the views";
+            let found = self.survey(place, &self.current_targets());
+            let Some(button) = found
+                .into_iter()
+                .find(|(t, _)| *t == Target::View(title.clone()))
+                .map(|(_, w)| w)
+            else {
+                continue;
+            };
+            button.activate();
+            let stack = &self.imp().view_stack;
+            let shown = until(2_000, || {
+                stack
+                    .visible_child()
+                    .map(|c| stack.page(&c).title().as_deref() == Some(title.as_str()))
+                    .unwrap_or(false)
+            })
+            .await;
+            self.check(shown, &format!("the view switcher shows {title}"));
+            pause(SETTLE).await;
+            if import {
+                let expected = self.card.clone().or_else(|| self.listed_folder());
+                if let Some(name) = expected {
+                    self.check(
+                        self.title() == name,
+                        &format!("the Import view names {name}"),
+                    );
+                }
+            } else {
+                self.check(
+                    self.title() == "Harvest",
+                    &format!("{title} has the title of the application"),
+                );
+            }
+            self.survey(&format!("the {title} view"), &self.current_targets());
+        }
+    }
+
+    fn current_targets(&self) -> Vec<Target> {
+        if self.imp().view_stack.visible_child_name().as_deref() == Some("import") {
+            self.import_targets()
+        } else {
+            self.header_targets()
+        }
+    }
+
+    /// The close button closes the window, which ends the tour.
+    async fn close(&self) {
+        let found = self.survey("the last view", &self.current_targets());
+        let Some(button) = found
+            .into_iter()
+            .find(|(t, _)| *t == Target::Close)
+            .map(|(_, w)| w)
+        else {
+            self.finish();
+            return;
+        };
+        button.activate();
+        let closed = until(2_000, || !self.window.is_visible()).await;
+        self.check(closed, "the close button closes the window");
+        self.finish();
+    }
+
+    fn finish(&self) {
+        match self.failed.get() {
+            0 => eprintln!("harvest: tour done"),
+            failed => eprintln!("harvest: tour failed: {failed} checks"),
+        }
+        if let Some(app) = gio::Application::default() {
+            app.quit();
+        }
+    }
+}
+
+/// Asks `done` every 50 ms for up to `milliseconds`.
+async fn until(milliseconds: u64, done: impl Fn() -> bool) -> bool {
+    for _ in 0..milliseconds / 50 {
+        if done() {
+            return true;
+        }
+        pause(50).await;
+    }
+    done()
+}
+
+async fn pause(milliseconds: u64) {
+    glib::timeout_future(Duration::from_millis(milliseconds)).await;
+}
+
+/// The widgets on screen under `root` that can be clicked: buttons, rows
+/// that can be activated, and anything else with an action.
+fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if widget.is_mapped() && widget.width() > 0 && widget.height() > 0 {
+            let button = widget.is::<gtk::Button>()
+                || widget.is::<gtk::CheckButton>()
+                || widget.is::<gtk::Switch>();
+            let row = widget
+                .downcast_ref::<gtk::ListBoxRow>()
+                .is_some_and(|row| row.is_activatable());
+            let action = widget
+                .dynamic_cast_ref::<gtk::Actionable>()
+                .and_then(|a| a.action_name())
+                .is_some();
+            if button || row || action {
+                found.push(widget.clone());
+            }
+            found.extend(clickables(&widget));
+        }
+        child = widget.next_sibling();
+    }
+    found
+}
+
+fn describe(widget: &gtk::Widget) -> String {
+    let action = widget
+        .dynamic_cast_ref::<gtk::Actionable>()
+        .and_then(|a| a.action_name());
+    format!(
+        "{} {:?} action {:?} tooltip {:?}",
+        widget.type_().name(),
+        texts(widget),
+        action,
+        widget.tooltip_text()
+    )
+}
+
+/// The texts of the labels shown in `widget`, in order.
+fn texts(widget: &gtk::Widget) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Some(label) = widget.downcast_ref::<gtk::Label>()
+        && label.is_mapped()
+        && !label.label().is_empty()
+    {
+        found.push(label.label().to_string());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        found.extend(texts(&current));
+        child = current.next_sibling();
+    }
+    found
+}
+
+fn find_all<W: IsA<gtk::Widget>>(root: &gtk::Widget) -> Vec<W> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if widget.is_mapped() {
+            match widget.clone().downcast::<W>() {
+                Ok(w) => found.push(w),
+                Err(widget) => found.extend(find_all::<W>(&widget)),
+            }
+        }
+        child = widget.next_sibling();
+    }
+    found
+}
+
+/// The actions of the items of `menu` and of its sections, in order.
+fn menu_actions(menu: &gio::MenuModel) -> Vec<String> {
+    let mut actions = Vec::new();
+    for item in 0..menu.n_items() {
+        let action = menu.item_attribute_value(item, "action", Some(glib::VariantTy::STRING));
+        actions.extend(action.and_then(|a| a.get::<String>()));
+        for link in [gio::MENU_LINK_SECTION, gio::MENU_LINK_SUBMENU] {
+            if let Some(inner) = menu.item_link(item, link) {
+                actions.extend(menu_actions(&inner));
+            }
+        }
+    }
+    actions
+}

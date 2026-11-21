@@ -16,7 +16,7 @@ endif
 
 cargo_env = ['HARVEST_LOCALEDIR=' + localedir, 'HARVEST_APP_ID=' + app_id]
 
-custom_target(
+harvest = custom_target(
   'cargo-build',
   build_by_default: true,
   build_always_stale: true,
@@ -36,6 +36,6 @@ test(
   'cargo-test',
   cargo,
   args: ['test', cargo_options],
-  env: cargo_env,
+  env: cargo_env + ['HARVEST_TESTS_STRICT=1'],
   timeout: 600,
 )

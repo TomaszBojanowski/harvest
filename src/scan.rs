@@ -382,7 +382,13 @@ mod tests {
 
     #[test]
     fn a_card_is_listed_with_the_time_of_each_file() {
-        metadata::init().unwrap();
+        if let Err(e) = metadata::init() {
+            crate::test_env::skip(
+                "a_card_is_listed_with_the_time_of_each_file",
+                &e.to_string(),
+            );
+            return;
+        }
         let dir = TestDir::new("scan");
         let exif = metadata::tests::exif_jpeg;
         dir.file(

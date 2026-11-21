@@ -22,7 +22,7 @@ HISTORY = re.compile(
 )
 DATE = re.compile(r"\b20\d\d-\d\d-\d\d\b")
 INLINE_CODE = re.compile(r"`[^`]*`")
-BINARY = {".png", ".jpg", ".svg", ".lock", ".mp4"}
+BINARY = {".png", ".jpg", ".svg", ".lock", ".mp4", ".rw2"}
 # The decisions are dated; mock data of the mockups is content.
 DECISIONS = "docs/DECYZJE.md"
 MOCKUPS = "docs/makiety/"
@@ -33,7 +33,11 @@ def tracked(root):
         ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True
     ).stdout.split()
     # This file names what it looks for.
-    return [f for f in files if pathlib.PurePath(f).suffix not in BINARY and f != "tests/history.py"]
+    return [
+        f
+        for f in files
+        if pathlib.PurePath(f).suffix.lower() not in BINARY and f != "tests/history.py"
+    ]
 
 
 def comments(rel, text):

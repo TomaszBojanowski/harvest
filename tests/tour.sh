@@ -1,0 +1,150 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The tour of the window (src/ui/window/tour.rs, debug builds) on an
+# invisible X server, one for every run: with the test card of tests/fixtures/karta, which is
+# also added as a folder, and with no source at all; at 1200 and 360 px, in
+# English and in Polish. Fails when a check of the tour fails (also when
+# something expected is missing, or something that can be clicked has no
+# expectation), when the app does not finish the tour, or when GTK or GLib
+# print any warning or error.
+#
+# The app touches neither the session nor the files of the user who runs
+# the tests: it runs on a private session bus on which nothing can be
+# activated (no portal, no volume monitor of GVfs), with its own home,
+# runtime, configuration, data and cache folders and the settings in
+# memory. The cards of the computer stay out too: in a mount namespace
+# /run/media and /media get an empty file system of their own, and the test
+# card is mounted in /run/media/USER as LUMIX, on ramfs (GIO does not list
+# tmpfs). The app then runs as the user again, in a user namespace of its
+# own.
+#
+# Usage: tour.sh BINARY. `meson test` sets GSETTINGS_SCHEMA_DIR and
+# HARVEST_LOCALEDIR.
+set -eu
+binary=$1
+fixtures=$(cd "$(dirname "$0")" && pwd)/fixtures
+
+# Without what the tour needs it is skipped (77), but never under
+# HARVEST_TESTS_STRICT=1, which `meson test` sets (PLAN.md §8).
+skip() {
+    echo "$1: the tour cannot run"
+    [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && exit 1
+    exit 77
+}
+for tool in Xvfb dbus-run-session timeout unshare; do
+    command -v "$tool" > /dev/null || skip "$tool not found"
+done
+unshare --user --map-root-user --mount true 2> /dev/null || skip "no user namespaces"
+[ -d /run/media ] || skip "no /run/media"
+
+work=$(mktemp -d)
+xvfb=
+trap '[ -z "$xvfb" ] || kill "$xvfb"; rm -rf "$work"' EXIT
+# Xvfb writes the number of its display once it takes connections.
+Xvfb -displayfd 3 -screen 0 1920x1200x24 -nolisten tcp 3> "$work/display" 2> "$work/xvfb.log" &
+xvfb=$!
+for _ in $(seq 100); do
+    [ -s "$work/display" ] && break
+    sleep 0.1
+done
+if ! [ -s "$work/display" ]; then
+    echo "Xvfb did not start:"
+    cat "$work/xvfb.log"
+    exit 1
+fi
+display=:$(cat "$work/display")
+printf '%s\n' \
+    '<busconfig>' \
+    '  <type>session</type>' \
+    '  <listen>unix:tmpdir=/tmp</listen>' \
+    '  <auth>EXTERNAL</auth>' \
+    '  <policy context="default">' \
+    '    <allow send_destination="*" eavesdrop="true"/>' \
+    '    <allow eavesdrop="true"/>' \
+    '    <allow own="*"/>' \
+    '  </policy>' \
+    '</busconfig>' > "$work/bus.conf"
+
+# Run as root of a user namespace: hides the mounts of the computer, mounts
+# the card CARD (when not empty), then runs the rest as the user.
+# shellcheck disable=SC2016 # the variables of the inner shell
+namespace='
+card=$1 uid=$2 gid=$3 user=$4
+shift 4
+mount -t tmpfs tmpfs /run/media
+if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
+if [ -n "$card" ]; then
+    mkdir -p "/run/media/$user/$card"
+    mount -t ramfs "$card" "/run/media/$user/$card"
+    cp -R "$FIXTURES/karta/DCIM" "/run/media/$user/$card/"
+fi
+exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
+'
+
+failed=0
+
+# tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
+# the same folder) or "none".
+tour() {
+    sources=$1 language=$2 locale=$3 size=$4
+    name=$sources-$language-$size
+    home=$work/$name
+    card='' folders=''
+    if [ "$sources" = card ]; then
+        card=LUMIX
+        folders=$fixtures/karta
+    fi
+    # The default destination, ~/Pictures, is there as in a session.
+    mkdir -p "$home/runtime" "$home/config/gtk-4.0" "$home/data" "$home/cache" "$home/state" \
+        "$home/Pictures"
+    chmod 700 "$home/runtime"
+    # The font of a GNOME session (Adwaita Sans 11) and its buttons of the
+    # window (only "close"): without a session GTK on X11 takes "Sans 10"
+    # and adds the buttons to minimize and maximize.
+    printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
+        'gtk-decoration-layout=:close' > "$home/config/gtk-4.0/settings.ini"
+    status=0
+    env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" \
+        GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 \
+        ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals GSETTINGS_BACKEND=memory \
+        HOME="$home" XDG_RUNTIME_DIR="$home/runtime" XDG_CONFIG_HOME="$home/config" \
+        XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" \
+        XDG_STATE_HOME="$home/state" \
+        LC_ALL="$locale" LANGUAGE="$language" FIXTURES="$fixtures" \
+        HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR=1 \
+        HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" \
+        unshare --user --map-root-user --mount sh -c "$namespace" sh \
+        "$card" "$(id -u)" "$(id -g)" "$(id -un)" \
+        dbus-run-session --config-file="$work/bus.conf" -- \
+        timeout 120 "$binary" > "$home/log" 2>&1 || status=$?
+    echo "== $name"
+    cat "$home/log"
+    problems=
+    [ "$status" -eq 0 ] || problems="$problems exit status $status;"
+    grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' "$home/log" &&
+        problems="$problems warnings of GTK or GLib;"
+    grep -q '^harvest: tour done$' "$home/log" ||
+        problems="$problems the tour did not pass;"
+    if [ -n "$problems" ]; then
+        # The step that failed is the one after the last printed.
+        last=$(grep '^harvest: tour' "$home/log" | tail -n 1)
+        echo "== $name FAILED:$problems last step of the tour: ${last:-none}"
+        failed=1
+    fi
+}
+
+# The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
+# the shadow of the window adds 10 px.
+tour card en C.UTF-8 1210x800
+tour card en C.UTF-8 370x650
+tour none en C.UTF-8 1210x800
+if locale -a | grep -qx 'pl_PL.utf8'; then
+    tour card pl pl_PL.UTF-8 1210x800
+    tour card pl pl_PL.UTF-8 370x650
+    tour none pl pl_PL.UTF-8 370x650
+else
+    echo "== no Polish locale (pl_PL.UTF-8): the tour runs in English only"
+    [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && failed=1
+fi
+exit $failed

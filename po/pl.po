@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 07:39+0100\n"
+"POT-Creation-Date: 2026-11-21 07:43+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -214,10 +214,6 @@ msgstr "Nie można odczytać karty"
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
-#: src/ui/window/sidebar.rs:332
-msgid "Choose Folder"
-msgstr "Wybór katalogu"
-
 #: src/ui/window/sidebar.rs:349
 msgid "Cannot import from this location"
 msgstr "Nie można importować z tego położenia"
@@ -225,10 +221,6 @@ msgstr "Nie można importować z tego położenia"
 #: src/ui/window/sidebar.rs:426
 msgid "Only folders can be imported from"
 msgstr "Można importować tylko z katalogów"
-
-#: src/ui/window/sidebar.rs:431
-msgid "Choose Destination Folder"
-msgstr "Wybór katalogu docelowego"
 
 #: src/ui/window/sidebar.rs:445
 msgid "Cannot import to this location"
@@ -238,14 +230,22 @@ msgstr "Nie można importować do tego położenia"
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
+#: src/ui/window/sidebar.rs:477
+msgid "Choose Folder"
+msgstr "Wybór katalogu"
+
+#: src/ui/window/sidebar.rs:481
+msgid "Choose Destination Folder"
+msgstr "Wybór katalogu docelowego"
+
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:544
+#: src/ui/window/sidebar.rs:552
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · {free} wolne"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:549
+#: src/ui/window/sidebar.rs:557
 #, rust-format
 msgid "{free} free"
 msgstr "{free} wolne"

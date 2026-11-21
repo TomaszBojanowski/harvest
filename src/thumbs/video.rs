@@ -97,3 +97,42 @@ fn paused_frame(playbin: &gst::Element) -> Result<DynamicImage, ThumbError> {
         .map(DynamicImage::ImageRgb8)
         .ok_or_else(|| video_error("a frame of a wrong size"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_env;
+
+    /// GStreamer has a decoder of H.264, the codec of the video on the
+    /// test card.
+    fn decodes_h264() -> bool {
+        let h264 = gst::Caps::new_empty_simple("video/x-h264");
+        gst::ElementFactory::factories_with_type(
+            gst::ElementFactoryType::DECODER | gst::ElementFactoryType::MEDIA_VIDEO,
+            gst::Rank::MARGINAL,
+        )
+        .iter()
+        .any(|factory| factory.can_sink_any_caps(&h264))
+    }
+
+    #[test]
+    fn the_first_frame_of_the_video_on_the_test_card() {
+        let test = "the_first_frame_of_the_video_on_the_test_card";
+        if let Err(e) = init() {
+            test_env::skip(test, &e.to_string());
+            return;
+        }
+        if !decodes_h264() {
+            test_env::skip(test, "GStreamer has no decoder of H.264");
+            return;
+        }
+        let video = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/karta/DCIM/100TEST/P1000003.MP4");
+        let frame = first_frame(&video).unwrap();
+        // The video is 160×90; the frame comes at the width of a thumbnail.
+        assert_eq!(
+            (frame.width(), frame.height()),
+            (THUMB_SIZE, THUMB_SIZE * 9 / 16)
+        );
+    }
+}

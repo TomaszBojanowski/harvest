@@ -99,7 +99,8 @@ mod debug {
 
     /// Before the window is shown: `HARVEST_DEBUG_SIZE=360x700` gives it
     /// that size, `HARVEST_DEBUG_FOLDERS=/a:/b` adds those folders as
-    /// sources, `HARVEST_DEBUG_VIEW=rename` opens that view.
+    /// sources, `HARVEST_DEBUG_VIEW=rename` opens that view,
+    /// `HARVEST_DEBUG_TOUR=1` walks through the window (`tests/tour.sh`).
     pub fn prepare(window: &HarvestWindow) {
         if let Some((w, h)) = var("HARVEST_DEBUG_SIZE").and_then(|s| {
             let (w, h) = s.split_once('x')?;
@@ -117,6 +118,7 @@ mod debug {
         if let Some(view) = var("HARVEST_DEBUG_VIEW") {
             window.show_view(&view);
         }
+        window.start_tour();
     }
 
     /// `HARVEST_DEBUG_SCREENSHOT=/path/shot.png` saves the window to a PNG

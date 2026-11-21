@@ -56,6 +56,21 @@ test('translations', find_program('sh'),
   env: strict,
 )
 
+# The tour of the window on an invisible X server (tests/tour.sh); only
+# debug builds have it. It needs the app, its settings schema and its
+# translations.
+if rust_target == 'debug'
+  test('tour', find_program(meson.project_source_root() / 'tests' / 'tour.sh'),
+    args: [harvest],
+    depends: [harvest, compiled_schemas, translations[0]],
+    env: strict + [
+      'GSETTINGS_SCHEMA_DIR=' + meson.project_build_root() / 'data',
+      'HARVEST_LOCALEDIR=' + meson.project_build_root() / 'po',
+    ],
+    timeout: 300,
+  )
+endif
+
 # `meson devenv -C build ./src/harvest` runs the app without installing it,
 # with the settings schema and the translations of the build directory.
 devenv = environment()

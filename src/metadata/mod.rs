@@ -96,7 +96,10 @@ pub mod tests {
 
     #[test]
     fn the_date_comes_from_exif() {
-        init().unwrap();
+        if let Err(e) = init() {
+            crate::test_env::skip("the_date_comes_from_exif", &e.to_string());
+            return;
+        }
         let dir = std::env::temp_dir().join(format!("harvest-exif-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let with = dir.join("P1034577.JPG");

@@ -60,7 +60,7 @@ install_data(
 install_data(base_id + '.gschema.xml', install_dir: datadir / 'glib-2.0' / 'schemas')
 
 # Compiled into the build directory for `meson devenv`.
-gnome.compile_schemas(build_by_default: true, depend_files: files(base_id + '.gschema.xml'))
+compiled_schemas = gnome.compile_schemas(build_by_default: true, depend_files: files(base_id + '.gschema.xml'))
 
 glib_compile_schemas = find_program('glib-compile-schemas', required: false)
 if glib_compile_schemas.found()

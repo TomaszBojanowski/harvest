@@ -12,6 +12,8 @@ mod scan;
 mod shots;
 mod sources;
 #[cfg(test)]
+mod test_env;
+#[cfg(test)]
 mod testutil;
 mod thumbs;
 mod ui;

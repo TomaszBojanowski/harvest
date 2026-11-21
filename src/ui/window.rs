@@ -2,6 +2,8 @@
 
 mod content;
 mod sidebar;
+#[cfg(debug_assertions)]
+mod tour;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;

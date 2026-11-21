@@ -5,7 +5,8 @@
 # its licence in an SPDX line among its first three lines: GPL-3.0-or-later
 # for the code, the build files and the data, CC0-1.0 for the metainfo,
 # CC-BY-SA-4.0 for the application icons. Documents (Markdown, the HTML and
-# PNG of the mockups), Cargo.lock and the licence itself have none.
+# PNG of the mockups), the files of the test card, Cargo.lock and the
+# licence itself have none.
 #
 # Usage: spdx.py SOURCE_ROOT
 
@@ -15,7 +16,7 @@ import re
 import subprocess
 import sys
 
-WITHOUT = ["*.md", "*.png", "docs/makiety/*.html", "Cargo.lock", "LICENSE"]
+WITHOUT = ["*.md", "*.png", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE"]
 LICENCES = [
     ("data/*.metainfo.xml.in", "CC0-1.0"),
     ("data/icons/*.svg", "CC-BY-SA-4.0"),

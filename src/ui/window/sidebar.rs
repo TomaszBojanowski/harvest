@@ -329,7 +329,7 @@ impl HarvestWindow {
 
     pub(super) async fn choose_folder(&self) {
         let dialog = gtk::FileDialog::builder()
-            .title(gettext("Choose Folder"))
+            .title(choose_folder_title())
             .modal(true)
             .build();
         let file = match dialog.select_folder_future(Some(self)).await {
@@ -428,7 +428,7 @@ impl HarvestWindow {
 
     pub(super) async fn choose_destination(&self) {
         let dialog = gtk::FileDialog::builder()
-            .title(gettext("Choose Destination Folder"))
+            .title(choose_destination_title())
             .initial_folder(&gio::File::for_path(self.destination()))
             .modal(true)
             .build();
@@ -471,6 +471,14 @@ impl HarvestWindow {
         item.set_subtitle(None);
         show_space(item, &path, false);
     }
+}
+
+pub(super) fn choose_folder_title() -> String {
+    gettext("Choose Folder")
+}
+
+pub(super) fn choose_destination_title() -> String {
+    gettext("Choose Destination Folder")
 }
 
 pub(super) fn icon_name(source: &Source) -> &'static str {
