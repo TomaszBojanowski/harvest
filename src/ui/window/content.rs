@@ -37,6 +37,8 @@ pub enum Scan {
         done: usize,
         /// Known once the folders have been listed.
         total: Option<usize>,
+        /// The shots before a refresh, whose selection carries over.
+        previous: Option<Rc<ShotList>>,
     },
     Done {
         contents: Contents,
@@ -73,18 +75,25 @@ impl HarvestWindow {
         let imp = self.imp();
         let current = imp.current.borrow().clone();
         let mut list = imp.sources.borrow_mut();
-        let Some(entry) = list
-            .iter_mut()
-            .find(|e| Some(&e.item) == current.as_ref() && !e.source.is_card())
+        let Some(index) = list
+            .iter()
+            .position(|e| Some(&e.item) == current.as_ref() && !e.source.is_card())
         else {
             return;
         };
-        // Dropping the scan stops it if it still runs.
-        entry.scan = None;
+        // Dropping the scan stops it if it still runs; the selection of
+        // the shots goes on to the new one.
+        let previous = match list[index].scan.take() {
+            Some(Scan::Done { list, .. }) => Some(list),
+            Some(Scan::Running { previous, .. }) => previous,
+            _ => None,
+        };
         drop(list);
         if let Some(loader) = imp.thumbnails.get() {
             loader.clear_failures();
         }
+        self.drag_cancel();
+        self.start_scan(index, previous);
         self.update_content();
     }
 
@@ -114,7 +123,7 @@ impl HarvestWindow {
             return;
         };
         if imp.sources.borrow()[index].scan.is_none() {
-            self.start_scan(index);
+            self.start_scan(index, None);
         }
 
         let list = imp.sources.borrow();
@@ -149,7 +158,7 @@ impl HarvestWindow {
                         .then(|| note_details(contents))
                         .as_deref(),
                 );
-                subtitle = summary_text(contents, list.session_count());
+                subtitle = summary_text(contents, list);
                 imp.source_stack.set_visible_child_name("files");
             }
             Scan::Failed(e) => {
@@ -163,7 +172,7 @@ impl HarvestWindow {
         imp.window_title.set_subtitle(&subtitle);
     }
 
-    fn start_scan(&self, index: usize) {
+    fn start_scan(&self, index: usize, previous: Option<Rc<ShotList>>) {
         let imp = self.imp();
         let id = imp.next_scan.get();
         imp.next_scan.set(id + 1);
@@ -175,6 +184,7 @@ impl HarvestWindow {
             _stop: Stop(stop),
             done: 0,
             total: None,
+            previous,
         });
         // Weak, so that a scan does not keep the window.
         let window = self.downgrade();
@@ -210,7 +220,12 @@ impl HarvestWindow {
                     }
                 }
                 Event::Finished(Ok(contents)) => {
-                    let list = Rc::new(ShotList::new(shots::shots(&contents.files)));
+                    let previous = match entry.scan.take() {
+                        Some(Scan::Running { previous, .. }) => previous,
+                        _ => None,
+                    };
+                    let shots = shots::shots(&contents.files);
+                    let list = Rc::new(ShotList::new(shots, previous.as_deref()));
                     entry.scan = Some(Scan::Done { contents, list });
                 }
                 Event::Finished(Err(e)) => {
@@ -251,7 +266,7 @@ impl HarvestWindow {
     }
 }
 
-pub(super) fn tile_content(shot: &Shot) -> TileContent {
+pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
     let main = &shot.main;
     let taken = main.taken.as_ref();
     let badge = match (main.kind, &shot.raw) {
@@ -268,6 +283,7 @@ pub(super) fn tile_content(shot: &Shot) -> TileContent {
     tooltip.push('\n');
     tooltip.push_str(&detail_text(main));
     TileContent {
+        shot: index,
         key: key_of(main),
         video: main.kind == Kind::Video,
         time: taken.map(|t| format!("{:02}:{:02}", t.time.hour, t.time.minute)),
@@ -343,33 +359,57 @@ fn detail_text(file: &MediaFile) -> String {
     format!("{time} · {}", glib::format_size(file.size))
 }
 
-/// “590 photos, 53 RAW files, 10 videos · 3 sessions · 9.0 GB”, for the
-/// subtitle of the window.
-fn summary_text(contents: &Contents, sessions: usize) -> String {
-    let parts: Vec<String> = [Kind::Photo, Kind::Raw, Kind::Video]
-        .into_iter()
-        .filter_map(|kind| {
-            let n = contents.files.iter().filter(|f| f.kind == kind).count();
-            (n > 0).then(|| count_text(kind, n))
-        })
-        .collect();
+/// “590 photos (53 with RAW), 10 videos · 3 sessions · 9.0 GB”, for the
+/// subtitle of the window: the shots (D29), the size of all the files.
+fn summary_text(contents: &Contents, list: &ShotList) -> String {
     let size: u64 = contents.files.iter().map(|f| f.size).sum();
     format!(
         "{} · {} · {}",
-        parts.join(", "),
-        sessions_text(sessions),
+        shots_text(list.shots()),
+        sessions_text(list.session_count()),
         glib::format_size(size)
     )
 }
 
-/// “590 photos”, “53 RAW files”, “10 videos”.
-pub(super) fn count_text(kind: Kind, n: usize) -> String {
-    let text = match kind {
-        Kind::Photo => ngettext("{n} photo", "{n} photos", n as u32),
-        Kind::Raw => ngettext("{n} RAW file", "{n} RAW files", n as u32),
-        Kind::Video => ngettext("{n} video", "{n} videos", n as u32),
-    };
-    text.replace("{n}", &n.to_string())
+/// “590 photos (53 with RAW), 10 videos”: the shots, not the files (D29);
+/// a RAW file with or without its JPEG is a photo with RAW.
+pub(super) fn shots_text(shots: &[Shot]) -> String {
+    let videos = shots.iter().filter(|s| s.main.kind == Kind::Video).count();
+    let photos = shots.len() - videos;
+    let with_raw = shots
+        .iter()
+        .filter(|s| s.raw.is_some() || s.main.kind == Kind::Raw)
+        .count();
+    let mut parts = Vec::new();
+    if photos > 0 {
+        let mut text =
+            ngettext("{n} photo", "{n} photos", count(photos)).replace("{n}", &photos.to_string());
+        if with_raw > 0 {
+            text.push(' ');
+            text.push_str(
+                &ngettext(
+                    // Translators: after the number of photos, how many of
+                    // them have a RAW file.
+                    "({n} with RAW)",
+                    "({n} with RAW)",
+                    count(with_raw),
+                )
+                .replace("{n}", &with_raw.to_string()),
+            );
+        }
+        parts.push(text);
+    }
+    if videos > 0 {
+        parts.push(
+            ngettext("{n} video", "{n} videos", count(videos)).replace("{n}", &videos.to_string()),
+        );
+    }
+    parts.join(", ")
+}
+
+/// A number for ngettext.
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// What the scan left out, so that nothing goes unnoticed (PLAN.md 1.2).

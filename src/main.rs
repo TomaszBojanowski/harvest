@@ -9,6 +9,7 @@ mod jpeg;
 mod metadata;
 mod mp4;
 mod scan;
+mod selection;
 mod sessions;
 mod shots;
 mod sources;

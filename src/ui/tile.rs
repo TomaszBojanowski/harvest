@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A tile of the list of shots: the thumbnail of a shot on a `.card`, 3:2, with
-//! the time it was taken at the bottom left and, for a video or a RAW+JPG
-//! pair, a label at the top right (docs/makiety/README.md, 01). Built of
+//! the time it was taken at the bottom left, for a video or a RAW+JPG pair
+//! a label at the top right, and a check box at the bottom right that says
+//! whether the shot is selected; the picture of a shot not selected is
+//! dimmed (docs/makiety/README.md, 01; D20). The whole tile takes the
+//! clicks (D30), the list handles them. Built of
 //! GTK widgets: a picture and labels on an overlay. A time that is only
 //! the date of the file reads “~14:32”, with a tooltip saying so
 //! (PLAN.md 4.4).
@@ -28,12 +31,16 @@ const NATURAL_WIDTH: i32 = 150;
 pub const MARGIN: i32 = 6;
 /// The place of the narrowest tile in a row, its margins included.
 pub const MIN_SLOT: i32 = MIN_WIDTH + 2 * MARGIN;
+/// The picture of a shot not selected (D20).
+const DIMMED: f64 = 0.5;
 
 /// Called when the pixel bounds of a tile change.
 type BoundsChanged = Rc<dyn Fn(&Tile)>;
 
 /// What a tile shows of its shot.
 pub struct TileContent {
+    /// The number of the shot in its source.
+    pub shot: usize,
     pub key: ThumbKey,
     pub video: bool,
     /// “14:03”.
@@ -57,6 +64,8 @@ mod imp {
         pub time: gtk::Label,
         pub badge_box: gtk::Box,
         pub badge: gtk::Label,
+        pub check: gtk::CheckButton,
+        pub shot: Cell<Option<usize>>,
         pub key: RefCell<Option<ThumbKey>>,
         pub has_texture: Cell<bool>,
         /// The pixel bounds the texture was scaled to cover.
@@ -127,6 +136,16 @@ mod imp {
             self.badge_box.set_margin_end(6);
             self.badge_box.set_margin_top(6);
             self.overlay.add_overlay(&self.badge_box);
+
+            // It shows the state; the click goes to the whole tile.
+            self.check.add_css_class("selection-mode");
+            self.check.set_can_target(false);
+            self.check.set_focusable(false);
+            self.check.set_halign(gtk::Align::End);
+            self.check.set_valign(gtk::Align::End);
+            self.check.set_margin_end(6);
+            self.check.set_margin_bottom(6);
+            self.overlay.add_overlay(&self.check);
 
             self.overlay.set_parent(&*obj);
         }
@@ -203,6 +222,7 @@ impl Tile {
     /// Shows `content`, with its icon until the thumbnail comes.
     pub fn set_content(&self, content: TileContent) {
         let imp = self.imp();
+        imp.shot.set(Some(content.shot));
         imp.key.replace(Some(content.key));
         imp.has_texture.set(false);
         imp.texture_bounds.set(None);
@@ -232,10 +252,33 @@ impl Tile {
     /// Back to empty, when the list lets go of the tile.
     pub fn clear(&self) {
         let imp = self.imp();
+        imp.shot.set(None);
         imp.key.replace(None);
         imp.has_texture.set(false);
         imp.texture_bounds.set(None);
         imp.picture.set_paintable(gdk::Paintable::NONE);
+    }
+
+    /// The number of the shot shown, in its source.
+    pub fn shot(&self) -> Option<usize> {
+        self.imp().shot.get()
+    }
+
+    /// Shows whether the shot is selected: the check box, and the picture
+    /// dimmed when it is not.
+    pub fn set_selected(&self, selected: bool) {
+        let imp = self.imp();
+        imp.check.set_active(selected);
+        let opacity = if selected { 1.0 } else { DIMMED };
+        // Most tiles keep their state when the selection changes.
+        if (imp.picture.opacity() - opacity).abs() > f64::EPSILON {
+            imp.picture.set_opacity(opacity);
+            imp.icon.set_opacity(opacity);
+        }
+    }
+
+    pub fn is_selected(&self) -> bool {
+        self.imp().check.is_active()
     }
 
     pub fn key(&self) -> Option<ThumbKey> {

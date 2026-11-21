@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod content;
+mod selecting;
 mod shot_list;
 mod sidebar;
 #[cfg(debug_assertions)]
@@ -68,6 +69,8 @@ mod imp {
         /// The number of the next scan, to tell their events apart.
         pub next_scan: Cell<u64>,
         pub thumbnails: OnceCell<ThumbnailLoader>,
+        /// A drag of the mouse across the tiles.
+        pub dragging: RefCell<Option<selecting::Dragging>>,
         pub watcher: RefCell<Option<volumes::Watcher>>,
     }
 
@@ -91,6 +94,25 @@ mod imp {
             klass.install_action("win.remove-folder", None, |window, _, _| {
                 window.remove_folder_of_menu();
             });
+            klass.install_action("win.select-all", None, |window, _, _| {
+                window.select_all(true);
+            });
+            klass.install_action("win.select-none", None, |window, _, _| {
+                window.select_all(false);
+            });
+            // The check box of a session, with the number of the session.
+            klass.install_action(
+                "win.toggle-session",
+                Some(glib::VariantTy::UINT32),
+                |window, _, session| {
+                    if let Some(session) = session
+                        .and_then(|s| s.get::<u32>())
+                        .and_then(|s| usize::try_from(s).ok())
+                    {
+                        window.toggle_session(session);
+                    }
+                },
+            );
             // Enabled while the button is shown.
             klass.install_action("win.toggle-sidebar", None, |window, _, _| {
                 let button = &window.imp().sidebar_button;
@@ -113,6 +135,7 @@ mod imp {
             }
             obj.load_window_state();
             obj.setup_content();
+            obj.setup_selecting();
             obj.setup_sources();
         }
     }

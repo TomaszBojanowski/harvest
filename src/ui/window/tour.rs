@@ -6,10 +6,15 @@
 //! expected one that is missing. It clicks the sources, "Choose Folder…"
 //! and the destination in the sidebar, the button that shows the sidebar
 //! in a narrow window, the main menu and its items, the views and the
-//! button of the empty state, and checks what each one opens; it removes
-//! the folder with the menu of the sidebar and closes the window last. It
-//! prints a line for each check and "harvest: tour done" when all of them
-//! passed.
+//! button of the empty state, and checks what each one opens; it clicks
+//! and drags across tiles, cancels a drag, clicks the check box of a
+//! session, selects none and all, and keeps a selection over "Refresh"; it
+//! removes the folder with the menu of the sidebar and closes the window
+//! last. It prints a line for each check and "harvest: tour done" when all
+//! of them passed.
+//!
+//! The tiles are clicked and dragged through the code the gesture of the
+//! mouse runs (`selecting.rs`): GTK takes no pointer events from the app.
 //!
 //! `tests/tour.sh` runs it on an invisible X server, with the test card of
 //! `tests/fixtures/karta` mounted as `HARVEST_TOUR_CARD` and the same
@@ -56,6 +61,10 @@ enum Target {
     ShowSidebar,
     /// The close button of the window.
     Close,
+    /// A tile: a click toggles its shot.
+    Tile,
+    /// The check box of a session.
+    SessionCheck,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -118,6 +127,7 @@ impl Tour {
         self.start().await;
         if self.card.is_some() || self.folder.is_some() {
             self.files().await;
+            self.selection().await;
             self.menu().await;
             self.sources().await;
             self.remove_folder().await;
@@ -209,6 +219,135 @@ impl Tour {
         );
     }
 
+    /// The tiles on screen, in the order of their shots.
+    fn ordered_tiles(&self) -> Vec<Tile> {
+        let mut tiles = find_all::<Tile>(self.imp().shot_list.upcast_ref());
+        tiles.sort_by_key(|t| t.shot());
+        tiles
+    }
+
+    /// The middle of the `n`-th tile on screen, in the coordinates of the
+    /// list view.
+    fn tile_point(&self, n: usize) -> Option<(f64, f64)> {
+        let tile = self.ordered_tiles().into_iter().nth(n)?;
+        let middle =
+            gtk::graphene::Point::new(tile.width() as f32 / 2.0, tile.height() as f32 / 2.0);
+        let point = tile.compute_point(&*self.imp().shot_list, &middle)?;
+        Some((f64::from(point.x()), f64::from(point.y())))
+    }
+
+    /// A click on the `n`-th tile on screen: a press and a release.
+    async fn click_tile(&self, n: usize) {
+        let Some((x, y)) = self.tile_point(n) else {
+            self.check(false, &format!("tile {n} is on screen"));
+            return;
+        };
+        let pressed = self.window.drag_begin(x, y);
+        self.window.drag_end();
+        self.check(pressed, &format!("tile {n} takes a click"));
+        pause(SETTLE).await;
+    }
+
+    /// Which of the tiles on screen are selected, as `x` and `.`.
+    fn selected(&self) -> String {
+        self.ordered_tiles()
+            .iter()
+            .map(|t| if t.is_selected() { 'x' } else { '.' })
+            .collect()
+    }
+
+    /// The check boxes of the sessions on screen, in order.
+    fn session_checks(&self) -> Vec<gtk::CheckButton> {
+        find_all::<gtk::CheckButton>(self.imp().shot_list.upcast_ref())
+            .into_iter()
+            .filter(|c| c.action_name().as_deref() == Some("win.toggle-session"))
+            .collect()
+    }
+
+    /// The first session's check box: `x` all, `-` some, `.` none.
+    fn first_session(&self) -> char {
+        match self.session_checks().first() {
+            Some(c) if c.is_inconsistent() => '-',
+            Some(c) if c.is_active() => 'x',
+            Some(_) => '.',
+            None => '?',
+        }
+    }
+
+    fn activate(&self, action: &str) {
+        if let Err(e) = WidgetExt::activate_action(&self.window, action, None) {
+            self.check(false, &format!("{action}: {e}"));
+        }
+    }
+
+    /// Selecting with the mouse (D30): a click toggles a tile, a drag
+    /// across three tiles gives them the state of the first, Esc cancels a
+    /// drag, the check box of a session selects all its shots, Ctrl+Shift+A
+    /// clears and Ctrl+A selects all. The first session of the test card
+    /// has three shots, in one row.
+    async fn selection(&self) {
+        let all = "x".repeat(SHOTS);
+        self.check(
+            self.selected() == all,
+            &format!("all shots are selected at first: {}", self.selected()),
+        );
+        self.click_tile(0).await;
+        let first = self.selected();
+        self.check(
+            first.starts_with(".xx") && self.first_session() == '-',
+            &format!("a click clears the first tile and its session is mixed: {first}"),
+        );
+        self.click_tile(0).await;
+        self.check(self.selected() == all, "a second click selects it again");
+
+        let points: Vec<(f64, f64)> = (0..3).filter_map(|n| self.tile_point(n)).collect();
+        if let [a, b, c] = points[..] {
+            self.window.drag_begin(a.0, a.1);
+            self.window.drag_to(b.0, b.1);
+            self.window.drag_to(c.0, c.1);
+            self.window.drag_end();
+            pause(SETTLE).await;
+            let dragged = self.selected();
+            self.check(
+                dragged.starts_with("...") && self.first_session() == '.',
+                &format!("a drag across three tiles clears them: {dragged}"),
+            );
+            self.window.drag_begin(a.0, a.1);
+            self.window.drag_to(c.0, c.1);
+            let during = self.selected();
+            let cancelled = self.window.drag_cancel();
+            pause(SETTLE).await;
+            let after = self.selected();
+            self.check(
+                during.starts_with("xxx") && cancelled && after.starts_with("..."),
+                &format!("Esc cancels a drag: {during} then {after}"),
+            );
+        } else {
+            self.check(false, "three tiles are on screen");
+        }
+
+        match self.session_checks().first() {
+            Some(check) => {
+                check.activate();
+                pause(SETTLE).await;
+                self.check(
+                    self.selected() == all && self.first_session() == 'x',
+                    "the check box of a session selects its shots",
+                );
+            }
+            None => self.check(false, "a session has a check box"),
+        }
+        self.activate("win.select-none");
+        pause(SETTLE).await;
+        self.check(
+            self.selected() == ".".repeat(SHOTS),
+            "Ctrl+Shift+A clears all shots",
+        );
+        self.activate("win.select-all");
+        pause(SETTLE).await;
+        self.check(self.selected() == all, "Ctrl+A selects all shots");
+    }
+
     /// The clickable elements of the window, each with what it is; fails
     /// on one without an expectation and on a missing expected one.
     fn survey(&self, place: &str, expected: &[Target]) -> Vec<(Target, gtk::Widget)> {
@@ -257,6 +396,9 @@ impl Tour {
         if widget == imp.sidebar_button.upcast_ref::<gtk::Widget>() {
             return Some(Target::ShowSidebar);
         }
+        if widget.is::<Tile>() {
+            return Some(Target::Tile);
+        }
         if let Some(menu) = widget.parent().and_downcast::<gtk::MenuButton>() {
             return menu.is_primary().then_some(Target::MainMenu);
         }
@@ -271,6 +413,7 @@ impl Tour {
             .and_then(|a| a.action_name())?;
         match action.as_str() {
             "window.close" => Some(Target::Close),
+            "win.toggle-session" => Some(Target::SessionCheck),
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
             }
@@ -293,6 +436,10 @@ impl Tour {
         }
         if self.page() == "empty" {
             targets.push(Target::EmptyChooseFolder);
+        }
+        if self.page() == "files" {
+            targets.push(Target::Tile);
+            targets.push(Target::SessionCheck);
         }
         targets
     }
@@ -466,6 +613,9 @@ impl Tour {
         if let Some(card) = &self.card {
             let shown = until(10_000, || self.title() == *card && self.page() == "files").await;
             self.check(shown, &format!("{card} is shown after {folder} is removed"));
+            if shown {
+                self.files().await;
+            }
         }
     }
 
@@ -503,6 +653,10 @@ impl Tour {
     /// "Refresh" reads a folder again; with no folder shown it does nothing.
     async fn refresh(&self) {
         let before = self.page();
+        if self.folder.is_some() {
+            // Cleared before, it stays cleared after.
+            self.click_tile(0).await;
+        }
         if let Err(e) = WidgetExt::activate_action(&self.window, "win.refresh", None) {
             self.check(false, &format!("win.refresh: {e}"));
             return;
@@ -512,6 +666,12 @@ impl Tour {
             let done = until(10_000, || self.page() == "files").await;
             self.check(read && done, "\"Refresh\" reads the folder again");
             self.files().await;
+            let kept = self
+                .ordered_tiles()
+                .first()
+                .is_some_and(|t| !t.is_selected());
+            self.check(kept, "the first shot stays cleared after \"Refresh\"");
+            self.activate("win.select-all");
         } else {
             pause(200).await;
             self.check(
@@ -656,15 +816,18 @@ async fn pause(milliseconds: u64) {
 }
 
 /// The widgets on screen under `root` that can be clicked: buttons, rows
-/// that can be activated, and anything else with an action.
+/// that can be activated, tiles, and anything else with an action. A
+/// widget that takes no clicks (the check box of a tile, which only shows
+/// its state) is left out.
 fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
     let mut found = Vec::new();
     let mut child = root.first_child();
     while let Some(widget) = child {
-        if widget.is_mapped() && widget.width() > 0 && widget.height() > 0 {
+        if widget.is_mapped() && widget.width() > 0 && widget.height() > 0 && widget.can_target() {
             let button = widget.is::<gtk::Button>()
                 || widget.is::<gtk::CheckButton>()
-                || widget.is::<gtk::Switch>();
+                || widget.is::<gtk::Switch>()
+                || widget.is::<Tile>();
             let row = widget
                 .downcast_ref::<gtk::ListBoxRow>()
                 .is_some_and(|row| row.is_activatable());

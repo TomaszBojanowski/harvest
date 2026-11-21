@@ -7,9 +7,11 @@
 //! there.
 //!
 //! The list is flattened from one list of rows a session, which makes each
-//! session a section of the list view, with its header.
+//! session a section of the list view, with its header: the check box of
+//! the session, its date, its hours, its shots and their size.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, Ref, RefCell, RefMut};
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -19,9 +21,11 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
-use super::content::{Scan, count_text, key_of, tile_content};
+use super::content::{Scan, key_of, shots_text, tile_content};
+use super::selecting::show_mixed;
 use crate::dates::LocalTime;
-use crate::scan::{DateSource, Kind, MediaFile};
+use crate::scan::DateSource;
+use crate::selection::Selection;
 use crate::sessions::{self, Row, Session};
 use crate::shots::Shot;
 use crate::ui::thumbnails::{ThumbnailLoader, after_next_frame};
@@ -35,6 +39,7 @@ const ROW_MARGIN: i32 = 6;
 pub struct ShotList {
     shots: Rc<[Shot]>,
     sessions: Rc<[Session]>,
+    selection: Rc<RefCell<Selection>>,
     rows: RefCell<Vec<Row>>,
     /// A list of rows for each session.
     sections: gio::ListStore,
@@ -46,19 +51,31 @@ pub struct ShotList {
 struct RowItem {
     shots: Rc<[Shot]>,
     sessions: Rc<[Session]>,
+    selection: Rc<RefCell<Selection>>,
     row: Row,
     columns: usize,
 }
 
 impl ShotList {
-    pub fn new(shots: Vec<Shot>) -> Self {
+    /// The shots of a source, all selected; after a refresh, as they were
+    /// in `previous` (by their paths).
+    pub fn new(shots: Vec<Shot>, previous: Option<&Self>) -> Self {
         let shots: Rc<[Shot]> = shots.into();
         let sessions: Rc<[Session]> = sessions::sessions(&shots).into();
+        let selection = match previous {
+            Some(old) => Selection::carried(
+                shots.iter().map(|s| s.main.path.as_path()),
+                old.shots.iter().map(|s| s.main.path.as_path()),
+                &old.selection.borrow(),
+            ),
+            None => Selection::all(shots.len()),
+        };
         let sections = gio::ListStore::new::<gio::ListStore>();
         let flat = gtk::FlattenListModel::new(Some(sections.clone()));
         Self {
             shots,
             sessions,
+            selection: Rc::new(RefCell::new(selection)),
             rows: RefCell::default(),
             sections,
             model: gtk::NoSelection::new(Some(flat)),
@@ -78,6 +95,19 @@ impl ShotList {
         self.sessions.len()
     }
 
+    /// The shots of session `session`.
+    pub fn session_range(&self, session: usize) -> Option<Range<usize>> {
+        self.sessions.get(session).map(|s| s.shots.clone())
+    }
+
+    pub fn selection(&self) -> Ref<'_, Selection> {
+        self.selection.borrow()
+    }
+
+    pub fn selection_mut(&self) -> RefMut<'_, Selection> {
+        self.selection.borrow_mut()
+    }
+
     /// Makes the rows for `columns`, unless they are made for it already.
     fn set_columns(&self, columns: usize) -> bool {
         if self.columns.replace(columns) == columns {
@@ -90,6 +120,7 @@ impl ShotList {
             items[row.session].push(glib::BoxedAnyObject::new(RowItem {
                 shots: self.shots.clone(),
                 sessions: self.sessions.clone(),
+                selection: self.selection.clone(),
                 row: row.clone(),
                 columns,
             }));
@@ -149,7 +180,7 @@ impl HarvestWindow {
     }
 
     /// The list of the source shown, when it has been scanned.
-    fn shown_list(&self) -> Option<Rc<ShotList>> {
+    pub(super) fn shown_list(&self) -> Option<Rc<ShotList>> {
         let imp = self.imp();
         let current = imp.current.borrow();
         imp.sources
@@ -347,16 +378,19 @@ fn row_factory(loader: &ThumbnailLoader) -> gtk::SignalListItemFactory {
             return;
         };
         let data = object.borrow::<RowItem>();
+        let selection = data.selection.borrow();
         for (i, tile) in fit_tiles(&row, data.columns, &bind_loader)
             .iter()
             .enumerate()
         {
-            match data.shots.get(data.row.shots.start + i) {
+            let index = data.row.shots.start + i;
+            match data.shots.get(index) {
                 Some(shot) if i < data.row.shots.len() => {
                     tile.set_child_visible(true);
-                    let content = tile_content(shot);
+                    let content = tile_content(index, shot);
                     let key = content.key.clone();
                     tile.set_content(content);
+                    tile.set_selected(selection.is_selected(index));
                     bind_loader.request(&key, tile);
                 }
                 _ => {
@@ -415,14 +449,19 @@ fn fit_tiles(row: &gtk::Box, columns: usize, loader: &ThumbnailLoader) -> Vec<Ti
     tiles
 }
 
-/// The header of a session: its date, then its hours, what it has and its
-/// size, which go under the date when they do not fit beside it.
+/// The header of a session: the check box of its shots, its date, then
+/// its hours, its shots and their size, which go under the date when they
+/// do not fit beside it.
 fn header_factory() -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
         let Some(header) = item.downcast_ref::<gtk::ListHeader>() else {
             return;
         };
+        // Its target, the number of the session, comes with each session.
+        let check = gtk::CheckButton::new();
+        check.set_action_name(Some("win.toggle-session"));
+        check.set_valign(gtk::Align::Center);
         let title = gtk::Label::new(None);
         title.add_css_class("title-3");
         title.set_xalign(0.0);
@@ -434,13 +473,18 @@ fn header_factory() -> gtk::SignalListItemFactory {
         line.set_child_spacing(12);
         line.set_line_spacing(2);
         line.set_align(0.0);
-        line.set_margin_top(18);
-        line.set_margin_bottom(6);
-        line.set_margin_start(12);
-        line.set_margin_end(12);
+        line.set_hexpand(true);
+        line.set_valign(gtk::Align::Center);
         line.append(&title);
         line.append(&detail);
-        header.set_child(Some(&line));
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.set_margin_top(18);
+        row.set_margin_bottom(6);
+        row.set_margin_start(8);
+        row.set_margin_end(12);
+        row.append(&check);
+        row.append(&line);
+        header.set_child(Some(&row));
     });
     factory.connect_bind(|_, item| {
         let Some(header) = item.downcast_ref::<gtk::ListHeader>() else {
@@ -454,12 +498,25 @@ fn header_factory() -> gtk::SignalListItemFactory {
             return;
         };
         let shots = &data.shots[session.shots.clone()];
+        let Some(check) = header
+            .child()
+            .and_then(|c| c.first_child())
+            .and_downcast::<gtk::CheckButton>()
+        else {
+            return;
+        };
+        let target = u32::try_from(data.row.session).unwrap_or(u32::MAX);
+        check.set_action_target_value(Some(&target.to_variant()));
+        show_mixed(
+            &check,
+            data.selection.borrow().state_of(session.shots.clone()),
+        );
+        let Some(line) = check.next_sibling() else {
+            return;
+        };
         let (Some(title), Some(detail)) = (
-            header.child().and_then(|c| c.first_child()),
-            header
-                .child()
-                .and_then(|c| c.first_child())
-                .and_then(|c| c.next_sibling()),
+            line.first_child(),
+            line.first_child().and_then(|c| c.next_sibling()),
         ) else {
             return;
         };
@@ -514,13 +571,10 @@ fn date_text(time: &LocalTime, this_year: i32) -> String {
     })
 }
 
-/// “07:52–11:18 · 96 photos, 2 videos · 11.2 GB”: the hours, from the date
-/// of a file marked “~” (PLAN.md 4.4), the files of each kind, the size.
+/// “07:52–11:18 · 96 photos (12 with RAW), 2 videos · 11.2 GB”: the hours,
+/// from the date of a file marked “~” (PLAN.md 4.4), the shots (D29), the
+/// size of their files.
 fn session_detail(shots: &[Shot]) -> String {
-    let files: Vec<&MediaFile> = shots
-        .iter()
-        .flat_map(|s| std::iter::once(&s.main).chain(s.raw.as_ref()))
-        .collect();
     let mut parts = Vec::new();
     let clock = |shot: Option<&Shot>| {
         let taken = shot?.main.taken.as_ref()?;
@@ -539,15 +593,12 @@ fn session_detail(shots: &[Shot]) -> String {
         (Some(first), _) => parts.push(first),
         _ => {}
     }
-    let counts: Vec<String> = [Kind::Photo, Kind::Raw, Kind::Video]
-        .into_iter()
-        .filter_map(|kind| {
-            let n = files.iter().filter(|f| f.kind == kind).count();
-            (n > 0).then(|| count_text(kind, n))
-        })
-        .collect();
-    parts.push(counts.join(", "));
-    let size: u64 = files.iter().map(|f| f.size).sum();
+    parts.push(shots_text(shots));
+    let size: u64 = shots
+        .iter()
+        .flat_map(|s| std::iter::once(&s.main).chain(s.raw.as_ref()))
+        .map(|f| f.size)
+        .sum();
     parts.push(glib::format_size(size).to_string());
     parts.join(" · ")
 }
@@ -567,7 +618,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::scan::Taken;
+    use crate::scan::{Kind, MediaFile, Taken};
     use crate::shots;
 
     fn file(name: &str, kind: Kind, time: &str, source: DateSource, size: u64) -> MediaFile {
@@ -594,7 +645,7 @@ mod tests {
     }
 
     #[test]
-    fn the_detail_of_a_session_has_its_hours_its_files_and_its_size() {
+    fn the_detail_of_a_session_counts_its_shots() {
         let exif = DateSource::Exif;
         let files = [
             file(
@@ -623,11 +674,11 @@ mod tests {
         let shots = shots::shots(&files);
         assert_eq!(
             session_detail(&shots),
-            "07:52–~11:18 · 2 photos, 1 RAW file, 1 video · 6.5\u{a0}MB"
+            "07:52–~11:18 · 2 photos (1 with RAW), 1 video · 6.5\u{a0}MB"
         );
         assert_eq!(
             session_detail(&shots[..1]),
-            "07:52 · 1 photo, 1 RAW file · 3.0\u{a0}MB"
+            "07:52 · 1 photo (1 with RAW) · 3.0\u{a0}MB"
         );
     }
 }

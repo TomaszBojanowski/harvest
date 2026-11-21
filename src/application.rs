@@ -60,6 +60,8 @@ fn setup_actions(app: &adw::Application) {
     app.set_accels_for_action("win.choose-folder", &["<Control>o"]);
     app.set_accels_for_action("win.toggle-sidebar", &["F9"]);
     app.set_accels_for_action("win.refresh", &["F5", "<Control>r"]);
+    app.set_accels_for_action("win.select-all", &["<Control>a"]);
+    app.set_accels_for_action("win.select-none", &["<Control><Shift>a"]);
 }
 
 fn show_about(app: &adw::Application) {
@@ -123,8 +125,9 @@ mod debug {
 
     /// `HARVEST_DEBUG_SCREENSHOT=/path/shot.png` saves the window to a PNG
     /// after `HARVEST_DEBUG_SCREENSHOT_DELAY` seconds (default 3) and quits;
-    /// `HARVEST_DEBUG_ACTION=app.about` activates that action a second
-    /// before, `HARVEST_DEBUG_SCROLL=0.5` scrolls the grid half way. The window is rendered at the scale of its surface, so the
+    /// a second before, `HARVEST_DEBUG_ACTION=app.about` activates that
+    /// action, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
+    /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots. The window is rendered at the scale of its surface, so the
     /// PNG has the pixels of the screen.
     pub fn screenshot(app: &adw::Application, window: &HarvestWindow) {
         let Some(path) = var("HARVEST_DEBUG_SCREENSHOT") else {
@@ -140,6 +143,17 @@ mod debug {
                     #[weak]
                     window,
                     move || window.scroll_files(fraction)
+                ),
+            );
+        }
+        if let Some(shots) = var("HARVEST_DEBUG_CLEAR") {
+            let shots: Vec<usize> = shots.split(',').filter_map(|s| s.parse().ok()).collect();
+            glib::timeout_add_seconds_local_once(
+                delay.saturating_sub(1),
+                glib::clone!(
+                    #[weak]
+                    window,
+                    move || window.clear_shots(&shots)
                 ),
             );
         }

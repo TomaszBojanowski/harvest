@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Which shots of a source are selected for import (PLAN.md 4.2): all of
+//! them at first (D22). A click toggles a shot (D23); a drag across shots
+//! gives every shot from the first to the one under the pointer the state
+//! the first one got, in the order of the shots, across rows and sessions,
+//! and the shots outside that range keep the state they had before the
+//! drag (D30). The state lives here, not in the tiles: the rows off screen
+//! have no widgets.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::path::Path;
+
+/// The state of some shots together, as a check box shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mixed {
+    All,
+    Some,
+    None,
+}
+
+#[derive(Clone, Debug)]
+pub struct Selection {
+    selected: Vec<bool>,
+    drag: Option<Drag>,
+}
+
+#[derive(Clone, Debug)]
+struct Drag {
+    /// The shot pressed first.
+    start: usize,
+    /// The state it got, which the range gets.
+    state: bool,
+    /// The shots as they were before the drag.
+    before: Vec<bool>,
+    /// The shot the range reaches.
+    end: usize,
+}
+
+impl Selection {
+    /// `n` shots, all selected (D22).
+    pub fn all(n: usize) -> Self {
+        Self {
+            selected: vec![true; n],
+            drag: None,
+        }
+    }
+
+    /// The shots of `paths` after a refresh: as they were in `old`, of
+    /// `old_paths`; a new shot is selected.
+    pub fn carried<'a>(
+        paths: impl Iterator<Item = &'a Path>,
+        old_paths: impl Iterator<Item = &'a Path>,
+        old: &Self,
+    ) -> Self {
+        let before: HashMap<&Path, bool> = old_paths.zip(old.selected.iter().copied()).collect();
+        Self {
+            selected: paths
+                .map(|path| before.get(path).copied().unwrap_or(true))
+                .collect(),
+            drag: None,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.selected.len()
+    }
+
+    pub fn is_selected(&self, shot: usize) -> bool {
+        self.selected.get(shot).copied().unwrap_or(false)
+    }
+
+    /// How many shots are selected.
+    pub fn count(&self) -> usize {
+        self.selected.iter().filter(|s| **s).count()
+    }
+
+    pub fn toggle(&mut self, shot: usize) {
+        if let Some(s) = self.selected.get_mut(shot) {
+            *s = !*s;
+        }
+    }
+
+    pub fn set_all(&mut self, state: bool) {
+        self.selected.fill(state);
+    }
+
+    /// The state of the shots of `range` together.
+    pub fn state_of(&self, range: Range<usize>) -> Mixed {
+        let shots = &self.selected[range.start.min(self.len())..range.end.min(self.len())];
+        match (shots.iter().any(|s| *s), shots.iter().all(|s| *s)) {
+            (true, true) => Mixed::All,
+            (true, false) => Mixed::Some,
+            (false, _) => Mixed::None,
+        }
+    }
+
+    /// The check box of a session: when all its shots are selected, none
+    /// are then; otherwise all are.
+    pub fn toggle_range(&mut self, range: Range<usize>) {
+        let state = self.state_of(range.clone()) != Mixed::All;
+        let end = range.end.min(self.len());
+        self.selected[range.start.min(end)..end].fill(state);
+    }
+
+    /// A press on `shot`: it toggles, and a drag may follow.
+    pub fn begin_drag(&mut self, shot: usize) {
+        if shot >= self.len() {
+            return;
+        }
+        let before = self.selected.clone();
+        let state = !before[shot];
+        self.selected[shot] = state;
+        self.drag = Some(Drag {
+            start: shot,
+            state,
+            before,
+            end: shot,
+        });
+    }
+
+    /// The pointer is over `shot`: the range from the first shot to it
+    /// gets the state of the first, the other shots their state from
+    /// before the drag. False when nothing changed.
+    pub fn drag_to(&mut self, shot: usize) -> bool {
+        let Some(drag) = self.drag.as_mut() else {
+            return false;
+        };
+        if shot >= self.selected.len() || shot == drag.end {
+            return false;
+        }
+        drag.end = shot;
+        let range = drag.start.min(shot)..=drag.start.max(shot);
+        for (i, s) in self.selected.iter_mut().enumerate() {
+            *s = if range.contains(&i) {
+                drag.state
+            } else {
+                drag.before[i]
+            };
+        }
+        true
+    }
+
+    pub fn end_drag(&mut self) {
+        self.drag = None;
+    }
+
+    /// Esc during a drag: the shots go back to their state from before it,
+    /// the first one too.
+    pub fn cancel_drag(&mut self) {
+        if let Some(drag) = self.drag.take() {
+            self.selected = drag.before;
+        }
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    /// The shots as `x` (selected) and `.`.
+    fn shown(s: &Selection) -> String {
+        (0..s.len())
+            .map(|i| if s.is_selected(i) { 'x' } else { '.' })
+            .collect()
+    }
+
+    fn with(pattern: &str) -> Selection {
+        let mut s = Selection::all(pattern.len());
+        for (i, c) in pattern.chars().enumerate() {
+            if c == '.' {
+                s.toggle(i);
+            }
+        }
+        s
+    }
+
+    #[test]
+    fn all_shots_are_selected_at_first_and_a_click_toggles_one() {
+        let mut s = Selection::all(4);
+        assert_eq!(shown(&s), "xxxx");
+        s.begin_drag(2);
+        s.end_drag();
+        assert_eq!(shown(&s), "xx.x");
+        s.begin_drag(2);
+        s.end_drag();
+        assert_eq!(shown(&s), "xxxx");
+    }
+
+    #[test]
+    fn a_drag_gives_the_range_the_state_of_its_first_shot() {
+        // Forwards, from a selected shot: the range is cleared.
+        let mut s = with("xxxxxxxx");
+        s.begin_drag(2);
+        s.drag_to(5);
+        s.end_drag();
+        assert_eq!(shown(&s), "xx....xx");
+        // Backwards, from a cleared shot: the range is selected.
+        let mut s = with("x.x.x.x.");
+        s.begin_drag(5);
+        s.drag_to(1);
+        s.end_drag();
+        assert_eq!(shown(&s), "xxxxxxx.");
+    }
+
+    #[test]
+    fn a_drag_goes_across_sessions_in_the_order_of_the_shots() {
+        // Two sessions, 0..3 and 3..6: the range does not stop between.
+        let mut s = with("xxxxxx");
+        s.begin_drag(1);
+        s.drag_to(4);
+        assert_eq!(shown(&s), "x....x");
+        assert_eq!(s.state_of(0..3), Mixed::Some);
+        assert_eq!(s.state_of(3..6), Mixed::Some);
+    }
+
+    #[test]
+    fn going_back_narrows_the_range_and_the_rest_comes_back() {
+        let mut s = with("x.x.x.x.");
+        s.begin_drag(1);
+        s.drag_to(6);
+        assert_eq!(shown(&s), "xxxxxxx.");
+        s.drag_to(3);
+        assert_eq!(shown(&s), "xxxxx.x.");
+        // Past the first shot the range turns round.
+        s.drag_to(0);
+        assert_eq!(shown(&s), "xxx.x.x.");
+    }
+
+    #[test]
+    fn esc_cancels_the_whole_drag() {
+        let mut s = with("x.x.x.");
+        s.begin_drag(0);
+        s.drag_to(4);
+        assert!(s.dragging());
+        s.cancel_drag();
+        assert!(!s.dragging());
+        assert_eq!(shown(&s), "x.x.x.");
+        // Nothing to cancel after the drag.
+        s.cancel_drag();
+        assert_eq!(shown(&s), "x.x.x.");
+    }
+
+    #[test]
+    fn the_check_box_of_a_session_selects_all_unless_all_are() {
+        let mut s = with("xxx.x.");
+        assert_eq!(s.state_of(0..3), Mixed::All);
+        assert_eq!(s.state_of(3..6), Mixed::Some);
+        s.toggle_range(0..3);
+        assert_eq!(shown(&s), "....x.");
+        s.toggle_range(3..6);
+        assert_eq!(shown(&s), "...xxx");
+        s.toggle_range(0..3);
+        assert_eq!(s.state_of(0..6), Mixed::All);
+        s.set_all(false);
+        assert_eq!(s.state_of(0..6), Mixed::None);
+        assert_eq!(s.count(), 0);
+    }
+
+    #[test]
+    fn a_refresh_keeps_the_state_by_path_and_selects_new_shots() {
+        let old_paths: Vec<PathBuf> = ["a", "b", "c"].iter().map(PathBuf::from).collect();
+        let old = with("x.x");
+        let paths: Vec<PathBuf> = ["b", "c", "d"].iter().map(PathBuf::from).collect();
+        let s = Selection::carried(
+            paths.iter().map(PathBuf::as_path),
+            old_paths.iter().map(PathBuf::as_path),
+            &old,
+        );
+        assert_eq!(shown(&s), ".xx");
+    }
+}
