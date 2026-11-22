@@ -157,6 +157,18 @@ gdb_commands() {
         'quit $_exitcode'
 }
 
+# True when gdb stopped with an error only because the threads of the app
+# ended under it as the app quit: gdb could not read the registers of one,
+# after the tour was done, and no signal stopped the app. Any other error
+# of gdb fails the run.
+gdb_lost_threads() {
+    grep -q "^Couldn't read debug register: No such process\.$" "$1" &&
+        [ "$(grep -c 'Error in sourced command file' "$1")" -eq 1 ] &&
+        grep -q '^harvest: tour done$' "$1" &&
+        ! grep -q '^harvest: the app crashed$' "$1" &&
+        ! grep -Eq '^Program (received|terminated with) signal' "$1"
+}
+
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
 # the same folder), "large" (the large card), "stress" (the test of load)
 # or "none".
@@ -233,6 +245,10 @@ tour() {
             core=$core.zst
         fi
         echo "== its core: $core"
+    fi
+    if [ "$status" -eq 1 ] && [ -n "$debugger" ] && gdb_lost_threads "$home/log"; then
+        echo "== $name: gdb lost the threads of the app as it quit, after the tour"
+        status=0
     fi
     problems=
     [ "$status" -eq 0 ] || problems="$problems exit status $status;"
