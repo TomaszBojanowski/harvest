@@ -20,6 +20,11 @@
 # tmpfs). The app then runs as the user again, in a user namespace of its
 # own.
 #
+# With gdb the app runs under it: when it crashes, the stack of each of its
+# threads and a core file go to ~/.cache/harvest/raporty/ (the computer may
+# keep no core dumps), and their paths are printed. With debuginfod, a
+# second stack with the symbols of the libraries is made from the core.
+#
 # Usage: tour.sh BINARY. `meson test` sets GSETTINGS_SCHEMA_DIR and
 # HARVEST_LOCALEDIR.
 set -eu
@@ -111,6 +116,35 @@ exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 '
 
 failed=0
+reports=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/raporty
+debugger=
+if command -v gdb > /dev/null; then
+    debugger=gdb
+    mkdir -p "$reports"
+fi
+
+# The commands of gdb: the app runs to its end, and gdb exits with its exit
+# status; when a signal stops it, gdb writes the stacks of its threads to
+# TRACE and its core to CORE, and exits with 128 and the signal.
+gdb_commands() {
+    printf '%s\n' \
+        'set pagination off' 'set confirm off' 'set width 0' \
+        'set debuginfod enabled off' 'set startup-with-shell off' \
+        'set disable-randomization off' 'set print thread-events off' \
+        'set print inferior-events off' 'handle SIGPIPE nostop noprint pass' \
+        'run' \
+        'if $_isvoid($_exitcode)' \
+        "  set logging file $1" '  set logging overwrite on' \
+        '  set logging redirect on' '  set logging enabled on' \
+        '  printf "signal %d, code %d\n", $_siginfo.si_signo, $_siginfo.si_code' \
+        '  info threads' '  thread apply all bt' '  bt full' \
+        '  set logging enabled off' \
+        "  generate-core-file $2" \
+        '  echo harvest: the app crashed\n' \
+        '  quit 128 + $_siginfo.si_signo' \
+        'end' \
+        'quit $_exitcode'
+}
 
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
 # the same folder), "large" (the large card) or "none".
@@ -140,6 +174,14 @@ tour() {
     printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
         'gtk-decoration-layout=:close' > "$home/config/gtk-4.0/settings.ini"
     status=0
+    run=$binary
+    if [ -n "$debugger" ]; then
+        stamp=$reports/tour-$name-$(date +%Y%m%d-%H%M%S)
+        gdb_commands "$stamp.txt" "$stamp.core" > "$home/gdb"
+        # Before the app is loaded: no scripts of its libraries.
+        echo 'set auto-load off' > "$home/gdb-init"
+        run="gdb -q -batch -ix $home/gdb-init -x $home/gdb --args $binary"
+    fi
     env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" \
         GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 \
         ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals GSETTINGS_BACKEND=memory \
@@ -152,9 +194,23 @@ tour() {
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
         "$card" "$from" "$keep" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \
-        timeout 120 "$binary" > "$home/log" 2>&1 || status=$?
+        timeout 120 $run > "$home/log" 2>&1 || status=$?
     echo "== $name"
     cat "$home/log"
+    if grep -q '^harvest: the app crashed$' "$home/log"; then
+        echo "== $name crashed: the stacks of its threads are in $stamp.txt"
+        if [ -n "${DEBUGINFOD_URLS:-}" ]; then
+            timeout 900 gdb -q -batch -iex 'set debuginfod enabled on' \
+                -ex 'thread apply all bt' "$binary" "$stamp.core" \
+                > "$stamp-symbols.txt" 2>&1 || true
+            echo "== with the symbols of the libraries: $stamp-symbols.txt"
+        fi
+        core=$stamp.core
+        if command -v zstd > /dev/null && zstd -q --rm "$core"; then
+            core=$core.zst
+        fi
+        echo "== its core: $core"
+    fi
     problems=
     [ "$status" -eq 0 ] || problems="$problems exit status $status;"
     grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' "$home/log" &&
