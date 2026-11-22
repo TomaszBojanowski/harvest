@@ -22,6 +22,11 @@
 //! folder added by `HARVEST_DEBUG_FOLDERS`, or with neither. On a large card
 //! made of copies of the test card, mounted alone, it scrolls through the
 //! list and drags across it instead (`scrolling`).
+//!
+//! `HARVEST_DEBUG_TOUR=stress` with `HARVEST_TOUR_FOLDERS=ROOT` runs a
+//! test of load instead (`build-aux/obciazenie.sh`): the folders in ROOT
+//! are added one by one, and each is removed from the list 0–300 ms after
+//! its shots show, while the thumbnail threads work on them.
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -48,6 +53,10 @@ const RAW_BADGE: &str = "RAW+JPG";
 const VIDEO_BADGE: &str = "MP4 · ";
 /// How long a change of the window takes to show: its layout and drawing.
 const SETTLE: u64 = 150;
+/// The folders the test of load adds and removes.
+const STRESS_REMOVALS: usize = 50;
+/// The longest wait before a folder is removed, in milliseconds.
+const STRESS_WAIT: u64 = 300;
 
 /// What can be clicked in the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,11 +91,12 @@ fn var(name: &str) -> Option<String> {
 }
 
 impl HarvestWindow {
-    /// Starts the tour when `HARVEST_DEBUG_TOUR` is set.
+    /// Starts the tour when `HARVEST_DEBUG_TOUR` is set: the test of load
+    /// when it is `stress`.
     pub fn start_tour(&self) {
-        if var("HARVEST_DEBUG_TOUR").is_none() {
+        let Some(mode) = var("HARVEST_DEBUG_TOUR") else {
             return;
-        }
+        };
         // Pages and the sidebar change at once, without animations.
         if let Some(settings) = gtk::Settings::default() {
             settings.set_gtk_enable_animations(false);
@@ -108,7 +118,11 @@ impl HarvestWindow {
             failed: Cell::new(0),
         };
         glib::spawn_future_local(async move {
-            tour.run().await;
+            if mode == "stress" {
+                tour.stress().await;
+            } else {
+                tour.run().await;
+            }
         });
     }
 }
@@ -994,22 +1008,7 @@ impl Tour {
             actions == ["win.remove-folder"],
             &format!("the menu of the folders has \"Remove from List\": {actions:?}"),
         );
-        let items = imp.sidebar.items();
-        let item = (0..items.n_items())
-            .filter_map(|i| items.item(i).and_downcast::<adw::SidebarItem>())
-            .find(|item| item.title().as_deref() == Some(folder.as_str()));
-        let Some(item) = item else {
-            self.check(false, &format!("{folder} is in the sidebar"));
-            return;
-        };
-        // What a right click on the item does before the menu opens.
-        imp.sidebar
-            .emit_by_name::<()>("setup-menu", &[&Some(item.clone())]);
-        if let Err(e) = WidgetExt::activate_action(&self.window, "win.remove-folder", None) {
-            self.check(false, &format!("\"Remove from List\" can be clicked: {e}"));
-            return;
-        }
-        let gone = until(2_000, || !self.sidebar_titles().contains(&folder)).await;
+        let gone = self.remove_from_list(&folder).await;
         self.check(gone, &format!("\"Remove from List\" removes {folder}"));
         if let Some(card) = &self.card {
             let shown = until(10_000, || self.title() == *card && self.page() == "files").await;
@@ -1018,6 +1017,72 @@ impl Tour {
                 self.files().await;
             }
         }
+    }
+
+    /// "Remove from List" in the menu of the folder `folder` of the
+    /// sidebar; true once it is gone from the sidebar.
+    async fn remove_from_list(&self, folder: &str) -> bool {
+        let imp = self.imp();
+        let items = imp.sidebar.items();
+        let item = (0..items.n_items())
+            .filter_map(|i| items.item(i).and_downcast::<adw::SidebarItem>())
+            .find(|item| item.title().as_deref() == Some(folder));
+        let Some(item) = item else {
+            self.check(false, &format!("{folder} is in the sidebar"));
+            return false;
+        };
+        // What a right click on the item does before the menu opens.
+        imp.sidebar
+            .emit_by_name::<()>("setup-menu", &[&Some(item.clone())]);
+        if let Err(e) = WidgetExt::activate_action(&self.window, "win.remove-folder", None) {
+            self.check(false, &format!("\"Remove from List\" can be clicked: {e}"));
+            return false;
+        }
+        until(2_000, || !self.sidebar_titles().iter().any(|t| t == folder)).await
+    }
+
+    /// The test of load: `STRESS_REMOVALS` folders of
+    /// `HARVEST_TOUR_FOLDERS`, in the order of their names, each added and
+    /// shown, then removed from the list after 0 to `STRESS_WAIT` ms,
+    /// while the thumbnail threads make the thumbnails of its files. The
+    /// card is shown after each removal, as when a folder is removed.
+    async fn stress(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        self.check(mapped, "the window is shown");
+        let mut folders: Vec<std::path::PathBuf> = var("HARVEST_TOUR_FOLDERS")
+            .and_then(|root| std::fs::read_dir(root).ok())
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| path.is_dir())
+            .collect();
+        folders.sort();
+        self.check(
+            folders.len() >= STRESS_REMOVALS,
+            &format!("{STRESS_REMOVALS} folders to remove: {}", folders.len()),
+        );
+        let mut random = Random::new();
+        for (n, path) in folders.iter().take(STRESS_REMOVALS).enumerate() {
+            let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            self.window.add_folder(path.clone());
+            let shown = until(10_000, || self.title() == name && self.page() == "files").await;
+            if !shown {
+                self.check(false, &format!("{name} is shown"));
+                break;
+            }
+            pause(random.below(STRESS_WAIT + 1)).await;
+            if !self.remove_from_list(&name).await {
+                self.check(false, &format!("{name} is removed"));
+                break;
+            }
+            if (n + 1) % 10 == 0 {
+                eprintln!("harvest: tour: stress: {} folders removed", n + 1);
+            }
+        }
+        pause(SETTLE).await;
+        self.finish();
     }
 
     /// The main menu opens with its items; "Refresh" reads the folder
@@ -1204,6 +1269,27 @@ impl Tour {
         if let Some(app) = gio::Application::default() {
             app.quit();
         }
+    }
+}
+
+/// Numbers that look random enough for the waits of the test of load
+/// (xorshift), from the clock.
+struct Random(u64);
+
+impl Random {
+    fn new() -> Self {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos() as u64);
+        Self(nanos | 1)
+    }
+
+    /// A number from 0 to `n` - 1.
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n.max(1)
     }
 }
 

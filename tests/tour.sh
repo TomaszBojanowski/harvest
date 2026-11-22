@@ -25,6 +25,10 @@
 # keep no core dumps), and their paths are printed. With debuginfod, a
 # second stack with the symbols of the libraries is made from the core.
 #
+# With HARVEST_TOUR_STRESS=DATA it runs only the test of load of the tour
+# (build-aux/obciazenie.sh), once: DATA/card is mounted as the card LUMIX,
+# and the folders of DATA/folders, on ramfs too, are added and removed.
+#
 # Usage: tour.sh BINARY. `meson test` sets GSETTINGS_SCHEMA_DIR and
 # HARVEST_LOCALEDIR.
 set -eu
@@ -79,38 +83,45 @@ printf '%s\n' \
 # A large card for the tour of scrolling, more rows than a list view keeps:
 # 120 sessions of seven photos without EXIF, two hours apart at the times of
 # their files, then 20 photos, 60 RAW+JPG pairs and 12 videos of the test
-# card.
+# card. The test of load has cards of its own.
 large=$work/large
 test=$fixtures/karta/DCIM/100TEST
-mkdir -p "$large/DCIM/100TEST"
-start=$(date -d 2026-10-01T08:00:00Z +%s)
-for session in $(seq 0 119); do
-    for shot in $(seq 0 6); do
-        name=$large/DCIM/100TEST/P$((5000000 + session * 7 + shot)).JPG
-        cp "$test/P1000004.JPG" "$name"
-        touch -d "@$((start + session * 7200 + shot * 60))" "$name"
+if [ -z "${HARVEST_TOUR_STRESS:-}" ]; then
+    mkdir -p "$large/DCIM/100TEST"
+    start=$(date -d 2026-10-01T08:00:00Z +%s)
+    for session in $(seq 0 119); do
+        for shot in $(seq 0 6); do
+            name=$large/DCIM/100TEST/P$((5000000 + session * 7 + shot)).JPG
+            cp "$test/P1000004.JPG" "$name"
+            touch -d "@$((start + session * 7200 + shot * 60))" "$name"
+        done
     done
-done
-for i in $(seq 100 119); do cp "$test/P1000001.JPG" "$large/DCIM/100TEST/P2000$i.JPG"; done
-for i in $(seq 100 159); do
-    cp "$test/P1000002.JPG" "$large/DCIM/100TEST/P3000$i.JPG"
-    cp "$test/P1000002.RW2" "$large/DCIM/100TEST/P3000$i.RW2"
-done
-for i in $(seq 100 111); do cp "$test/P1000003.MP4" "$large/DCIM/100TEST/P4000$i.MP4"; done
+    for i in $(seq 100 119); do cp "$test/P1000001.JPG" "$large/DCIM/100TEST/P2000$i.JPG"; done
+    for i in $(seq 100 159); do
+        cp "$test/P1000002.JPG" "$large/DCIM/100TEST/P3000$i.JPG"
+        cp "$test/P1000002.RW2" "$large/DCIM/100TEST/P3000$i.RW2"
+    done
+    for i in $(seq 100 111); do cp "$test/P1000003.MP4" "$large/DCIM/100TEST/P4000$i.MP4"; done
+fi
 
 # Run as root of a user namespace: hides the mounts of the computer, mounts
 # the card CARD (when not empty) with the DCIM folder of FROM, keeping the
-# times of its files with KEEP=--preserve=timestamps, then runs the rest as the user.
+# times of its files with KEEP=--preserve=timestamps, and the folders of
+# FOLDERS (when not empty) on ramfs in AT, then runs the rest as the user.
 # shellcheck disable=SC2016 # the variables of the inner shell
 namespace='
-card=$1 from=$2 keep=$3 uid=$4 gid=$5 user=$6
-shift 6
+card=$1 from=$2 keep=$3 folders=$4 at=$5 uid=$6 gid=$7 user=$8
+shift 8
 mount -t tmpfs tmpfs /run/media
 if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
 if [ -n "$card" ]; then
     mkdir -p "/run/media/$user/$card"
     mount -t ramfs "$card" "/run/media/$user/$card"
     cp -R $keep "$from/DCIM" "/run/media/$user/$card/"
+fi
+if [ -n "$folders" ]; then
+    mount -t ramfs folders "$at"
+    cp -R "$folders/." "$at/"
 fi
 exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 '
@@ -147,12 +158,14 @@ gdb_commands() {
 }
 
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
-# the same folder), "large" (the large card) or "none".
+# the same folder), "large" (the large card), "stress" (the test of load)
+# or "none".
 tour() {
     sources=$1 language=$2 locale=$3 size=$4
     name=$sources-$language-$size
     home=$work/$name
     card='' folders='' from=$fixtures/karta keep=
+    mode=1 removed='' at='' limit=120
     case $sources in
         card)
             card=LUMIX
@@ -162,6 +175,15 @@ tour() {
             card=LUMIX
             from=$large
             keep=--preserve=timestamps
+            ;;
+        stress)
+            card=LUMIX
+            from=$HARVEST_TOUR_STRESS/card
+            removed=$HARVEST_TOUR_STRESS/folders
+            at=$work/folders
+            mkdir -p "$at"
+            mode=stress
+            limit=900
             ;;
     esac
     # The default destination, ~/Pictures, is there as in a session.
@@ -189,12 +211,13 @@ tour() {
         XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" \
         XDG_STATE_HOME="$home/state" \
         LC_ALL="$locale" LANGUAGE="$language" FIXTURES="$fixtures" \
-        HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR=1 \
+        HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR="$mode" \
         HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" \
+        HARVEST_TOUR_FOLDERS="$at" \
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
-        "$card" "$from" "$keep" "$(id -u)" "$(id -g)" "$(id -un)" \
+        "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \
-        timeout 120 $run > "$home/log" 2>&1 || status=$?
+        timeout "$limit" $run > "$home/log" 2>&1 || status=$?
     echo "== $name"
     cat "$home/log"
     if grep -q '^harvest: the app crashed$' "$home/log"; then
@@ -224,6 +247,11 @@ tour() {
         failed=1
     fi
 }
+
+if [ -n "${HARVEST_TOUR_STRESS:-}" ]; then
+    tour stress en C.UTF-8 1210x800
+    exit $failed
+fi
 
 # The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
 # the shadow of the window adds 10 px.
