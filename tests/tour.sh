@@ -23,7 +23,9 @@
 # With gdb the app runs under it: when it crashes, the stack of each of its
 # threads and a core file go to ~/.cache/harvest/raporty/ (the computer may
 # keep no core dumps), and their paths are printed. With debuginfod, a
-# second stack with the symbols of the libraries is made from the core.
+# second stack with the symbols of the libraries is made from the core. gdb
+# follows the threads without libthread_db, which loses track of the many
+# short threads of GStreamer, and gets 20 s to end after the tour is done.
 #
 # With HARVEST_TOUR_STRESS=DATA it runs only the test of load of the tour
 # (build-aux/obciazenie.sh), once: DATA/card is mounted as the card LUMIX,
@@ -129,6 +131,26 @@ exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 '
 
 failed=0
+# watch.sh LOG COMMAND...: runs COMMAND, and stops it when it has not ended
+# 20 s after LOG says the tour is done.
+cat > "$work/watch.sh" << 'WATCH'
+log=$1
+shift
+"$@" &
+pid=$!
+done_at=
+while kill -0 "$pid" 2> /dev/null; do
+    if [ -z "$done_at" ] && grep -q '^harvest: tour done$' "$log"; then
+        done_at=$(date +%s)
+    fi
+    if [ -n "$done_at" ] && [ $(($(date +%s) - done_at)) -ge 20 ]; then
+        echo "harvest: still running 20 s after the tour, stopped"
+        kill -KILL "$pid"
+    fi
+    sleep 1
+done
+wait "$pid"
+WATCH
 reports=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/raporty
 debugger=
 if command -v gdb > /dev/null; then
@@ -214,9 +236,11 @@ tour() {
     if [ -n "$debugger" ]; then
         stamp=$reports/tour-$name-$(date +%Y%m%d-%H%M%S)
         gdb_commands "$stamp.txt" "$stamp.core" > "$home/gdb"
-        # Before the app is loaded: no scripts of its libraries.
-        echo 'set auto-load off' > "$home/gdb-init"
-        run="gdb -q -batch -ix $home/gdb-init -x $home/gdb --args $binary"
+        # Before the app is loaded: no scripts of its libraries, and no
+        # libthread_db: gdb follows the threads as processes of the kernel.
+        printf '%s\n' 'set auto-load off' 'set libthread-db-search-path /nonexistent' \
+            > "$home/gdb-init"
+        run="sh $work/watch.sh $home/log gdb -q -batch -ix $home/gdb-init -x $home/gdb --args $binary"
     fi
     env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" \
         GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 \
