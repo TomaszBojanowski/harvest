@@ -4,16 +4,19 @@
 # A test of load, run on demand and not by `meson test`: a folder is
 # removed from the list while the thumbnail threads make the thumbnails of
 # its files, 50 times in a run (`stress` in src/ui/window/tour.rs), in
-# three variants, each run with another MALLOC_PERTURB_:
+# four variants, each run with another MALLOC_PERTURB_:
 #   a) videos, decoded as GStreamer chooses (vah264dec with VA-API);
 #   b) videos, decoded in software (vah264dec ranked NONE);
-#   c) JPEG photos instead of videos.
-# The files are copies of the test card of tests/fixtures: a card of 40 and
-# 50 folders of 40, on ramfs in a private namespace (tests/tour.sh), so no
-# card or folder of the computer takes part. A run that crashes leaves the
-# stacks of its threads in ~/.cache/harvest/raporty/ (tests/tour.sh, with
-# gdb), with its log; a variant stops at its first crash, the others still
-# run. At the end, a table: variant, runs, crashes, other failures, time.
+#   c) JPEG photos instead of videos;
+#   d) as the tour that crashed once (card-pl-370x650): in Polish, 370 px,
+#      the card and each folder with the files of the test card.
+# The files are copies of the test card of tests/fixtures: in a), b) and c)
+# a card of 40 and 50 folders of 40, on ramfs in a private namespace
+# (tests/tour.sh), so no card or folder of the computer takes part. A run
+# that crashes leaves the stacks of its threads in ~/.cache/harvest/raporty/
+# (tests/tour.sh, with gdb), with its log; a variant stops at its first
+# crash, the others still run. At the end, a table: variant, runs, crashes,
+# other failures, time.
 #
 # Usage: build-aux/obciazenie.sh [RUNS], RUNS 20 by default, with the debug
 # build of build/.
@@ -47,13 +50,23 @@ data() {
 }
 data video P1000003.MP4 MP4
 data jpeg P1000001.JPG JPG
+# The test card, as the card and as each folder.
+mkdir -p "$work/same/card" "$work/same/folders"
+cp -R tests/fixtures/karta/DCIM "$work/same/card/"
+for f in $(seq 10 59); do
+    cp -R tests/fixtures/karta "$work/same/folders/z$f"
+done
 
 table=
-for variant in a b c; do
-    kind=video rank=
+for variant in a b c d; do
+    kind=video rank= as="en C.UTF-8 1210x800"
     case $variant in
         b) rank=vah264dec:NONE ;;
         c) kind=jpeg ;;
+        d)
+            kind=same
+            as="pl pl_PL.UTF-8 370x650"
+            ;;
     esac
     done_runs=0 crashes=0 others=0
     started=$(date +%s)
@@ -63,7 +76,7 @@ for variant in a b c; do
         echo "== $variant: run $run, MALLOC_PERTURB_=$perturb"
         status=0
         env ${rank:+GST_PLUGIN_FEATURE_RANK=$rank} MALLOC_PERTURB_="$perturb" \
-            HARVEST_TOUR_STRESS="$work/$kind" \
+            HARVEST_TOUR_STRESS="$work/$kind" HARVEST_TOUR_STRESS_AS="$as" \
             GSETTINGS_SCHEMA_DIR="$PWD/build/data" HARVEST_LOCALEDIR="$PWD/build/po" \
             tests/tour.sh "$binary" > "$log" 2>&1 || status=$?
         done_runs=$((done_runs + 1))

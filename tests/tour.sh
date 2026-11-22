@@ -27,7 +27,9 @@
 #
 # With HARVEST_TOUR_STRESS=DATA it runs only the test of load of the tour
 # (build-aux/obciazenie.sh), once: DATA/card is mounted as the card LUMIX,
-# and the folders of DATA/folders, on ramfs too, are added and removed.
+# and the folders of DATA/folders, on ramfs too, are added and removed;
+# HARVEST_TOUR_STRESS_AS="LANGUAGE LOCALE SIZE" sets its language and size
+# ("en C.UTF-8 1210x800" by default).
 #
 # Usage: tour.sh BINARY. `meson test` sets GSETTINGS_SCHEMA_DIR and
 # HARVEST_LOCALEDIR.
@@ -265,7 +267,8 @@ tour() {
 }
 
 if [ -n "${HARVEST_TOUR_STRESS:-}" ]; then
-    tour stress en C.UTF-8 1210x800
+    # shellcheck disable=SC2086 # three words
+    tour stress ${HARVEST_TOUR_STRESS_AS:-en C.UTF-8 1210x800}
     exit $failed
 fi
 
