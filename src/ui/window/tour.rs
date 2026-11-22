@@ -596,9 +596,8 @@ impl Tour {
     }
 
     /// The header of the first session is at the top of the list, nothing
-    /// of it hidden above, when the list shows, and when its rows are made
-    /// again for another width of the window, and back. The empty row
-    /// before it may leave a gap of a few pixels.
+    /// of it hidden above and no gap, when the list shows, and when its
+    /// rows are made again for another width of the window, and back.
     async fn first_header(&self) {
         let at_top = |when: &str| {
             let imp = self.imp();
@@ -606,7 +605,7 @@ impl Tour {
                 .and_then(|h| h.compute_bounds(&*imp.shot_list))
                 .map(|b| b.y());
             self.check(
-                top.is_some_and(|y| (0.0..8.0).contains(&y)),
+                top.is_some_and(|y| (0.0..1.0).contains(&y)),
                 &format!("the header of the first session is at the top {when}: {top:?}"),
             );
         };

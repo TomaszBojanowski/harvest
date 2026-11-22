@@ -251,8 +251,11 @@ impl HarvestWindow {
     }
 
     /// Puts `list` into the list view, unless it is there already: setting
-    /// it again would scroll back to the top. The thumbnails of the shots
-    /// not on screen are made meanwhile, in their order.
+    /// it again would scroll back to the top. The header of the first
+    /// session goes to the top, as after the rows are made again: the list
+    /// view keeps the empty row there, and its padding would show above.
+    /// The thumbnails of the shots not on screen are made meanwhile, in
+    /// their order.
     pub(super) fn show_shots(&self, list: &Rc<ShotList>) {
         let imp = self.imp();
         let view = &imp.shot_list;
@@ -261,6 +264,9 @@ impl HarvestWindow {
             return;
         }
         view.set_model(Some(list.model()));
+        if !list.shots().is_empty() {
+            self.keep_at_top(list, 0);
+        }
         if let Some(loader) = imp.thumbnails.get() {
             loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
         }
