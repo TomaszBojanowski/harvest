@@ -15,8 +15,8 @@
 //! session selects all its shots, or none when all are; Ctrl+A and
 //! Ctrl+Shift+A select all the shots of the source or none.
 //!
-//! Only the tiles and headers bound to rows show the state: the rows off
-//! screen have no widgets, and get theirs from the data when bound.
+//! Only the tiles and headers in the list view show the state: the rows
+//! off screen have no tiles, and get theirs from the data when shown.
 
 use std::rc::Rc;
 
@@ -46,10 +46,6 @@ pub struct Dragging {
     tick: Option<gtk::TickCallbackId>,
     /// The time of the last frame that scrolled, in microseconds.
     frame: Option<i64>,
-    /// The time between the frames that scrolled, in microseconds
-    /// (`HARVEST_DEBUG_FRAMES`, debug builds).
-    #[cfg(debug_assertions)]
-    frames: Vec<i64>,
 }
 
 impl HarvestWindow {
@@ -160,8 +156,6 @@ impl HarvestWindow {
             y,
             tick: None,
             frame: None,
-            #[cfg(debug_assertions)]
-            frames: Vec::new(),
         }));
         self.show_selection();
         true
@@ -204,8 +198,6 @@ impl HarvestWindow {
             tick.remove();
         }
         drag.list.selection_mut().end_drag();
-        #[cfg(debug_assertions)]
-        report_frames(&drag.frames);
     }
 
     /// Esc: the shots go back to their state from before the drag. False
@@ -218,8 +210,6 @@ impl HarvestWindow {
             tick.remove();
         }
         drag.list.selection_mut().cancel_drag();
-        #[cfg(debug_assertions)]
-        report_frames(&drag.frames);
         self.show_selection();
         true
     }
@@ -280,10 +270,6 @@ impl HarvestWindow {
                 return;
             };
             let since = drag.frame.replace(now).map_or(0, |before| now - before);
-            #[cfg(debug_assertions)]
-            if since > 0 {
-                drag.frames.push(since);
-            }
             (edge_speed(drag.y, f64::from(list.height())), since)
         };
         if speed == 0.0 || since <= 0 {
@@ -385,38 +371,6 @@ impl HarvestWindow {
         drop(selection);
         self.update_bar();
     }
-}
-
-/// Debug builds only: with `HARVEST_DEBUG_FRAMES=FOLDER`, the time between
-/// the frames in which a drag scrolled the list goes, one a line in
-/// milliseconds, to `FOLDER/frames-SECONDS.txt`, with the median, the 95th
-/// percentile and the longest on stderr. Frames come one after another
-/// only while the list scrolls, so only those count.
-#[cfg(debug_assertions)]
-fn report_frames(frames: &[i64]) {
-    let Some(folder) = std::env::var_os("HARVEST_DEBUG_FRAMES") else {
-        return;
-    };
-    if frames.is_empty() {
-        return;
-    }
-    let mut ms: Vec<f64> = frames.iter().map(|us| *us as f64 / 1000.0).collect();
-    let lines: String = ms.iter().map(|m| format!("{m:.3}\n")).collect();
-    let seconds = glib::DateTime::now_local().map_or(0, |now| now.to_unix());
-    let path = std::path::Path::new(&folder).join(format!("frames-{seconds}.txt"));
-    if let Err(e) = std::fs::write(&path, lines) {
-        eprintln!("harvest: cannot write {}: {e}", path.display());
-    }
-    ms.sort_by(f64::total_cmp);
-    let at = |q: f64| ms[((ms.len() - 1) as f64 * q).round() as usize];
-    eprintln!(
-        "harvest: {} frames scrolled: median {:.1} ms, p95 {:.1} ms, longest {:.1} ms ({})",
-        ms.len(),
-        at(0.5),
-        at(0.95),
-        at(1.0),
-        path.display()
-    );
 }
 
 /// The check box of a session as its shots are: checked, mixed or not.

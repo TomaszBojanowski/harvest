@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The shots of the source shown, in sessions (PLAN.md 4.2, D17): a list of
-//! rows of tiles, with a header for each session. A row has as many tiles
-//! as fit in the width of the list, one to six; when that number changes,
-//! the rows are made again and the shot at the top of the list stays
-//! there.
+//! rows of tiles (`rows.rs`), with a header for each session. A row has as
+//! many places for tiles as fit in the width of the list, one to six; when
+//! that number changes, the rows are made again and the shot at the top of
+//! the list stays there.
 //!
 //! The list is flattened from one list of rows a session, which makes each
 //! session a section of the list view, with its header: the check box of
@@ -24,7 +24,8 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
-use super::content::{Scan, key_of, shots_text, tile_content};
+use super::content::{Scan, key_of, shots_text};
+use super::rows::{self, ROW_MARGIN, TilePool};
 use super::selecting::show_mixed;
 use crate::dates::LocalTime;
 use crate::scan::DateSource;
@@ -33,10 +34,6 @@ use crate::sessions::{self, Move, Row, Session};
 use crate::shots::Shot;
 use crate::ui::thumbnails::{ThumbnailLoader, after_next_frame};
 use crate::ui::tile::{self, Tile};
-
-/// The margin of a row at each side: with the margins of its tiles, the
-/// tiles are 12 px from the edge of the list.
-const ROW_MARGIN: i32 = 6;
 
 /// The shots of a source as the list shows them.
 pub struct ShotList {
@@ -53,15 +50,16 @@ pub struct ShotList {
 }
 
 /// An item of the list: a row of shots, with what its header needs.
-struct RowItem {
+pub(super) struct RowItem {
     /// The empty row at the top of the list.
-    spacer: bool,
-    shots: Rc<[Shot]>,
-    sessions: Rc<[Session]>,
-    selection: Rc<RefCell<Selection>>,
-    focus: Rc<Cell<Option<usize>>>,
-    row: Row,
-    columns: usize,
+    pub(super) spacer: bool,
+    pub(super) shots: Rc<[Shot]>,
+    pub(super) sessions: Rc<[Session]>,
+    pub(super) selection: Rc<RefCell<Selection>>,
+    pub(super) focus: Rc<Cell<Option<usize>>>,
+    pub(super) row: Row,
+    /// The places of the row, filled or not.
+    pub(super) columns: usize,
 }
 
 impl ShotList {
@@ -116,6 +114,12 @@ impl ShotList {
 
     pub fn shots(&self) -> &[Shot] {
         &self.shots
+    }
+
+    /// The places of a row (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn columns(&self) -> usize {
+        self.columns.get()
     }
 
     pub fn session_count(&self) -> usize {
@@ -213,7 +217,7 @@ impl HarvestWindow {
     pub(super) fn setup_shot_list(&self, loader: &ThumbnailLoader) {
         let imp = self.imp();
         let list = &imp.shot_list;
-        list.set_factory(Some(&row_factory(loader)));
+        list.set_factory(Some(&rows::row_factory(&Rc::new(TilePool::new(loader)))));
         list.set_header_factory(Some(&header_factory()));
         // The width of the list is the page of its horizontal adjustment.
         list.hadjustment()
@@ -433,108 +437,6 @@ fn tiles(root: &gtk::Widget) -> Vec<Tile> {
         child = widget.next_sibling();
     }
     found
-}
-
-/// A row: tiles in equal parts of its width. A row of a session that has
-/// fewer shots than columns keeps the places of the missing tiles empty.
-fn row_factory(loader: &ThumbnailLoader) -> gtk::SignalListItemFactory {
-    let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, item| {
-        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        // The tiles are what the user acts on, not the rows.
-        item.set_activatable(false);
-        item.set_selectable(false);
-        item.set_focusable(false);
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        row.set_homogeneous(true);
-        row.set_margin_start(ROW_MARGIN);
-        row.set_margin_end(ROW_MARGIN);
-        item.set_child(Some(&row));
-    });
-    let bind_loader = loader.clone();
-    factory.connect_bind(move |_, item| {
-        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        let (Some(object), Some(row)) = (
-            item.item().and_downcast::<glib::BoxedAnyObject>(),
-            item.child().and_downcast::<gtk::Box>(),
-        ) else {
-            return;
-        };
-        let data = object.borrow::<RowItem>();
-        let selection = data.selection.borrow();
-        for (i, tile) in fit_tiles(&row, data.columns, &bind_loader)
-            .iter()
-            .enumerate()
-        {
-            let index = data.row.shots.start + i;
-            match data.shots.get(index) {
-                Some(shot) if i < data.row.shots.len() => {
-                    tile.set_child_visible(true);
-                    let content = tile_content(index, shot);
-                    let key = content.key.clone();
-                    tile.set_content(content);
-                    tile.set_selected(selection.is_selected(index));
-                    tile.set_focusable(data.focus.get() == Some(index));
-                    bind_loader.request(&key, tile);
-                }
-                _ => {
-                    // Its place stays, empty.
-                    tile.set_child_visible(false);
-                }
-            }
-        }
-    });
-    let unbind_loader = loader.clone();
-    factory.connect_unbind(move |_, item| {
-        let Some(row) = item
-            .downcast_ref::<gtk::ListItem>()
-            .and_then(|i| i.child())
-            .and_downcast::<gtk::Box>()
-        else {
-            return;
-        };
-        for tile in row_tiles(&row) {
-            unbind_loader.release(&tile);
-            tile.clear();
-        }
-    });
-    factory
-}
-
-fn row_tiles(row: &gtk::Box) -> Vec<Tile> {
-    let mut found = Vec::new();
-    let mut child = row.first_child();
-    while let Some(widget) = child {
-        child = widget.next_sibling();
-        if let Ok(tile) = widget.downcast::<Tile>() {
-            found.push(tile);
-        }
-    }
-    found
-}
-
-/// Gives `row` exactly `columns` tiles, new ones asking `loader` again
-/// when their size changes.
-fn fit_tiles(row: &gtk::Box, columns: usize, loader: &ThumbnailLoader) -> Vec<Tile> {
-    let mut tiles = row_tiles(row);
-    while tiles.len() > columns {
-        if let Some(tile) = tiles.pop() {
-            loader.release(&tile);
-            row.remove(&tile);
-        }
-    }
-    while tiles.len() < columns {
-        let tile = Tile::default();
-        let loader = loader.clone();
-        tile.connect_bounds_changed(move |tile| loader.refresh(tile));
-        row.append(&tile);
-        tiles.push(tile);
-    }
-    tiles
 }
 
 /// The header of a session: the check box of its shots, its date, then

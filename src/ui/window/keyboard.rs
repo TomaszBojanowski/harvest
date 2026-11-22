@@ -17,6 +17,7 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
 
 use super::HarvestWindow;
+use super::rows;
 use crate::sessions::Move;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -171,11 +172,16 @@ impl HarvestWindow {
             .is_some_and(|t| t.grab_focus())
     }
 
-    /// Only the tile of the shot with the focus takes it.
+    /// Only the tile of the shot with the focus takes it; a row off screen
+    /// keeps its tiles only for that shot.
     pub(super) fn show_focus(&self) {
         let focus = self.shown_list().and_then(|l| l.focus());
-        for tile in bound_tiles(self.imp().shot_list.upcast_ref()) {
+        let list = &self.imp().shot_list;
+        for tile in bound_tiles(list.upcast_ref()) {
             tile.set_focusable(tile.shot().is_some() && tile.shot() == focus);
+        }
+        for row in rows::bound_rows(list) {
+            row.trim();
         }
     }
 

@@ -2,7 +2,10 @@
 
 mod bar;
 mod content;
+#[cfg(debug_assertions)]
+mod frames;
 mod keyboard;
+mod rows;
 mod selecting;
 mod shot_list;
 mod sidebar;
@@ -147,6 +150,8 @@ mod imp {
             obj.setup_keyboard();
             obj.setup_bar();
             obj.setup_sources();
+            #[cfg(debug_assertions)]
+            obj.setup_frames();
         }
     }
 

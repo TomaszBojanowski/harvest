@@ -3,8 +3,9 @@
 #
 # The tour of the window (src/ui/window/tour.rs, debug builds) on an
 # invisible X server, one for every run: with the test card of tests/fixtures/karta, which is
-# also added as a folder, and with no source at all; at 1200 and 360 px, in
-# English and in Polish. Fails when a check of the tour fails (also when
+# also added as a folder, with no source at all, and with a large card made
+# of copies of the test card, alone, which the tour scrolls through; at 1200
+# and 360 px, in English and in Polish. Fails when a check of the tour fails (also when
 # something expected is missing, or something that can be clicked has no
 # expectation), when the app does not finish the tour, or when GTK or GLib
 # print any warning or error.
@@ -41,8 +42,12 @@ unshare --user --map-root-user --mount true 2> /dev/null || skip "no user namesp
 work=$(mktemp -d)
 xvfb=
 trap '[ -z "$xvfb" ] || kill "$xvfb"; rm -rf "$work"' EXIT
-# Xvfb writes the number of its display once it takes connections.
-Xvfb -displayfd 3 -screen 0 1920x1200x24 -nolisten tcp 3> "$work/display" 2> "$work/xvfb.log" &
+# Xvfb writes the number of its display once it takes connections. Its
+# pointer rests in the middle of the screen, outside the window at the top
+# left: under a pointer at rest a tooltip would show while the tour scrolls
+# the list, and GDK on X11 warns when a tooltip and the window are drawn in
+# the same frame.
+Xvfb -displayfd 3 -screen 0 3840x2400x24 -nolisten tcp 3> "$work/display" 2> "$work/xvfb.log" &
 xvfb=$!
 for _ in $(seq 100); do
     [ -s "$work/display" ] && break
@@ -66,18 +71,41 @@ printf '%s\n' \
     '  </policy>' \
     '</busconfig>' > "$work/bus.conf"
 
+# A large card for the tour of scrolling, more rows than a list view keeps:
+# 120 sessions of seven photos without EXIF, two hours apart at the times of
+# their files, then 20 photos, 60 RAW+JPG pairs and 12 videos of the test
+# card.
+large=$work/large
+test=$fixtures/karta/DCIM/100TEST
+mkdir -p "$large/DCIM/100TEST"
+start=$(date -d 2026-10-01T08:00:00Z +%s)
+for session in $(seq 0 119); do
+    for shot in $(seq 0 6); do
+        name=$large/DCIM/100TEST/P$((5000000 + session * 7 + shot)).JPG
+        cp "$test/P1000004.JPG" "$name"
+        touch -d "@$((start + session * 7200 + shot * 60))" "$name"
+    done
+done
+for i in $(seq 100 119); do cp "$test/P1000001.JPG" "$large/DCIM/100TEST/P2000$i.JPG"; done
+for i in $(seq 100 159); do
+    cp "$test/P1000002.JPG" "$large/DCIM/100TEST/P3000$i.JPG"
+    cp "$test/P1000002.RW2" "$large/DCIM/100TEST/P3000$i.RW2"
+done
+for i in $(seq 100 111); do cp "$test/P1000003.MP4" "$large/DCIM/100TEST/P4000$i.MP4"; done
+
 # Run as root of a user namespace: hides the mounts of the computer, mounts
-# the card CARD (when not empty), then runs the rest as the user.
+# the card CARD (when not empty) with the DCIM folder of FROM, keeping the
+# times of its files with KEEP=--preserve=timestamps, then runs the rest as the user.
 # shellcheck disable=SC2016 # the variables of the inner shell
 namespace='
-card=$1 uid=$2 gid=$3 user=$4
-shift 4
+card=$1 from=$2 keep=$3 uid=$4 gid=$5 user=$6
+shift 6
 mount -t tmpfs tmpfs /run/media
 if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
 if [ -n "$card" ]; then
     mkdir -p "/run/media/$user/$card"
     mount -t ramfs "$card" "/run/media/$user/$card"
-    cp -R "$FIXTURES/karta/DCIM" "/run/media/$user/$card/"
+    cp -R $keep "$from/DCIM" "/run/media/$user/$card/"
 fi
 exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 '
@@ -85,16 +113,23 @@ exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 failed=0
 
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
-# the same folder) or "none".
+# the same folder), "large" (the large card) or "none".
 tour() {
     sources=$1 language=$2 locale=$3 size=$4
     name=$sources-$language-$size
     home=$work/$name
-    card='' folders=''
-    if [ "$sources" = card ]; then
-        card=LUMIX
-        folders=$fixtures/karta
-    fi
+    card='' folders='' from=$fixtures/karta keep=
+    case $sources in
+        card)
+            card=LUMIX
+            folders=$fixtures/karta
+            ;;
+        large)
+            card=LUMIX
+            from=$large
+            keep=--preserve=timestamps
+            ;;
+    esac
     # The default destination, ~/Pictures, is there as in a session.
     mkdir -p "$home/runtime" "$home/config/gtk-4.0" "$home/data" "$home/cache" "$home/state" \
         "$home/Pictures"
@@ -115,7 +150,7 @@ tour() {
         HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR=1 \
         HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" \
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
-        "$card" "$(id -u)" "$(id -g)" "$(id -un)" \
+        "$card" "$from" "$keep" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \
         timeout 120 "$binary" > "$home/log" 2>&1 || status=$?
     echo "== $name"
@@ -139,6 +174,8 @@ tour() {
 tour card en C.UTF-8 1210x800
 tour card en C.UTF-8 370x650
 tour none en C.UTF-8 1210x800
+tour large en C.UTF-8 1210x800
+tour large en C.UTF-8 370x650
 if locale -a | grep -qx 'pl_PL.utf8'; then
     tour card pl pl_PL.UTF-8 1210x800
     tour card pl pl_PL.UTF-8 370x650

@@ -19,7 +19,9 @@
 //!
 //! `tests/tour.sh` runs it on an invisible X server, with the test card of
 //! `tests/fixtures/karta` mounted as `HARVEST_TOUR_CARD` and the same
-//! folder added by `HARVEST_DEBUG_FOLDERS`, or with neither.
+//! folder added by `HARVEST_DEBUG_FOLDERS`, or with neither. On a large card
+//! made of copies of the test card, mounted alone, it scrolls through the
+//! list and drags across it instead (`scrolling`).
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -29,8 +31,12 @@ use adw::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
+use super::content::tile_content;
+use super::keyboard::bound_tiles;
+use super::rows::{self, ROW_MARGIN};
 use super::sidebar::{choose_destination_title, choose_folder_title};
-use crate::ui::tile::Tile;
+use crate::ui::thumbnails::after_next_frame;
+use crate::ui::tile::{self, Tile};
 
 /// The shots of the test card: a photo, a RAW+JPG pair, a video and a
 /// photo without EXIF.
@@ -129,7 +135,13 @@ impl Tour {
             if narrow { "narrow" } else { "wide" }
         );
         self.start().await;
-        if self.card.is_some() || self.folder.is_some() {
+        let large = self
+            .window
+            .shown_list()
+            .is_some_and(|l| l.shots().len() > SHOTS);
+        if large {
+            self.scrolling().await;
+        } else if self.card.is_some() || self.folder.is_some() {
             self.files().await;
             self.selection().await;
             self.keyboard().await;
@@ -489,6 +501,248 @@ impl Tour {
         );
         self.activate("win.select-all");
         pause(SETTLE).await;
+    }
+
+    /// The large card: rows get tiles from the pool as the list shows them
+    /// and give them back (D31). Scrolled through, down, up and down again,
+    /// the list moves only as it is scrolled, a row is as high with tiles as
+    /// without them, a tile from the pool shows all of its new shot as a
+    /// new tile would and no picture of another, and the tiles alive do not
+    /// grow; the tile with the focus stays while its row is off screen. A
+    /// drag from the first tile past the bottom edge scrolls to the end and
+    /// gives all the shots on the way the state of the first.
+    async fn scrolling(&self) {
+        let Some(list) = self.window.shown_list() else {
+            self.check(false, "the large card is shown");
+            return;
+        };
+        let shown = until(10_000, || !self.ordered_tiles().is_empty()).await;
+        self.check(shown, "the large card shows tiles");
+        // Every third shot cleared: tiles from the pool change their state.
+        let n = list.shots().len();
+        let cleared: Vec<usize> = (0..n).step_by(3).collect();
+        self.window.clear_shots(&cleared);
+        self.window.focus_shot(0);
+        pause(SETTLE).await;
+        let mut seen = Seen::default();
+        let mut live = Vec::new();
+        for down in [true, false, true] {
+            self.scroll_through(down, &mut seen).await;
+            live.push(tile::live());
+        }
+        self.check(
+            seen.jumps.is_empty(),
+            &format!(
+                "the list moves only as it is scrolled, {} frames: {:?}",
+                seen.frames, seen.jumps
+            ),
+        );
+        self.check(
+            seen.heights.is_empty(),
+            &format!("a row is as high with tiles as without: {:?}", seen.heights),
+        );
+        self.check(
+            seen.tiles.is_empty(),
+            &format!(
+                "a tile from the pool shows all of its new shot, {} tiles: {:?}",
+                seen.compared, seen.tiles
+            ),
+        );
+        // The rows on screen and those that come in a frame before others go
+        // (up, the rows above are shown before those below are hidden), one
+        // more partly on screen, and the row of the tile with the focus.
+        let columns = list.columns();
+        let page = self.imp().list_scroll.vadjustment().page_size();
+        let row = f64::from(seen.row_height.max(1));
+        let rows = (page / row).ceil() + (page * 0.4 / row).ceil() + 2.0;
+        let most = rows as usize * columns;
+        self.check(
+            live[2] <= live[1] && live.iter().all(|l| *l <= most),
+            &format!("the tiles alive do not grow, at most {most}: {live:?}"),
+        );
+        // GTK moves the keyboard focus to the list when the row of the tile
+        // with it goes off screen; the tile stays, for the focus to come
+        // back to it.
+        let kept = bound_tiles(self.imp().shot_list.upcast_ref())
+            .iter()
+            .any(|t| t.shot() == Some(0) && !t.is_mapped() && t.is_focusable());
+        self.check(
+            list.focus() == Some(0) && kept,
+            "the tile with the focus stays while its row is off screen",
+        );
+        self.window.focus_shot(0);
+        let back = until(2_000, || self.window.focused_shot() == Some(0)).await;
+        self.check(back, "the focus comes back to it, at the top of the list");
+        self.drag_through(n, &cleared).await;
+        adjustment_to_top(&self.imp().list_scroll.vadjustment());
+        next_frame(&self.window).await;
+        pause(SETTLE).await;
+    }
+
+    /// Scrolls the list from one end to the other, 0.4 of a page a frame,
+    /// and looks at each frame.
+    async fn scroll_through(&self, down: bool, seen: &mut Seen) {
+        let adjustment = self.imp().list_scroll.vadjustment();
+        let top = adjustment.upper() - adjustment.page_size();
+        adjustment.set_value(if down { 0.0 } else { top });
+        next_frame(&self.window).await;
+        loop {
+            let before = adjustment.value();
+            let target = (before + adjustment.page_size() * if down { 0.4 } else { -0.4 })
+                .round()
+                .clamp(0.0, adjustment.upper() - adjustment.page_size());
+            if (target - before).abs() < 1.0 {
+                break;
+            }
+            let middle = self.middle_row((before - target) as f32);
+            adjustment.set_value(target);
+            next_frame(&self.window).await;
+            seen.frames += 1;
+            if let Some((shots, y)) = middle {
+                let moved = self.row_top(&shots).map(|after| after - y);
+                let expected = (before - target) as f32;
+                if moved.is_none_or(|m| (m - expected).abs() > 0.5) && seen.jumps.len() < 5 {
+                    seen.jumps.push(format!(
+                        "at {before:.0}: row {shots:?} moved {moved:?}, not {expected:.0}"
+                    ));
+                }
+            }
+            self.look_at_rows(seen);
+        }
+    }
+
+    /// A row on screen that stays on it when the list moves by `shift`, the
+    /// nearest its middle: its shots and the top of it.
+    fn middle_row(&self, shift: f32) -> Option<(std::ops::Range<usize>, f32)> {
+        let page = self.imp().list_scroll.height() as f32;
+        let middle = page / 2.0;
+        rows::bound_rows(&self.imp().shot_list)
+            .iter()
+            .filter(|r| r.is_mapped())
+            .filter_map(|r| {
+                let top = self.top_of(r.upcast_ref())?;
+                let after = top + shift;
+                (after >= 0.0 && after + r.height() as f32 <= page).then_some((r.shots()?, top))
+            })
+            .min_by(|a, b| (a.1 - middle).abs().total_cmp(&(b.1 - middle).abs()))
+    }
+
+    fn row_top(&self, shots: &std::ops::Range<usize>) -> Option<f32> {
+        rows::bound_rows(&self.imp().shot_list)
+            .iter()
+            .filter(|r| r.is_mapped() && r.shots().as_ref() == Some(shots))
+            .find_map(|r| self.top_of(r.upcast_ref()))
+    }
+
+    fn top_of(&self, widget: &gtk::Widget) -> Option<f32> {
+        widget
+            .compute_bounds(&*self.imp().list_scroll)
+            .map(|b| b.y())
+    }
+
+    /// The heights of the rows and what their tiles show.
+    fn look_at_rows(&self, seen: &mut Seen) {
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        let selection = list.selection();
+        let rows = rows::bound_rows(&self.imp().shot_list);
+        // A row is measured at the width of one shown, its margins in it.
+        let Some(width) = rows
+            .iter()
+            .find(|r| r.is_mapped() && r.shots().is_some())
+            .map(|r| r.width() + 2 * ROW_MARGIN)
+        else {
+            return;
+        };
+        for row in rows.iter().filter(|r| r.shots().is_some()) {
+            let tiles = row.tiles();
+            let (_, measured, _, _) = row.measure(gtk::Orientation::Vertical, width);
+            let held: Option<i32> = tiles
+                .iter()
+                .map(|t| {
+                    t.measure(gtk::Orientation::Vertical, t.width() + 2 * tile::MARGIN)
+                        .1
+                })
+                .max();
+            if row.is_mapped() {
+                seen.row_height = row.height();
+            }
+            let wrong = match held {
+                Some(held) => row.is_mapped() && (held != row.height() || measured != held),
+                None => seen.row_height > 0 && measured != seen.row_height,
+            };
+            if wrong && seen.heights.len() < 5 {
+                seen.heights.push(format!(
+                    "row {:?}: {} tiles {held:?}, measured {measured}, allocated {}",
+                    row.shots(),
+                    tiles.len(),
+                    row.height()
+                ));
+            }
+            for tile in tiles.iter().filter(|t| t.is_mapped()) {
+                let Some(shot) = tile.shot() else {
+                    continue;
+                };
+                seen.compared += 1;
+                let new = Tile::default();
+                if let Some(content) = list.shots().get(shot).map(|s| tile_content(shot, s)) {
+                    new.set_content(content);
+                }
+                new.set_selected(selection.is_selected(shot));
+                let focusable = tile.is_focusable() == (list.focus() == Some(shot));
+                if (tile.shown() != new.shown() || !tile.picture_fits() || !focusable)
+                    && seen.tiles.len() < 5
+                {
+                    seen.tiles.push(format!(
+                        "{:?} not {:?}, its picture fits: {}, focusable: {}",
+                        tile.shown(),
+                        new.shown(),
+                        tile.picture_fits(),
+                        tile.is_focusable()
+                    ));
+                }
+            }
+        }
+    }
+
+    /// A drag from the first tile past the bottom edge: the list scrolls to
+    /// its end, and the shots from the first to the one under the pointer
+    /// at the end get the state of the first; the others keep theirs.
+    async fn drag_through(&self, n: usize, cleared: &[usize]) {
+        let adjustment = self.imp().list_scroll.vadjustment();
+        adjustment.set_value(0.0);
+        next_frame(&self.window).await;
+        pause(SETTLE).await;
+        let Some((x, y)) = self.tile_point(0) else {
+            self.check(false, "the first tile is on screen");
+            return;
+        };
+        let below = f64::from(self.imp().shot_list.height()) + 60.0;
+        self.window.drag_begin(x, y);
+        self.window.drag_to(x, below);
+        let end = until(60_000, || {
+            adjustment.value() >= adjustment.upper() - adjustment.page_size() - 1.0
+        })
+        .await;
+        pause(SETTLE).await;
+        self.window.drag_to(x, below);
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        self.window.drag_end();
+        let selection = list.selection();
+        // The first was cleared: the range is selected.
+        let last = (0..n).take_while(|s| selection.is_selected(*s)).last();
+        let rest_kept = last.is_some_and(|last| {
+            (last + 1..n).all(|s| selection.is_selected(s) != cleared.contains(&s))
+        });
+        self.check(
+            end && last.is_some_and(|l| l + list.columns() >= n) && rest_kept,
+            &format!(
+                "a drag past the bottom edge scrolls to the end and selects all on the way: up to {last:?} of {n}"
+            ),
+        );
     }
 
     /// The clickable elements of the window, each with what it is; fails
@@ -951,6 +1205,31 @@ impl Tour {
             app.quit();
         }
     }
+}
+
+/// What `scrolling` saw.
+#[derive(Default)]
+struct Seen {
+    frames: usize,
+    compared: usize,
+    /// The height of a row on screen.
+    row_height: i32,
+    jumps: Vec<String>,
+    heights: Vec<String>,
+    tiles: Vec<String>,
+}
+
+fn adjustment_to_top(adjustment: &gtk::Adjustment) {
+    adjustment.set_value(adjustment.lower());
+}
+
+/// Waits for the next frame of `window` to be laid out and drawn.
+async fn next_frame(window: &HarvestWindow) {
+    let (sender, receiver) = async_channel::bounded(1);
+    after_next_frame(window, move || {
+        let _ = sender.try_send(());
+    });
+    let _ = receiver.recv().await;
 }
 
 /// Asks `done` every 50 ms for up to `milliseconds`.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/ui/thumbnail_loader.rs (e79beaa), adapted: the tiles of one list, without the details panel; the waiting tiles by their address, as a list view keeps a thousand tiles.
+// From Kadr: src/ui/thumbnail_loader.rs (e79beaa), adapted: the tiles of one list, without the details panel; the waiting tiles by their address, as tiles go back to the pool of the rows by the dozen as the list scrolls.
 
 //! Connects the tiles of the list of shots with the thumbnail threads, from Kadr.
 //! Lives in the UI thread: textures are made here and kept in an LRU
@@ -10,11 +10,12 @@
 //! the tile draws the texture pixel for pixel. When a tile's size changes
 //! (the window, the scale) it asks again once the size settles.
 //!
-//! The list binds many more tiles than it shows, so a request goes to the
-//! threads not when a tile is bound but after the next frame, and only
-//! while the tile is on screen; the top left one is sent last, so that the
-//! LIFO queue takes it first. A request whose tile has left the screen is
-//! taken back from the queue until the tile shows again.
+//! A row gets its tiles when the list view shows it, also just outside the
+//! screen, and the row with the focus keeps them off screen, so a request
+//! goes to the threads not when a tile asks but after the next frame, and
+//! only while the tile is on screen; the top left one is sent last, so that
+//! the LIFO queue takes it first. A request whose tile has left the screen
+//! is taken back from the queue until the tile shows again.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -48,8 +49,8 @@ struct Pending {
 struct Inner {
     pool: ThumbPool,
     cache: RefCell<ByteLru<ThumbJob, gdk::Texture>>,
-    /// The waiting tiles, by address. A list view keeps up to 200 rows, of
-    /// up to six tiles each: a tile is found without going through them.
+    /// The waiting tiles, by address: a tile that goes back to the pool of
+    /// the rows is found without going through them.
     pending: RefCell<HashMap<usize, Pending>>,
     failed: RefCell<HashSet<ThumbKey>>,
     /// The scrolled window of the list: what shows in it is sent.

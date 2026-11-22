@@ -18,6 +18,10 @@
 //! The thumbnail threads scale the texture to the tile's size in physical
 //! pixels (its pixel bounds), so that it is drawn pixel for pixel; until it
 //! comes, or when there is none, the tile shows an icon.
+//!
+//! The rows of the list take their tiles from a pool and give them back
+//! (`window/rows.rs`): `set_content` and `set_selected` set all a tile
+//! shows, whatever it showed before.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -36,11 +40,64 @@ const NATURAL_WIDTH: i32 = 150;
 pub const MARGIN: i32 = 6;
 /// The place of the narrowest tile in a row, its margins included.
 pub const MIN_SLOT: i32 = MIN_WIDTH + 2 * MARGIN;
+/// The place a tile asks for in a row, its margins included.
+pub const NATURAL_SLOT: i32 = NATURAL_WIDTH + 2 * MARGIN;
 /// The picture of a shot not selected (D20).
 const DIMMED: f64 = 0.5;
 
 /// Called when the pixel bounds of a tile change.
 type BoundsChanged = Rc<dyn Fn(&Tile)>;
+
+/// The tiles alive, in a row or not (debug builds, for the tour).
+#[cfg(debug_assertions)]
+static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// How many tiles are alive (debug builds, for the tour).
+#[cfg(debug_assertions)]
+pub fn live() -> usize {
+    LIVE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The height of a tile `width` wide without its margins, as it measures
+/// itself, smallest and natural: 3:2; without a width, none at the
+/// narrowest and 3:2 of its natural width.
+fn content_height(width: i32) -> (i32, i32) {
+    if width <= 0 {
+        (0, NATURAL_WIDTH * 2 / 3)
+    } else {
+        let height = width * 2 / 3;
+        (height, height)
+    }
+}
+
+/// The height of a tile in a place `slot` wide (-1: none given), its
+/// margins included, smallest and natural: what GTK measures for it.
+pub fn height_in(slot: i32) -> (i32, i32) {
+    let width = if slot < 0 {
+        -1
+    } else {
+        (slot - 2 * MARGIN).max(0)
+    };
+    let (min, natural) = content_height(width);
+    (min + 2 * MARGIN, natural + 2 * MARGIN)
+}
+
+/// What a tile shows of its shot, but its picture (debug builds, for the
+/// tour): a tile from the pool shows what a new one would.
+#[cfg(debug_assertions)]
+#[derive(Debug, PartialEq, Eq)]
+pub struct TileShown {
+    pub shot: Option<usize>,
+    pub key: Option<ThumbKey>,
+    pub icon: Option<String>,
+    pub time: Option<String>,
+    pub time_tooltip: Option<String>,
+    pub badge: Option<String>,
+    pub tooltip: Option<String>,
+    pub accessible: String,
+    pub selected: bool,
+    pub opacity: String,
+}
 
 /// What a tile shows of its shot.
 pub struct TileContent {
@@ -81,6 +138,19 @@ mod imp {
         pub on_bounds_changed: RefCell<Option<BoundsChanged>>,
         /// The surface whose scale the tile follows, and the handler.
         pub scale_watch: RefCell<Option<(glib::WeakRef<gdk::Surface>, glib::SignalHandlerId)>>,
+        /// What it tells a screen reader (debug builds, for the tour).
+        #[cfg(debug_assertions)]
+        pub accessible: RefCell<String>,
+        /// The shot of the texture shown (debug builds, for the tour).
+        #[cfg(debug_assertions)]
+        pub texture_of: RefCell<Option<ThumbKey>>,
+    }
+
+    #[cfg(debug_assertions)]
+    impl Drop for Tile {
+        fn drop(&mut self) {
+            LIVE.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// A widget the tile draws: no part of what a screen reader gets, as
@@ -94,6 +164,8 @@ mod imp {
 
     impl Default for Tile {
         fn default() -> Self {
+            #[cfg(debug_assertions)]
+            LIVE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Self {
                 overlay: drawn(),
                 picture: drawn(),
@@ -110,6 +182,10 @@ mod imp {
                 bounds: Cell::default(),
                 on_bounds_changed: RefCell::default(),
                 scale_watch: RefCell::default(),
+                #[cfg(debug_assertions)]
+                accessible: RefCell::default(),
+                #[cfg(debug_assertions)]
+                texture_of: RefCell::default(),
             }
         }
     }
@@ -208,12 +284,9 @@ mod imp {
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
             match orientation {
                 gtk::Orientation::Horizontal => (0, NATURAL_WIDTH, -1, -1),
-                // Without a width: none at the narrowest, 3:2 of the
-                // natural width.
-                _ if for_size <= 0 => (0, NATURAL_WIDTH * 2 / 3, -1, -1),
                 _ => {
-                    let height = for_size * 2 / 3;
-                    (height, height, -1, -1)
+                    let (min, natural) = content_height(for_size);
+                    (min, natural, -1, -1)
                 }
             }
         }
@@ -269,6 +342,8 @@ impl Tile {
         imp.has_texture.set(false);
         imp.texture_bounds.set(None);
         imp.picture.set_paintable(gdk::Paintable::NONE);
+        #[cfg(debug_assertions)]
+        imp.texture_of.replace(None);
         imp.icon.set_icon_name(Some(if content.video {
             "video-x-generic-symbolic"
         } else {
@@ -289,9 +364,11 @@ impl Tile {
             .set_label(content.badge.as_deref().unwrap_or_default());
         self.set_tooltip_text(Some(&content.tooltip));
         self.update_property(&[gtk::accessible::Property::Label(&content.accessible)]);
+        #[cfg(debug_assertions)]
+        imp.accessible.replace(content.accessible);
     }
 
-    /// Back to empty, when the list lets go of the tile.
+    /// Back to empty, when its row gives the tile back to the pool.
     pub fn clear(&self) {
         let imp = self.imp();
         imp.shot.set(None);
@@ -299,6 +376,8 @@ impl Tile {
         imp.has_texture.set(false);
         imp.texture_bounds.set(None);
         imp.picture.set_paintable(gdk::Paintable::NONE);
+        #[cfg(debug_assertions)]
+        imp.texture_of.replace(None);
     }
 
     /// The number of the shot shown, in its source.
@@ -359,6 +438,40 @@ impl Tile {
         imp.icon.set_visible(false);
         imp.has_texture.set(true);
         imp.texture_bounds.set(Some(bounds));
+        #[cfg(debug_assertions)]
+        imp.texture_of.replace(imp.key.borrow().clone());
+    }
+
+    /// What the tile shows, but its picture (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn shown(&self) -> TileShown {
+        let imp = self.imp();
+        let label = |shown: bool, label: &gtk::Label| shown.then(|| label.label().to_string());
+        TileShown {
+            shot: imp.shot.get(),
+            key: imp.key.borrow().clone(),
+            icon: imp.icon.icon_name().map(|n| n.to_string()),
+            time: label(imp.time_box.is_visible(), &imp.time),
+            time_tooltip: imp.time_box.tooltip_text().map(|t| t.to_string()),
+            badge: label(imp.badge_box.is_visible(), &imp.badge),
+            tooltip: self.tooltip_text().map(|t| t.to_string()),
+            accessible: imp.accessible.borrow().clone(),
+            selected: imp.check.is_active(),
+            opacity: format!("{:.2} {:.2}", imp.picture.opacity(), imp.icon.opacity()),
+        }
+    }
+
+    /// The picture is of the tile's shot, or the icon shows (debug builds,
+    /// for the tour).
+    #[cfg(debug_assertions)]
+    pub fn picture_fits(&self) -> bool {
+        let imp = self.imp();
+        let texture = imp.texture_of.borrow();
+        let own = texture.is_none() || *texture == *imp.key.borrow();
+        let shown = imp.picture.paintable().is_some();
+        own && shown == texture.is_some()
+            && shown == imp.has_texture.get()
+            && shown != imp.icon.is_visible()
     }
 
     /// No thumbnail can be made: the icon stays.
