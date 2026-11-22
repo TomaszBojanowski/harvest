@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The tour of the window (src/ui/window/tour.rs, debug builds) on an
-# invisible X server, one for every run: with the test card of tests/fixtures/karta, which is
-# also added as a folder, with no source at all, and with a large card made
-# of copies of the test card, alone, which the tour scrolls through; at 1200
-# and 360 px, in English and in Polish. Fails when a check of the tour fails (also when
+# invisible X server, one for every run, three runs at a time: with the
+# test card of tests/fixtures/karta, which is also added as a folder, with
+# no source at all, and with a large card made of copies of the test card,
+# alone, which the tour scrolls through; at 1200 and 360 px, in English and
+# in Polish. Fails when a check of the tour fails (also when
 # something expected is missing, or something that can be clicked has no
 # expectation), when the app does not finish the tour, or when GTK or GLib
 # print any warning or error.
@@ -53,25 +54,35 @@ unshare --user --map-root-user --mount true 2> /dev/null || skip "no user namesp
 [ -d /run/media ] || skip "no /run/media"
 
 work=$(mktemp -d)
-xvfb=
-trap '[ -z "$xvfb" ] || kill "$xvfb"; rm -rf "$work"' EXIT
-# Xvfb writes the number of its display once it takes connections. Its
-# pointer rests in the middle of the screen, outside the window at the top
-# left: under a pointer at rest a tooltip would show while the tour scrolls
-# the list, and GDK on X11 warns when a tooltip and the window are drawn in
-# the same frame.
-Xvfb -displayfd 3 -screen 0 3840x2400x24 -nolisten tcp 3> "$work/display" 2> "$work/xvfb.log" &
-xvfb=$!
-for _ in $(seq 100); do
-    [ -s "$work/display" ] && break
-    sleep 0.1
-done
-if ! [ -s "$work/display" ]; then
-    echo "Xvfb did not start:"
-    cat "$work/xvfb.log"
-    exit 1
-fi
-display=:$(cat "$work/display")
+# shellcheck disable=SC2154 # set in the trap
+trap 'for x in "$work"/*.xvfb; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work"' EXIT
+
+# xvfb_start NAME: an invisible X server of its own for the run NAME, in
+# $display. Xvfb writes the number of its display once it takes
+# connections. Its pointer rests in the middle of the screen, outside the
+# window at the top left: under a pointer at rest a tooltip would show while
+# the tour scrolls the list, and GDK on X11 warns when a tooltip and the
+# window are drawn in the same frame.
+xvfb_start() {
+    Xvfb -displayfd 3 -screen 0 3840x2400x24 -nolisten tcp 3> "$work/$1.display" \
+        2> "$work/$1.xvfb-log" &
+    echo $! > "$work/$1.xvfb"
+    for _ in $(seq 100); do
+        [ -s "$work/$1.display" ] && break
+        sleep 0.1
+    done
+    if ! [ -s "$work/$1.display" ]; then
+        echo "Xvfb did not start:"
+        cat "$work/$1.xvfb-log"
+        return 1
+    fi
+    display=:$(cat "$work/$1.display")
+}
+
+xvfb_stop() {
+    kill "$(cat "$work/$1.xvfb")" 2> /dev/null || true
+    rm -f "$work/$1.xvfb"
+}
 printf '%s\n' \
     '<busconfig>' \
     '  <type>session</type>' \
@@ -231,6 +242,11 @@ tour() {
     # and adds the buttons to minimize and maximize.
     printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
         'gtk-decoration-layout=:close' > "$home/config/gtk-4.0/settings.ini"
+    if ! xvfb_start "$name"; then
+        echo "== $name FAILED: no X server"
+        : > "$work/$name.failed"
+        return
+    fi
     status=0
     run=$binary
     if [ -n "$debugger" ]; then
@@ -256,6 +272,7 @@ tour() {
         "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \
         timeout "$limit" $run > "$home/log" 2>&1 || status=$?
+    xvfb_stop "$name"
     echo "== $name"
     cat "$home/log"
     if grep -q '^harvest: the app crashed$' "$home/log"; then
@@ -286,29 +303,44 @@ tour() {
         # The step that failed is the one after the last printed.
         last=$(grep '^harvest: tour' "$home/log" | tail -n 1)
         echo "== $name FAILED:$problems last step of the tour: ${last:-none}"
-        failed=1
+        : > "$work/$name.failed"
     fi
+}
+
+# lane RUN...: the runs one after another, each "SOURCES LANGUAGE LOCALE
+# SIZE"; its output goes to $work/lane-N.out.
+lane() {
+    for run in "$@"; do
+        # shellcheck disable=SC2086 # four words
+        tour $run
+    done
 }
 
 if [ -n "${HARVEST_TOUR_STRESS:-}" ]; then
     # shellcheck disable=SC2086 # three words
     tour stress ${HARVEST_TOUR_STRESS_AS:-en C.UTF-8 1210x800}
+    ls "$work"/*.failed > /dev/null 2>&1 && failed=1
     exit $failed
 fi
 
 # The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
-# the shadow of the window adds 10 px.
-tour card en C.UTF-8 1210x800
-tour card en C.UTF-8 370x650
-tour none en C.UTF-8 1210x800
-tour large en C.UTF-8 1210x800
-tour large en C.UTF-8 370x650
+# the shadow of the window adds 10 px. Three lanes of runs that take about
+# as long: the large card at 360 px; the large card at 1200 px and the runs
+# without a source; the test card.
+polish=
 if locale -a | grep -qx 'pl_PL.utf8'; then
-    tour card pl pl_PL.UTF-8 1210x800
-    tour card pl pl_PL.UTF-8 370x650
-    tour none pl pl_PL.UTF-8 370x650
+    polish=1
 else
     echo "== no Polish locale (pl_PL.UTF-8): the tour runs in English only"
     [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && failed=1
 fi
+lane "large en C.UTF-8 370x650" > "$work/lane-1.out" 2>&1 &
+lane "large en C.UTF-8 1210x800" "none en C.UTF-8 1210x800" \
+    ${polish:+"none pl pl_PL.UTF-8 370x650"} > "$work/lane-2.out" 2>&1 &
+lane "card en C.UTF-8 1210x800" "card en C.UTF-8 370x650" \
+    ${polish:+"card pl pl_PL.UTF-8 1210x800"} ${polish:+"card pl pl_PL.UTF-8 370x650"} \
+    > "$work/lane-3.out" 2>&1 &
+wait
+cat "$work/lane-1.out" "$work/lane-2.out" "$work/lane-3.out"
+ls "$work"/*.failed > /dev/null 2>&1 && failed=1
 exit $failed
