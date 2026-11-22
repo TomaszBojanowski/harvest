@@ -309,6 +309,7 @@ Miniatury HEIC: do rozstrzygnięcia przed M6.
 - Nowa opcja, klucz ustawień, parametr albo abstrakcja dopiero przy drugim użyciu. Test `options`: każdy klucz schematu jest czytany, każda cecha Cargo i każda akcja są używane.
 - Każdy nowy test raz nie przechodzi na zepsutym kodzie; wiadomość commita mówi jak („Fails without the change:”).
 - Przejście przez aplikację (`tour`, tylko build debug, na niewidocznym ekranie) klika każdy klikalny element; klikalny element bez oczekiwania albo brak oczekiwanego elementu to błąd testu. Ostrzeżenie albo błąd GTK lub GLib w testach to błąd.
+- Przed zamknięciem kamienia milowego przechodzi test obciążeniowy usuwania źródła w trakcie robienia miniatur.
 - Żaden test nie pomija się po cichu: `meson test` ustawia `HARVEST_TESTS_STRICT=1`, wtedy brak narzędzia albo biblioteki to błąd.
 - Tłumaczenia kompletne, bez wpisów fuzzy i przestarzałych (`translations`); każdy tekst z kodu trafia do szablonu tłumaczeń (`gettext-extract`).
 - Zasoby bez sierot, bez własnego arkusza stylów, tylko klasy GTK i libadwaita, bez kolorów w kodzie (`resources`).
