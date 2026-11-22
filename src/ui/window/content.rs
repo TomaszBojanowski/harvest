@@ -63,6 +63,7 @@ impl HarvestWindow {
         let cache = glib::user_cache_dir()
             .join(config::APP_ID)
             .join("thumbnails");
+        crate::thumbs::remove_unused_in_background(&cache);
         let loader = ThumbnailLoader::new(&cache);
         loader.set_viewport(&imp.list_scroll);
         self.setup_shot_list(&loader);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/thumbs/mod.rs (e79beaa), adapted: previews of RW2 files and videos, cover instead of fit.
+// From Kadr: src/thumbs/mod.rs (e79beaa), adapted: previews of RW2 files and videos, cover instead of fit, a thumbnail taken from the cache marked as used for its cleaning.
 
 //! Thumbnails, from Kadr: generation, a disk cache and a pool of threads.
 //! Returns pixels; turning them into textures is the job of the window.
@@ -9,12 +9,15 @@
 //! preview Exiv2 finds in another RAW; a JPEG without one is decoded at a
 //! reduced DCT scale. A video's is its first frame, through GStreamer
 //! (PLAN.md 4.2). They are cached in `~/.cache` by path, size and mtime, so
-//! a card inserted again shows at once.
+//! a card inserted again shows at once; those unused for 30 days go
+//! (`age`).
 
+mod age;
 mod lru;
 mod pool;
 mod video;
 
+pub use age::remove_unused_in_background;
 pub use lru::ByteLru;
 pub use pool::{ThumbJob, ThumbPool};
 
@@ -157,7 +160,12 @@ pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, 
     let cached = cache_path(cache_root, key);
     if let Ok(data) = fs::read(&cached) {
         match image::load_from_memory_with_format(&data, ImageFormat::Jpeg) {
-            Ok(img) => return Ok(into_thumbnail(img)),
+            Ok(img) => {
+                if let Err(e) = age::mark_used(&cached, std::time::SystemTime::now()) {
+                    eprintln!("harvest: cannot mark {} as used: {e}", cached.display());
+                }
+                return Ok(into_thumbnail(img));
+            }
             Err(e) => eprintln!("harvest: damaged thumbnail {}: {e}", cached.display()),
         }
     }
@@ -481,5 +489,19 @@ mod tests {
             load_or_generate(&cache, &key_for(&path)),
             Err(ThumbError::FailedBefore)
         ));
+    }
+    #[test]
+    fn a_thumbnail_taken_from_the_cache_counts_as_used() {
+        let dir = TestDir::new();
+        let path = dir.write("P1.JPG", &camera_jpeg(1));
+        let cache = dir.path().join("cache");
+        let key = key_for(&path);
+        load_or_generate(&cache, &key).unwrap();
+        let cached = cache_path(&cache, &key);
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 86_400);
+        File::open(&cached).unwrap().set_modified(long_ago).unwrap();
+        load_or_generate(&cache, &key).unwrap();
+        let modified = fs::metadata(&cached).unwrap().modified().unwrap();
+        assert!(modified > long_ago, "the use is not written");
     }
 }
