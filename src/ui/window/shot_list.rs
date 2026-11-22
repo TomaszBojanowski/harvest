@@ -382,7 +382,7 @@ impl HarvestWindow {
 
 /// The header of session `session` under `root`, while it is bound: the
 /// header that holds its check box.
-fn session_header(root: &gtk::Widget, session: usize) -> Option<gtk::Widget> {
+pub(super) fn session_header(root: &gtk::Widget, session: usize) -> Option<gtk::Widget> {
     let target = u32::try_from(session).ok()?;
     let mut child = root.first_child();
     while let Some(widget) = child {

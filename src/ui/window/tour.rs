@@ -39,6 +39,7 @@ use super::HarvestWindow;
 use super::content::tile_content;
 use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
+use super::shot_list::session_header;
 use super::sidebar::{choose_destination_title, choose_folder_title};
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -532,6 +533,7 @@ impl Tour {
         };
         let shown = until(10_000, || !self.ordered_tiles().is_empty()).await;
         self.check(shown, "the large card shows tiles");
+        self.first_header().await;
         // Every third shot cleared: tiles from the pool change their state.
         let n = list.shots().len();
         let cleared: Vec<usize> = (0..n).step_by(3).collect();
@@ -591,6 +593,47 @@ impl Tour {
         adjustment_to_top(&self.imp().list_scroll.vadjustment());
         next_frame(&self.window).await;
         pause(SETTLE).await;
+    }
+
+    /// The header of the first session is at the top of the list, nothing
+    /// of it hidden above, when the list shows, and when its rows are made
+    /// again for another width of the window, and back. The empty row
+    /// before it may leave a gap of a few pixels.
+    async fn first_header(&self) {
+        let at_top = |when: &str| {
+            let imp = self.imp();
+            let top = session_header(imp.shot_list.upcast_ref(), 0)
+                .and_then(|h| h.compute_bounds(&*imp.shot_list))
+                .map(|b| b.y());
+            self.check(
+                top.is_some_and(|y| (0.0..8.0).contains(&y)),
+                &format!("the header of the first session is at the top {when}: {top:?}"),
+            );
+        };
+        at_top("when the list shows");
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        let (width, height) = (self.window.width(), self.window.height());
+        let columns = list.columns();
+        // Another number of tiles a row: wider in a narrow window, narrow
+        // from a wide one.
+        let other = if self.imp().split_view.is_collapsed() {
+            500
+        } else {
+            600
+        };
+        for (w, again) in [(other, false), (width, true)] {
+            self.window.set_default_size(w, height);
+            let made = until(5_000, || (list.columns() == columns) == again).await;
+            next_frame(&self.window).await;
+            pause(SETTLE).await;
+            self.check(
+                made,
+                &format!("{w} px wide, the rows have {} tiles", list.columns()),
+            );
+            at_top(&format!("after the rows are made again, {w} px wide"));
+        }
     }
 
     /// Scrolls the list from one end to the other, 0.4 of a page a frame,
