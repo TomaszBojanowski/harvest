@@ -17,7 +17,7 @@ Sześć ekranów w jasnym motywie (jeden w ciemnym), 1200×800 px. Pliki `.html`
 | Etykieta „MP4 · 0:42” w prawym górnym rogu filmów | `GtkLabel` z klasą `.caption` w `GtkBox` z klasą `.osd` | jak podpis z godziną |
 | Wyszarzona grupa „Już zaimportowane” z zieloną plakietką | kafelki z przygaszonym obrazem przez właściwość `opacity` widżetu (bez CSS), plakietka to `GtkLabel` z klasą `.success` w nagłówku grupy | |
 | Kafelek „+85 więcej” | nie jest osobnym widżetem — w kodzie lista pokazuje wszystkie zdjęcia; kafelek na makiecie to skrót rysunkowy | |
-| Dolny pasek: „Zaznaczono 141 plików · 16,1 GB · na dysku 718 GB wolne”, przycisk „Importuj 141 plików” | `GtkActionBar` wewnątrz `AdwToolbarView` (bottom), widoczny przy ujęciach źródła; tekst liczy pliki zaznaczonych ujęć (D29) i zmienia się na żywo; przyciski „Zaznacz wszystko” i „Odznacz wszystko” (D30); przycisk „Importuj” z klasami `.suggested-action .pill` | „Importuj” dopiero w M2 (D25); dochodzą „Zaznacz wszystko” i „Odznacz wszystko” (D30). Przy 360 px przyciski pod tekstem, po połowie szerokości |
+| Dolny pasek: „Zaznaczono 141 plików · 16,1 GB · na dysku 718 GB wolne”, przycisk „Importuj 141 plików” | `GtkActionBar` wewnątrz `AdwToolbarView` (bottom), widoczny przy ujęciach źródła; tekst liczy pliki zaznaczonych ujęć (D29) i zmienia się na żywo; przyciski „Zaznacz wszystko” i „Odznacz wszystko” (D30); przycisk „Importuj” z klasami `.suggested-action .pill` | „Importuj” dopiero w M2 (D25); dochodzą „Zaznacz wszystko” i „Odznacz wszystko” (D30). W oknie do 600 sp te same przyciski z ikonami `checkbox-checked-symbolic` i `checkbox-symbolic`, z podpowiedzią i nazwą dla czytnika ekranu, obok tekstu: etykieta przycisku się nie zawija |
 
 ## 02 — Panel importu (`02-panel-importu`)
 

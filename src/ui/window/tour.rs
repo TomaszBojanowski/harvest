@@ -401,6 +401,37 @@ impl Tour {
             matches(),
             &format!("the bar counts the files: {}", self.window.bar_label()),
         );
+        // A narrow window shows the buttons with icons, named as the buttons
+        // with labels are; a wide one those with labels, which do not wrap.
+        let narrow = self.window.width() < 600;
+        for (target, action) in [
+            (Target::SelectAll, "win.select-all"),
+            (Target::SelectNone, "win.select-none"),
+        ] {
+            let Some(shown) = button(target.clone()).and_downcast::<gtk::Button>() else {
+                continue;
+            };
+            let label = all_buttons(imp.selection_bar.upcast_ref(), action)
+                .iter()
+                .find_map(|b| b.child().and_downcast::<gtk::Label>())
+                .map(|l| (l.label().to_string(), l.wraps()));
+            let ok = if narrow {
+                shown.icon_name().is_some()
+                    && shown.tooltip_text().map(|t| t.to_string())
+                        == label.as_ref().map(|l| l.0.clone())
+            } else {
+                shown.icon_name().is_none() && label.as_ref().is_some_and(|l| !l.1)
+            };
+            self.check(
+                ok,
+                &format!(
+                    "{target:?} in a {} window: icon {:?}, tooltip {:?}, label {label:?}",
+                    if narrow { "narrow" } else { "wide" },
+                    shown.icon_name(),
+                    shown.tooltip_text()
+                ),
+            );
+        }
         if let Some(none) = button(Target::SelectNone) {
             none.activate();
             let cleared = until(2_000, || self.selected() == ".".repeat(SHOTS)).await;
@@ -1431,6 +1462,22 @@ fn texts(widget: &gtk::Widget) -> Vec<String> {
     while let Some(current) = child {
         found.extend(texts(&current));
         child = current.next_sibling();
+    }
+    found
+}
+
+/// The buttons under `root` with the action `action`, shown or not.
+fn all_buttons(root: &gtk::Widget, action: &str) -> Vec<gtk::Button> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(button) = widget.downcast_ref::<gtk::Button>()
+            && button.action_name().as_deref() == Some(action)
+        {
+            found.push(button.clone());
+        }
+        found.extend(all_buttons(&widget, action));
+        child = widget.next_sibling();
     }
     found
 }
