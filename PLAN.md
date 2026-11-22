@@ -230,10 +230,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1 kroki 1–4; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno (§8); decyzje w `docs/DECYZJE.md`.
-- **W toku:** M1 krok 5 — sesje, zaznaczanie, klawiatura, pasek zaznaczenia i wolnego miejsca.
-- **Następne:** czyszczenie pamięci podręcznej miniatur nieużywanych od 30 dni.
-- **Później:** M2–M7.
+- **Zrobione:** M1 (kroki 1–5), w tym zaznaczanie przeciąganiem (D30) i lista z kafelkami tylko dla rzędów na ekranie (D31); ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno i testem obciążeniowym (§8); decyzje w `docs/DECYZJE.md`.
+- **W toku:** porządki po M1 — format godziny, pasek w wąskim oknie.
+- **Następne:** M2 — silnik kopiowania, najpierw projekt.
+- **Później:** M3–M7.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
