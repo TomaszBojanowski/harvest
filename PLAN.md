@@ -85,13 +85,14 @@ Dwa mechanizmy, oba w wersji 1:
 
 ### 4.5. Silnik kopiowania z weryfikacją
 Dla każdego pliku:
-1. **Jeden odczyt karty**: te same bajty idą do sumy SHA-1 i do `plik.part` w katalogu docelowym, potem `fsync`. Bez drugiego odczytu źródła (D33).
+1. **Jeden odczyt karty**: te same bajty idą do sumy SHA-1 i do `plik.part` w katalogu docelowym, potem `fsync`. Bez drugiego odczytu źródła, z jednym wyjątkiem opisanym niżej (D33).
 2. **Odczyt kopii z dysku** z pominięciem pamięci podręcznej (`posix_fadvise(DONTNEED)`), suma SHA-1, porównanie z sumą z odczytu karty.
 3. Zgodne → odtworzenie czasu modyfikacji z karty, `fsync`, `rename` bez nadpisywania, `fsync` tego samego otwartego pliku i katalogu; dopiero potem stan `verified`. Na FAT32 sam `fsync` katalogu po zmianie nazwy zostawiał plik 0 B (D39).
 4. Niezgodne → jedna ponowna próba całego pliku; dalej niezgodne → błąd pliku, `.part` usunięty, wpis w dzienniku.
 
 Oraz:
 - **Kontrola wolnego miejsca przed pierwszym odczytem** — import się nie zaczyna, jeśli zaznaczenie się nie zmieści. Zapas: większa z wartości 1% rozmiaru importu (nie dysku) i 100 MB (D36).
+- **Plik o tej samej nazwie i rozmiarze w miejscu docelowym** (wyjątek od jednego odczytu, D33): karta jest czytana tylko do sumy, bez `.part`, i porównana z sumą istniejącego pliku z odczytu (D37). Zgodne: duplikat, nic nie jest zapisywane. Niezgodne: drugi odczyt pliku z karty i zwykła kopia pod nazwą z przyrostkiem. Ponowny import karty, która już jest na dysku, nie zapisuje jej zawartości do plików tymczasowych.
 - **Nigdy nie nadpisuje** (D39): `renameat2(RENAME_NOREPLACE)`; gdy system plików celu tego nie obsługuje, `link()` ze sprawdzeniem liczby dowiązań i usunięcie `.part` (ścieżka sprawdzona testem ze wstrzykniętym błędem, nie na prawdziwym NFS ani SMB); gdy nie działa też `link()`, jasny błąd przed startem, nigdy zwykły `rename`. Rozstrzyga próba na własnych plikach w katalogu docelowym.
 - **Ograniczenia systemu plików celu** (D39): pliki ponad limit FAT32 dają błąd przed startem, który wymienia je z nazwy. Gdy `fsync` katalogu nie jest obsługiwany, `syncfs`. Czas modyfikacji porównywany z dokładnością systemu plików (FAT 2 s, exFAT 10 ms).
 - **Alarm o plikach 0-bajtowych** na karcie (zwykle objaw uszkodzonej karty) — ostrzeżenie przed startem.
