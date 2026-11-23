@@ -590,4 +590,6 @@ pub fn outcome_of(
 }
 
 #[cfg(test)]
+mod card_test;
+#[cfg(test)]
 mod tests;

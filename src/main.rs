@@ -16,6 +16,7 @@ mod scan;
 mod selection;
 mod sessions;
 mod shots;
+mod source_file;
 mod sources;
 #[cfg(test)]
 mod test_env;

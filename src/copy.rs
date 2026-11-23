@@ -30,7 +30,7 @@ mod sys;
 use std::fmt;
 use std::fs::{self, File, FileTimes, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -43,15 +43,7 @@ pub const CHUNK: usize = 4 * 1024 * 1024;
 /// tests override single ones to make them fail.
 pub trait Fs: Sync {
     fn open_source(&self, path: &Path) -> io::Result<File> {
-        let without_atime = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOATIME)
-            .open(path);
-        match without_atime {
-            // Only the owner of a file may ask for this.
-            Err(e) if e.raw_os_error() == Some(libc::EPERM) => File::open(path),
-            other => other,
-        }
+        crate::source_file::open(path)
     }
 
     fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {

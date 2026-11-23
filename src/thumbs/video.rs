@@ -2,8 +2,11 @@
 
 //! The first frame of a video, through GStreamer: a `playbin` without
 //! sound, paused on its first frame, which `convert-sample` hands over as
-//! RGBA at the width of a thumbnail (as Totem's thumbnailer does).
+//! RGBA at the width of a thumbnail (as Totem's thumbnailer does). It reads
+//! a descriptor of ours through `fd://`, as a `file://` would open the file
+//! in a way that updates its time of access (`crate::source_file`).
 
+use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -29,7 +32,9 @@ fn video_error(e: impl std::fmt::Display) -> ThumbError {
 
 pub fn first_frame(path: &Path) -> Result<DynamicImage, ThumbError> {
     init()?;
-    let uri = gst::glib::filename_to_uri(path, None).map_err(video_error)?;
+    // Stays open until the pipeline has stopped, below.
+    let file = crate::source_file::open(path)?;
+    let uri = format!("fd://{}", file.as_raw_fd());
     let playbin = gst::ElementFactory::make("playbin")
         .property("uri", uri.as_str())
         .property(
@@ -44,6 +49,7 @@ pub fn first_frame(path: &Path) -> Result<DynamicImage, ThumbError> {
     playbin.set_property_from_str("flags", "video");
     let frame = paused_frame(&playbin);
     let _ = playbin.set_state(gst::State::Null);
+    drop(file);
     frame
 }
 

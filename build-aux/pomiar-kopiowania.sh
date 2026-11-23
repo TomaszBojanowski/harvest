@@ -13,7 +13,7 @@
 # much of the card to use.
 #
 # The card is only read, without touching its times of access, and its list
-# of files is compared before and after. The copies go to a temporary
+# of files with both times is compared before and after. The copies go to a temporary
 # folder under ~/.cache/harvest/robocze, removed at the end. The result also
 # goes to ~/.cache/harvest/raporty.
 set -eu
@@ -103,7 +103,7 @@ for line in sys.stdin:
     unshare -Urm "$0" --ramfs "$bin" "$work"
     if [ -n "$card" ]; then
         echo "karta: $card ($(findmnt -n -o FSTYPE -T "$card"), $(findmnt -n -o SOURCE -T "$card"))"
-        before=$(find "$card/DCIM" -type f -printf '%P %s %T@\n' | sort)
+        before=$(find "$card/DCIM" -type f -printf '%P %s %T@ %A@\n' | sort)
         for chunk in 1 4 8; do
             result=$(measure read "$card/DCIM" - "$chunk" "$limit")
             [ -n "$result" ] || {
@@ -129,9 +129,9 @@ for line in sys.stdin:
                 printf "   %s MiB: %.1f%% szybkości samego odczytu (cel: co najmniej 90%%): %s\n",
                     n, 100 * c / a, (c >= 0.9 * a) ? "TAK" : "NIE" }'
         done
-        after=$(find "$card/DCIM" -type f -printf '%P %s %T@\n' | sort)
+        after=$(find "$card/DCIM" -type f -printf '%P %s %T@ %A@\n' | sort)
         if [ "$before" = "$after" ]; then
-            echo "lista plików karty (nazwy, rozmiary, czasy) bez zmian"
+            echo "lista plików karty (nazwy, rozmiary, czasy modyfikacji i dostępu) bez zmian"
         else
             echo "UWAGA: lista plików karty się zmieniła"
         fi

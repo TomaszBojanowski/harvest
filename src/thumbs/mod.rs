@@ -35,7 +35,7 @@ use sha2::{Digest, Sha256};
 use turbojpeg::{Decompressor, PixelFormat, ScalingFactor};
 
 use crate::jpeg;
-use crate::metadata::{self, Metadata};
+use crate::metadata;
 use crate::scan::{self, Kind};
 
 /// Longer side of a stored thumbnail, in pixels.
@@ -261,7 +261,7 @@ fn raw_source(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
 /// The largest JPEG preview Exiv2 finds, and the orientation of the photo:
 /// embedded previews are stored unrotated, like the raw data.
 fn exiv2_preview(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
-    let m = Metadata::open_path(path)?;
+    let m = metadata::open_whole(path)?;
     let best = m
         .previews()
         .into_iter()

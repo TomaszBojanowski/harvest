@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use gtk::glib;
 
 use crate::dates::LocalTime;
-use crate::{metadata, mp4};
+use crate::{metadata, mp4, source_file};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -216,13 +216,13 @@ struct Listing {
 /// files count as the files, links to folders are not followed.
 fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
     let mut listing = Listing::default();
-    let entries = fs::read_dir(root)?;
+    let entries = source_file::read_dir(root)?;
     let mut folders = vec![(root.to_path_buf(), 0, Some(entries))];
     while let Some((folder, depth, entries)) = folders.pop() {
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let entries = match entries.map_or_else(|| fs::read_dir(&folder), Ok) {
+        let entries = match entries.map_or_else(|| source_file::read_dir(&folder), Ok) {
             Ok(entries) => entries,
             Err(e) => {
                 listing.unreadable.push((folder, e.to_string()));
@@ -237,26 +237,19 @@ fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
                     continue;
                 }
             };
-            if entry.file_name().as_bytes().starts_with(b".") {
+            if entry.name.as_bytes().starts_with(b".") {
                 continue;
             }
-            let path = entry.path();
-            match entry.file_type() {
-                Ok(t) if t.is_dir() => {
-                    if depth < MAX_DEPTH {
-                        folders.push((path, depth + 1, None));
-                    } else {
-                        listing
-                            .unreadable
-                            .push((path, "too many folders inside each other".into()));
-                    }
-                    continue;
+            let path = entry.path;
+            if entry.is_dir {
+                if depth < MAX_DEPTH {
+                    folders.push((path, depth + 1, None));
+                } else {
+                    listing
+                        .unreadable
+                        .push((path, "too many folders inside each other".into()));
                 }
-                Ok(_) => {}
-                Err(e) => {
-                    listing.unreadable.push((path, e.to_string()));
-                    continue;
-                }
+                continue;
             }
             let meta = match fs::metadata(&path) {
                 Ok(meta) => meta,

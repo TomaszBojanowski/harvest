@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/metadata/ffi.rs (e79beaa), adapted: reading only.
+// From Kadr: src/metadata/ffi.rs (e79beaa), adapted: reading only, from memory.
 
 //! Raw declarations of the gexiv2 0.16 C API that Harvest uses, from the
 //! binding of Kadr: reading only, as a file from the card is never written
@@ -49,11 +49,6 @@ unsafe extern "C" {
     pub fn gexiv2_log_set_level(level: GExiv2LogLevel);
 
     pub fn gexiv2_metadata_new() -> *mut GExiv2Metadata;
-    pub fn gexiv2_metadata_open_path(
-        this: *mut GExiv2Metadata,
-        path: *const c_char,
-        error: *mut *mut GError,
-    ) -> gboolean;
     pub fn gexiv2_metadata_open_buf(
         this: *mut GExiv2Metadata,
         data: *const u8,

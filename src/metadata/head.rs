@@ -25,7 +25,7 @@ const MAX_SEGMENTS: usize = 64;
 /// read-ahead of a whole window per file is most of the time on a card.
 #[allow(unsafe_code, reason = "posix_fadvise has no safe wrapper in std")]
 pub fn open(path: &Path) -> io::Result<File> {
-    let file = File::open(path)?;
+    let file = crate::source_file::open(path)?;
     // SAFETY: a valid descriptor; the advice changes no data.
     unsafe {
         libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_RANDOM);

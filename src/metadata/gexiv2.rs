@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/metadata/gexiv2.rs (e79beaa), adapted: reading only.
+// From Kadr: src/metadata/gexiv2.rs (e79beaa), adapted: reading only, from memory.
 
 //! Safe wrapper over the gexiv2 functions declared in `ffi`, from the
 //! binding of Kadr.
@@ -12,8 +12,6 @@
 use std::ffi::{CStr, CString};
 use std::fmt;
 use std::os::raw::c_char;
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
 use std::ptr::{self, NonNull};
 use std::sync::OnceLock;
 
@@ -137,28 +135,14 @@ impl Metadata {
             .ok_or_else(|| Error("gexiv2_metadata_new failed".into()))
     }
 
-    /// Reads the metadata of the file at `path`. The file is opened for
-    /// reading only.
-    pub fn open_path(path: &Path) -> Result<Self, Error> {
-        let m = Self::new()?;
-        let c = CString::new(path.as_os_str().as_bytes())
-            .map_err(|_| Error(format!("NUL byte in {}", path.display())))?;
-        // SAFETY: `m` and `c` are alive for the call; the error location
-        // comes from `call`.
-        let ok = call(|e| unsafe { ffi::gexiv2_metadata_open_path(m.ptr(), c.as_ptr(), e) })?;
-        if ok == GFALSE {
-            return Err(Error(format!("cannot open {}", path.display())));
-        }
-        Ok(m)
-    }
-
-    /// Reads the metadata of an image in memory.
+    /// Reads the metadata of an image in memory, which must stay alive and
+    /// unchanged as long as previews are read from the result.
     pub fn open_buf(data: &[u8]) -> Result<Self, Error> {
         let m = Self::new()?;
         let len = std::os::raw::c_long::try_from(data.len())
             .map_err(|_| Error("buffer too large".into()))?;
-        // SAFETY: `data` is alive and `len` bytes long for the call; gexiv2
-        // copies what it keeps.
+        // SAFETY: `data` is alive and `len` bytes long for the call. Exiv2
+        // keeps a pointer to it for previews, as this function says.
         let ok =
             call(|e| unsafe { ffi::gexiv2_metadata_open_buf(m.ptr(), data.as_ptr(), len, e) })?;
         if ok == GFALSE {

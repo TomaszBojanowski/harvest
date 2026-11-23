@@ -8,6 +8,8 @@ mod ffi;
 mod gexiv2;
 pub mod head;
 
+use std::io::Read;
+use std::ops::Deref;
 use std::path::Path;
 
 pub use gexiv2::{Error, Metadata, init};
@@ -41,10 +43,77 @@ pub fn photo_details(path: &Path) -> PhotoDetails {
     }
 }
 
+/// How much of another file is read first: its metadata is usually there.
+const FIRST_READ: u64 = 4 * 1024 * 1024;
+
+/// A larger file is not read into memory for its metadata.
+const LARGEST_READ: u64 = 1024 * 1024 * 1024;
+
+/// Metadata read from a file in memory. Exiv2 reads previews from the same
+/// bytes later, so they stay as long as it does.
+pub struct InMemory {
+    // Dropped before the bytes it points to.
+    metadata: Metadata,
+    _bytes: Vec<u8>,
+}
+
+impl Deref for InMemory {
+    type Target = Metadata;
+
+    fn deref(&self) -> &Metadata {
+        &self.metadata
+    }
+}
+
+/// The first `limit` bytes of the file at `path`, read by us: a library
+/// opening the path would update its time of access.
+fn read_source(path: &Path, limit: u64) -> Result<Vec<u8>, Error> {
+    let error = |e: std::io::Error| Error(format!("{}: {e}", path.display()));
+    let mut bytes = Vec::new();
+    crate::source_file::open(path)
+        .map_err(error)?
+        .take(limit)
+        .read_to_end(&mut bytes)
+        .map_err(error)?;
+    Ok(bytes)
+}
+
+/// The metadata of the whole file at `path`, with its previews.
+pub fn open_whole(path: &Path) -> Result<InMemory, Error> {
+    let bytes = read_source(path, LARGEST_READ)?;
+    Ok(InMemory {
+        metadata: Metadata::open_buf(&bytes)?,
+        _bytes: bytes,
+    })
+}
+
+/// The metadata of a file that is neither a JPEG nor an RW2: from its
+/// start, and from all of it when the date is not there.
+fn open_other(path: &Path) -> Option<InMemory> {
+    let bytes = read_source(path, FIRST_READ).ok()?;
+    let whole = (bytes.len() as u64) < FIRST_READ;
+    match Metadata::open_buf(&bytes) {
+        Ok(metadata)
+            if whole
+                || matches!(
+                    metadata.tag_string("Exif.Photo.DateTimeOriginal"),
+                    Ok(Some(_))
+                ) =>
+        {
+            Some(InMemory {
+                metadata,
+                _bytes: bytes,
+            })
+        }
+        _ if whole => None,
+        _ => open_whole(path).ok(),
+    }
+}
+
 /// The metadata of the file at `path`. From a JPEG or an RW2 only its
-/// metadata segments are read (see `head`); anything else, or a file those
-/// segments cannot be found in, is left to Exiv2.
-fn open(path: &Path) -> Option<Metadata> {
+/// metadata segments are read (see `head`); from anything else, or a file
+/// those segments cannot be found in, as much as Exiv2 needs.
+fn open(path: &Path) -> Option<InMemory> {
     let segments = (|| {
         let file = head::open(path)?;
         let len = file.metadata()?.len();
@@ -54,8 +123,11 @@ fn open(path: &Path) -> Option<Metadata> {
         }
     })();
     match segments {
-        Ok(Some(segments)) => Metadata::open_buf(&segments).ok(),
-        _ => Metadata::open_path(path).ok(),
+        Ok(Some(segments)) => Some(InMemory {
+            metadata: Metadata::open_buf(&segments).ok()?,
+            _bytes: segments,
+        }),
+        _ => open_other(path),
     }
 }
 
