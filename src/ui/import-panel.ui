@@ -165,6 +165,43 @@
                 </child>
                 <child>
                   <object class="AdwPreferencesGroup">
+                    <child>
+                      <object class="AdwExpanderRow" id="template_row">
+                        <property name="title" translatable="yes">Metadata Template</property>
+                        <property name="subtitle" translatable="yes">Written to an XMP sidecar next to each photo, which stays as it is</property>
+                        <property name="show-enable-switch">True</property>
+                        <property name="enable-expansion">False</property>
+                        <child>
+                          <object class="AdwEntryRow" id="template_author">
+                            <property name="title" translatable="yes">Author</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwEntryRow" id="template_rights">
+                            <property name="title" translatable="yes">Copyright</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwEntryRow" id="template_keywords">
+                            <property name="title" translatable="yes">Keywords, Separated by Commas</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwEntryRow" id="template_place">
+                            <property name="title" translatable="yes">Place</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwEntryRow" id="template_description">
+                            <property name="title" translatable="yes">Description, May Use {session}</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwPreferencesGroup">
                     <property name="description" translatable="yes">Every copy is verified with a checksum.</property>
                     <child>
                       <object class="GtkLabel" id="estimate_note">

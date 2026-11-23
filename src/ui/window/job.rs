@@ -190,6 +190,7 @@ impl HarvestWindow {
             digits: COUNTER_DIGITS,
             photos: gettext("Photos"),
             videos: gettext("Videos"),
+            template: panel.template(),
         };
         Some((request, label))
     }

@@ -150,7 +150,7 @@ impl fmt::Display for CopyError {
 
 impl std::error::Error for CopyError {}
 
-fn target_error(e: io::Error) -> CopyError {
+pub fn target_error(e: io::Error) -> CopyError {
     match e.raw_os_error() {
         Some(libc::ENOSPC | libc::EDQUOT) => CopyError::NoSpace,
         _ => CopyError::Target(e),
@@ -342,7 +342,7 @@ impl Part {
         fs.set_time(&self.file, source.mtime_ns)
             .map_err(target_error)?;
         fs.sync_part(&self.file).map_err(target_error)?;
-        self.take_name(fs, target)?;
+        take_name(fs, &self.file, &self.path, target)?;
         self.named = true;
         fs.sync_named(&self.file).map_err(target_error)?;
         if let Some(folder) = target.parent() {
@@ -356,33 +356,33 @@ impl Part {
         Ok((kept - i128::from(source.mtime_ns)).abs()
             < i128::from(sys::time_resolution_ns(&self.file)))
     }
+}
 
-    /// The rename that never replaces a file, or a hard link where the file
-    /// system does not have it.
-    fn take_name<F: Fs>(&self, fs: &F, target: &Path) -> Result<(), CopyError> {
-        let renamed = fs.rename_no_replace(&self.path, target);
-        match &renamed {
-            Ok(()) => return Ok(()),
-            Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {
-                return Err(CopyError::TargetExists);
-            }
-            Err(e) if !unsupported(e) => return Err(target_error(renamed.unwrap_err())),
-            Err(_) => {}
+/// Gives the open `file` at `from` the name `to`: the rename that never
+/// replaces a file, or a hard link where the file system does not have it.
+pub fn take_name<F: Fs>(fs: &F, file: &File, from: &Path, to: &Path) -> Result<(), CopyError> {
+    let renamed = fs.rename_no_replace(from, to);
+    match &renamed {
+        Ok(()) => return Ok(()),
+        Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {
+            return Err(CopyError::TargetExists);
         }
-        let linked = fs.hard_link(&self.path, target);
-        // Over NFS a link can report an error and still have happened: the
-        // count of links of the open file says.
-        let links = self.file.metadata().map_err(CopyError::Target)?.nlink();
-        match linked {
-            _ if links == 2 => {}
-            Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {
-                return Err(CopyError::TargetExists);
-            }
-            Err(e) => return Err(target_error(e)),
-            Ok(()) => return Err(CopyError::CannotKeepFiles),
-        }
-        fs::remove_file(&self.path).map_err(target_error)
+        Err(e) if !unsupported(e) => return Err(target_error(renamed.unwrap_err())),
+        Err(_) => {}
     }
+    let linked = fs.hard_link(from, to);
+    // Over NFS a link can report an error and still have happened: the
+    // count of links of the open file says.
+    let links = file.metadata().map_err(CopyError::Target)?.nlink();
+    match linked {
+        _ if links == 2 => {}
+        Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {
+            return Err(CopyError::TargetExists);
+        }
+        Err(e) => return Err(target_error(e)),
+        Ok(()) => return Err(CopyError::CannotKeepFiles),
+    }
+    fs::remove_file(from).map_err(target_error)
 }
 
 /// The nanoseconds of the time of modification.
@@ -398,7 +398,7 @@ impl MtimeNs for fs::Metadata {
 
 /// `fsync` of `folder`, or of its whole file system where a folder cannot
 /// be synced.
-fn sync_folder<F: Fs>(fs: &F, folder: &Path) -> io::Result<()> {
+pub fn sync_folder<F: Fs>(fs: &F, folder: &Path) -> io::Result<()> {
     let handle = File::open(folder)?;
     match fs.sync_folder(&handle) {
         Err(e) if unsupported(&e) => fs.sync_file_system(&handle),

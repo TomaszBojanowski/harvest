@@ -282,6 +282,11 @@ pub fn issue_text(issue: &str) -> String {
         // Translators: {reason} is an error of the system.
         return gettext("cannot read it from the card: {reason}").replace("{reason}", detail);
     }
+    if let Some(detail) = issue.strip_prefix("sidecar: ") {
+        // Translators: {reason} is an error. A sidecar is the XMP file next
+        // to a photo.
+        return gettext("cannot write the XMP sidecar: {reason}").replace("{reason}", detail);
+    }
     if let Some(detail) = issue.strip_prefix("target: ") {
         // Translators: {reason} is an error of the system.
         return gettext("cannot write the copy: {reason}").replace("{reason}", detail);

@@ -67,6 +67,7 @@ fn a_whole_pass_over_a_card() {
         digits: 4,
         photos: "Photos".to_owned(),
         videos: "Videos".to_owned(),
+        template: None,
     };
     let mut database = Database::open(&work.join("db/harvest.sqlite3")).unwrap();
     let checked = check(&RealFs, &request).unwrap();
@@ -171,6 +172,7 @@ fn a_card_pulled_out_and_put_back() {
         digits: 4,
         photos: "Photos".to_owned(),
         videos: "Videos".to_owned(),
+        template: None,
     };
     let mut database = Database::open(&work.join("db/harvest.sqlite3")).unwrap();
     let pulls = PullsTheCard {

@@ -106,6 +106,10 @@ enum Target {
     Preset,
     /// The field of the pattern.
     PatternEntry,
+    /// The metadata template and its fields.
+    Template,
+    /// A session name used lately.
+    RecentName,
     /// “Start Import”.
     StartImport,
     /// “Cancel After the Current File” on the screen of progress.
@@ -670,6 +674,12 @@ impl Tour {
         pause(SETTLE).await;
     }
 
+    /// The panel offers session names used lately.
+    fn has_recent_names(&self) -> bool {
+        let panel = self.window.import_panel();
+        !panel.imp().recent_names.borrow().is_empty()
+    }
+
     /// Opens the panel and starts an import with the preset `preset`.
     async fn start_import(&self, preset: &str) {
         self.activate("win.import");
@@ -741,10 +751,71 @@ impl Tour {
         );
     }
 
+    /// The photos of the first import have sidecars, and its video none.
+    fn check_sidecars(&self) {
+        let Some(files) = self
+            .window
+            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok().map(Some))
+        else {
+            self.check(false, "the database is there");
+            return;
+        };
+        let destination = self.window.destination();
+        let right = files.flatten().is_some_and(|files| {
+            files.iter().all(|f| {
+                let mut name = destination.join(&f.target_path).into_os_string();
+                name.push(".xmp");
+                std::path::Path::new(&name).exists() != f.target_path.ends_with(".MP4")
+            })
+        });
+        self.check(right, "the photos have XMP sidecars and the video none");
+    }
+
+    /// The name of a session comes back on a button that fills a field.
+    async fn recent_names(&self) {
+        self.activate("win.import");
+        until(2_000, || self.window.import_is_open()).await;
+        pause(SETTLE).await;
+        let found = self.survey("the panel with recent names", &self.import_targets());
+        let panel = self.window.import_panel();
+        let rows = panel.imp().session_rows.borrow().clone();
+        for row in &rows {
+            row.entry.set_text("");
+        }
+        match found.iter().find(|(t, _)| *t == Target::RecentName) {
+            Some((_, button)) => {
+                button.activate();
+                let filled = until(2_000, || {
+                    rows.first().is_some_and(|r| r.entry.text() == "Hel")
+                })
+                .await;
+                self.check(
+                    filled,
+                    "a recent name goes to the first session without a name",
+                );
+            }
+            None => self.check(false, "a recent session name is offered"),
+        }
+        for row in &rows {
+            row.entry.set_text("");
+        }
+        self.activate("win.close-import");
+        until(2_000, || !self.window.import_is_open()).await;
+        pause(SETTLE).await;
+    }
+
     /// An import from the panel: the screen of progress, the question when
     /// the window closes, the summary and the copies; the same again, which
     /// finds them all; and one stopped after the first file.
     async fn importing(&self) {
+        // The first import has a session name and a template of metadata.
+        let inner = self.window.import_panel().imp();
+        let first_name = inner.session_rows.borrow().first().map(|r| r.entry.clone());
+        if let Some(entry) = &first_name {
+            entry.set_text("Hel");
+        }
+        inner.template_row.set_enable_expansion(true);
+        inner.template_author.set_text("Anna");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("date").await;
         self.survey("the screen of progress", &self.import_targets());
@@ -784,7 +855,10 @@ impl Tour {
             &format!("the summary counts the files: {headline}"),
         );
         self.check_copies(5);
+        self.check_sidecars();
         self.leave_summary().await;
+        inner.template_row.set_enable_expansion(false);
+        self.recent_names().await;
 
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.start_import("date").await;
@@ -1317,11 +1391,18 @@ impl Tour {
     fn target(&self, widget: &gtk::Widget) -> Option<Target> {
         let imp = self.imp();
         let panel = self.window.import_panel();
+        let template = panel.imp().template_row.upcast_ref::<gtk::Widget>();
+        if widget == template || widget.is_ancestor(template) {
+            return Some(Target::Template);
+        }
+        if panel
+            .recent_list()
+            .is_some_and(|list| widget.is_ancestor(&list))
+        {
+            return Some(Target::RecentName);
+        }
         if let Some(row) = widget.downcast_ref::<adw::EntryRow>() {
-            return row.is_ancestor(panel).then(|| {
-                debug_assert!(*row == *panel.imp().pattern_row);
-                Target::PatternEntry
-            });
+            return row.is_ancestor(panel).then_some(Target::PatternEntry);
         }
         if widget.is_ancestor(&*panel.imp().presets) {
             return Some(Target::Preset);
@@ -1422,12 +1503,16 @@ impl Tour {
             }
             _ => {}
         }
+        if self.window.import_is_open() && self.has_recent_names() {
+            targets.push(Target::RecentName);
+        }
         if self.window.import_is_open() {
             targets.extend([
                 Target::ClosePanel,
                 Target::ChangeDestination,
                 Target::Preset,
                 Target::PatternEntry,
+                Target::Template,
                 Target::StartImport,
             ]);
         }

@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 5] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -62,6 +62,8 @@ const MIGRATIONS: [&str; 4] = [
     "ALTER TABLE imports ADD COLUMN read_bytes INTEGER;
     ALTER TABLE imports ADD COLUMN read_ms INTEGER;",
     "ALTER TABLE files ADD COLUMN source_changed INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE files ADD COLUMN session TEXT;
+    ALTER TABLE imports ADD COLUMN template TEXT;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -190,6 +192,8 @@ pub struct NewImport {
     pub source_path: String,
     pub destination: String,
     pub pattern: String,
+    /// The template of metadata, as `sidecar::Template::stored` gives it.
+    pub template: Option<String>,
 }
 
 /// A file of the plan of an import.
@@ -204,6 +208,8 @@ pub struct NewFile {
     pub camera: Option<String>,
     /// Relative to the destination.
     pub target_path: String,
+    /// The name of its session, if it has one.
+    pub session: Option<String>,
 }
 
 /// A file of an import as the database has it.
@@ -222,6 +228,7 @@ pub struct FileRecord {
     pub error: Option<String>,
     /// The file on the card is gone or differs from the plan (D40).
     pub source_changed: bool,
+    pub session: Option<String>,
 }
 
 /// An import left with files to copy.
@@ -286,8 +293,8 @@ impl Database {
         )?;
         transaction.execute(
             "INSERT INTO imports (started_at, source_kind, source_label, source_uuid,
-                source_path, destination, pattern, state)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'running')",
+                source_path, destination, pattern, template, state)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'running')",
             params![
                 import.started_at,
                 import.source_kind,
@@ -296,14 +303,15 @@ impl Database {
                 import.source_path,
                 import.destination,
                 import.pattern,
+                import.template,
             ],
         )?;
         let id = transaction.last_insert_rowid();
         {
             let mut insert = transaction.prepare(
                 "INSERT INTO files (import_id, position, shot, source_path, size, mtime_ns,
-                    taken, camera, target_path, state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending')",
+                    taken, camera, target_path, session, state)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending')",
             )?;
             for (position, file) in files(first.cast_unsigned()).iter().enumerate() {
                 insert.execute(params![
@@ -316,6 +324,7 @@ impl Database {
                     file.taken,
                     file.camera,
                     file.target_path,
+                    file.session,
                 ])?;
             }
         }
@@ -335,7 +344,7 @@ impl Database {
     pub fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
-                state, duplicate, error, source_changed
+                state, duplicate, error, source_changed, session
              FROM files WHERE import_id = ?1 ORDER BY position",
         )?;
         let rows = query.query_map([import], file_record)?;
@@ -457,6 +466,25 @@ impl Database {
         )
     }
 
+    /// The template of metadata of an import, as it was stored.
+    pub fn import_template(&self, import: i64) -> Result<Option<String>, DbError> {
+        Ok(self.connection.query_row(
+            "SELECT template FROM imports WHERE id = ?1",
+            [import],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// The session names used, the latest first.
+    pub fn recent_sessions(&self, limit: usize) -> Result<Vec<String>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT session FROM files WHERE session IS NOT NULL AND session <> ''
+             GROUP BY session ORDER BY max(import_id) DESC, max(id) DESC LIMIT ?1",
+        )?;
+        let names = query.query_map([limit as i64], |row| row.get(0))?;
+        Ok(names.collect::<Result<_, _>>()?)
+    }
+
     /// The latest import of this source with files left: a card by its
     /// UUID and label, a folder by its path. One still `running` was cut
     /// off by a crash.
@@ -569,6 +597,7 @@ fn file_record(row: &Row<'_>) -> rusqlite::Result<FileRecord> {
         duplicate: row.get(9)?,
         error: row.get(10)?,
         source_changed: row.get(11)?,
+        session: row.get(12)?,
     })
 }
 
@@ -617,6 +646,7 @@ mod tests {
             source_path: "/run/media/u/LUMIX".to_owned(),
             destination: "/home/u/Obrazy".to_owned(),
             pattern: "{date}/{counter}{ext}".to_owned(),
+            template: None,
         }
     }
 
@@ -629,6 +659,7 @@ mod tests {
             taken: Some("2026-10-25 09:05:12".to_owned()),
             camera: Some("DC-S5M2".to_owned()),
             target_path: format!("2026/{name}"),
+            session: None,
         }
     }
 
@@ -895,6 +926,24 @@ mod tests {
             Some(ImportState::Interrupted)
         );
         assert_eq!(database.import_state(id + 1).unwrap(), None);
+    }
+
+    #[test]
+    fn the_latest_session_names_come_first_once_each() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        assert!(database.recent_sessions(5).unwrap().is_empty());
+        let named = |name: &str| NewFile {
+            session: Some(name.to_owned()),
+            ..file(0, "a.JPG")
+        };
+        for session in ["Hel", "Gdynia", "Hel", ""] {
+            database
+                .plan_import(&import(), 0, |_| vec![named(session), file(1, "b.JPG")])
+                .unwrap();
+        }
+        assert_eq!(database.recent_sessions(5).unwrap(), ["Hel", "Gdynia"]);
+        assert_eq!(database.recent_sessions(1).unwrap(), ["Hel"]);
     }
 
     #[test]

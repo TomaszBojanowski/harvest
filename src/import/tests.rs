@@ -108,6 +108,7 @@ fn request(card: &Card, destination: &Path, pattern: &str) -> Request {
         digits: 4,
         photos: "Photos".to_owned(),
         videos: "Videos".to_owned(),
+        template: None,
     }
 }
 
@@ -678,6 +679,107 @@ impl Fs for BadSource {
 }
 
 #[test]
+fn a_photo_gets_a_sidecar_with_its_session_and_a_video_none() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let before = manifest(&card.root);
+    let destination = dir.path().join("out");
+    let mut request = request(&card, &destination, "{name}{ext}");
+    request.template = Some(Template {
+        author: "Anna".to_owned(),
+        description: "Sesja {session}".to_owned(),
+        ..Template::default()
+    });
+    let mut db = database(&dir);
+    let stop = AtomicBool::new(false);
+    let (_, outcome) = import(&RealFs, &mut db, &request, &stop);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(
+        tree(&destination),
+        [
+            "P1.JPG",
+            "P1.JPG.xmp",
+            "P1.RW2",
+            "P1.RW2.xmp",
+            "P2.JPG",
+            "P2.JPG.xmp",
+            "P3.MP4",
+        ]
+    );
+    let text = fs::read_to_string(destination.join("P2.JPG.xmp")).unwrap();
+    assert!(text.contains("Sesja Hel") && text.contains("Anna"));
+    // Before the read below, which has a time of access of its own.
+    assert_eq!(manifest(&card.root), before);
+    // The copies are the bytes of the card, the sidecars are beside them.
+    assert_eq!(
+        fs::read(destination.join("P2.JPG")).unwrap(),
+        fs::read(&card.files[2].path).unwrap()
+    );
+
+    // Importing again writes nothing, sidecars included.
+    let folders = folder_times(&destination);
+    let (_, again) = import(&RealFs, &mut db, &request, &stop);
+    assert_eq!(again.duplicates, 4);
+    assert_eq!(folder_times(&destination), folders);
+}
+
+#[test]
+fn a_sidecar_that_cannot_be_written_is_a_warning_and_the_copy_stays() {
+    struct NoSidecar;
+    impl Fs for NoSidecar {
+        fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+            if to.extension().is_some_and(|e| e == "xmp") {
+                return Err(errno(libc::EIO));
+            }
+            RealFs.rename_no_replace(from, to)
+        }
+    }
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let destination = dir.path().join("out");
+    let mut request = request(&card, &destination, "{name}{ext}");
+    request.template = Some(Template {
+        author: "Anna".to_owned(),
+        ..Template::default()
+    });
+    let mut db = database(&dir);
+    let (id, outcome) = import(&NoSidecar, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((outcome.verified, outcome.warnings), (1, 1));
+    assert!(!outcome.is_clean());
+    let issue = db.files(id).unwrap()[0].error.clone().unwrap();
+    assert!(issue.starts_with("sidecar: "), "{issue}");
+    assert_eq!(tree(&destination), ["P1.JPG"]);
+}
+
+#[test]
+fn a_resumed_import_keeps_its_template() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let destination = dir.path().join("out");
+    let mut request = request(&card, &destination, "{name}{ext}");
+    request.template = Some(Template {
+        author: "Anna".to_owned(),
+        ..Template::default()
+    });
+    let stop = AtomicBool::new(false);
+    let mut db = database(&dir);
+    let (_, first) = import(&StopsAfterFirst(&stop), &mut db, &request, &stop);
+    assert!(first.interrupted);
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    let sidecars = tree(&destination)
+        .iter()
+        .filter(|n| n.ends_with(".xmp"))
+        .count();
+    assert_eq!(sidecars, 8);
+}
+
+#[test]
 fn a_run_tells_how_each_file_goes() {
     let dir = TestDir::new();
     let card = card(&dir, &[("P0.JPG", 0), ("P1.JPG", 1000), ("P2.JPG", 2000)]);
@@ -1211,6 +1313,7 @@ fn measure() {
             digits: 4,
             photos: "Photos".to_owned(),
             videos: "Videos".to_owned(),
+            template: None,
         };
         let mut db = Database::open(&target.join("db/harvest.sqlite3")).unwrap();
         let checked = check(&RealFs, &request).unwrap();

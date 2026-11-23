@@ -17,6 +17,9 @@ use crate::import;
 use crate::sources;
 use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts, tokens_markup};
 
+/// How many session names the panel offers.
+const RECENT_NAMES: usize = 6;
+
 impl HarvestWindow {
     pub(super) fn setup_import(&self) {
         let imp = self.imp();
@@ -120,6 +123,10 @@ impl HarvestWindow {
             sessions,
             sample,
             speed: self.earlier_speed(),
+            recent_names: self
+                .with_database(|database| database.recent_sessions(RECENT_NAMES))
+                .and_then(Result::ok)
+                .unwrap_or_default(),
             empty_files: import::empty_files(
                 shots
                     .iter()

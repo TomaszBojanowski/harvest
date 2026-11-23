@@ -17,6 +17,7 @@ use crate::config;
 use crate::import::{space_needed, target_path};
 use crate::pattern::{self, COUNTER_DIGITS, Pattern, PatternError};
 use crate::scan::{Kind, MediaFile};
+use crate::sidecar::Template;
 
 /// The name of the toggle for a pattern that is not a preset.
 const CUSTOM: &str = "custom";
@@ -54,6 +55,8 @@ pub struct Facts {
     pub speed: Option<u64>,
     /// The selected files of 0 bytes.
     pub empty_files: Vec<String>,
+    /// The session names used lately, the latest first.
+    pub recent_names: Vec<String>,
 }
 
 /// The row of a session: its day and hours, and a field for its name.
@@ -87,6 +90,18 @@ mod imp {
         #[template_child]
         pub sessions_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
+        pub template_row: TemplateChild<adw::ExpanderRow>,
+        #[template_child]
+        pub template_author: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_rights: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_keywords: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_place: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_description: TemplateChild<adw::EntryRow>,
+        #[template_child]
         pub estimate_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub estimate_note: TemplateChild<gtk::Label>,
@@ -100,6 +115,12 @@ mod imp {
         pub session_rows: RefCell<Vec<SessionRow>>,
         /// The names given to sessions, by their keys.
         pub session_names: RefCell<HashMap<String, String>>,
+        /// The row with the recent session names, under the sessions.
+        pub recent_row: OnceCell<adw::PreferencesRow>,
+        pub recent_box: OnceCell<adw::WrapBox>,
+        /// The names on it, and whether it is in the group now.
+        pub recent_names: RefCell<Vec<String>>,
+        pub recent_shown: Cell<bool>,
         /// The field and the toggles are being set from each other.
         pub syncing: Cell<bool>,
     }
@@ -179,6 +200,19 @@ impl ImportPanel {
                 glib::Propagation::Stop
             }
         ));
+        let settings = self.settings();
+        settings
+            .bind("template-enabled", &*imp.template_row, "enable-expansion")
+            .build();
+        for (key, row) in [
+            ("template-author", &imp.template_author),
+            ("template-rights", &imp.template_rights),
+            ("template-keywords", &imp.template_keywords),
+            ("template-place", &imp.template_place),
+            ("template-description", &imp.template_description),
+        ] {
+            settings.bind(key, &**row, "text").build();
+        }
         let saved = self.settings().string("path-pattern");
         imp.pattern_row.set_text(&saved);
         // An empty field gives no signal.
@@ -204,6 +238,7 @@ impl ImportPanel {
             imp.empty_banner.set_title(&empty_text(&facts.empty_files));
         }
         self.show_sessions(&facts.sessions);
+        self.show_recent(&facts.recent_names);
         imp.facts.replace(Some(facts));
         self.update_preview();
     }
@@ -249,6 +284,114 @@ impl ImportPanel {
         }
         imp.session_rows.replace(rows);
         self.update_name_hints();
+    }
+
+    /// The session names used lately, as buttons under the sessions.
+    fn show_recent(&self, names: &[String]) {
+        let imp = self.imp();
+        let (row, list) = self.recent_widgets();
+        // After the rows of the sessions, which may have been made again.
+        if imp.recent_shown.replace(false) {
+            imp.sessions_group.remove(row);
+        }
+        if *imp.recent_names.borrow() != names {
+            while let Some(child) = list.first_child().and_then(|c| c.next_sibling()) {
+                list.remove(&child);
+            }
+            for name in names {
+                list.append(&self.recent_button(name));
+            }
+            imp.recent_names.replace(names.to_vec());
+        }
+        if !names.is_empty() {
+            imp.sessions_group.add(row);
+            imp.recent_shown.set(true);
+        }
+    }
+
+    fn recent_widgets(&self) -> (&adw::PreferencesRow, &adw::WrapBox) {
+        let imp = self.imp();
+        let list = imp.recent_box.get_or_init(|| {
+            let list = adw::WrapBox::builder()
+                .child_spacing(6)
+                .line_spacing(6)
+                .margin_top(9)
+                .margin_bottom(9)
+                .margin_start(12)
+                .margin_end(12)
+                .build();
+            // Translators: before the session names used lately.
+            let title = gtk::Label::builder()
+                .label(gettext("Recent:"))
+                .valign(gtk::Align::Center)
+                .css_classes(["caption", "dimmed"])
+                .build();
+            list.append(&title);
+            list
+        });
+        let row = imp.recent_row.get_or_init(|| {
+            adw::PreferencesRow::builder()
+                .title(gettext("Recent:"))
+                .activatable(false)
+                .focusable(false)
+                .child(list)
+                .build()
+        });
+        (row, list)
+    }
+
+    fn recent_button(&self, name: &str) -> gtk::Button {
+        let label = gtk::Label::builder()
+            .label(name)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(24)
+            .css_classes(["caption"])
+            .build();
+        let button = gtk::Button::builder()
+            .child(&label)
+            .tooltip_text(gettext("Use This Name"))
+            .build();
+        let name = name.to_owned();
+        button.connect_clicked(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| panel.use_name(&name)
+        ));
+        button
+    }
+
+    /// Puts `name` into the first session without one, or the last.
+    fn use_name(&self, name: &str) {
+        let entry = {
+            let rows = self.imp().session_rows.borrow();
+            rows.iter()
+                .find(|r| r.entry.text().trim().is_empty())
+                .or(rows.last())
+                .map(|r| r.entry.clone())
+        };
+        if let Some(entry) = entry {
+            entry.set_text(name);
+        }
+    }
+
+    /// The template to write, when it is on and says anything.
+    pub fn template(&self) -> Option<Template> {
+        let imp = self.imp();
+        let text = |row: &adw::EntryRow| row.text().to_string();
+        let template = Template {
+            author: text(&imp.template_author),
+            rights: text(&imp.template_rights),
+            keywords: text(&imp.template_keywords),
+            place: text(&imp.template_place),
+            description: text(&imp.template_description),
+        };
+        (imp.template_row.enables_expansion() && !template.is_empty()).then_some(template)
+    }
+
+    /// The buttons of the recent names (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn recent_list(&self) -> Option<adw::WrapBox> {
+        self.imp().recent_box.get().cloned()
     }
 
     /// A name is optional unless the pattern needs it (PLAN.md 4.3).

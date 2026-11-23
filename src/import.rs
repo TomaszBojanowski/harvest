@@ -23,7 +23,8 @@ use crate::db::{
     Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport, Unfinished,
 };
 use crate::pattern::{Fields, Pattern, PatternError, Reserved};
-use crate::scan::{Kind, MediaFile};
+use crate::scan::{self, Kind, MediaFile};
+use crate::sidecar::{self, Template};
 
 /// The least room left on the disk after an import (D36).
 const MIN_MARGIN: u64 = 100_000_000;
@@ -85,6 +86,8 @@ pub struct Request {
     /// The values of `{type}`.
     pub photos: String,
     pub videos: String,
+    /// The template of metadata for the sidecars of the photos.
+    pub template: Option<Template>,
 }
 
 /// Why an import does not start.
@@ -253,6 +256,7 @@ pub fn plan(
         source_path: request.source.path.to_string_lossy().into_owned(),
         destination: request.destination.to_string_lossy().into_owned(),
         pattern: request.pattern.clone(),
+        template: request.template.as_ref().map(Template::stored),
     };
     database.plan_import(&import, numbers, |first| {
         let mut reserved = Reserved::default();
@@ -305,6 +309,7 @@ pub fn plan(
                     taken: file.taken.as_ref().map(|t| t.time.iso()),
                     camera: file.camera.clone(),
                     target_path: target.to_string_lossy().into_owned(),
+                    session: Some(request_shot.session.clone()).filter(|s| !s.is_empty()),
                 });
             }
         }
@@ -495,6 +500,8 @@ struct Placing<'a, F: Fs> {
     reserved: Reserved,
     buffer: Vec<u8>,
     meter: &'a Meter<'a>,
+    /// The template of the sidecars of this import.
+    template: Option<Template>,
 }
 
 /// Where a file ended up.
@@ -573,6 +580,31 @@ impl<F: Fs> Placing<'_, F> {
         )?;
         let sha1 = part.sha1().to_owned();
         self.place(index, part).map(|placed| (placed, sha1))
+    }
+
+    /// Writes the sidecar of a new copy of a photo. What goes wrong is a
+    /// warning: the copy itself is good.
+    fn write_sidecar(&self, index: usize, placed: &Placed) -> Option<String> {
+        let template = self.template.as_ref()?;
+        let record = &self.items[index].record;
+        if placed.duplicate
+            || !matches!(
+                scan::kind_of(Path::new(&record.source_path)),
+                Some(Kind::Photo | Kind::Raw)
+            )
+        {
+            return None;
+        }
+        let temporary = format!(".harvest-{}-{}.xmp.part", self.import, record.position);
+        sidecar::write(
+            self.fs,
+            &self.destination.join(&placed.target),
+            template,
+            record.session.as_deref().unwrap_or(""),
+            &temporary,
+        )
+        .err()
+        .map(|e| sidecar::issue(&e))
     }
 
     fn tell_stage(&self, index: usize, stage: Stage) {
@@ -698,7 +730,10 @@ fn second_stage<F: Fs>(
         match settled {
             Ok((placed, sha1)) => {
                 let target = placed.target.to_string_lossy().into_owned();
-                let warning = (!placed.time_kept).then_some(ISSUE_TIME);
+                let sidecar_issue = placing.write_sidecar(index, &placed);
+                let warning = sidecar_issue
+                    .as_deref()
+                    .or((!placed.time_kept).then_some(ISSUE_TIME));
                 database.mark_verified(record.id, &target, &sha1, placed.duplicate, warning)?;
                 report(Event::Done {
                     position: record.position,
@@ -785,6 +820,10 @@ pub fn run<F: Fs>(
         reserved,
         buffer: vec![0; chunk],
         meter: &meter,
+        template: database
+            .import_template(import)?
+            .map(|text| Template::from_stored(&text))
+            .filter(|template| !template.is_empty()),
     };
 
     thread::scope(|scope| -> Result<(), DbError> {
