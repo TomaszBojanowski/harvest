@@ -229,7 +229,7 @@ tour() {
             removed=$HARVEST_TOUR_STRESS/folders
             at=$work/folders
             mkdir -p "$at"
-            mode=stress
+            mode=${HARVEST_TOUR_STRESS_MODE:-stress}
             limit=900
             ;;
     esac

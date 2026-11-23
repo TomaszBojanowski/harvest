@@ -31,7 +31,9 @@
 //! `HARVEST_DEBUG_TOUR=stress` with `HARVEST_TOUR_FOLDERS=ROOT` runs a
 //! test of load instead (`build-aux/obciazenie.sh`): the folders in ROOT
 //! are added one by one, and each is removed from the list 0–300 ms after
-//! its shots show, while the thumbnail threads work on them.
+//! its shots show, while the thumbnail threads work on them. With
+//! `stress-import` it imports the large card instead, stopping and resuming
+//! at random moments until each import is done, and compares the copies.
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -48,7 +50,7 @@ use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
 use super::shot_list::session_header;
 use super::sidebar::{choose_destination_title, choose_folder_title};
-use crate::db::FileState;
+use crate::db::{FileState, ImportState};
 use crate::import::Comparison;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -67,6 +69,10 @@ const SETTLE: u64 = 150;
 const STRESS_REMOVALS: usize = 50;
 /// The longest wait before a folder is removed, in milliseconds.
 const STRESS_WAIT: u64 = 300;
+/// The imports of the large card in a run of the test of load.
+const STRESS_IMPORTS: usize = 4;
+/// The most stops and resumes an import of it may take.
+const STRESS_STOPS: usize = 200;
 
 /// What can be clicked in the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,10 +158,10 @@ impl HarvestWindow {
             failed: Cell::new(0),
         };
         glib::spawn_future_local(async move {
-            if mode == "stress" {
-                tour.stress().await;
-            } else {
-                tour.run().await;
+            match mode.as_str() {
+                "stress" => tour.stress().await,
+                "stress-import" => tour.stress_import().await,
+                _ => tour.run().await,
             }
         });
     }
@@ -808,12 +814,6 @@ impl Tour {
     /// the window closes, the summary and the copies; the same again, which
     /// finds them all; and one stopped after the first file.
     async fn importing(&self) {
-        // The first import has a session name and a template of metadata.
-        let inner = self.window.import_panel().imp();
-        let first_name = inner.session_rows.borrow().first().map(|r| r.entry.clone());
-        if let Some(entry) = &first_name {
-            entry.set_text("Hel");
-        }
         // A destination that is not there yet: no warning on its free space.
         let settings = self.window.settings().clone();
         let chosen = settings.string("destination-folder");
@@ -827,6 +827,12 @@ impl Tour {
         let again = until(5_000, || self.imp().destination_item.subtitle().is_some()).await;
         self.check(again, "the free space of the destination is read again");
 
+        // The first import has a session name and a template of metadata.
+        let inner = self.window.import_panel().imp();
+        let first_name = inner.session_rows.borrow().first().map(|r| r.entry.clone());
+        if let Some(entry) = &first_name {
+            entry.set_text("Hel");
+        }
         inner.template_row.set_enable_expansion(true);
         inner.template_author.set_text("Anna");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
@@ -1754,6 +1760,123 @@ impl Tour {
                 eprintln!("harvest: tour: stress: {} folders removed", n + 1);
             }
         }
+        pause(SETTLE).await;
+        self.finish();
+    }
+
+    /// The state of the latest import.
+    fn latest_state(&self) -> Option<ImportState> {
+        self.window
+            .with_database(|db| db.import_state(db.latest_import().ok().flatten()?).ok()?)
+            .flatten()
+    }
+
+    /// Stops the import at random moments and resumes it until it is done.
+    /// `false` when it does not get there.
+    async fn stop_and_resume(&self, random: &mut Random) -> bool {
+        for _ in 0..STRESS_STOPS {
+            pause(random.below(STRESS_WAIT + 1)).await;
+            if self.window.import_is_running() {
+                self.activate("win.stop-import");
+            }
+            if !until(60_000, || !self.window.import_is_running()).await {
+                return false;
+            }
+            pause(20).await;
+            match self.latest_state() {
+                Some(ImportState::Finished) => return true,
+                Some(ImportState::Interrupted) => {}
+                other => {
+                    eprintln!("harvest: tour: stress: an import is {other:?}");
+                    return false;
+                }
+            }
+            self.activate("win.resume-import");
+            let going = until(10_000, || {
+                self.window.import_is_running()
+                    || self.latest_state() == Some(ImportState::Finished)
+            })
+            .await;
+            if !going {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// Every file of the latest import is verified, with the bytes and time
+    /// of the card, and nothing temporary is left.
+    fn all_copies_right(&self, root: &std::path::Path, destination: &std::path::Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let records = self
+            .window
+            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok())
+            .flatten()
+            .unwrap_or_default();
+        let time = |p: &std::path::Path| {
+            std::fs::metadata(p)
+                .map(|m| (m.mtime(), m.mtime_nsec()))
+                .ok()
+        };
+        let right = !records.is_empty()
+            && records.iter().all(|r| {
+                let (from, to) = (root.join(&r.source_path), destination.join(&r.target_path));
+                r.state == FileState::Verified
+                    && time(&from).is_some()
+                    && time(&from) == time(&to)
+                    && std::fs::read(&from).ok() == std::fs::read(&to).ok()
+            });
+        let mut left = vec![destination.to_owned()];
+        let mut temporary = 0;
+        while let Some(folder) = left.pop() {
+            for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    left.push(path);
+                } else if path.to_string_lossy().ends_with(".part") {
+                    temporary += 1;
+                }
+            }
+        }
+        right && temporary == 0
+    }
+
+    /// The test of load of an import (`build-aux/obciazenie.sh`, e).
+    async fn stress_import(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        self.check(mapped, "the window is shown");
+        let shown = until(60_000, || self.page() == "files").await;
+        self.check(shown, "the large card is shown");
+        let root = self.window.shown_source_path();
+        let Some(root) = root else {
+            self.check(false, "the card has a folder");
+            self.finish();
+            return;
+        };
+        let settings = self.window.settings().clone();
+        let base = self.window.destination();
+        let mut random = Random::new();
+        for n in 0..STRESS_IMPORTS {
+            let destination = base.join(format!("stress-{n}"));
+            let set = settings.set_string("destination-folder", &destination.to_string_lossy());
+            self.check(set.is_ok(), "the destination of the import is set");
+            slow::DELAY_MS.store(random.below(6), Ordering::Relaxed);
+            self.activate("win.start-import");
+            let started = until(10_000, || self.window.import_is_running()).await;
+            self.check(started, &format!("import {n} starts"));
+            let done = self.stop_and_resume(&mut random).await;
+            self.check(done, &format!("import {n} gets to its end"));
+            pause(SETTLE).await;
+            self.check(
+                self.all_copies_right(&root, &destination),
+                &format!("import {n}: every copy is right and nothing is left"),
+            );
+            self.activate("win.close-summary");
+            let back = until(5_000, || self.page() == "files").await;
+            self.check(back, &format!("import {n}: back to the shots"));
+            eprintln!("harvest: tour: stress: {} imports done", n + 1);
+        }
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
         pause(SETTLE).await;
         self.finish();
     }

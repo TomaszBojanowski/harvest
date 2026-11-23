@@ -195,6 +195,12 @@ impl HarvestWindow {
         Some((request, label))
     }
 
+    /// The folder of the source shown (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn shown_source_path(&self) -> Option<PathBuf> {
+        self.shown_source().map(|source| source.path)
+    }
+
     fn shown_source(&self) -> Option<Source> {
         let imp = self.imp();
         let current = imp.current.borrow();
