@@ -357,20 +357,22 @@ impl Database {
     }
 
     /// The copy of a file read back as `sha1` and is at `target_path`;
-    /// `duplicate` when it was there before and only compared (D37).
+    /// `duplicate` when it was there before and both were read in this
+    /// import (D37). `warning` is what is not right with a good copy.
     pub fn mark_verified(
         &self,
         file: i64,
         target_path: &str,
         sha1: &str,
         duplicate: bool,
+        warning: Option<&str>,
     ) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET state = 'verified', target_path = ?2, sha1 = ?3,
-                duplicate = ?4, error = NULL
+                duplicate = ?4, error = ?5
              WHERE id = ?1 AND state IN ('pending', 'copied')",
-            params![file, target_path, sha1, duplicate],
+            params![file, target_path, sha1, duplicate, warning],
         )
     }
 
@@ -662,10 +664,10 @@ mod tests {
             Err(DbError::WrongState { .. })
         ));
         database
-            .mark_verified(files[0].id, "2026/a-1.JPG", "aa", false)
+            .mark_verified(files[0].id, "2026/a-1.JPG", "aa", false, None)
             .unwrap();
         database
-            .mark_verified(files[1].id, "2026/a-1.RW2", "cc", true)
+            .mark_verified(files[1].id, "2026/a-1.RW2", "cc", true, Some("time"))
             .unwrap();
         database.mark_error(files[2].id, "EIO").unwrap();
         // A verified file does not turn into an error.
@@ -677,6 +679,7 @@ mod tests {
         assert_eq!(files[0].sha1.as_deref(), Some("aa"));
         assert!(!files[0].duplicate);
         assert!(files[1].duplicate);
+        assert_eq!(files[1].error.as_deref(), Some("time"));
         assert_eq!(files[2].state, FileState::Error);
         assert_eq!(files[2].error.as_deref(), Some("EIO"));
 

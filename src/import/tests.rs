@@ -1,0 +1,888 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! An import from a card in a temporary folder, with one thing made to
+//! fail through [`Fs`] in each test.
+
+use std::collections::BTreeMap;
+use std::fs::{File, FileTimes};
+use std::io::{Read, Write};
+use std::os::unix::fs::MetadataExt;
+use std::sync::Mutex;
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+use sha1::{Digest, Sha1};
+
+use super::*;
+use crate::copy::{CHUNK, RealFs};
+use crate::dates::LocalTime;
+use crate::scan::{DateSource, Taken};
+use crate::testutil::TestDir;
+
+const BASE_TIME: i64 = 1_792_000_000_000_000_000;
+
+fn errno(code: i32) -> io::Error {
+    io::Error::from_raw_os_error(code)
+}
+
+fn sum(bytes: &[u8]) -> String {
+    Sha1::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// A card in `dir` with files of the given names and sizes.
+struct Card {
+    root: PathBuf,
+    files: Vec<MediaFile>,
+}
+
+fn card(dir: &TestDir, files: &[(&str, usize)]) -> Card {
+    let root = dir.path().join("card");
+    let mut listed = Vec::new();
+    for (i, (name, size)) in files.iter().enumerate() {
+        let bytes: Vec<u8> = (0..*size).map(|b| ((b * 7 + i * 13) % 253) as u8).collect();
+        let path = dir.write(&format!("card/DCIM/100/{name}"), &bytes);
+        let mtime = BASE_TIME + i as i64 * 1_000_000_123;
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_times(
+                FileTimes::new()
+                    .set_modified(UNIX_EPOCH + Duration::from_nanos(mtime.cast_unsigned())),
+            )
+            .unwrap();
+        let kind = if name.ends_with(".RW2") {
+            Kind::Raw
+        } else if name.ends_with(".MP4") {
+            Kind::Video
+        } else {
+            Kind::Photo
+        };
+        listed.push(MediaFile {
+            path,
+            name: format!("100/{name}"),
+            kind,
+            size: *size as u64,
+            mtime_ns: i128::from(mtime),
+            taken: Some(Taken {
+                time: LocalTime::from_exif("2026:10:25 09:05:12", None).unwrap(),
+                source: DateSource::Exif,
+            }),
+            camera: Some("DC-S5M2".to_owned()),
+            duration: None,
+        });
+    }
+    Card {
+        root,
+        files: listed,
+    }
+}
+
+/// One shot per file, but a `.RW2` goes with the file before it.
+fn request(card: &Card, destination: &Path, pattern: &str) -> Request {
+    let mut shots: Vec<ShotRequest> = Vec::new();
+    for file in &card.files {
+        if file.kind == Kind::Raw
+            && let Some(last) = shots.last_mut()
+        {
+            last.files.push(file.clone());
+        } else {
+            shots.push(ShotRequest {
+                files: vec![file.clone()],
+                session: "Hel".to_owned(),
+            });
+        }
+    }
+    Request {
+        source: SourceFacts {
+            kind: "card",
+            label: "LUMIX".to_owned(),
+            uuid: Some("1234-ABCD".to_owned()),
+            path: card.root.clone(),
+        },
+        destination: destination.to_owned(),
+        pattern: pattern.to_owned(),
+        shots,
+        digits: 4,
+        photos: "Photos".to_owned(),
+        videos: "Videos".to_owned(),
+    }
+}
+
+fn database(dir: &TestDir) -> Database {
+    Database::open(&dir.path().join("db/harvest.sqlite3")).unwrap()
+}
+
+/// The checks, the plan and the copying.
+fn import<F: Fs>(
+    fs: &F,
+    database: &mut Database,
+    request: &Request,
+    stop: &AtomicBool,
+) -> (i64, Outcome) {
+    let checked = check(fs, request).unwrap();
+    let id = plan(database, request, &checked, 1).unwrap();
+    let outcome = run(
+        fs,
+        database,
+        id,
+        &request.source.path,
+        &request.destination,
+        64 * 1024,
+        stop,
+    )
+    .unwrap();
+    (id, outcome)
+}
+
+/// Every file under `root`, relative to it.
+fn tree(root: &Path) -> Vec<String> {
+    fn walk(folder: &Path, root: &Path, found: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(folder) else {
+            return;
+        };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, root, found);
+            } else {
+                found.push(path.strip_prefix(root).unwrap().display().to_string());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(root, root, &mut found);
+    found.sort();
+    found
+}
+
+/// What the files under `root` are: sum, the three times, size and mode,
+/// read without touching the time of access.
+fn manifest(root: &Path) -> BTreeMap<String, String> {
+    let mut result = BTreeMap::new();
+    for name in tree(root) {
+        let path = root.join(&name);
+        let m = fs::metadata(&path).unwrap();
+        let mut bytes = Vec::new();
+        RealFs
+            .open_source(&path)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        let state = format!(
+            "{} m{}.{} a{}.{} c{}.{} {} {:o}",
+            sum(&bytes),
+            m.mtime(),
+            m.mtime_nsec(),
+            m.atime(),
+            m.atime_nsec(),
+            m.ctime(),
+            m.ctime_nsec(),
+            m.size(),
+            m.mode(),
+        );
+        result.insert(name, state);
+    }
+    result
+}
+
+fn make_atime_old(root: &Path) {
+    for name in tree(root) {
+        let path = root.join(name);
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_times(
+                FileTimes::new()
+                    .set_accessed(modified - Duration::from_secs(86_400))
+                    .set_modified(modified),
+            )
+            .unwrap();
+    }
+}
+
+const PAIR_AND_MORE: [(&str, usize); 4] = [
+    ("P1.JPG", 200_000),
+    ("P1.RW2", 300_000),
+    ("P2.JPG", 150_000),
+    ("P3.MP4", 500_000),
+];
+
+#[test]
+fn an_import_copies_every_file_and_leaves_the_card_as_it_was() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    make_atime_old(&card.root);
+    let before = manifest(&card.root);
+    let destination = dir.path().join("out/new/folder");
+    let request = request(&card, &destination, "{YYYY}/{date}/{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(outcome.verified, 4);
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Finished));
+    assert_eq!(manifest(&card.root), before, "the card changed");
+    assert_eq!(
+        tree(&destination),
+        [
+            "2026/2026-10-25/P1.JPG",
+            "2026/2026-10-25/P1.RW2",
+            "2026/2026-10-25/P2.JPG",
+            "2026/2026-10-25/P3.MP4",
+        ]
+    );
+    for (file, record) in card.files.iter().zip(db.files(id).unwrap()) {
+        let copy = destination.join(&record.target_path);
+        let bytes = fs::read(&copy).unwrap();
+        assert_eq!(bytes, fs::read(&file.path).unwrap());
+        assert_eq!(record.sha1, Some(sum(&bytes)));
+        assert_eq!(record.state, FileState::Verified);
+        let m = fs::metadata(&copy).unwrap();
+        assert_eq!(
+            i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec()),
+            file.mtime_ns
+        );
+    }
+}
+
+/// An `Fs` that says the free space and whether the disk is FAT.
+struct Disk {
+    free: u64,
+    fat: bool,
+}
+
+impl Fs for Disk {
+    fn free_space(&self, _: &Path) -> io::Result<u64> {
+        Ok(self.free)
+    }
+    fn is_fat(&self, _: &Path) -> io::Result<bool> {
+        Ok(self.fat)
+    }
+}
+
+#[test]
+fn the_margin_is_one_percent_of_the_import_and_at_least_100_mb() {
+    assert_eq!(space_needed(0), 100_000_000);
+    assert_eq!(space_needed(1_000_000_000), 1_100_000_000);
+    // Above 10 GB one percent is more than 100 MB.
+    assert_eq!(space_needed(20_000_000_000), 20_200_000_000);
+    assert_eq!(space_needed(u64::MAX), u64::MAX);
+}
+
+#[test]
+fn an_import_that_does_not_fit_with_its_margin_does_not_start() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let mut request = request(&card, dir.path(), "{name}{ext}");
+    request.shots[0].files[0].size = 20_000_000_000;
+    let needed = 20_200_000_000;
+    let enough = Disk {
+        free: needed,
+        fat: false,
+    };
+    assert!(check(&enough, &request).is_ok());
+    let short = Disk {
+        free: needed - 1,
+        fat: false,
+    };
+    let refused = check(&short, &request);
+    assert!(
+        matches!(refused, Err(Refused::NoSpace { needed: 20_200_000_000, free }) if free == needed - 1),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn files_over_the_limit_of_fat_are_named_before_the_start() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.MP4", 10), ("P2.MP4", 10), ("P3.JPG", 10)]);
+    let mut request = request(&card, dir.path(), "{name}{ext}");
+    request.shots[0].files[0].size = FAT_MAX_FILE + 1;
+    request.shots[1].files[0].size = FAT_MAX_FILE;
+    request.shots[2].files[0].size = 5_000_000_000;
+    let fat = Disk {
+        free: u64::MAX / 2,
+        fat: true,
+    };
+    match check(&fat, &request) {
+        Err(Refused::TooLargeForFat(names)) => {
+            assert_eq!(names, ["100/P1.MP4", "100/P3.JPG"]);
+        }
+        other => panic!("{other:?}"),
+    }
+    let exfat = Disk {
+        free: u64::MAX / 2,
+        fat: false,
+    };
+    assert!(check(&exfat, &request).is_ok());
+}
+
+#[test]
+fn a_destination_that_cannot_refuse_stops_the_import_before_the_start() {
+    struct NeitherWorks;
+    impl Fs for NeitherWorks {
+        fn rename_no_replace(&self, _: &Path, _: &Path) -> io::Result<()> {
+            Err(errno(libc::EINVAL))
+        }
+        fn hard_link(&self, _: &Path, _: &Path) -> io::Result<()> {
+            Err(errno(libc::EPERM))
+        }
+    }
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    let request = request(&card, &destination, "{name}{ext}");
+    let refused = check(&NeitherWorks, &request);
+    assert!(
+        matches!(refused, Err(Refused::CannotKeepFiles)),
+        "{refused:?}"
+    );
+    assert!(tree(&destination).is_empty());
+}
+
+#[test]
+fn a_pattern_with_a_session_needs_a_name_for_each() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 10), ("P2.JPG", 10)]);
+    let mut request = request(&card, dir.path(), "{session}/{name}{ext}");
+    assert!(check(&RealFs, &request).is_ok());
+    request.shots[1].session = "  ".to_owned();
+    let refused = check(&RealFs, &request);
+    assert!(
+        matches!(refused, Err(Refused::SessionsWithoutName(1))),
+        "{refused:?}"
+    );
+    request.pattern = "{name}{ext}".to_owned();
+    assert!(check(&RealFs, &request).is_ok());
+}
+
+#[test]
+fn a_pattern_that_cannot_work_stops_the_import() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 10)]);
+    let request = request(&card, dir.path(), "{date}/{name}");
+    let refused = check(&RealFs, &request);
+    assert!(
+        matches!(refused, Err(Refused::Pattern(PatternError::NoExtension))),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_destination_that_cannot_be_read_stops_the_import() {
+    struct Unreadable;
+    impl Fs for Unreadable {
+        fn is_fat(&self, _: &Path) -> io::Result<bool> {
+            Err(errno(libc::EACCES))
+        }
+    }
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 10)]);
+    let request = request(&card, dir.path(), "{name}{ext}");
+    let refused = check(&Unreadable, &request);
+    assert!(
+        matches!(&refused, Err(Refused::Destination(e)) if e.raw_os_error() == Some(libc::EACCES)),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_file_of_0_bytes_is_named_before_the_start_and_not_copied() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 0), ("P2.JPG", 1000)]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let checked = check(&RealFs, &request).unwrap();
+    assert_eq!(checked.empty_files, ["100/P1.JPG"]);
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((outcome.verified, outcome.errors), (1, 1));
+    assert!(!outcome.is_clean());
+    assert_eq!(db.files(id).unwrap()[0].error.as_deref(), Some(ISSUE_EMPTY));
+    assert_eq!(tree(&destination), ["P2.JPG"]);
+}
+
+#[test]
+fn a_pair_shares_one_number_and_the_counter_goes_on() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{counter}{ext}");
+    let mut db = database(&dir);
+    let stop = AtomicBool::new(false);
+    import(&RealFs, &mut db, &request, &stop);
+    assert_eq!(
+        tree(&destination),
+        ["0001.JPG", "0001.RW2", "0002.JPG", "0003.MP4"]
+    );
+    assert_eq!(db.next_number().unwrap(), 4);
+    // The next import goes on from there.
+    import(&RealFs, &mut db, &request, &stop);
+    assert_eq!(db.next_number().unwrap(), 7);
+    assert!(tree(&destination).contains(&"0006.MP4".to_owned()));
+}
+
+#[test]
+fn an_import_without_a_counter_takes_no_numbers() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 10)]);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!(db.next_number().unwrap(), 1);
+}
+
+#[test]
+fn names_differing_only_by_case_get_a_suffix() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 100), ("p1.jpg", 200)]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (_, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(tree(&destination), ["P1.JPG", "p1-1.jpg"]);
+}
+
+#[test]
+fn a_file_of_another_size_at_the_name_moves_the_whole_pair() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE[..2]);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    fs::write(destination.join("P1.RW2"), b"another file").unwrap();
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (_, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(tree(&destination), ["P1-1.JPG", "P1-1.RW2", "P1.RW2"]);
+    assert_eq!(
+        fs::read(destination.join("P1.RW2")).unwrap(),
+        b"another file"
+    );
+}
+
+#[test]
+fn a_file_already_there_is_a_duplicate_once_both_were_read() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 100_000), ("P2.JPG", 50_000)]);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    let copy = destination.join("P1.JPG");
+    fs::copy(&card.files[0].path, &copy).unwrap();
+    let before = fs::metadata(&copy).unwrap();
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((outcome.verified, outcome.duplicates), (2, 1));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    let records = db.files(id).unwrap();
+    assert!(records[0].duplicate);
+    assert_eq!(
+        records[0].sha1,
+        Some(sum(&fs::read(&card.files[0].path).unwrap()))
+    );
+    assert!(!records[1].duplicate);
+    // Compared, not written.
+    let after = fs::metadata(&copy).unwrap();
+    assert_eq!(after.ino(), before.ino());
+    assert_eq!(after.mtime_nsec(), before.mtime_nsec());
+    assert_eq!(tree(&destination), ["P1.JPG", "P2.JPG"]);
+}
+
+#[test]
+fn a_file_of_the_same_size_and_other_content_is_no_duplicate() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 10_000)]);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    let other = vec![9; 10_000];
+    fs::write(destination.join("P1.JPG"), &other).unwrap();
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((outcome.verified, outcome.duplicates), (1, 0));
+    assert_eq!(db.files(id).unwrap()[0].target_path, "P1-1.JPG");
+    assert_eq!(fs::read(destination.join("P1.JPG")).unwrap(), other);
+    assert_eq!(
+        fs::read(destination.join("P1-1.JPG")).unwrap(),
+        fs::read(&card.files[0].path).unwrap()
+    );
+}
+
+/// Another program takes the name of `taken` just before the rename.
+struct TakesTheName {
+    taken: PathBuf,
+    done: Mutex<bool>,
+}
+
+impl Fs for TakesTheName {
+    fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let mut done = self.done.lock().unwrap();
+        if to == self.taken && !*done {
+            *done = true;
+            fs::write(to, b"someone else")?;
+        }
+        drop(done);
+        RealFs.rename_no_replace(from, to)
+    }
+}
+
+#[test]
+fn a_name_taken_during_the_import_moves_the_rest_of_the_pair() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE[..2]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let fs_taken = TakesTheName {
+        taken: destination.join("P1.JPG"),
+        done: Mutex::new(false),
+    };
+    let mut db = database(&dir);
+    let (_, outcome) = import(&fs_taken, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(tree(&destination), ["P1-1.JPG", "P1-1.RW2", "P1.JPG"]);
+    assert_eq!(
+        fs::read(destination.join("P1.JPG")).unwrap(),
+        b"someone else"
+    );
+}
+
+/// Fails the reads of the file named `bad`.
+struct BadSource {
+    bad: PathBuf,
+    code: i32,
+    present: bool,
+    current: Mutex<bool>,
+}
+
+impl Fs for BadSource {
+    fn open_source(&self, path: &Path) -> io::Result<File> {
+        *self.current.lock().unwrap() = path == self.bad;
+        RealFs.open_source(path)
+    }
+    fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
+        if *self.current.lock().unwrap() {
+            return Err(errno(self.code));
+        }
+        source.read(buffer)
+    }
+    fn source_present(&self, _: &Path) -> bool {
+        self.present
+    }
+}
+
+#[test]
+fn a_card_pulled_half_way_leaves_the_rest_to_resume() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let fs_gone = BadSource {
+        bad: card.files[2].path.clone(),
+        code: libc::ENODEV,
+        present: false,
+        current: Mutex::new(false),
+    };
+    let mut db = database(&dir);
+    let (id, outcome) = import(&fs_gone, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.interrupted);
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (2, 0, 2)
+    );
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Interrupted));
+    assert_eq!(tree(&destination), ["P1.JPG", "P1.RW2"]);
+}
+
+#[test]
+fn a_bad_file_on_a_card_still_there_is_an_error_and_the_rest_go_on() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let fs_bad = BadSource {
+        bad: card.files[2].path.clone(),
+        code: libc::EIO,
+        present: true,
+        current: Mutex::new(false),
+    };
+    let mut db = database(&dir);
+    let (id, outcome) = import(&fs_bad, &mut db, &request, &AtomicBool::new(false));
+    assert!(!outcome.interrupted);
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (3, 1, 0)
+    );
+    assert!(!outcome.is_clean());
+    let error = db.files(id).unwrap()[2].error.clone().unwrap();
+    assert!(error.starts_with("source: "), "{error}");
+    assert_eq!(tree(&destination), ["P1.JPG", "P1.RW2", "P3.MP4"]);
+}
+
+/// The disk fills up at the write number `at`.
+struct FillsUp {
+    at: u32,
+    writes: Mutex<u32>,
+}
+
+impl Fs for FillsUp {
+    fn write_part(&self, part: &mut File, data: &[u8]) -> io::Result<()> {
+        let mut writes = self.writes.lock().unwrap();
+        *writes += 1;
+        if *writes >= self.at {
+            return Err(errno(libc::ENOSPC));
+        }
+        part.write_all(data)
+    }
+}
+
+#[test]
+fn a_full_disk_stops_the_import_and_leaves_no_part() {
+    let dir = TestDir::new();
+    let card = card(
+        &dir,
+        &[("P1.JPG", 1000), ("P2.JPG", 1000), ("P3.JPG", 1000)],
+    );
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let fs_full = FillsUp {
+        at: 2,
+        writes: Mutex::new(0),
+    };
+    let mut db = database(&dir);
+    let (id, outcome) = import(&fs_full, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.interrupted);
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (1, 1, 1)
+    );
+    assert_eq!(db.files(id).unwrap()[1].error.as_deref(), Some("no_space"));
+    assert_eq!(tree(&destination), ["P1.JPG"]);
+}
+
+/// Changes a byte of everything written for the file of this size.
+struct AlwaysFlips(usize);
+
+impl Fs for AlwaysFlips {
+    fn write_part(&self, part: &mut File, data: &[u8]) -> io::Result<()> {
+        if data.len() == self.0 {
+            let mut bad = data.to_vec();
+            bad[0] ^= 1;
+            return part.write_all(&bad);
+        }
+        part.write_all(data)
+    }
+}
+
+#[test]
+fn a_file_that_never_matches_is_an_error_and_the_rest_go_on() {
+    let dir = TestDir::new();
+    let card = card(
+        &dir,
+        &[("P1.JPG", 1000), ("P2.JPG", 2000), ("P3.JPG", 3000)],
+    );
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(
+        &AlwaysFlips(2000),
+        &mut db,
+        &request,
+        &AtomicBool::new(false),
+    );
+    assert_eq!((outcome.verified, outcome.errors), (2, 1));
+    assert_eq!(db.files(id).unwrap()[1].error.as_deref(), Some("mismatch"));
+    assert_eq!(tree(&destination), ["P1.JPG", "P3.JPG"]);
+}
+
+/// Asks to stop once a file has its name.
+struct StopsAfterFirst<'a>(&'a AtomicBool);
+
+impl Fs for StopsAfterFirst<'_> {
+    fn sync_named(&self, file: &File) -> io::Result<()> {
+        self.0.store(true, Ordering::Relaxed);
+        file.sync_all()
+    }
+}
+
+#[test]
+fn stopping_finishes_the_files_under_way_and_leaves_the_rest() {
+    let dir = TestDir::new();
+    let names: Vec<(String, usize)> = (0..8).map(|i| (format!("P{i}.JPG"), 200_000)).collect();
+    let files: Vec<(&str, usize)> = names.iter().map(|(n, s)| (n.as_str(), *s)).collect();
+    let card = card(&dir, &files);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let stop = AtomicBool::new(false);
+    let mut db = database(&dir);
+    let (id, outcome) = import(&StopsAfterFirst(&stop), &mut db, &request, &stop);
+    assert!(outcome.interrupted);
+    assert_eq!(outcome.errors, 0);
+    assert!(
+        outcome.verified >= 1 && outcome.verified <= 1 + QUEUE + 1,
+        "{outcome:?}"
+    );
+    assert_eq!(outcome.verified + outcome.pending, 8);
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Interrupted));
+    // What was started is whole, and no `.part` is left.
+    assert_eq!(tree(&destination).len(), outcome.verified);
+    assert!(tree(&destination).iter().all(|n| n.ends_with(".JPG")));
+}
+
+#[test]
+fn the_check_at_the_end_finds_a_copy_that_is_gone_or_cut() {
+    let dir = TestDir::new();
+    let card = card(
+        &dir,
+        &[("P1.JPG", 1000), ("P2.JPG", 1000), ("P3.JPG", 1000)],
+    );
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean());
+    fs::remove_file(destination.join("P1.JPG")).unwrap();
+    File::options()
+        .write(true)
+        .open(destination.join("P3.JPG"))
+        .unwrap()
+        .set_len(10)
+        .unwrap();
+    let after = outcome_of(&db, id, &destination).unwrap();
+    assert_eq!(after.missing, ["P1.JPG", "P3.JPG"]);
+    assert!(!after.is_clean());
+}
+
+#[test]
+fn a_time_the_disk_did_not_keep_is_a_warning() {
+    struct DropsTheTime;
+    impl Fs for DropsTheTime {
+        fn set_time(&self, _: &File, _: i64) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&DropsTheTime, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((outcome.verified, outcome.warnings), (1, 1));
+    assert!(!outcome.is_clean());
+    assert_eq!(db.files(id).unwrap()[0].error.as_deref(), Some(ISSUE_TIME));
+}
+
+/// The files under `root`, sorted, up to `limit` bytes.
+fn files_to_measure(root: &Path, limit: u64) -> Vec<MediaFile> {
+    let mut total = 0;
+    let mut files = Vec::new();
+    for name in tree(root) {
+        let path = root.join(&name);
+        let m = fs::metadata(&path).unwrap();
+        if name.starts_with('.') || m.len() == 0 {
+            continue;
+        }
+        if total + m.len() > limit && !files.is_empty() {
+            break;
+        }
+        total += m.len();
+        files.push(MediaFile {
+            name: name.clone(),
+            path,
+            kind: Kind::Photo,
+            size: m.len(),
+            mtime_ns: i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec()),
+            taken: None,
+            camera: None,
+            duration: None,
+        });
+    }
+    files
+}
+
+/// Drops the files from the page cache, without touching them.
+fn evict(files: &[MediaFile]) {
+    use std::os::fd::AsRawFd;
+    for file in files {
+        let handle = RealFs.open_source(&file.path).unwrap();
+        #[expect(unsafe_code, reason = "posix_fadvise has no safe wrapper in std")]
+        // SAFETY: a valid descriptor; the advice changes no data.
+        unsafe {
+            libc::posix_fadvise(handle.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
+        }
+    }
+}
+
+/// A measurement for `build-aux/pomiar-kopiowania.sh`. With
+/// `HARVEST_MEASURE=read` it only reads the source; with `copy` it runs the
+/// job into `HARVEST_MEASURE_TARGET`. It prints one line `RESULT`.
+#[test]
+#[ignore = "a measurement: build-aux/pomiar-kopiowania.sh"]
+fn measure() {
+    let var = |name: &str| std::env::var(name).unwrap();
+    let source = PathBuf::from(var("HARVEST_MEASURE_SOURCE"));
+    let chunk: usize = var("HARVEST_MEASURE_CHUNK_MIB").parse::<usize>().unwrap() * 1024 * 1024;
+    let limit: u64 = var("HARVEST_MEASURE_LIMIT").parse().unwrap();
+    let files = files_to_measure(&source, limit);
+    let bytes: u64 = files.iter().map(|f| f.size).sum();
+    evict(&files);
+
+    let started = Instant::now();
+    if var("HARVEST_MEASURE") == "read" {
+        let mut buffer = vec![0; chunk];
+        for file in &files {
+            let mut handle = RealFs.open_source(&file.path).unwrap();
+            while handle.read(&mut buffer).unwrap() > 0 {}
+        }
+    } else {
+        let target = PathBuf::from(var("HARVEST_MEASURE_TARGET"));
+        let request = Request {
+            source: SourceFacts {
+                kind: "folder",
+                label: "measure".to_owned(),
+                uuid: None,
+                path: source.clone(),
+            },
+            destination: target.join("copies"),
+            pattern: "{name}{ext}".to_owned(),
+            shots: files
+                .iter()
+                .map(|f| ShotRequest {
+                    files: vec![f.clone()],
+                    session: String::new(),
+                })
+                .collect(),
+            digits: 4,
+            photos: "Photos".to_owned(),
+            videos: "Videos".to_owned(),
+        };
+        let mut db = Database::open(&target.join("db/harvest.sqlite3")).unwrap();
+        let checked = check(&RealFs, &request).unwrap();
+        let id = plan(&mut db, &request, &checked, 1).unwrap();
+        let outcome = run(
+            &RealFs,
+            &db,
+            id,
+            &source,
+            &request.destination,
+            chunk,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(outcome.is_clean(), "{outcome:?}");
+    }
+    let seconds = started.elapsed().as_secs_f64();
+    println!(
+        "RESULT {} {bytes} {seconds:.3} {:.1}",
+        files.len(),
+        bytes as f64 / seconds / 1e6
+    );
+    assert_eq!(CHUNK, 4 * 1024 * 1024);
+}

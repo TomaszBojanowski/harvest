@@ -80,6 +80,21 @@ fn file_system_type(file: &File) -> io::Result<i64> {
     Ok(unsafe { stat.assume_init() }.f_type)
 }
 
+/// `file` is on a FAT file system, where a file has less than 4 GiB.
+pub fn is_fat(file: &File) -> io::Result<bool> {
+    Ok(file_system_type(file)? == MSDOS_SUPER_MAGIC)
+}
+
+/// The bytes free for a user on the file system of `file`.
+pub fn free_space(file: &File) -> io::Result<u64> {
+    let mut stat = MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: a valid descriptor and a buffer of the right size.
+    checked(unsafe { libc::fstatvfs(file.as_raw_fd(), stat.as_mut_ptr()) })?;
+    // SAFETY: fstatvfs succeeded, so it filled the buffer.
+    let stat = unsafe { stat.assume_init() };
+    Ok(stat.f_bavail.saturating_mul(stat.f_frsize))
+}
+
 /// How far a time written to the file system of `file` may be from what
 /// was asked, in nanoseconds: FAT keeps 2 s and exFAT 10 ms. One it does
 /// not know gets the widest.

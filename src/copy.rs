@@ -95,6 +95,22 @@ pub trait Fs: Sync {
     fn sync_file_system(&self, folder: &File) -> io::Result<()> {
         sys::syncfs(folder)
     }
+
+    /// The bytes free on the file system of `folder`.
+    fn free_space(&self, folder: &Path) -> io::Result<u64> {
+        sys::free_space(&File::open(folder)?)
+    }
+
+    /// `folder` is on FAT, where a file has less than 4 GiB.
+    fn is_fat(&self, folder: &Path) -> io::Result<bool> {
+        sys::is_fat(&File::open(folder)?)
+    }
+
+    /// The source can still be listed: after an error of reading, tells a
+    /// card that is gone from a bad file.
+    fn source_present(&self, root: &Path) -> bool {
+        fs::read_dir(root).is_ok()
+    }
 }
 
 /// The system as it is.
@@ -363,6 +379,51 @@ fn sync_folder<F: Fs>(fs: &F, folder: &Path) -> io::Result<()> {
         Err(e) if unsupported(&e) => fs.sync_file_system(&handle),
         other => other,
     }
+}
+
+/// Makes `folder` and the folders above it, each synced into its parent, so
+/// that a power cut does not lose a folder with verified files in it.
+pub fn make_folder<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
+    let missing: Vec<&Path> = folder
+        .ancestors()
+        .take_while(|path| !path.as_os_str().is_empty() && !path.exists())
+        .collect();
+    for path in missing.into_iter().rev() {
+        match fs::create_dir(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(target_error(e)),
+        }
+        if let Some(parent) = path.parent() {
+            sync_folder(fs, parent).map_err(target_error)?;
+        }
+    }
+    Ok(())
+}
+
+/// The SHA-1 and length of the file at `path`, read past the page cache:
+/// what is really on the disk.
+pub fn sum_on_disk<F: Fs>(
+    fs: &F,
+    path: &Path,
+    buffer: &mut [u8],
+) -> Result<(String, u64), CopyError> {
+    let file = File::open(path).map_err(CopyError::Target)?;
+    sys::drop_cache(&file);
+    let mut sum = Sha1::new();
+    let mut offset = 0;
+    loop {
+        let read = match fs.read_back(&file, buffer, offset) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(CopyError::Target(e)),
+        };
+        sum.update(&buffer[..read]);
+        offset += read as u64;
+    }
+    sys::drop_cache(&file);
+    Ok((hex(&sum.finalize()), offset))
 }
 
 /// Finds out before an import whether `folder` can refuse to replace a

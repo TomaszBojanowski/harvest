@@ -14,7 +14,8 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use crate::config;
-use crate::pattern::{self, COUNTER_DIGITS, Fields, Pattern, PatternError};
+use crate::import::{space_needed, target_path};
+use crate::pattern::{self, COUNTER_DIGITS, Pattern, PatternError};
 use crate::scan::{Kind, MediaFile};
 
 /// The name of the toggle for a pattern that is not a preset.
@@ -23,9 +24,6 @@ const CUSTOM: &str = "custom";
 /// The speed the time of an import is estimated at, of a card in a UHS-I
 /// reader.
 const ESTIMATED_SPEED: u64 = 95_000_000;
-
-/// The least room left on the disk after an import (D36).
-const MIN_MARGIN: u64 = 100_000_000;
 
 /// The number `{counter}` shows in the preview.
 const PREVIEW_COUNTER: u64 = 1;
@@ -316,11 +314,6 @@ fn preset_of(text: &str) -> &'static str {
 
 /// The path `pattern` gives `file` in a session named `session`.
 fn preview_path(pattern: &Pattern, file: &MediaFile, session: &str) -> String {
-    let stem = file.path.file_stem().map(|s| s.to_string_lossy());
-    let ext = file
-        .path
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()));
     let kind = match file.kind {
         Kind::Photo | Kind::Raw => {
             // Translators: a folder for photos, the value of {type} in a
@@ -331,19 +324,16 @@ fn preview_path(pattern: &Pattern, file: &MediaFile, session: &str) -> String {
         // pattern of a path.
         Kind::Video => gettext("Videos"),
     };
-    pattern
-        .render(&Fields {
-            time: file.taken.as_ref().map(|t| &t.time),
-            session,
-            camera: file.camera.as_deref().unwrap_or(""),
-            name: stem.as_deref().unwrap_or(""),
-            ext: ext.as_deref().unwrap_or(""),
-            counter: PREVIEW_COUNTER,
-            digits: COUNTER_DIGITS,
-            kind: &kind,
-        })
-        .to_string_lossy()
-        .into_owned()
+    target_path(
+        pattern,
+        file,
+        session,
+        PREVIEW_COUNTER,
+        COUNTER_DIGITS,
+        &kind,
+    )
+    .to_string_lossy()
+    .into_owned()
 }
 
 /// “Preview: 2026/2026-10-25/P1021394.JPG”, the path in monospace.
@@ -360,12 +350,6 @@ fn title_text(files: usize) -> String {
     // Translators: the title of the import panel, a noun phrase (in Polish
     // “Import 141 plików”).
     ngettext("Import of {n} File", "Import of {n} Files", count).replace("{n}", &files.to_string())
-}
-
-/// The bytes that must be free for an import of `size` bytes (D36): all of
-/// it and 1% of it, at least 100 MB.
-fn space_needed(size: u64) -> u64 {
-    size.saturating_add((size / 100).max(MIN_MARGIN))
 }
 
 /// “~/Pictures · 718 GB free, enough”, under the title of the folder.
@@ -518,15 +502,6 @@ mod tests {
             path("{camera}/{type}/{counter}{ext}", ""),
             "DC-S5M2/Photos/0001.JPG"
         );
-    }
-
-    #[test]
-    fn the_margin_is_one_percent_of_the_import_and_at_least_100_mb() {
-        assert_eq!(space_needed(0), 100_000_000);
-        assert_eq!(space_needed(1_000_000_000), 1_100_000_000);
-        // Above 10 GB one percent is more than 100 MB.
-        assert_eq!(space_needed(20_000_000_000), 20_200_000_000);
-        assert_eq!(space_needed(u64::MAX), u64::MAX);
     }
 
     #[test]

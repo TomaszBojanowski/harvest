@@ -329,16 +329,25 @@ pub struct Reserved {
 }
 
 impl Reserved {
+    /// Counts `path` as given out.
+    pub fn add(&mut self, path: &Path) {
+        self.paths.insert(path.to_string_lossy().to_lowercase());
+    }
+
     /// The paths for the files of one shot: `paths`, or all of them with
     /// the first suffix free for all (`-1`, `-2`…), so that a RAW file and
-    /// its JPEG keep one name.
+    /// its JPEG keep one name. `blocked` says a path cannot be used for
+    /// another reason: a different file is there.
     #[cfg_attr(not(test), expect(dead_code, reason = "for the plan of an import"))]
-    pub fn reserve(&mut self, paths: &[PathBuf]) -> Vec<PathBuf> {
+    pub fn reserve(&mut self, paths: &[PathBuf], blocked: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
         let key = |path: &Path| path.to_string_lossy().to_lowercase();
         for n in 0.. {
             let candidates: Vec<PathBuf> = paths.iter().map(|p| with_suffix(p, n)).collect();
             let keys: HashSet<String> = candidates.iter().map(|p| key(p)).collect();
-            if keys.len() == candidates.len() && keys.is_disjoint(&self.paths) {
+            if keys.len() == candidates.len()
+                && keys.is_disjoint(&self.paths)
+                && !candidates.iter().any(|p| blocked(p))
+            {
                 self.paths.extend(keys);
                 return candidates;
             }
@@ -499,17 +508,32 @@ mod tests {
         assert!(!of("date").uses_session() && !of("date").uses_counter());
     }
 
+    fn free(_: &Path) -> bool {
+        false
+    }
+
+    #[test]
+    fn a_path_with_another_file_gets_a_suffix_too() {
+        let mut reserved = Reserved::default();
+        let pair = [PathBuf::from("a/P1.JPG"), PathBuf::from("a/P1.RW2")];
+        let got = reserved.reserve(&pair, |p| p == Path::new("a/P1.RW2"));
+        assert_eq!(
+            got,
+            [PathBuf::from("a/P1-1.JPG"), PathBuf::from("a/P1-1.RW2")]
+        );
+    }
+
     #[test]
     fn a_taken_path_gets_the_first_free_suffix() {
         let mut reserved = Reserved::default();
         let one = |name: &str| vec![PathBuf::from(name)];
-        assert_eq!(reserved.reserve(&one("a/P1.JPG")), one("a/P1.JPG"));
-        assert_eq!(reserved.reserve(&one("a/P1.JPG")), one("a/P1-1.JPG"));
-        assert_eq!(reserved.reserve(&one("a/P1.JPG")), one("a/P1-2.JPG"));
+        assert_eq!(reserved.reserve(&one("a/P1.JPG"), free), one("a/P1.JPG"));
+        assert_eq!(reserved.reserve(&one("a/P1.JPG"), free), one("a/P1-1.JPG"));
+        assert_eq!(reserved.reserve(&one("a/P1.JPG"), free), one("a/P1-2.JPG"));
         // The same name in another case is the same file on FAT.
-        assert_eq!(reserved.reserve(&one("A/p1.jpg")), one("A/p1-3.jpg"));
+        assert_eq!(reserved.reserve(&one("A/p1.jpg"), free), one("A/p1-3.jpg"));
         // Another folder is free.
-        assert_eq!(reserved.reserve(&one("b/P1.JPG")), one("b/P1.JPG"));
+        assert_eq!(reserved.reserve(&one("b/P1.JPG"), free), one("b/P1.JPG"));
     }
 
     #[test]
@@ -517,9 +541,9 @@ mod tests {
         let mut reserved = Reserved::default();
         let pair = [PathBuf::from("a/P1.JPG"), PathBuf::from("a/P1.RW2")];
         // Only the RAW name is taken: the JPEG moves with it.
-        reserved.reserve(&[PathBuf::from("a/P1.RW2")]);
+        reserved.reserve(&[PathBuf::from("a/P1.RW2")], free);
         assert_eq!(
-            reserved.reserve(&pair),
+            reserved.reserve(&pair, free),
             [PathBuf::from("a/P1-1.JPG"), PathBuf::from("a/P1-1.RW2")]
         );
     }
