@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 22:43+0100\n"
+"POT-Creation-Date: 2026-11-23 22:55+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -243,13 +243,13 @@ msgid "under a minute"
 msgstr "poniżej minuty"
 
 #. Translators: how long an import takes, in minutes.
-#: src/ui/import_panel.rs:521
+#: src/ui/import_panel.rs:521 src/ui/import_progress.rs:515
 #, rust-format
 msgid "{minutes} min"
 msgstr "{minutes} min"
 
 #. Translators: how long an import takes, in hours and minutes.
-#: src/ui/import_panel.rs:524 src/ui/import_progress.rs:419
+#: src/ui/import_panel.rs:524 src/ui/import_progress.rs:523
 #, rust-format
 msgid "{hours} h {minutes} min"
 msgstr "{hours} h {minutes} min"
@@ -381,39 +381,43 @@ msgstr ""
 "Pliki są kopiowane po kolei. Wyjęcie karty lub zamknięcie programu nie psuje "
 "importu: można go dokończyć po ponownym włożeniu karty."
 
-#: src/ui/import-progress.ui:268 src/ui/import_progress.rs:190
+#: src/ui/import-progress.ui:268 src/ui/import_progress.rs:277
 msgid "Cancel After the Current File"
 msgstr "Anuluj po bieżącym pliku"
 
-#. Translators: a stage of copying a file.
-#: src/ui/import_progress.rs:142
-msgid "Read From Card + Sum"
-msgstr "Odczyt z karty + suma"
+#. Translators: a stage of copying a file, in one short word.
+#: src/ui/import_progress.rs:222
+msgid "Read"
+msgstr "Odczyt"
 
-#. Translators: a stage of copying a file.
-#: src/ui/import_progress.rs:144
-msgid "Write .part + fsync"
-msgstr "Zapis .part + fsync"
+#. Translators: a stage of copying a file, in one short word.
+#: src/ui/import_progress.rs:224
+msgid "Write"
+msgstr "Zapis"
 
-#. Translators: a stage of copying a file.
-#: src/ui/import_progress.rs:146
-msgid "Read Copy + Compare"
-msgstr "Odczyt kopii + porównanie"
+#. Translators: a stage of copying a file, in one short word: the
+#. copy is compared with the card.
+#: src/ui/import_progress.rs:227
+msgid "Check"
+msgstr "Sprawdzenie"
 
-#. Translators: a stage of copying a file.
-#: src/ui/import_progress.rs:148
-msgid "Rename, File Time"
-msgstr "Zmiana nazwy, czas pliku"
+#. Translators: a stage of copying a file, in one short word: the
+#. file has its name and is safe.
+#: src/ui/import_progress.rs:230
+msgid "Finish"
+msgstr "Gotowe"
 
 #. Translators: a file that was at the destination already, with
-#. the same sum.
-#: src/ui/import_progress.rs:230
-#, rust-format
-msgid "already at {path}"
-msgstr "pominięty, już jest: {path}"
+#. the same content.
+#: src/ui/import_progress.rs:308 src/ui/import_summary.rs:117
+msgid "already on disk"
+msgid_plural "already on disk"
+msgstr[0] "już na dysku"
+msgstr[1] "już na dysku"
+msgstr[2] "już na dysku"
 
 #. Translators: a file whose copy matches the card.
-#: src/ui/import_progress.rs:233 src/ui/import_progress.rs:360
+#: src/ui/import_progress.rs:311 src/ui/import_progress.rs:445
 #: src/ui/import_summary.rs:110
 msgid "verified"
 msgid_plural "verified"
@@ -422,28 +426,28 @@ msgstr[1] "zweryfikowane"
 msgstr[2] "zweryfikowanych"
 
 #. / The import stops after the files under way.
-#: src/ui/import_progress.rs:266
+#: src/ui/import_progress.rs:346
 msgid "Stopping…"
 msgstr "Zatrzymywanie…"
 
-#: src/ui/import_progress.rs:318
+#: src/ui/import_progress.rs:403
 msgid "done"
 msgstr "gotowe"
 
-#: src/ui/import_progress.rs:319
+#: src/ui/import_progress.rs:404
 msgid "in progress"
 msgstr "w toku"
 
-#: src/ui/import_progress.rs:320
+#: src/ui/import_progress.rs:405
 msgid "waiting"
 msgstr "oczekuje"
 
-#: src/ui/import_progress.rs:342
+#: src/ui/import_progress.rs:427
 #, rust-format
 msgid "{done} of {total}"
 msgstr "{done} z {total}"
 
-#: src/ui/import_progress.rs:367 src/ui/import_summary.rs:130
+#: src/ui/import_progress.rs:452 src/ui/import_summary.rs:130
 msgid "error"
 msgid_plural "errors"
 msgstr[0] "błąd"
@@ -452,27 +456,27 @@ msgstr[2] "błędów"
 
 #. / “file 87 of 141”.
 #. Translators: which file of an import is being copied.
-#: src/ui/import_progress.rs:402
+#: src/ui/import_progress.rs:487
 #, rust-format
 msgid "file {n} of {total}"
 msgstr "plik {n} z {total}"
 
 #. Translators: how long an import still takes.
 #. Translators: how long an import took.
-#: src/ui/import_progress.rs:411 src/ui/window/job.rs:588
+#: src/ui/import_progress.rs:513 src/ui/window/job.rs:588
 #, rust-format
 msgid "{seconds} s"
 msgstr "{seconds} s"
 
 #. Translators: how long an import still takes.
 #. Translators: how long an import took.
-#: src/ui/import_progress.rs:414 src/ui/window/job.rs:591
+#: src/ui/import_progress.rs:518 src/ui/window/job.rs:591
 #, rust-format
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} min {seconds} s"
 
 #. Translators: how long an import still takes.
-#: src/ui/import_progress.rs:424
+#: src/ui/import_progress.rs:528
 #, rust-format
 msgid "about {time} left"
 msgstr "zostało ok. {time}"
@@ -488,13 +492,6 @@ msgstr "_Gotowe"
 #: src/ui/import-summary.ui:109
 msgid "_Finish the Import"
 msgstr "_Dokończ import"
-
-#: src/ui/import_summary.rs:117
-msgid "already on disk"
-msgid_plural "already on disk"
-msgstr[0] "już na dysku"
-msgstr[1] "już na dysku"
-msgstr[2] "już na dysku"
 
 #: src/ui/import_summary.rs:125
 msgid "warning"

@@ -50,8 +50,8 @@ Zastępuje siatkę w `AdwViewStack` (strona „progress”), nie jest dialogiem 
 | „Kopiowanie i weryfikacja · plik 87 z 141 · zostało ok. 1 min 10 s” | `GtkLabel` `.title-2` + dwa `.dimmed` |
 | Pasek postępu z „9,9 GB z 16,1 GB · 62 %” | `GtkProgressBar` (bez tekstu w środku), podpisy pod spodem `.caption` |
 | Cztery liczby: szybkość, zweryfikowanych, błędów, w kolejce do Immicha | `GtkBox` poziomy, każdy to `GtkBox` pionowy: `GtkLabel` `.title-1` + `.caption .dimmed` |
-| Bieżący plik z czterema etapami (odczyt + suma → zapis .part → odczyt kopii → zmiana nazwy) | wiersz: ikona `image-x-generic-symbolic`, nazwa `monospace`, strzałka, ścieżka docelowa `.dimmed`; etapy jako `GtkBox` z kropkami — kropka to `GtkImage` z `media-record-symbolic`, klasy `.success` (gotowe) / `.accent` (bieżący) / `.dimmed` (następne) |
-| Lista ostatnich plików z sumami | `GtkListBox` `.boxed-list`, wiersze `AdwActionRow`: ikona `emblem-ok-symbolic` `.success` lub `emblem-default-symbolic` `.dimmed`, tytuł = nazwa pliku, sufiks = `sha1 7f3a…c91e` `.caption .dimmed .monospace` |
+| Bieżący plik z czterema etapami: Odczyt, Zapis, Sprawdzenie, Gotowe | wiersz: ikona `image-x-generic-symbolic`, nazwa `monospace`, strzałka, ścieżka docelowa `.dimmed`; etapy jako `GtkBox` z kropkami — kropka to `GtkImage` z `media-record-symbolic`, klasy `.success` (gotowe) / `.accent` (bieżący) / `.dimmed` (następne), stan także w nazwie dla czytnika; odczyt i zapis idą razem, więc ich kropki zmieniają się razem. Odstępstwo od makiety: prosty język, bez „.part”, „fsync” i „suma” (D42) |
+| Lista ostatnich plików | `GtkListBox` `.boxed-list`, wiersze `AdwActionRow`: ikona `object-select-symbolic` `.success` (w Adwaita nie ma `emblem-ok-symbolic`) lub `document-open-recent-symbolic` `.dimmed`, tytuł = nazwa pliku, podtytuł = stan („zweryfikowany”). Odstępstwo od makiety: suma SHA-1 w podpowiedzi wiersza i w opisie dla czytnika ekranu; pełne sumy w bazie dla dziennika (D42) |
 | Notka o wznawianiu + „Anuluj po bieżącym pliku” | `GtkLabel` `.caption .dimmed` + `GtkButton` |
 
 ## 04 — Podsumowanie i bramka (`04-podsumowanie`)

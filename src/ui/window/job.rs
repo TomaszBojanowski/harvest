@@ -222,7 +222,7 @@ impl HarvestWindow {
                 }
             }
             Event::Started { files } => {
-                imp.progress_page.start(files);
+                imp.progress_page.start(files, self.earlier_speed());
                 if let Some(job) = imp.job.borrow_mut().as_mut() {
                     job.shown = true;
                 }

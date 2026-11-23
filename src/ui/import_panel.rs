@@ -23,7 +23,7 @@ const CUSTOM: &str = "custom";
 
 /// The speed an import is estimated at, in bytes a second, until earlier
 /// imports say better: a card in a slow reader. It is never shown.
-const ASSUMED_SPEED: u64 = 40_000_000;
+pub const ASSUMED_SPEED: u64 = 40_000_000;
 
 /// The number `{counter}` shows in the preview.
 const PREVIEW_COUNTER: u64 = 1;

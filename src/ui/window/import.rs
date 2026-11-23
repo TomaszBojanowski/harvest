@@ -131,7 +131,7 @@ impl HarvestWindow {
     }
 
     /// How fast earlier imports of the source shown went.
-    fn earlier_speed(&self) -> Option<u64> {
+    pub(super) fn earlier_speed(&self) -> Option<u64> {
         let uuid = self.shown_source_uuid();
         self.with_database(|database| database.recent_speed(uuid.as_deref()))
             .and_then(|speed| {

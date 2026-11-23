@@ -2,7 +2,12 @@
 
 //! The screen of an import under way (PLAN.md 5; docs/makiety/README.md,
 //! 03): how far it is, how fast, the stages of the file being worked on and
-//! the latest files with their sums.
+//! the latest files. It speaks plainly: the sums are in the tooltips, for a
+//! screen reader and in the log (D42).
+//!
+//! The time left does not follow the speed of the moment. For the first
+//! seconds it comes from earlier imports, then from the mean speed of the
+//! last seconds, and it changes at most once a second, by a small step.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
@@ -13,6 +18,7 @@ use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
+use super::import_panel::ASSUMED_SPEED;
 use super::import_summary::issue_text;
 use crate::db::{FileRecord, FileState};
 use crate::import::Stage;
@@ -20,11 +26,82 @@ use crate::import::Stage;
 /// The latest files on the screen.
 const RECENT: usize = 4;
 
-/// The speed is of this long a time.
-const SPEED_WINDOW: Duration = Duration::from_secs(5);
+/// The speed is the mean of this long a time.
+const SPEED_WINDOW: Duration = Duration::from_secs(20);
+
+/// Before this the speed is not measured yet: the first seconds of a card
+/// say little about the rest.
+const SPEED_SETTLE: Duration = Duration::from_secs(5);
+
+/// The largest step of the time left at one change, as a share of it, so
+/// that it does not jump when the speed measured differs from the earlier
+/// one. The last seconds just count down.
+const LARGEST_STEP: f64 = 0.08;
+
+/// The time left under which it follows the estimate at once, in seconds.
+const COUNTDOWN: f64 = 20.0;
+
+/// How often the time left changes on the screen.
+const LEFT_EVERY: Duration = Duration::from_secs(1);
 
 /// The stages on the screen; the first two happen together.
 const STAGES: usize = 4;
+
+/// The pace of an import: bytes read at moments since it started.
+#[derive(Debug, Default)]
+pub struct Pace {
+    samples: VecDeque<(Duration, u64)>,
+    /// When the time left last changed, and to what, in seconds.
+    shown: Option<(Duration, f64)>,
+}
+
+impl Pace {
+    fn add(&mut self, at: Duration, read: u64) {
+        self.samples.push_back((at, read));
+        // One sample stays at or before the start of the window.
+        while self.samples.len() > 2
+            && self
+                .samples
+                .get(1)
+                .is_some_and(|(second, _)| at.saturating_sub(*second) >= SPEED_WINDOW)
+        {
+            self.samples.pop_front();
+        }
+    }
+
+    /// The mean speed of the last seconds, in bytes a second, once it has
+    /// been measured for long enough.
+    fn speed(&self) -> Option<f64> {
+        let (first, last) = (self.samples.front()?, self.samples.back()?);
+        if last.0 < SPEED_SETTLE {
+            return None;
+        }
+        let seconds = last.0.saturating_sub(first.0).as_secs_f64();
+        (seconds > 0.0 && last.1 > first.1).then(|| (last.1 - first.1) as f64 / seconds)
+    }
+
+    /// The seconds left for `remaining` bytes: at the speed of earlier
+    /// imports until the speed is measured.
+    fn estimate(&self, remaining: u64, earlier: u64) -> f64 {
+        let speed = self.speed().unwrap_or(earlier.max(1) as f64);
+        remaining as f64 / speed
+    }
+
+    /// The time left to show at `at`: it changes at most every
+    /// [`LEFT_EVERY`], and by at most [`LARGEST_STEP`].
+    fn left(&mut self, at: Duration, remaining: u64, earlier: u64) -> f64 {
+        let target = self.estimate(remaining, earlier);
+        let value = match self.shown {
+            Some((when, value)) if at.saturating_sub(when) < LEFT_EVERY => return value,
+            Some((_, value)) if value > COUNTDOWN => {
+                target.clamp(value * (1.0 - LARGEST_STEP), value * (1.0 + LARGEST_STEP))
+            }
+            _ => target,
+        };
+        self.shown = Some((at, value));
+        value
+    }
+}
 
 /// A dot of a stage and what it says to a screen reader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,8 +175,11 @@ mod imp {
         pub under_way: RefCell<BTreeMap<u64, Stage>>,
         /// The latest rows, newest first.
         pub rows: RefCell<VecDeque<adw::ActionRow>>,
-        /// Bytes read at recent moments.
-        pub samples: RefCell<VecDeque<(Instant, u64)>>,
+        /// When this run started.
+        pub started: Cell<Option<Instant>>,
+        pub pace: RefCell<Pace>,
+        /// Bytes a second of earlier imports, or the cautious assumption.
+        pub earlier_speed: Cell<u64>,
     }
 
     #[glib::object_subclass]
@@ -138,14 +218,16 @@ impl ImportProgress {
     fn setup_stages(&self) {
         let imp = self.imp();
         let names = [
-            // Translators: a stage of copying a file.
-            gettext("Read From Card + Sum"),
-            // Translators: a stage of copying a file.
-            gettext("Write .part + fsync"),
-            // Translators: a stage of copying a file.
-            gettext("Read Copy + Compare"),
-            // Translators: a stage of copying a file.
-            gettext("Rename, File Time"),
+            // Translators: a stage of copying a file, in one short word.
+            gettext("Read"),
+            // Translators: a stage of copying a file, in one short word.
+            gettext("Write"),
+            // Translators: a stage of copying a file, in one short word: the
+            // copy is compared with the card.
+            gettext("Check"),
+            // Translators: a stage of copying a file, in one short word: the
+            // file has its name and is safe.
+            gettext("Finish"),
         ];
         let mut images = Vec::with_capacity(STAGES);
         for name in names {
@@ -163,8 +245,9 @@ impl ImportProgress {
         imp.dots.replace(images);
     }
 
-    /// Starts over with the files of a plan; those already done count.
-    pub fn start(&self, files: Vec<FileRecord>) {
+    /// Starts over with the files of a plan, those already done counted,
+    /// and the speed of earlier imports if there were any.
+    pub fn start(&self, files: Vec<FileRecord>, earlier_speed: Option<u64>) {
         let imp = self.imp();
         let done = |f: &&FileRecord| !matches!(f.state, FileState::Pending | FileState::Copied);
         imp.bytes_before
@@ -181,7 +264,11 @@ impl ImportProgress {
         imp.read.set(0);
         imp.files.replace(files);
         imp.under_way.borrow_mut().clear();
-        imp.samples.borrow_mut().clear();
+        imp.started.set(Some(Instant::now()));
+        imp.pace.replace(Pace::default());
+        imp.pace.borrow_mut().add(Duration::ZERO, 0);
+        imp.earlier_speed
+            .set(earlier_speed.filter(|s| *s > 0).unwrap_or(ASSUMED_SPEED));
         for row in imp.rows.borrow_mut().drain(..) {
             imp.recent.remove(&row);
         }
@@ -201,16 +288,7 @@ impl ImportProgress {
     pub fn set_read(&self, read: u64) {
         let imp = self.imp();
         imp.read.set(read);
-        let now = Instant::now();
-        let mut samples = imp.samples.borrow_mut();
-        samples.push_back((now, read));
-        while samples
-            .front()
-            .is_some_and(|(at, _)| now.duration_since(*at) > SPEED_WINDOW)
-        {
-            samples.pop_front();
-        }
-        drop(samples);
+        imp.pace.borrow_mut().add(self.elapsed(), read);
         self.show_numbers();
     }
 
@@ -226,13 +304,13 @@ impl ImportProgress {
         imp.verified.set(imp.verified.get() + 1);
         let status = if duplicate {
             // Translators: a file that was at the destination already, with
-            // the same sum.
-            gettext("already at {path}").replace("{path}", target)
+            // the same content.
+            gettext("already on disk")
         } else {
             // Translators: a file whose copy matches the card.
             gettext("verified")
         };
-        let status = format!("{status} · sha1 {}…{}", &sha1[..4], &sha1[sha1.len() - 4..]);
+        let details = details_text(target, sha1);
         self.add_row(
             position,
             if duplicate {
@@ -242,6 +320,7 @@ impl ImportProgress {
             },
             if duplicate { "dimmed" } else { "success" },
             &status,
+            Some(&details),
         );
         self.show_current();
         self.show_numbers();
@@ -256,6 +335,7 @@ impl ImportProgress {
             "dialog-warning-symbolic",
             "warning",
             &issue_text(issue),
+            None,
         );
         self.show_current();
         self.show_numbers();
@@ -266,7 +346,7 @@ impl ImportProgress {
         self.imp().stop_button.set_label(&gettext("Stopping…"));
     }
 
-    fn add_row(&self, position: u64, icon: &str, class: &str, status: &str) {
+    fn add_row(&self, position: u64, icon: &str, class: &str, status: &str, details: Option<&str>) {
         let imp = self.imp();
         let name = imp
             .files
@@ -281,6 +361,11 @@ impl ImportProgress {
             .title_lines(1)
             .subtitle_lines(1)
             .build();
+        if let Some(details) = details {
+            row.set_tooltip_text(Some(details));
+            row.upcast_ref::<gtk::Widget>()
+                .update_property(&[gtk::accessible::Property::Description(details)]);
+        }
         let image = gtk::Image::from_icon_name(icon);
         image.add_css_class(class);
         image.set_accessible_role(gtk::AccessibleRole::Presentation);
@@ -345,15 +430,15 @@ impl ImportProgress {
         );
         imp.percent_label
             .set_label(&format!("{}\u{a0}%", (fraction * 100.0).floor() as u32));
-        let speed = self.speed();
-        imp.speed_label.set_label(
-            &speed.map_or_else(|| "–".to_owned(), |s| format!("{}/s", glib::format_size(s))),
-        );
-        imp.left_label.set_label(
-            &speed
-                .filter(|s| *s > 0)
-                .map_or_else(String::new, |s| left_text((total - done) / s)),
-        );
+        let at = self.elapsed();
+        let mut pace = imp.pace.borrow_mut();
+        imp.speed_label.set_label(&pace.speed().map_or_else(
+            || "–".to_owned(),
+            |s| format!("{}/s", glib::format_size(s as u64)),
+        ));
+        let left = pace.left(at, total - done, imp.earlier_speed.get());
+        drop(pace);
+        imp.left_label.set_label(&left_text(left.round() as u64));
         let verified = imp.verified.get();
         imp.verified_label.set_label(&verified.to_string());
         imp.verified_caption.set_label(&ngettext(
@@ -370,12 +455,12 @@ impl ImportProgress {
         ));
     }
 
-    /// Bytes a second over the last seconds.
-    fn speed(&self) -> Option<u64> {
-        let samples = self.imp().samples.borrow();
-        let (first, last) = (samples.front()?, samples.back()?);
-        let seconds = last.0.duration_since(first.0).as_secs_f64();
-        (seconds >= 0.2).then(|| ((last.1 - first.1) as f64 / seconds) as u64)
+    /// How long this run has been going.
+    fn elapsed(&self) -> Duration {
+        self.imp()
+            .started
+            .get()
+            .map_or(Duration::ZERO, |started| started.elapsed())
     }
 
     /// The button that stops the import (debug builds, for the tour).
@@ -404,11 +489,30 @@ fn position_text(number: usize, total: usize) -> String {
         .replace("{total}", &total.to_string())
 }
 
+/// The seconds of the time left as they are shown: each second under a
+/// minute, every 5 s under 10 min, and whole minutes above.
+fn rounded_left(seconds: u64) -> u64 {
+    let step = match seconds {
+        0..60 => 1,
+        60..600 => 5,
+        _ => 60,
+    };
+    (seconds + step / 2) / step * step
+}
+
+/// Where a file went and its full sum, for its tooltip and a screen reader.
+fn details_text(target: &str, sha1: &str) -> String {
+    format!("{target}\nSHA-1: {sha1}")
+}
+
 /// “about 1 min 10 s left”.
 fn left_text(seconds: u64) -> String {
+    let seconds = rounded_left(seconds);
     let time = if seconds < 60 {
         // Translators: how long an import still takes.
         gettext("{seconds} s").replace("{seconds}", &seconds.max(1).to_string())
+    } else if seconds < 3600 && seconds.is_multiple_of(60) {
+        gettext("{minutes} min").replace("{minutes}", &(seconds / 60).to_string())
     } else if seconds < 3600 {
         // Translators: how long an import still takes.
         gettext("{minutes} min {seconds} s")
@@ -441,7 +545,109 @@ mod tests {
         assert_eq!(left_text(0), "about 1 s left");
         assert_eq!(left_text(59), "about 59 s left");
         assert_eq!(left_text(70), "about 1 min 10 s left");
+        assert_eq!(left_text(67), "about 1 min 5 s left");
+        assert_eq!(left_text(120), "about 2 min left");
+        assert_eq!(left_text(745), "about 12 min left");
         assert_eq!(left_text(3720), "about 1 h 2 min left");
+    }
+
+    /// What a card of `speed` MB/s gives on the screen: the times left at
+    /// each change, as shown, for 8 GB in files of 25 MB read in pieces of
+    /// 4 MiB, with a short break between files. Reports come every 100 ms.
+    fn shown_times(speed: u64, earlier: u64) -> Vec<(f64, u64)> {
+        const TOTAL: u64 = 8_000_000_000;
+        const PIECE: u64 = 4 * 1024 * 1024;
+        const FILE: u64 = 25_000_000;
+        let speed = speed * 1_000_000;
+        let mut pace = Pace::default();
+        pace.add(Duration::ZERO, 0);
+        let (mut at, mut read, mut reported) = (0.0, 0, 0.0);
+        let mut shown = Vec::new();
+        while read < TOTAL {
+            at += PIECE as f64 / speed as f64;
+            if read / FILE != (read + PIECE) / FILE {
+                at += 0.008;
+            }
+            read = (read + PIECE).min(TOTAL);
+            if at - reported < 0.1 {
+                continue;
+            }
+            reported = at;
+            let time = Duration::from_secs_f64(at);
+            pace.add(time, read);
+            let left = pace.left(time, TOTAL - read, earlier).round() as u64;
+            let value = rounded_left(left);
+            if shown.last().is_none_or(|(_, last)| *last != value) {
+                shown.push((at, value));
+            }
+        }
+        shown
+    }
+
+    /// The largest change from one value shown to the next, in percent,
+    /// while more than 20 s are left: the last seconds count down.
+    fn largest_step(shown: &[(f64, u64)]) -> f64 {
+        shown
+            .windows(2)
+            .filter(|w| w[0].1 > 20)
+            .map(|w| w[0].1.abs_diff(w[1].1) as f64 * 100.0 / w[0].1 as f64)
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn a_steady_card_gives_a_steady_estimate() {
+        const MB: u64 = 1_000_000;
+        // Earlier imports right, far too slow and far too fast.
+        for (speed, earlier) in [(40, 40 * MB), (95, 40 * MB), (250, 40 * MB), (20, 250 * MB)] {
+            let shown = shown_times(speed, earlier);
+            let step = largest_step(&shown);
+            println!(
+                "{speed} MB/s after {} MB/s: largest step {step:.1}%",
+                earlier / MB
+            );
+            assert!(
+                step <= 15.0,
+                "{speed} MB/s after {} MB/s: a step of {step:.1}%",
+                earlier / MB
+            );
+        }
+    }
+
+    #[test]
+    fn the_first_seconds_use_the_earlier_speed() {
+        let mut pace = Pace::default();
+        pace.add(Duration::ZERO, 0);
+        // A burst from the page cache in the first second.
+        pace.add(Duration::from_secs(1), 2_000_000_000);
+        assert_eq!(pace.speed(), None);
+        let left = pace.estimate(400_000_000, 40_000_000);
+        assert!((left - 10.0).abs() < 0.001, "{left}");
+    }
+
+    #[test]
+    fn a_wrong_earlier_speed_gives_way_to_the_measured_one() {
+        let shown = shown_times(95, 40_000_000);
+        // 8 GB at 95 MB/s is 84 s: after 30 s, about 54 s are left.
+        let (_, left) = shown.iter().find(|(at, _)| *at >= 30.0).unwrap();
+        assert!((48..=62).contains(left), "{left}");
+    }
+
+    #[test]
+    fn the_time_left_changes_at_most_once_a_second() {
+        let mut pace = Pace::default();
+        pace.add(Duration::ZERO, 0);
+        let first = pace.left(Duration::from_millis(100), 400_000_000, 40_000_000);
+        let same = pace.left(Duration::from_millis(900), 100_000_000, 40_000_000);
+        assert_eq!(first, same);
+        let later = pace.left(Duration::from_millis(1100), 100_000_000, 40_000_000);
+        assert!(later < first);
+    }
+
+    #[test]
+    fn a_rows_details_have_the_whole_sum() {
+        let sha1 = "434c0123456789abcdef0123456789abcdef2509";
+        let text = details_text("2026/P1.JPG", sha1);
+        assert!(text.contains(sha1) && text.contains("2026/P1.JPG"));
     }
 
     #[test]
