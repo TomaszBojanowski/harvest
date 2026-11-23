@@ -7,7 +7,8 @@
 //! Polish, as in the Polish translations of GNOME. A tile has no room for
 //! AM or PM at 360 px: with a 12-hour clock it shows the time without them,
 //! and the session header, the tooltip and the name for a screen reader
-//! have them.
+//! have them. The tooltip also has the seconds, which tell the shots of a
+//! burst apart.
 
 use gettextrs::gettext;
 use gtk::prelude::*;
@@ -23,6 +24,12 @@ pub(super) fn clock_text(time: &LocalTime) -> String {
 /// The time of day of `time` on a tile, with the clock GNOME is set to.
 pub(super) fn tile_clock_text(time: &LocalTime) -> String {
     formatted(time, &tile_format(twelve_hours()))
+}
+
+/// The time of day of `time` with seconds, for a tooltip, with the clock
+/// GNOME is set to.
+pub(super) fn seconds_clock_text(time: &LocalTime) -> String {
+    formatted(time, &seconds_format(twelve_hours()))
 }
 
 fn clock_format(twelve: bool) -> String {
@@ -48,6 +55,22 @@ fn tile_format(twelve: bool) -> String {
         gettext("%l:%M")
     } else {
         clock_format(false)
+    }
+}
+
+fn seconds_format(twelve: bool) -> String {
+    if twelve {
+        // Translators: the time of day with seconds in the tooltip of a
+        // photo or video with a 12-hour clock, in the codes of
+        // g_date_time_format(): in Polish “%-l∶%M∶%S %p”, with U+2236 RATIO
+        // instead of both colons.
+        gettext("%l:%M:%S %p")
+    } else {
+        // Translators: the time of day with seconds in the tooltip of a
+        // photo or video with a 24-hour clock, in the codes of
+        // g_date_time_format(): in Polish “%H∶%M∶%S”, with U+2236 RATIO
+        // instead of both colons.
+        gettext("%H:%M:%S")
     }
 }
 
@@ -116,5 +139,13 @@ mod tests {
         assert_eq!(formatted(&at(21, 5), &tile_format(false)), "21:05");
         // The tests run with a 24-hour clock, untranslated.
         assert_eq!(clock_text(&at(9, 5)), "09:05");
+    }
+
+    #[test]
+    fn a_tooltip_has_the_seconds_with_either_clock() {
+        let time = LocalTime::from_exif("2026:10:25 21:05:12", None).unwrap();
+        assert_eq!(seconds_clock_text(&time), "21:05:12");
+        assert_eq!(formatted(&time, &seconds_format(true)), "9:05:12 PM");
+        assert_eq!(formatted(&time, "%H∶%M∶%S"), "21∶05∶12");
     }
 }

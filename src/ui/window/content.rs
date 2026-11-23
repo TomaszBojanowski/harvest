@@ -19,7 +19,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
 use super::HarvestWindow;
-use super::clock::{clock_text, tile_clock_text};
+use super::clock::{clock_text, seconds_clock_text, tile_clock_text};
 use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
 use crate::config;
@@ -393,17 +393,17 @@ fn progress_text(done: usize, total: usize) -> String {
     .replace("{total}", &total.to_string())
 }
 
-/// “2026-10-07 20:03 · 8.4 MB”, with the time marked when it is
+/// “2026-10-07 20:03:04 · 8.4 MB”, with the time marked when it is
 /// only the time the file was modified (PLAN.md 4.4).
 fn detail_text(file: &MediaFile) -> String {
-    // “2026-10-25 09:05”, the time as GNOME shows it (D32).
+    // “2026-10-25 09:05:12”, the time as GNOME shows it (D32).
     let when = |t: &crate::dates::LocalTime| {
         format!(
             "{:04}-{:02}-{:02} {}",
             t.year,
             t.month,
             t.day,
-            clock_text(t)
+            seconds_clock_text(t)
         )
     };
     let time = match &file.taken {
