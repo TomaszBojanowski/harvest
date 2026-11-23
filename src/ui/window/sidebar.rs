@@ -19,6 +19,7 @@ use gtk::{gdk, gio, glib};
 
 use super::HarvestWindow;
 use super::content::Scan;
+use crate::import;
 use crate::sources::{self, Source};
 use crate::volumes::{self, Event};
 
@@ -479,11 +480,22 @@ impl HarvestWindow {
     /// Reads the free space on the disk of the destination folder, for its
     /// item in the sidebar and for the bar under the shots.
     pub(super) fn read_destination_space(&self) {
-        let file = gio::File::for_path(self.destination());
+        let destination = self.destination();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
+                // A folder made at the first import: what it will be made in.
+                let folder = gio::spawn_blocking(move || {
+                    import::existing_folder(&destination).map(Path::to_owned)
+                })
+                .await
+                .ok()
+                .flatten();
+                let Some(folder) = folder else {
+                    return;
+                };
+                let file = gio::File::for_path(folder);
                 let free = match file
                     .query_filesystem_info_future(
                         gio::FILE_ATTRIBUTE_FILESYSTEM_FREE,

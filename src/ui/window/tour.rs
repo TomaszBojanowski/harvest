@@ -814,6 +814,19 @@ impl Tour {
         if let Some(entry) = &first_name {
             entry.set_text("Hel");
         }
+        // A destination that is not there yet: no warning on its free space.
+        let settings = self.window.settings().clone();
+        let chosen = settings.string("destination-folder");
+        let missing = self.window.destination().join("not/there/yet");
+        let set = settings.set_string("destination-folder", &missing.to_string_lossy());
+        self.check(set.is_ok(), "a destination that is not there is set");
+        let read = until(5_000, || self.imp().destination_item.subtitle().is_some()).await;
+        self.check(read, "the free space of a destination to be made is read");
+        let back = settings.set_string("destination-folder", &chosen);
+        self.check(back.is_ok(), "the destination is set back");
+        let again = until(5_000, || self.imp().destination_item.subtitle().is_some()).await;
+        self.check(again, "the free space of the destination is read again");
+
         inner.template_row.set_enable_expansion(true);
         inner.template_author.set_text("Anna");
         slow::DELAY_MS.store(150, Ordering::Relaxed);

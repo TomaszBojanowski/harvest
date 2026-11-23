@@ -365,6 +365,19 @@ fn a_pattern_with_a_session_needs_a_name_for_each() {
 }
 
 #[test]
+fn a_destination_to_be_made_is_measured_on_what_is_there() {
+    let dir = TestDir::new();
+    let missing = dir.path().join("a/b/c");
+    assert_eq!(existing_folder(&missing), Some(dir.path()));
+    fs::create_dir_all(dir.path().join("a")).unwrap();
+    assert_eq!(
+        existing_folder(&missing),
+        Some(dir.path().join("a").as_path())
+    );
+    assert_eq!(existing_folder(dir.path()), Some(dir.path()));
+}
+
+#[test]
 fn a_pattern_that_cannot_work_stops_the_import() {
     let dir = TestDir::new();
     let card = card(&dir, &[("P1.JPG", 10)]);

@@ -115,7 +115,7 @@ pub struct Checked {
 
 /// The folder nearest to `path` that exists: `path` itself, or what it
 /// will be made in.
-fn existing_folder(path: &Path) -> Option<&Path> {
+pub fn existing_folder(path: &Path) -> Option<&Path> {
     path.ancestors().find(|p| p.is_dir())
 }
 
