@@ -617,7 +617,7 @@ impl Tour {
         );
 
         let _: bool = inner
-            .preview_label
+            .tokens_label
             .emit_by_name("activate-link", &[&"tokens"]);
         let shown = until(2_000, || {
             self.window
@@ -772,6 +772,11 @@ impl Tour {
         let finished = until(15_000, || self.page() == "summary").await;
         self.check(finished, "the import ends with the summary");
         pause(SETTLE).await;
+        let done = self.imp().summary_page.done_button();
+        self.check(
+            RootExt::focus(&self.window).is_some_and(|f| f == done || f.is_ancestor(&done)),
+            "the summary takes the keyboard focus",
+        );
         self.survey("the summary", &self.import_targets());
         let headline = self.imp().summary_page.headline();
         self.check(

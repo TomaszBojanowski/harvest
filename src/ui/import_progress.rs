@@ -192,6 +192,11 @@ impl ImportProgress {
         self.show_numbers();
     }
 
+    /// Gives the keyboard focus to the button that stops the import.
+    pub fn focus_stop(&self) {
+        self.imp().stop_button.grab_focus();
+    }
+
     /// The bytes read from the card so far in this run.
     pub fn set_read(&self, read: u64) {
         let imp = self.imp();

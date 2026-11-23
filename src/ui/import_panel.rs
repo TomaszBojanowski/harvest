@@ -83,6 +83,8 @@ mod imp {
         #[template_child]
         pub preview_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub tokens_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub sessions_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub estimate_label: TemplateChild<gtk::Label>,
@@ -161,7 +163,11 @@ impl ImportPanel {
             self,
             move |_| panel.preset_chosen()
         ));
-        imp.preview_label.connect_activate_link(glib::clone!(
+        // Translators: a link under the pattern of a path.
+        let link = glib::markup_escape_text(&gettext("list of tokens"));
+        imp.tokens_label
+            .set_markup(&format!("<a href=\"tokens\">{link}</a>"));
+        imp.tokens_label.connect_activate_link(glib::clone!(
             #[weak(rename_to = panel)]
             self,
             #[upgrade_or]
@@ -190,8 +196,13 @@ impl ImportPanel {
         let estimate = estimate_text(facts.size, facts.speed);
         imp.estimate_label.set_label(&estimate);
         imp.estimate_note.set_label(&estimate);
-        imp.empty_banner.set_title(&empty_text(&facts.empty_files));
-        imp.empty_banner.set_revealed(!facts.empty_files.is_empty());
+        // Hidden, not only folded: a screen reader would read its text.
+        let warn = !facts.empty_files.is_empty();
+        imp.empty_banner.set_visible(warn);
+        imp.empty_banner.set_revealed(warn);
+        if warn {
+            imp.empty_banner.set_title(&empty_text(&facts.empty_files));
+        }
         self.show_sessions(&facts.sessions);
         imp.facts.replace(Some(facts));
         self.update_preview();
@@ -324,12 +335,7 @@ impl ImportPanel {
                 preview_markup(path.as_deref().unwrap_or(""))
             }
         };
-        // Translators: a link under the pattern of a path.
-        let link = gettext("list of tokens").replace(' ', "\u{a0}");
-        // With no-break spaces it goes to a new line as a whole.
-        let link = glib::markup_escape_text(&link);
-        imp.preview_label
-            .set_markup(&format!("{text} · <a href=\"tokens\">{link}</a>"));
+        imp.preview_label.set_markup(&text);
         drop(facts);
         self.update_start();
     }
@@ -404,6 +410,7 @@ fn session_row(session: &SessionFacts) -> SessionRow {
     let row = adw::PreferencesRow::builder()
         .title(&session.title)
         .activatable(false)
+        .focusable(false)
         .child(&content)
         .build();
     SessionRow {

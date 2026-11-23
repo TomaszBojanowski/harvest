@@ -163,6 +163,17 @@ impl ImportSummary {
         }
     }
 
+    /// Gives the keyboard focus to what comes next: finishing a stopped
+    /// import, or leaving the summary.
+    pub fn focus_next(&self) {
+        let imp = self.imp();
+        if imp.resume_button.is_visible() {
+            imp.resume_button.grab_focus();
+        } else {
+            imp.done_button.grab_focus();
+        }
+    }
+
     /// The button that leaves the summary (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn done_button(&self) -> gtk::Button {

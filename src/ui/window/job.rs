@@ -232,6 +232,7 @@ impl HarvestWindow {
                     loader.prefetch(Vec::new());
                 }
                 self.update_content();
+                imp.progress_page.focus_stop();
             }
             Event::Stage { position, stage } => imp.progress_page.set_stage(position, stage),
             Event::Bytes(read) => imp.progress_page.set_read(read),
@@ -282,6 +283,9 @@ impl HarvestWindow {
         self.update_import_actions();
         self.read_destination_space();
         self.update_content();
+        if imp.source_stack.visible_child_name().as_deref() == Some("summary") {
+            imp.summary_page.focus_next();
+        }
     }
 
     /// Leaves the summary for the shots of the source.
