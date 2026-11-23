@@ -142,11 +142,15 @@ pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Checked, Refused> {
     if free < needed {
         return Err(Refused::NoSpace { needed, free });
     }
-    copy::check_keeps_files(fs, folder).map_err(|e| match e {
-        CopyError::CannotKeepFiles => Refused::CannotKeepFiles,
-        CopyError::Target(e) => Refused::Destination(e),
-        other => Refused::Destination(io::Error::other(other.to_string())),
-    })?;
+    // The check makes files of its own there: not for an import that is
+    // going to find everything in place and write nothing.
+    if !all_in_place(&pattern, request) {
+        copy::check_keeps_files(fs, folder).map_err(|e| match e {
+            CopyError::CannotKeepFiles => Refused::CannotKeepFiles,
+            CopyError::Target(e) => Refused::Destination(e),
+            other => Refused::Destination(io::Error::other(other.to_string())),
+        })?;
+    }
     let empty_files = all_files(request)
         .filter(|f| f.size == 0)
         .map(|f| f.name.clone())
@@ -155,6 +159,33 @@ pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Checked, Refused> {
         pattern,
         empty_files,
     })
+}
+
+/// A file of the same size is already at the path of every file. A pattern
+/// with a counter gives new paths, so it never is.
+fn all_in_place(pattern: &Pattern, request: &Request) -> bool {
+    !pattern.uses_counter()
+        && request.shots.iter().all(|shot| {
+            shot.files.iter().all(|file| {
+                let path = planned_path(pattern, request, file, &shot.session, 0);
+                same_size_file(&request.destination.join(path), file.size)
+            })
+        })
+}
+
+/// The path of `file` in `request`, with the number `counter`.
+fn planned_path(
+    pattern: &Pattern,
+    request: &Request,
+    file: &MediaFile,
+    session: &str,
+    counter: u64,
+) -> PathBuf {
+    let kind = match file.kind {
+        Kind::Photo | Kind::Raw => &request.photos,
+        Kind::Video => &request.videos,
+    };
+    target_path(pattern, file, session, counter, request.digits, kind)
 }
 
 /// The path `pattern` gives `file`.
@@ -221,17 +252,12 @@ pub fn plan(
                 .files
                 .iter()
                 .map(|file| {
-                    let kind = match file.kind {
-                        Kind::Photo | Kind::Raw => &request.photos,
-                        Kind::Video => &request.videos,
-                    };
-                    target_path(
+                    planned_path(
                         &checked.pattern,
+                        request,
                         file,
                         &request_shot.session,
                         counter,
-                        request.digits,
-                        kind,
                     )
                 })
                 .collect();
@@ -342,8 +368,40 @@ fn issue_of(error: &CopyError) -> String {
     }
 }
 
-/// The first stage of a file: from the card to a synced `.part`.
+/// What the first stage has for the second.
+enum FromCard {
+    /// A synced `.part`, with the sum of what was read.
+    Part(Part),
+    /// The sum alone: a file of this name and size is at the destination,
+    /// which the second stage compares it with (D33).
+    Sum(String),
+}
+
+/// A regular file of `size` bytes is at `path`.
+fn same_size_file(path: &Path, size: u64) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == size)
+}
+
+/// The first stage of a file: from the card to a synced `.part`, or only
+/// to its sum when it may be there already.
 fn read_file<F: Fs>(
+    fs: &F,
+    import: i64,
+    destination: &Path,
+    item: &Item,
+    buffer: &mut [u8],
+) -> Result<FromCard, CopyError> {
+    if same_size_file(
+        &destination.join(&item.record.target_path),
+        item.record.size,
+    ) {
+        return copy::sum_source(fs, &item.source(), buffer).map(FromCard::Sum);
+    }
+    write_new_part(fs, import, destination, item, buffer).map(FromCard::Part)
+}
+
+/// Reads the file from the card into a new `.part` next to its target.
+fn write_new_part<F: Fs>(
     fs: &F,
     import: i64,
     destination: &Path,
@@ -362,6 +420,7 @@ fn read_file<F: Fs>(
 /// What the second stage needs while it goes through the files.
 struct Placing<'a, F: Fs> {
     fs: &'a F,
+    import: i64,
     destination: &'a Path,
     items: &'a [Item],
     /// The paths of the plan.
@@ -394,6 +453,37 @@ impl<F: Fs> Placing<'_, F> {
         for (slot, name) in self.targets[index..end].iter_mut().zip(names) {
             *slot = name;
         }
+    }
+
+    /// What is left to do with a file whose sum alone was read: nothing
+    /// when the file at its name has that sum; otherwise it is read from
+    /// the card a second time and copied under the next name (D33).
+    fn settle_sum(&mut self, index: usize, sum: String) -> Result<(Placed, String), CopyError> {
+        let item = &self.items[index];
+        let target = self.targets[index].clone();
+        let full = self.destination.join(&target);
+        if same_size_file(&full, item.record.size) {
+            // Both sums come from a read in this import (D37).
+            let (existing, _) = copy::sum_on_disk(self.fs, &full, &mut self.buffer)?;
+            if existing == sum {
+                let placed = Placed {
+                    target,
+                    duplicate: true,
+                    time_kept: true,
+                };
+                return Ok((placed, sum));
+            }
+            self.next_name(index);
+        }
+        let part = write_new_part(
+            self.fs,
+            self.import,
+            self.destination,
+            item,
+            &mut self.buffer,
+        )?;
+        let sha1 = part.sha1().to_owned();
+        self.place(index, part).map(|placed| (placed, sha1))
     }
 
     /// The second stage of a file: compares it with what is at its name,
@@ -471,13 +561,14 @@ pub fn run<F: Fs>(
     }
 
     let halt = AtomicBool::new(false);
-    let (sender, receiver) = mpsc::sync_channel::<(usize, Result<Part, CopyError>)>(QUEUE - 1);
+    let (sender, receiver) = mpsc::sync_channel::<(usize, Result<FromCard, CopyError>)>(QUEUE - 1);
     let targets: Vec<PathBuf> = items
         .iter()
         .map(|i| PathBuf::from(&i.record.target_path))
         .collect();
     let mut placing = Placing {
         fs,
+        import,
         destination,
         items: &items,
         planned: targets.clone(),
@@ -509,11 +600,12 @@ pub fn run<F: Fs>(
                 }
                 let record = &items[index].record;
                 let settled = match result {
-                    Ok(part) => {
+                    Ok(FromCard::Part(part)) => {
                         database.mark_copied(record.id, part.sha1())?;
                         let sha1 = part.sha1().to_owned();
                         placing.place(index, part).map(|placed| (placed, sha1))
                     }
+                    Ok(FromCard::Sum(sum)) => placing.settle_sum(index, sum),
                     Err(e) => Err(e),
                 };
                 match settled {

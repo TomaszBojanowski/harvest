@@ -516,6 +516,105 @@ fn a_file_of_the_same_size_and_other_content_is_no_duplicate() {
     );
 }
 
+/// Counts what is written and how often each file of the card is opened.
+#[derive(Default)]
+struct Counts {
+    writes: Mutex<u32>,
+    opened: Mutex<BTreeMap<PathBuf, u32>>,
+}
+
+impl Fs for Counts {
+    fn open_source(&self, path: &Path) -> io::Result<File> {
+        *self
+            .opened
+            .lock()
+            .unwrap()
+            .entry(path.to_owned())
+            .or_default() += 1;
+        RealFs.open_source(path)
+    }
+
+    fn write_part(&self, part: &mut File, data: &[u8]) -> io::Result<()> {
+        *self.writes.lock().unwrap() += 1;
+        part.write_all(data)
+    }
+}
+
+/// Every folder under `root`, with the time it last changed: a file made
+/// and removed in a folder changes it.
+fn folder_times(root: &Path) -> BTreeMap<PathBuf, (i64, i64)> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![root.to_owned()];
+    while let Some(folder) = folders.pop() {
+        let m = fs::metadata(&folder).unwrap();
+        found.insert(folder.clone(), (m.mtime(), m.mtime_nsec()));
+        for entry in fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn importing_a_card_again_writes_nothing_at_all() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{YYYY}/{date}/{name}{ext}");
+    let mut db = database(&dir);
+    let stop = AtomicBool::new(false);
+    import(&RealFs, &mut db, &request, &stop);
+    let files = tree(&destination);
+    let contents = manifest(&destination);
+    let folders = folder_times(&destination);
+
+    let counts = Counts::default();
+    let (id, outcome) = import(&counts, &mut db, &request, &stop);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!((outcome.verified, outcome.duplicates), (4, 4));
+    assert_eq!(*counts.writes.lock().unwrap(), 0, "bytes were written");
+    // No file was made there, not even for a moment.
+    assert_eq!(folder_times(&destination), folders);
+    assert_eq!(tree(&destination), files);
+    assert_eq!(manifest(&destination), contents);
+    // Each file of the card was read once, for its sum.
+    assert!(counts.opened.lock().unwrap().values().all(|&n| n == 1));
+    assert!(
+        db.files(id)
+            .unwrap()
+            .iter()
+            .all(|f| f.duplicate && f.sha1.is_some())
+    );
+}
+
+#[test]
+fn the_same_size_and_other_content_reads_the_card_again_and_copies() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 10_000), ("P2.JPG", 5_000)]);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    let other = vec![9; 10_000];
+    fs::write(destination.join("P1.JPG"), &other).unwrap();
+    let request = request(&card, &destination, "{name}{ext}");
+    let counts = Counts::default();
+    let mut db = database(&dir);
+    let (_, outcome) = import(&counts, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(outcome.duplicates, 0);
+    assert_eq!(tree(&destination), ["P1-1.JPG", "P1.JPG", "P2.JPG"]);
+    assert_eq!(fs::read(destination.join("P1.JPG")).unwrap(), other);
+    assert_eq!(
+        fs::read(destination.join("P1-1.JPG")).unwrap(),
+        fs::read(&card.files[0].path).unwrap()
+    );
+    let opened = counts.opened.lock().unwrap();
+    assert_eq!(opened[&card.files[0].path], 2, "the exception to one read");
+    assert_eq!(opened[&card.files[1].path], 1);
+}
+
 /// Another program takes the name of `taken` just before the rename.
 struct TakesTheName {
     taken: PathBuf,

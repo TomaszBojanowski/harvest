@@ -252,6 +252,37 @@ pub fn write_part<F: Fs>(
     Ok(part)
 }
 
+/// The SHA-1 of `source`, read once and written nowhere: for a file that
+/// may already be at the destination (D33).
+pub fn sum_source<F: Fs>(
+    fs: &F,
+    source: &Source<'_>,
+    buffer: &mut [u8],
+) -> Result<String, CopyError> {
+    let mut input = fs.open_source(source.path).map_err(CopyError::Source)?;
+    sys::advise_sequential(&input);
+    let mut sum = Sha1::new();
+    let mut size = 0;
+    loop {
+        let read = match fs.read_source(&mut input, buffer) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(CopyError::Source(e)),
+        };
+        sum.update(&buffer[..read]);
+        size += read as u64;
+    }
+    sys::drop_cache(&input);
+    if size != source.size {
+        return Err(CopyError::SourceChanged {
+            expected: source.size,
+            found: size,
+        });
+    }
+    Ok(hex(&sum.finalize()))
+}
+
 /// `part` once its copy on disk is known to match, after writing it once
 /// more if it did not.
 pub fn verified<F: Fs>(
@@ -400,7 +431,8 @@ pub fn sum_on_disk<F: Fs>(
     path: &Path,
     buffer: &mut [u8],
 ) -> Result<(String, u64), CopyError> {
-    let file = File::open(path).map_err(CopyError::Target)?;
+    // A file already there is only compared: not even its time of access.
+    let file = crate::source_file::open(path).map_err(CopyError::Target)?;
     sys::drop_cache(&file);
     let mut sum = Sha1::new();
     let mut offset = 0;
