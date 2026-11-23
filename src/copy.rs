@@ -20,11 +20,6 @@
 //! it fail. The source is opened read-only and without touching its time
 //! of access, which on a card would be a write.
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the import job and its window use it")
-)]
-
 mod sys;
 
 use std::fmt;
@@ -210,6 +205,7 @@ pub fn write_part<F: Fs>(
     source: &Source<'_>,
     part_path: &Path,
     buffer: &mut [u8],
+    on_read: &dyn Fn(u64),
 ) -> Result<Part, CopyError> {
     let mut input = fs.open_source(source.path).map_err(CopyError::Source)?;
     sys::advise_sequential(&input);
@@ -238,6 +234,7 @@ pub fn write_part<F: Fs>(
         fs.write_part(&mut part.file, &buffer[..read])
             .map_err(target_error)?;
         part.size += read as u64;
+        on_read(read as u64);
     }
     if part.size != source.size {
         return Err(CopyError::SourceChanged {
@@ -258,6 +255,7 @@ pub fn sum_source<F: Fs>(
     fs: &F,
     source: &Source<'_>,
     buffer: &mut [u8],
+    on_read: &dyn Fn(u64),
 ) -> Result<String, CopyError> {
     let mut input = fs.open_source(source.path).map_err(CopyError::Source)?;
     sys::advise_sequential(&input);
@@ -272,6 +270,7 @@ pub fn sum_source<F: Fs>(
         };
         sum.update(&buffer[..read]);
         size += read as u64;
+        on_read(read as u64);
     }
     sys::drop_cache(&input);
     if size != source.size {
@@ -290,13 +289,14 @@ pub fn verified<F: Fs>(
     source: &Source<'_>,
     part: Part,
     buffer: &mut [u8],
+    on_read: &dyn Fn(u64),
 ) -> Result<Part, CopyError> {
     if part.matches_on_disk(fs, buffer)? {
         return Ok(part);
     }
     let path = part.path.clone();
     drop(part);
-    let part = write_part(fs, source, &path, buffer)?;
+    let part = write_part(fs, source, &path, buffer, on_read)?;
     if part.matches_on_disk(fs, buffer)? {
         Ok(part)
     } else {
@@ -336,10 +336,11 @@ impl Part {
     pub fn install<F: Fs>(
         &mut self,
         fs: &F,
-        mtime_ns: i64,
+        source: &Source<'_>,
         target: &Path,
     ) -> Result<bool, CopyError> {
-        fs.set_time(&self.file, mtime_ns).map_err(target_error)?;
+        fs.set_time(&self.file, source.mtime_ns)
+            .map_err(target_error)?;
         fs.sync_part(&self.file).map_err(target_error)?;
         self.take_name(fs, target)?;
         self.named = true;
@@ -352,7 +353,8 @@ impl Part {
             .metadata()
             .map_err(CopyError::Target)?
             .mtime_ns_total();
-        Ok((kept - i128::from(mtime_ns)).abs() < i128::from(sys::time_resolution_ns(&self.file)))
+        Ok((kept - i128::from(source.mtime_ns)).abs()
+            < i128::from(sys::time_resolution_ns(&self.file)))
     }
 
     /// The rename that never replaces a file, or a hard link where the file

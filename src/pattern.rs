@@ -308,7 +308,6 @@ fn split_ext(name: &str) -> (&str, &str) {
 }
 
 /// `path` with `-n` before its extension: `a/P1.JPG` becomes `a/P1-2.JPG`.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the plan of an import"))]
 fn with_suffix(path: &Path, n: usize) -> PathBuf {
     if n == 0 {
         return path.to_owned();
@@ -322,7 +321,6 @@ fn with_suffix(path: &Path, n: usize) -> PathBuf {
 /// The paths given out so far, so that no two files of an import get the
 /// same one. Paths differing only by the case of letters count as the same:
 /// FAT and exFAT cannot hold both.
-#[cfg_attr(not(test), expect(dead_code, reason = "for the plan of an import"))]
 #[derive(Debug, Default)]
 pub struct Reserved {
     paths: HashSet<String>,
@@ -338,7 +336,6 @@ impl Reserved {
     /// the first suffix free for all (`-1`, `-2`…), so that a RAW file and
     /// its JPEG keep one name. `blocked` says a path cannot be used for
     /// another reason: a different file is there.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the plan of an import"))]
     pub fn reserve(&mut self, paths: &[PathBuf], blocked: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
         let key = |path: &Path| path.to_string_lossy().to_lowercase();
         for n in 0.. {

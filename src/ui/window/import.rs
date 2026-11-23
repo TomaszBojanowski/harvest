@@ -13,6 +13,7 @@ use gtk::glib;
 use super::HarvestWindow;
 use super::shot_list::session_label;
 use crate::db::{self, Database};
+use crate::import;
 use crate::sources;
 use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts, tokens_markup};
 
@@ -119,6 +120,13 @@ impl HarvestWindow {
             sessions,
             sample,
             speed: self.earlier_speed(),
+            empty_files: import::empty_files(
+                shots
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| selection.is_selected(*i))
+                    .flat_map(|(_, shot)| std::iter::once(&shot.main).chain(shot.raw.as_ref())),
+            ),
         })
     }
 

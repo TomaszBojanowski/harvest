@@ -12,7 +12,9 @@
 //! goes through the tiles with the keys of the list and out with Tab; it
 //! opens the import panel, goes through its presets, a pattern that cannot
 //! work and the list of tokens, and keeps it open across the width where
-//! it moves to the bottom; it removes the folder with the menu of the sidebar and closes the window
+//! it moves to the bottom; it imports the card into a temporary folder,
+//! checks the copies, asks before closing, and stops an import half way;
+//! it removes the folder with the menu of the sidebar and closes the window
 //! last. It prints a line for each check and "harvest: tour done" when all
 //! of them passed.
 //!
@@ -31,6 +33,7 @@
 //! its shots show, while the thumbnail threads work on them.
 
 use std::cell::Cell;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -39,10 +42,12 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::content::tile_content;
+use super::job::slow;
 use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
 use super::shot_list::session_header;
 use super::sidebar::{choose_destination_title, choose_folder_title};
+use crate::db::FileState;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
 
@@ -101,6 +106,10 @@ enum Target {
     PatternEntry,
     /// “Start Import”.
     StartImport,
+    /// “Cancel After the Current File” on the screen of progress.
+    StopImport,
+    /// “Done” on the summary.
+    CloseSummary,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -176,6 +185,7 @@ impl Tour {
             self.files().await;
             self.selection().await;
             self.import_panel().await;
+            self.importing().await;
             self.keyboard().await;
             self.menu().await;
             self.sources().await;
@@ -532,8 +542,8 @@ impl Tour {
             &format!("the panel names the files: {title}"),
         );
         self.check(
-            !inner.start_button.is_sensitive(),
-            "\"Start Import\" waits for the copying engine",
+            inner.start_button.is_sensitive(),
+            "\"Start Import\" can be clicked with a valid pattern",
         );
 
         let presets = inner.presets.toggles();
@@ -569,6 +579,10 @@ impl Tour {
             );
         }
         inner.presets.set_active_name(Some("session"));
+        self.check(
+            !inner.start_button.is_sensitive(),
+            "\"Start Import\" waits for the names a pattern needs",
+        );
         let name_row = inner.session_rows.borrow().first().map(|r| r.entry.clone());
         if let Some(row) = &name_row {
             row.set_text("Hel: plaża");
@@ -650,6 +664,161 @@ impl Tour {
             "the panel is closed again",
         );
         pause(SETTLE).await;
+    }
+
+    /// Opens the panel and starts an import with the preset `preset`.
+    async fn start_import(&self, preset: &str) {
+        self.activate("win.import");
+        until(2_000, || self.window.import_is_open()).await;
+        pause(SETTLE).await;
+        let panel = self.window.import_panel();
+        panel.imp().presets.set_active_name(Some(preset));
+        panel.imp().start_button.activate();
+        // Without a delay it may be over before the next look.
+        let shown = until(5_000, || {
+            matches!(self.page().as_str(), "progress" | "summary")
+        })
+        .await;
+        self.check(shown, "\"Start Import\" shows the screen of the import");
+        self.check(
+            !self.window.import_is_open(),
+            "the panel closes when the import starts",
+        );
+    }
+
+    /// Waits for the summary and leaves it for the shots.
+    async fn leave_summary(&self) {
+        let done = self.imp().summary_page.done_button();
+        done.activate();
+        let back = until(2_000, || self.page() == "files").await;
+        self.check(back, "\"Done\" goes back to the shots");
+        pause(SETTLE).await;
+    }
+
+    /// Every file of the latest import has a copy with its bytes and time.
+    fn check_copies(&self, expected: usize) {
+        let records = self
+            .window
+            .with_database(|db| {
+                let id = db.latest_import().ok().flatten()?;
+                db.files(id).ok()
+            })
+            .flatten()
+            .unwrap_or_default();
+        let destination = self.window.destination();
+        let root = self.window.shown_list().and_then(|list| {
+            let first = &list.shots().first()?.main;
+            let relative = records
+                .iter()
+                .find(|r| first.path.ends_with(&r.source_path))?;
+            first
+                .path
+                .to_str()?
+                .strip_suffix(relative.source_path.as_str())
+                .map(std::path::PathBuf::from)
+        });
+        let same = root.as_ref().is_some_and(|root| {
+            records.iter().all(|r| {
+                let (from, to) = (root.join(&r.source_path), destination.join(&r.target_path));
+                let times = |p: &std::path::Path| {
+                    use std::os::unix::fs::MetadataExt;
+                    std::fs::metadata(p)
+                        .map(|m| (m.mtime(), m.mtime_nsec()))
+                        .ok()
+                };
+                std::fs::read(&from).ok() == std::fs::read(&to).ok()
+                    && times(&from).is_some()
+                    && times(&from) == times(&to)
+            })
+        });
+        self.check(
+            records.len() == expected && same,
+            &format!("the {expected} copies have the bytes and times of the card"),
+        );
+    }
+
+    /// An import from the panel: the screen of progress, the question when
+    /// the window closes, the summary and the copies; the same again, which
+    /// finds them all; and one stopped after the first file.
+    async fn importing(&self) {
+        slow::DELAY_MS.store(150, Ordering::Relaxed);
+        self.start_import("date").await;
+        self.survey("the screen of progress", &self.import_targets());
+
+        self.window.close();
+        let asked = until(2_000, || {
+            self.window
+                .visible_dialog()
+                .is_some_and(|d| d.is::<adw::AlertDialog>())
+        })
+        .await;
+        self.check(
+            asked && self.window.is_visible(),
+            "closing the window during an import asks first",
+        );
+        if let Some(dialog) = self.window.visible_dialog() {
+            dialog.close();
+            until(2_000, || self.window.visible_dialog().is_none()).await;
+        }
+        self.check(
+            self.window.import_is_running(),
+            "the import goes on after \"Keep Importing\"",
+        );
+
+        let finished = until(15_000, || self.page() == "summary").await;
+        self.check(finished, "the import ends with the summary");
+        pause(SETTLE).await;
+        self.survey("the summary", &self.import_targets());
+        let headline = self.imp().summary_page.headline();
+        self.check(
+            headline.contains('4') || headline.contains('5'),
+            &format!("the summary counts the files: {headline}"),
+        );
+        self.check_copies(5);
+        self.leave_summary().await;
+
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        self.start_import("date").await;
+        until(10_000, || self.page() == "summary").await;
+        let again = self.imp().summary_page.headline();
+        self.check(
+            again.contains('5'),
+            &format!("the same import again finds its files: {again}"),
+        );
+        self.leave_summary().await;
+
+        slow::DELAY_MS.store(150, Ordering::Relaxed);
+        self.start_import("counter").await;
+        let first = until(10_000, || self.imp().progress_page.verified() >= 1).await;
+        self.check(first, "the screen of progress counts a verified file");
+        self.imp().progress_page.stop_button().activate();
+        let stopped = until(10_000, || self.page() == "summary").await;
+        let text = self.imp().summary_page.headline();
+        let left = self
+            .window
+            .with_database(|db| {
+                let id = db.latest_import().ok().flatten()?;
+                let files = db.files(id).ok()?;
+                Some(
+                    files
+                        .iter()
+                        .filter(|f| f.state == FileState::Pending)
+                        .count(),
+                )
+            })
+            .flatten()
+            .unwrap_or(0);
+        self.check(
+            stopped && left > 0,
+            &format!("\"Cancel\" leaves {left} files for later: {text}"),
+        );
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        self.leave_summary().await;
+        self.window
+            .import_panel()
+            .imp()
+            .presets
+            .set_active_name(Some("date"));
     }
 
     /// The panel stays open when the window goes across the 900 sp where it
@@ -1139,6 +1308,8 @@ impl Tour {
             "win.select-none" => Some(Target::SelectNone),
             "win.import" => Some(Target::Import),
             "win.close-import" => Some(Target::ClosePanel),
+            "win.stop-import" => Some(Target::StopImport),
+            "win.close-summary" => Some(Target::CloseSummary),
             "win.choose-destination" => Some(Target::ChangeDestination),
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
@@ -1173,6 +1344,11 @@ impl Tour {
                 targets.push(Target::SelectNone);
             }
             targets.push(Target::Import);
+        }
+        match self.page().as_str() {
+            "progress" => targets.push(Target::StopImport),
+            "summary" => targets.push(Target::CloseSummary),
+            _ => {}
         }
         if self.window.import_is_open() {
             targets.extend([

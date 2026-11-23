@@ -9,15 +9,13 @@
 //! a time, and at most [`QUEUE`] files wait between the stages. The second
 //! stage alone writes to the database.
 
-#![cfg_attr(not(test), expect(dead_code, reason = "the window starts the job"))]
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::copy::{self, CopyError, Fs, Part, Source};
 use crate::db::{Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport};
@@ -32,6 +30,9 @@ const FAT_MAX_FILE: u64 = 0xFFFF_FFFF;
 
 /// The files waiting between the two stages.
 const QUEUE: usize = 2;
+
+/// How often the window hears of the bytes read.
+const REPORT_EVERY: Duration = Duration::from_millis(100);
 
 /// What the log says of a file with a problem.
 const ISSUE_EMPTY: &str = "empty";
@@ -97,9 +98,6 @@ pub enum Refused {
 #[derive(Debug)]
 pub struct Checked {
     pub pattern: Pattern,
-    /// Files of 0 bytes, usually a sign of a damaged card: a warning before
-    /// the start, and they are not copied.
-    pub empty_files: Vec<String>,
 }
 
 /// The folder nearest to `path` that exists: `path` itself, or what it
@@ -152,14 +150,16 @@ pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Checked, Refused> {
             other => Refused::Destination(io::Error::other(other.to_string())),
         })?;
     }
-    let empty_files = all_files(request)
+    Ok(Checked { pattern })
+}
+
+/// The names of `files` of 0 bytes, usually a sign of a damaged card: a
+/// warning before the start, and they are not copied.
+pub fn empty_files<'a>(files: impl Iterator<Item = &'a MediaFile>) -> Vec<String> {
+    files
         .filter(|f| f.size == 0)
         .map(|f| f.name.clone())
-        .collect();
-    Ok(Checked {
-        pattern,
-        empty_files,
-    })
+        .collect()
 }
 
 /// A file of the same size is already at the path of every file. A pattern
@@ -302,6 +302,55 @@ pub fn plan(
     })
 }
 
+/// How far a file got, for the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// From the card to a synced `.part`.
+    Copy,
+    /// The copy read back and compared.
+    Compare,
+    /// The time of the card and the final name.
+    Name,
+}
+
+/// How an import goes, for the window.
+#[derive(Debug)]
+pub enum Event {
+    /// It did not start.
+    Refused(Refused),
+    /// It stopped on an error of its database.
+    Failed(String),
+    /// It starts, with all the files of its plan.
+    Started {
+        files: Vec<FileRecord>,
+    },
+    Stage {
+        position: u64,
+        stage: Stage,
+    },
+    /// The bytes read from the card so far.
+    Bytes(u64),
+    /// A file has its verified copy.
+    Done {
+        position: u64,
+        target: String,
+        sha1: String,
+        duplicate: bool,
+    },
+    /// A file failed.
+    Error {
+        position: u64,
+        issue: String,
+    },
+    Finished {
+        import: i64,
+        outcome: Outcome,
+    },
+}
+
+/// Where the events of a run go.
+pub type Report<'a> = &'a (dyn Fn(Event) + Sync);
+
 /// What an import did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
@@ -391,14 +440,15 @@ fn read_file<F: Fs>(
     destination: &Path,
     item: &Item,
     buffer: &mut [u8],
+    on_read: &dyn Fn(u64),
 ) -> Result<FromCard, CopyError> {
     if same_size_file(
         &destination.join(&item.record.target_path),
         item.record.size,
     ) {
-        return copy::sum_source(fs, &item.source(), buffer).map(FromCard::Sum);
+        return copy::sum_source(fs, &item.source(), buffer, on_read).map(FromCard::Sum);
     }
-    write_new_part(fs, import, destination, item, buffer).map(FromCard::Part)
+    write_new_part(fs, import, destination, item, buffer, on_read).map(FromCard::Part)
 }
 
 /// Reads the file from the card into a new `.part` next to its target.
@@ -408,6 +458,7 @@ fn write_new_part<F: Fs>(
     destination: &Path,
     item: &Item,
     buffer: &mut [u8],
+    on_read: &dyn Fn(u64),
 ) -> Result<Part, CopyError> {
     let target = destination.join(&item.record.target_path);
     let folder = target.parent().unwrap_or(destination);
@@ -415,7 +466,7 @@ fn write_new_part<F: Fs>(
     let part_path = folder.join(part_name(import, item.record.position));
     // Of this import, left by a crash.
     let _ = fs::remove_file(&part_path);
-    copy::write_part(fs, &item.source(), &part_path, buffer)
+    copy::write_part(fs, &item.source(), &part_path, buffer, on_read)
 }
 
 /// What the second stage needs while it goes through the files.
@@ -430,6 +481,7 @@ struct Placing<'a, F: Fs> {
     targets: Vec<PathBuf>,
     reserved: Reserved,
     buffer: Vec<u8>,
+    meter: &'a Meter<'a>,
 }
 
 /// Where a file ended up.
@@ -437,6 +489,26 @@ struct Placed {
     target: PathBuf,
     duplicate: bool,
     time_kept: bool,
+}
+
+/// Counts the bytes read from the card and tells the window, at most
+/// [`REPORT_EVERY`].
+struct Meter<'a> {
+    report: Report<'a>,
+    read: AtomicU64,
+    last: Mutex<Instant>,
+}
+
+impl Meter<'_> {
+    fn add(&self, bytes: u64) {
+        let read = self.read.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if last.elapsed() >= REPORT_EVERY {
+            *last = Instant::now();
+            drop(last);
+            (self.report)(Event::Bytes(read));
+        }
+    }
 }
 
 impl<F: Fs> Placing<'_, F> {
@@ -463,6 +535,7 @@ impl<F: Fs> Placing<'_, F> {
         let item = &self.items[index];
         let target = self.targets[index].clone();
         let full = self.destination.join(&target);
+        self.tell_stage(index, Stage::Compare);
         if same_size_file(&full, item.record.size) {
             // Both sums come from a read in this import (D37).
             let (existing, _) = copy::sum_on_disk(self.fs, &full, &mut self.buffer)?;
@@ -476,15 +549,24 @@ impl<F: Fs> Placing<'_, F> {
             }
             self.next_name(index);
         }
+        let meter = self.meter;
         let part = write_new_part(
             self.fs,
             self.import,
             self.destination,
             item,
             &mut self.buffer,
+            &|n| meter.add(n),
         )?;
         let sha1 = part.sha1().to_owned();
         self.place(index, part).map(|placed| (placed, sha1))
+    }
+
+    fn tell_stage(&self, index: usize, stage: Stage) {
+        (self.meter.report)(Event::Stage {
+            position: self.items[index].record.position,
+            stage,
+        });
     }
 
     /// The second stage of a file: compares it with what is at its name,
@@ -492,7 +574,9 @@ impl<F: Fs> Placing<'_, F> {
     fn place(&mut self, index: usize, mut part: Part) -> Result<Placed, CopyError> {
         let fs = self.fs;
         let item = &self.items[index];
+        let meter = self.meter;
         let mut read_back = false;
+        self.tell_stage(index, Stage::Compare);
         loop {
             let target = self.targets[index].clone();
             let full = self.destination.join(&target);
@@ -512,10 +596,13 @@ impl<F: Fs> Placing<'_, F> {
                 continue;
             }
             if !read_back {
-                part = copy::verified(fs, &item.source(), part, &mut self.buffer)?;
+                part = copy::verified(fs, &item.source(), part, &mut self.buffer, &|n| {
+                    meter.add(n)
+                })?;
                 read_back = true;
+                self.tell_stage(index, Stage::Name);
             }
-            match part.install(fs, item.record.mtime_ns, &full) {
+            match part.install(fs, &item.source(), &full) {
                 Ok(time_kept) => {
                     return Ok(Placed {
                         target,
@@ -530,8 +617,101 @@ impl<F: Fs> Placing<'_, F> {
     }
 }
 
-/// Copies the files of import `import` still `pending`. Setting `stop`
-/// lets the files under way finish and leaves the rest `pending`.
+/// The first stage: the files one by one from the card.
+#[expect(clippy::too_many_arguments, reason = "the two stages of one run")]
+fn first_stage<F: Fs>(
+    fs: &F,
+    import: i64,
+    destination: &Path,
+    items: &[Item],
+    chunk: usize,
+    stop: &AtomicBool,
+    halt: &AtomicBool,
+    meter: &Meter<'_>,
+    sender: &mpsc::SyncSender<(usize, Result<FromCard, CopyError>)>,
+) {
+    let mut buffer = vec![0; chunk];
+    for (index, item) in items.iter().enumerate() {
+        if stop.load(Ordering::Relaxed) || halt.load(Ordering::Relaxed) {
+            break;
+        }
+        (meter.report)(Event::Stage {
+            position: item.record.position,
+            stage: Stage::Copy,
+        });
+        let result = read_file(fs, import, destination, item, &mut buffer, &|n| {
+            meter.add(n);
+        });
+        if sender.send((index, result)).is_err() {
+            break;
+        }
+    }
+}
+
+/// The second stage: each file read back, named and written down.
+fn second_stage<F: Fs>(
+    fs: &F,
+    database: &Database,
+    source_root: &Path,
+    placing: &mut Placing<'_, F>,
+    halt: &AtomicBool,
+    receiver: &mpsc::Receiver<(usize, Result<FromCard, CopyError>)>,
+) -> Result<(), DbError> {
+    let report = placing.meter.report;
+    for (index, result) in receiver {
+        if halt.load(Ordering::Relaxed) {
+            // The `.part` goes with it; the file stays pending.
+            continue;
+        }
+        let record = &placing.items[index].record;
+        let settled = match result {
+            Ok(FromCard::Part(part)) => {
+                database.mark_copied(record.id, part.sha1())?;
+                let sha1 = part.sha1().to_owned();
+                placing.place(index, part).map(|placed| (placed, sha1))
+            }
+            Ok(FromCard::Sum(sum)) => placing.settle_sum(index, sum),
+            Err(e) => Err(e),
+        };
+        let failed = |error: &CopyError| -> Result<(), DbError> {
+            let issue = issue_of(error);
+            database.mark_error(record.id, &issue)?;
+            report(Event::Error {
+                position: record.position,
+                issue,
+            });
+            Ok(())
+        };
+        match settled {
+            Ok((placed, sha1)) => {
+                let target = placed.target.to_string_lossy().into_owned();
+                let warning = (!placed.time_kept).then_some(ISSUE_TIME);
+                database.mark_verified(record.id, &target, &sha1, placed.duplicate, warning)?;
+                report(Event::Done {
+                    position: record.position,
+                    target,
+                    sha1,
+                    duplicate: placed.duplicate,
+                });
+            }
+            Err(CopyError::Source(_)) if !fs.source_present(source_root) => {
+                // The card is gone: a resume takes it from here.
+                halt.store(true, Ordering::Relaxed);
+            }
+            Err(error @ CopyError::NoSpace) => {
+                halt.store(true, Ordering::Relaxed);
+                failed(&error)?;
+            }
+            Err(error) => failed(&error)?,
+        }
+    }
+    Ok(())
+}
+
+/// Copies the files of import `import` still `pending`, telling `report`
+/// how it goes. Setting `stop` lets the files under way finish and leaves
+/// the rest `pending`.
+#[expect(clippy::too_many_arguments, reason = "what one run of an import needs")]
 pub fn run<F: Fs>(
     fs: &F,
     database: &Database,
@@ -540,6 +720,7 @@ pub fn run<F: Fs>(
     destination: &Path,
     chunk: usize,
     stop: &AtomicBool,
+    report: Report<'_>,
 ) -> Result<Outcome, DbError> {
     let started = Instant::now();
     let records = database.files(import)?;
@@ -548,6 +729,9 @@ pub fn run<F: Fs>(
     for record in &records {
         reserved.add(Path::new(&record.target_path));
     }
+    report(Event::Started {
+        files: records.clone(),
+    });
     let mut items = Vec::new();
     for record in records {
         if record.state != FileState::Pending {
@@ -555,6 +739,10 @@ pub fn run<F: Fs>(
         }
         if record.size == 0 {
             database.mark_error(record.id, ISSUE_EMPTY)?;
+            report(Event::Error {
+                position: record.position,
+                issue: ISSUE_EMPTY.to_owned(),
+            });
             continue;
         }
         items.push(Item {
@@ -564,7 +752,12 @@ pub fn run<F: Fs>(
     }
 
     let halt = AtomicBool::new(false);
-    let (sender, receiver) = mpsc::sync_channel::<(usize, Result<FromCard, CopyError>)>(QUEUE - 1);
+    let meter = Meter {
+        report,
+        read: AtomicU64::new(0),
+        last: Mutex::new(Instant::now()),
+    };
+    let (sender, receiver) = mpsc::sync_channel(QUEUE - 1);
     let targets: Vec<PathBuf> = items
         .iter()
         .map(|i| PathBuf::from(&i.record.target_path))
@@ -578,66 +771,31 @@ pub fn run<F: Fs>(
         targets,
         reserved,
         buffer: vec![0; chunk],
+        meter: &meter,
     };
 
-    let written = thread::scope(|scope| -> Result<(), DbError> {
-        let items = &items;
-        let halt = &halt;
+    thread::scope(|scope| -> Result<(), DbError> {
+        let (items, halt, meter) = (&items, &halt, &meter);
         scope.spawn(move || {
-            let mut buffer = vec![0; chunk];
-            for (index, item) in items.iter().enumerate() {
-                if stop.load(Ordering::Relaxed) || halt.load(Ordering::Relaxed) {
-                    break;
-                }
-                let result = read_file(fs, import, destination, item, &mut buffer);
-                if sender.send((index, result)).is_err() {
-                    break;
-                }
-            }
+            first_stage(
+                fs,
+                import,
+                destination,
+                items,
+                chunk,
+                stop,
+                halt,
+                meter,
+                &sender,
+            );
         });
-        let result = (|| {
-            for (index, result) in &receiver {
-                if halt.load(Ordering::Relaxed) {
-                    // The `.part` goes with it; the file stays pending.
-                    continue;
-                }
-                let record = &items[index].record;
-                let settled = match result {
-                    Ok(FromCard::Part(part)) => {
-                        database.mark_copied(record.id, part.sha1())?;
-                        let sha1 = part.sha1().to_owned();
-                        placing.place(index, part).map(|placed| (placed, sha1))
-                    }
-                    Ok(FromCard::Sum(sum)) => placing.settle_sum(index, sum),
-                    Err(e) => Err(e),
-                };
-                match settled {
-                    Ok((placed, sha1)) => database.mark_verified(
-                        record.id,
-                        &placed.target.to_string_lossy(),
-                        &sha1,
-                        placed.duplicate,
-                        (!placed.time_kept).then_some(ISSUE_TIME),
-                    )?,
-                    Err(CopyError::Source(_)) if !fs.source_present(source_root) => {
-                        // The card is gone: a resume takes it from here.
-                        halt.store(true, Ordering::Relaxed);
-                    }
-                    Err(error @ CopyError::NoSpace) => {
-                        halt.store(true, Ordering::Relaxed);
-                        database.mark_error(record.id, &issue_of(&error))?;
-                    }
-                    Err(error) => database.mark_error(record.id, &issue_of(&error))?,
-                }
-            }
-            Ok(())
-        })();
+        let result = second_stage(fs, database, source_root, &mut placing, halt, &receiver);
         // Whatever happened, the first stage stops and its files go.
         halt.store(true, Ordering::Relaxed);
         drop(receiver);
         result
-    });
-    written?;
+    })?;
+    report(Event::Bytes(meter.read.load(Ordering::Relaxed)));
 
     let outcome = outcome_of(database, import, destination)?;
     let state = if outcome.pending > 0 {
@@ -656,6 +814,51 @@ pub fn run<F: Fs>(
         interrupted: outcome.pending > 0,
         ..outcome
     })
+}
+
+/// Starts `request` on a thread of its own: the checks, the plan and the
+/// copying. The window follows it through the events.
+pub fn start<F: Fs + Send + 'static>(
+    fs: F,
+    request: Request,
+    database: PathBuf,
+    stop: Arc<AtomicBool>,
+) -> async_channel::Receiver<Event> {
+    let (sender, receiver) = async_channel::unbounded();
+    let spawned = thread::Builder::new().name("import".into()).spawn({
+        let sender = sender.clone();
+        move || {
+            let report = |event| {
+                let _ = sender.send_blocking(event);
+            };
+            let checked = match check(&fs, &request) {
+                Ok(checked) => checked,
+                Err(refused) => return report(Event::Refused(refused)),
+            };
+            let result = Database::open(&database).and_then(|mut database| {
+                let id = plan(&mut database, &request, &checked, unix_now())?;
+                let outcome = run(
+                    &fs,
+                    &database,
+                    id,
+                    &request.source.path,
+                    &request.destination,
+                    copy::CHUNK,
+                    &stop,
+                    &report,
+                )?;
+                Ok((id, outcome))
+            });
+            report(match result {
+                Ok((import, outcome)) => Event::Finished { import, outcome },
+                Err(e) => Event::Failed(e.to_string()),
+            });
+        }
+    });
+    if let Err(e) = spawned {
+        let _ = sender.try_send(Event::Failed(e.to_string()));
+    }
+    receiver
 }
 
 fn unix_now() -> i64 {

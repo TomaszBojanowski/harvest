@@ -337,6 +337,22 @@
                                     </child>
                                     <child>
                                       <object class="GtkStackPage">
+                                        <property name="name">progress</property>
+                                        <property name="child">
+                                          <object class="ImportProgress" id="progress_page"/>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">summary</property>
+                                        <property name="child">
+                                          <object class="ImportSummary" id="summary_page"/>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
                                         <property name="name">nothing</property>
                                         <property name="child">
                                           <object class="AdwStatusPage" id="nothing_page">

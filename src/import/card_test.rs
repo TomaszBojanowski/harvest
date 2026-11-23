@@ -76,6 +76,7 @@ fn a_whole_pass_over_a_card() {
         &request.destination,
         CHUNK,
         &AtomicBool::new(false),
+        &|_| {},
     )
     .unwrap();
     assert!(outcome.is_clean(), "{outcome:?}");

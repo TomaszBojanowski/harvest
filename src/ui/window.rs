@@ -6,6 +6,7 @@ mod content;
 #[cfg(debug_assertions)]
 mod frames;
 mod import;
+mod job;
 mod keyboard;
 mod rows;
 mod selecting;
@@ -25,6 +26,8 @@ mod imp {
 
     use super::*;
     use crate::ui::import_panel::ImportPanel;
+    use crate::ui::import_progress::ImportProgress;
+    use crate::ui::import_summary::ImportSummary;
     use crate::ui::thumbnails::ThumbnailLoader;
     use crate::volumes;
 
@@ -77,7 +80,13 @@ mod imp {
         pub import_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub selection_menu_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub progress_page: TemplateChild<ImportProgress>,
+        #[template_child]
+        pub summary_page: TemplateChild<ImportSummary>,
         pub import_panel: OnceCell<ImportPanel>,
+        /// The import shown in the window.
+        pub job: RefCell<Option<job::Job>>,
         /// The database, for what the window reads: open at first use.
         pub database: RefCell<Option<crate::db::Database>>,
         pub settings: OnceCell<gio::Settings>,
@@ -106,6 +115,8 @@ mod imp {
         type ParentType = adw::ApplicationWindow;
 
         fn class_init(klass: &mut Self::Class) {
+            ImportProgress::ensure_type();
+            ImportSummary::ensure_type();
             klass.bind_template();
             klass.install_action_async("win.choose-folder", None, |window, _, _| async move {
                 window.choose_folder().await;
@@ -133,6 +144,15 @@ mod imp {
             });
             klass.install_action("win.pattern-tokens", None, |window, _, _| {
                 window.show_pattern_tokens();
+            });
+            klass.install_action("win.start-import", None, |window, _, _| {
+                window.start_import();
+            });
+            klass.install_action("win.stop-import", None, |window, _, _| {
+                window.stop_import();
+            });
+            klass.install_action("win.close-summary", None, |window, _, _| {
+                window.close_summary();
             });
             // The check box of a session, with the number of the session.
             klass.install_action(
@@ -183,6 +203,9 @@ mod imp {
 
     impl WindowImpl for HarvestWindow {
         fn close_request(&self) -> glib::Propagation {
+            if self.obj().asks_before_closing() {
+                return glib::Propagation::Stop;
+            }
             self.obj().save_window_state();
             self.parent_close_request()
         }

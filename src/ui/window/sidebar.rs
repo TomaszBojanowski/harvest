@@ -257,6 +257,10 @@ impl HarvestWindow {
         else {
             return;
         };
+        if self.import_is_running() && self.is_import_source(position) {
+            self.toast(&gettext("This folder is being imported"));
+            return;
+        }
         let entry = self.remove_entry(position);
         self.forget_folder(&entry.source.path);
     }

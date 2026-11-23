@@ -37,6 +37,9 @@
                 </child>
               </object>
             </child>
+            <child type="top">
+              <object class="AdwBanner" id="empty_banner"/>
+            </child>
             <property name="content">
               <object class="AdwPreferencesPage">
                 <child>
@@ -176,7 +179,7 @@
                   <object class="GtkButton" id="start_button">
                     <property name="label" translatable="yes">_Start Import</property>
                     <property name="use-underline">True</property>
-                    <property name="sensitive">False</property>
+                    <property name="action-name">win.start-import</property>
                     <style>
                       <class name="suggested-action"/>
                       <class name="pill"/>

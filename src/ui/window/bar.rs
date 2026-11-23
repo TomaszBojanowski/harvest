@@ -59,7 +59,7 @@ impl HarvestWindow {
             bar_text(files, size, free)
         });
         imp.import_button.set_label(&import_text(files, narrow));
-        self.action_set_enabled("win.import", files > 0);
+        self.action_set_enabled("win.import", files > 0 && self.imp().job.borrow().is_none());
         if self.import_is_open() {
             self.update_import();
         }

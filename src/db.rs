@@ -312,6 +312,14 @@ impl Database {
         Ok(id)
     }
 
+    /// The latest import (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn latest_import(&self) -> Result<Option<i64>, DbError> {
+        Ok(self
+            .connection
+            .query_row("SELECT max(id) FROM imports", [], |row| row.get(0))?)
+    }
+
     /// The files of an import, in the order of its plan.
     pub fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
         let mut query = self.connection.prepare(

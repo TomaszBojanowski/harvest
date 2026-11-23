@@ -109,7 +109,10 @@ impl HarvestWindow {
 
     fn show_content(&self) {
         let imp = self.imp();
-        self.action_set_enabled("win.refresh", self.shows_folder());
+        self.action_set_enabled(
+            "win.refresh",
+            self.shows_folder() && !self.import_is_running(),
+        );
         if imp.view_stack.visible_child_name().as_deref() != Some("import") {
             imp.window_title.set_title("Harvest");
             imp.window_title.set_subtitle("");
@@ -123,6 +126,9 @@ impl HarvestWindow {
             .borrow()
             .as_ref()
             .and_then(|item| imp.sources.borrow().iter().position(|e| e.item == *item));
+        if self.shows_job(index) {
+            return;
+        }
         let Some(index) = index else {
             imp.source_stack.set_visible_child_name("empty");
             imp.window_title.set_title("Harvest");

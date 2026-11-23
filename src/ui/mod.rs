@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod import_panel;
+mod import_progress;
+mod import_summary;
 mod thumbnails;
 mod tile;
 mod window;

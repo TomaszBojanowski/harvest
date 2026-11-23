@@ -52,6 +52,8 @@ pub struct Facts {
     pub sample: Option<(MediaFile, String)>,
     /// How fast earlier imports went, in bytes a second.
     pub speed: Option<u64>,
+    /// The selected files of 0 bytes.
+    pub empty_files: Vec<String>,
 }
 
 /// The row of a session: its day and hours, and a field for its name.
@@ -70,6 +72,8 @@ mod imp {
     pub struct ImportPanel {
         #[template_child]
         pub title: TemplateChild<adw::WindowTitle>,
+        #[template_child]
+        pub empty_banner: TemplateChild<adw::Banner>,
         #[template_child]
         pub folder_row: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -186,6 +190,8 @@ impl ImportPanel {
         let estimate = estimate_text(facts.size, facts.speed);
         imp.estimate_label.set_label(&estimate);
         imp.estimate_note.set_label(&estimate);
+        imp.empty_banner.set_title(&empty_text(&facts.empty_files));
+        imp.empty_banner.set_revealed(!facts.empty_files.is_empty());
         self.show_sessions(&facts.sessions);
         imp.facts.replace(Some(facts));
         self.update_preview();
@@ -324,6 +330,42 @@ impl ImportPanel {
         let link = glib::markup_escape_text(&link);
         imp.preview_label
             .set_markup(&format!("{text} · <a href=\"tokens\">{link}</a>"));
+        drop(facts);
+        self.update_start();
+    }
+
+    /// The pattern in the field.
+    pub fn pattern_text(&self) -> String {
+        self.imp().pattern_row.text().to_string()
+    }
+
+    /// The name given to the session `key`.
+    pub fn session_name(&self, key: &str) -> String {
+        self.imp()
+            .session_names
+            .borrow()
+            .get(key)
+            .map_or_else(String::new, |name| name.trim().to_owned())
+    }
+
+    /// The import can start: a valid pattern, a name for each session if
+    /// it needs them, and room on the disk when that is known.
+    fn update_start(&self) {
+        let imp = self.imp();
+        let facts = imp.facts.borrow();
+        let pattern = imp.pattern.borrow();
+        let ready = facts.as_ref().is_some_and(|facts| {
+            let names = imp.session_names.borrow();
+            let named = |s: &SessionFacts| names.get(&s.key).is_some_and(|n| !n.trim().is_empty());
+            facts.files > 0
+                && facts
+                    .free
+                    .is_none_or(|free| free >= space_needed(facts.size))
+                && pattern
+                    .as_ref()
+                    .is_some_and(|p| !p.uses_session() || facts.sessions.iter().all(named))
+        });
+        imp.start_button.set_sensitive(ready);
     }
 
     /// The path in the preview now (debug builds, for the tour).
@@ -411,6 +453,19 @@ fn preview_markup(path: &str) -> String {
     gettext("Preview: {path}").replace("{path}", &path)
 }
 
+/// “1 file has 0 bytes (P1021402.JPG). …”, with the names as markup.
+fn empty_text(names: &[String]) -> String {
+    let count = u32::try_from(names.len()).unwrap_or(u32::MAX);
+    let list = glib::markup_escape_text(&names.join(", "));
+    ngettext(
+        "{n} file has 0 bytes ({files}). This is usually a sign of a damaged card: it will not be copied.",
+        "{n} files have 0 bytes ({files}). This is usually a sign of a damaged card: they will not be copied.",
+        count,
+    )
+    .replace("{n}", &names.len().to_string())
+    .replace("{files}", &list)
+}
+
 /// “Import of 141 files”, the title of the panel.
 fn title_text(files: usize) -> String {
     let count = u32::try_from(files).unwrap_or(u32::MAX);
@@ -469,7 +524,7 @@ fn estimate_text(size: u64, speed: Option<u64>) -> String {
 }
 
 /// What is wrong with a pattern.
-fn error_text(error: &PatternError) -> String {
+pub fn error_text(error: &PatternError) -> String {
     match error {
         PatternError::Empty => gettext("Enter a pattern"),
         PatternError::UnknownToken(name) => {

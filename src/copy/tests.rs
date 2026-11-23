@@ -45,9 +45,9 @@ fn copy<F: Fs>(fs: &F, source: &Source<'_>, target: &Path) -> Result<(Part, bool
     let folder = target.parent().unwrap();
     fs::create_dir_all(folder).unwrap();
     let mut buffer = vec![0; 64 * 1024];
-    let part = write_part(fs, source, &folder.join(".part"), &mut buffer)?;
-    let mut part = verified(fs, source, part, &mut buffer)?;
-    let kept = part.install(fs, source.mtime_ns, target)?;
+    let part = write_part(fs, source, &folder.join(".part"), &mut buffer, &|_| {})?;
+    let mut part = verified(fs, source, part, &mut buffer, &|_| {})?;
+    let kept = part.install(fs, source, target)?;
     Ok((part, kept))
 }
 
@@ -252,15 +252,22 @@ fn an_existing_file_is_never_overwritten() {
     let folder = dir.path().join("out");
     let mut buffer = vec![0; 4096];
     let source = source(&path, bytes.len());
-    let part = write_part(&RealFs, &source, &folder.join(".part"), &mut buffer).unwrap();
-    let mut part = verified(&RealFs, &source, part, &mut buffer).unwrap();
-    let result = part.install(&RealFs, MTIME, &target);
+    let part = write_part(
+        &RealFs,
+        &source,
+        &folder.join(".part"),
+        &mut buffer,
+        &|_| {},
+    )
+    .unwrap();
+    let mut part = verified(&RealFs, &source, part, &mut buffer, &|_| {}).unwrap();
+    let result = part.install(&RealFs, &source, &target);
     assert!(matches!(result, Err(CopyError::TargetExists)), "{result:?}");
     assert_eq!(fs::read(&target).unwrap(), b"what was there");
     // The `.part` waits for another name, which then works.
     assert_eq!(names(&folder), [".part", "P1.JPG"]);
     let other = folder.join("P1-1.JPG");
-    assert!(part.install(&RealFs, MTIME, &other).unwrap());
+    assert!(part.install(&RealFs, &source, &other).unwrap());
     drop(part);
     assert_eq!(fs::read(&other).unwrap(), bytes);
     assert_eq!(names(&folder), ["P1-1.JPG", "P1.JPG"]);
@@ -272,7 +279,13 @@ fn a_part_of_someone_else_is_not_overwritten() {
     let (path, bytes) = source_file(&dir, 1000);
     let foreign = dir.write("out/.part", b"not ours");
     let mut buffer = vec![0; 4096];
-    let result = write_part(&RealFs, &source(&path, bytes.len()), &foreign, &mut buffer);
+    let result = write_part(
+        &RealFs,
+        &source(&path, bytes.len()),
+        &foreign,
+        &mut buffer,
+        &|_| {},
+    );
     assert!(matches!(result, Err(CopyError::Target(_))), "{result:?}");
     assert_eq!(fs::read(&foreign).unwrap(), b"not ours");
 }
@@ -548,10 +561,10 @@ fn named_then_next<F: Fs>(
     target: &Path,
 ) -> (Part, Part) {
     let mut buffer = vec![0; CHUNK];
-    let part = write_part(fs, one, &parts.0, &mut buffer).unwrap();
-    let mut part = verified(fs, one, part, &mut buffer).unwrap();
-    assert!(part.install(fs, one.mtime_ns, target).unwrap());
-    let next = write_part(fs, two, &parts.1, &mut buffer).unwrap();
+    let part = write_part(fs, one, &parts.0, &mut buffer, &|_| {}).unwrap();
+    let mut part = verified(fs, one, part, &mut buffer, &|_| {}).unwrap();
+    assert!(part.install(fs, one, target).unwrap());
+    let next = write_part(fs, two, &parts.1, &mut buffer, &|_| {}).unwrap();
     (part, next)
 }
 

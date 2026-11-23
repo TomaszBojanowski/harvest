@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! An import in the window (PLAN.md 4.5, D38): it starts from the panel,
+//! runs on its own thread and takes over the Import view of its source,
+//! with the screen of progress and then the summary. The other sources can
+//! be looked at meanwhile, and their thumbnails go on; those of its own
+//! source wait until it is done.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::glib;
+
+use super::HarvestWindow;
+use super::content::key_of;
+use crate::db::{self, Database};
+use crate::import::{self, Event, Outcome, Refused, Request, ShotRequest, SourceFacts};
+use crate::pattern::{COUNTER_DIGITS, PatternError};
+use crate::sources::{self, Source};
+use crate::ui::import_summary::SummaryFacts;
+
+/// An import shown in the window.
+pub struct Job {
+    /// The folder of its source.
+    source: PathBuf,
+    label: String,
+    stop: Arc<AtomicBool>,
+    started: Instant,
+    /// It has passed its checks and shows its screens.
+    shown: bool,
+    /// Still copying.
+    running: bool,
+    /// It stopped with files left.
+    stopped: bool,
+    /// The window closes when it has stopped (D38).
+    close_after: bool,
+}
+
+/// How the import reads and writes: in a debug build, as slowly as a test
+/// asks for, so that its screens can be seen.
+#[cfg(debug_assertions)]
+pub(super) mod slow {
+    use std::fs::File;
+    use std::io;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+
+    use crate::copy::{Fs, RealFs};
+
+    /// Milliseconds to wait at each read of a card.
+    pub static DELAY_MS: AtomicU64 = AtomicU64::new(0);
+
+    pub struct SlowFs;
+
+    impl Fs for SlowFs {
+        fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
+            let delay = DELAY_MS.load(Ordering::Relaxed);
+            if delay > 0 {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            RealFs.read_source(source, buffer)
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+fn job_fs() -> slow::SlowFs {
+    if let Some(delay) = std::env::var("HARVEST_DEBUG_IMPORT_DELAY")
+        .ok()
+        .and_then(|d| d.parse().ok())
+    {
+        slow::DELAY_MS.store(delay, Ordering::Relaxed);
+    }
+    slow::SlowFs
+}
+
+#[cfg(not(debug_assertions))]
+fn job_fs() -> crate::copy::RealFs {
+    crate::copy::RealFs
+}
+
+impl HarvestWindow {
+    /// The source at `position` is the one being imported.
+    pub(super) fn is_import_source(&self, position: usize) -> bool {
+        let imp = self.imp();
+        let sources = imp.sources.borrow();
+        imp.job
+            .borrow()
+            .as_ref()
+            .is_some_and(|job| sources[position].source.path == job.source)
+    }
+
+    /// An import is copying.
+    pub(super) fn import_is_running(&self) -> bool {
+        self.imp()
+            .job
+            .borrow()
+            .as_ref()
+            .is_some_and(|job| job.running)
+    }
+
+    /// The import of the panel: checked and planned on its own thread.
+    pub(super) fn start_import(&self) {
+        if self.imp().job.borrow().is_some() {
+            return;
+        }
+        let Some((request, label)) = self.import_request() else {
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.imp().job.replace(Some(Job {
+            source: request.source.path.clone(),
+            label,
+            stop: stop.clone(),
+            started: Instant::now(),
+            shown: false,
+            running: true,
+            stopped: false,
+            close_after: false,
+        }));
+        self.update_import_actions();
+        let events = import::start(job_fs(), request, db::default_path(), stop);
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            while let Ok(event) = events.recv().await {
+                let Some(window) = window.upgrade() else {
+                    break;
+                };
+                window.import_event(event);
+            }
+        });
+    }
+
+    /// The selected shots of the source shown, with the names of their
+    /// sessions from the panel.
+    fn import_request(&self) -> Option<(Request, String)> {
+        let list = self.shown_list()?;
+        let selection = list.selection();
+        let shots = list.shots();
+        let panel = self.import_panel();
+        let mut requested = Vec::new();
+        for session in 0..list.session_count() {
+            let Some(range) = list.session_range(session) else {
+                continue;
+            };
+            let name = panel.session_name(&shots[range.start].main.path.to_string_lossy());
+            for i in range.filter(|i| selection.is_selected(*i)) {
+                let shot = &shots[i];
+                requested.push(ShotRequest {
+                    files: std::iter::once(shot.main.clone())
+                        .chain(shot.raw.clone())
+                        .collect(),
+                    session: name.clone(),
+                });
+            }
+        }
+        let source = self.shown_source()?;
+        let label = source.name.clone();
+        let request = Request {
+            source: SourceFacts {
+                kind: if source.is_card() { "card" } else { "folder" },
+                label: source.name.clone(),
+                uuid: source.uuid(),
+                path: source.path.clone(),
+            },
+            destination: self.destination(),
+            pattern: panel.pattern_text(),
+            shots: requested,
+            digits: COUNTER_DIGITS,
+            photos: gettext("Photos"),
+            videos: gettext("Videos"),
+        };
+        Some((request, label))
+    }
+
+    fn shown_source(&self) -> Option<Source> {
+        let imp = self.imp();
+        let current = imp.current.borrow();
+        imp.sources
+            .borrow()
+            .iter()
+            .find(|e| Some(&e.item) == current.as_ref())
+            .map(|e| e.source.clone())
+    }
+
+    fn import_event(&self, event: Event) {
+        let imp = self.imp();
+        match event {
+            Event::Refused(refused) => {
+                imp.job.replace(None);
+                self.update_import_actions();
+                self.show_alert(&gettext("Cannot Start the Import"), &refused_text(&refused));
+            }
+            Event::Failed(error) => {
+                glib::g_warning!("harvest", "the import failed: {error}");
+                let was_shown = imp.job.take().is_some_and(|job| job.shown);
+                self.update_import_actions();
+                self.show_alert(&gettext("The Import Failed"), &error);
+                if was_shown {
+                    self.update_content();
+                }
+            }
+            Event::Started { files } => {
+                imp.progress_page.start(files);
+                if let Some(job) = imp.job.borrow_mut().as_mut() {
+                    job.shown = true;
+                }
+                self.close_import();
+                // Its thumbnails wait: the card reads one file at a time.
+                if let Some(loader) = imp.thumbnails.get() {
+                    loader.prefetch(Vec::new());
+                }
+                self.update_content();
+            }
+            Event::Stage { position, stage } => imp.progress_page.set_stage(position, stage),
+            Event::Bytes(read) => imp.progress_page.set_read(read),
+            Event::Done {
+                position,
+                target,
+                sha1,
+                duplicate,
+            } => imp
+                .progress_page
+                .file_done(position, &target, &sha1, duplicate),
+            Event::Error { position, issue } => imp.progress_page.file_failed(position, &issue),
+            Event::Finished { import, outcome } => self.import_finished(import, outcome),
+        }
+    }
+
+    fn import_finished(&self, import: i64, outcome: Outcome) {
+        let imp = self.imp();
+        let close = {
+            let mut job = imp.job.borrow_mut();
+            let Some(job) = job.as_mut() else {
+                return;
+            };
+            job.running = false;
+            job.stopped = outcome.interrupted;
+            job.close_after
+        };
+        if close {
+            imp.job.replace(None);
+            self.close();
+            return;
+        }
+        let files = self
+            .with_database(|database: &mut Database| database.files(import))
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let details = {
+            let job = imp.job.borrow();
+            let job = job.as_ref().expect("the job was there above");
+            summary_details(&job.label, &self.destination(), &files, job.started)
+        };
+        imp.summary_page.show_facts(&SummaryFacts {
+            outcome,
+            files,
+            details,
+        });
+        self.update_import_actions();
+        self.read_destination_space();
+        self.update_content();
+    }
+
+    /// Leaves the summary for the shots of the source.
+    pub(super) fn close_summary(&self) {
+        let imp = self.imp();
+        if self.import_is_running() {
+            return;
+        }
+        imp.job.replace(None);
+        self.update_import_actions();
+        self.update_content();
+        if let (Some(loader), Some(list)) = (imp.thumbnails.get(), self.shown_list()) {
+            loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
+        }
+    }
+
+    /// Lets the files under way finish; the rest stay for later.
+    pub(super) fn stop_import(&self) {
+        let imp = self.imp();
+        if let Some(job) = imp.job.borrow().as_ref() {
+            job.stop.store(true, Ordering::Relaxed);
+        }
+        imp.progress_page.set_stopping();
+        self.action_set_enabled("win.stop-import", false);
+    }
+
+    fn update_import_actions(&self) {
+        let running = self.import_is_running();
+        self.action_set_enabled("win.stop-import", running);
+        self.action_set_enabled(
+            "win.close-summary",
+            !running && self.imp().job.borrow().is_some(),
+        );
+        self.update_bar();
+    }
+
+    /// Takes over the Import view for source `index` if an import of it is
+    /// shown, or if its source is gone.
+    pub(super) fn shows_job(&self, index: Option<usize>) -> bool {
+        let imp = self.imp();
+        let job = imp.job.borrow();
+        let Some(job) = job.as_ref().filter(|job| job.shown) else {
+            return false;
+        };
+        let sources = imp.sources.borrow();
+        let here = index.is_some_and(|i| sources[i].source.path == job.source);
+        if !here && sources.iter().any(|e| e.source.path == job.source) {
+            return false;
+        }
+        let (page, title) = if job.running {
+            (
+                "progress",
+                gettext("Importing From {source}").replace("{source}", &job.label),
+            )
+        } else {
+            let title = if job.stopped {
+                gettext("Import Stopped")
+            } else {
+                gettext("Import Finished")
+            };
+            ("summary", title)
+        };
+        imp.source_stack.set_visible_child_name(page);
+        imp.window_title.set_title(&title);
+        imp.window_title.set_subtitle("");
+        true
+    }
+
+    /// Before the window closes: during an import it asks, and if so, the
+    /// window closes once the file under way is done (D38). `true` when
+    /// the window is to stay for now.
+    pub(super) fn asks_before_closing(&self) -> bool {
+        if !self.import_is_running() {
+            return false;
+        }
+        let closing = self
+            .imp()
+            .job
+            .borrow()
+            .as_ref()
+            .is_some_and(|job| job.close_after);
+        if !closing && self.visible_dialog().is_none() {
+            self.ask_to_stop();
+        }
+        true
+    }
+
+    fn ask_to_stop(&self) {
+        let dialog = adw::AlertDialog::new(
+            Some(&gettext("Stop the Import?")),
+            Some(&gettext(
+                "The file being copied will be finished. The rest stays on the card, and the import can be finished later.",
+            )),
+        );
+        dialog.add_response("keep", &gettext("_Keep Importing"));
+        dialog.add_response("stop", &gettext("_Stop and Close"));
+        dialog.set_response_appearance("stop", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("keep"));
+        dialog.set_close_response("keep");
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| {
+                    if response == "stop" {
+                        if let Some(job) = window.imp().job.borrow_mut().as_mut() {
+                            job.close_after = true;
+                        }
+                        window.stop_import();
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    fn show_alert(&self, title: &str, body: &str) {
+        let dialog = adw::AlertDialog::new(Some(title), Some(body));
+        dialog.add_response("close", &gettext("_Close"));
+        dialog.present(Some(self));
+    }
+}
+
+/// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”.
+fn summary_details(
+    label: &str,
+    destination: &std::path::Path,
+    files: &[db::FileRecord],
+    started: Instant,
+) -> String {
+    let size: u64 = files.iter().map(|f| f.size).sum();
+    let seconds = started.elapsed().as_secs();
+    let time = if seconds < 60 {
+        // Translators: how long an import took.
+        gettext("{seconds} s").replace("{seconds}", &seconds.max(1).to_string())
+    } else {
+        // Translators: how long an import took.
+        gettext("{minutes} min {seconds} s")
+            .replace("{minutes}", &(seconds / 60).to_string())
+            .replace("{seconds}", &(seconds % 60).to_string())
+    };
+    format!(
+        "{label} → {} · {} · {time}",
+        sources::display_path(destination, &glib::home_dir()),
+        glib::format_size(size)
+    )
+}
+
+/// Why an import did not start, for people.
+fn refused_text(refused: &Refused) -> String {
+    match refused {
+        Refused::Pattern(error) => pattern_problem(error),
+        Refused::SessionsWithoutName(n) => ngettext(
+            "The pattern has {session}, and {n} shot has no session name.",
+            "The pattern has {session}, and {n} shots have no session name.",
+            u32::try_from(*n).unwrap_or(u32::MAX),
+        )
+        .replace("{n}", &n.to_string()),
+        Refused::NoSpace { needed, free } => {
+            // Translators: the space an import needs, with its margin.
+            gettext("The import needs {needed}, and the disk has {free} free.")
+                .replace("{needed}", &glib::format_size(*needed))
+                .replace("{free}", &glib::format_size(*free))
+        }
+        Refused::TooLargeForFat(names) => {
+            // Translators: {files} is a list of file names.
+            gettext(
+                "The destination is a FAT disk, which cannot hold files of 4 GiB or more: {files}",
+            )
+            .replace("{files}", &names.join(", "))
+        }
+        Refused::CannotKeepFiles => {
+            gettext("The destination cannot refuse to overwrite a file, so nothing was copied.")
+        }
+        Refused::Destination(e) => {
+            // Translators: {reason} is an error of the system.
+            gettext("Cannot use the destination: {reason}").replace("{reason}", &e.to_string())
+        }
+    }
+}
+
+fn pattern_problem(error: &PatternError) -> String {
+    crate::ui::import_panel::error_text(error)
+}

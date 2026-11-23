@@ -132,6 +132,7 @@ fn import<F: Fs>(
         &request.destination,
         64 * 1024,
         stop,
+        &|_| {},
     )
     .unwrap();
     (id, outcome)
@@ -398,8 +399,7 @@ fn a_file_of_0_bytes_is_named_before_the_start_and_not_copied() {
     let card = card(&dir, &[("P1.JPG", 0), ("P2.JPG", 1000)]);
     let destination = dir.path().join("out");
     let request = request(&card, &destination, "{name}{ext}");
-    let checked = check(&RealFs, &request).unwrap();
-    assert_eq!(checked.empty_files, ["100/P1.JPG"]);
+    assert_eq!(empty_files(card.files.iter()), ["100/P1.JPG"]);
     let mut db = database(&dir);
     let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
     assert_eq!((outcome.verified, outcome.errors), (1, 1));
@@ -675,6 +675,49 @@ impl Fs for BadSource {
     fn source_present(&self, _: &Path) -> bool {
         self.present
     }
+}
+
+#[test]
+fn a_run_tells_how_each_file_goes() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P0.JPG", 0), ("P1.JPG", 1000), ("P2.JPG", 2000)]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let checked = check(&RealFs, &request).unwrap();
+    let id = plan(&mut db, &request, &checked, 1).unwrap();
+    let events = Mutex::new(Vec::new());
+    run(
+        &RealFs,
+        &db,
+        id,
+        &request.source.path,
+        &destination,
+        64 * 1024,
+        &AtomicBool::new(false),
+        &|event| events.lock().unwrap().push(event),
+    )
+    .unwrap();
+    let events = events.into_inner().unwrap();
+    assert!(matches!(&events[0], Event::Started { files } if files.len() == 3));
+    assert!(matches!(
+        &events[1],
+        Event::Error { position: 0, issue } if issue == ISSUE_EMPTY
+    ));
+    for position in [1, 2] {
+        let stages: Vec<Stage> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Stage { position: p, stage } if *p == position => Some(*stage),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(stages, [Stage::Copy, Stage::Compare, Stage::Name]);
+        assert!(events.iter().any(
+            |e| matches!(e, Event::Done { position: p, duplicate: false, .. } if *p == position)
+        ));
+    }
+    assert!(matches!(events.last(), Some(Event::Bytes(3000))));
 }
 
 #[test]
@@ -994,6 +1037,7 @@ fn measure() {
             &request.destination,
             chunk,
             &AtomicBool::new(false),
+            &|_| {},
         )
         .unwrap();
         assert!(outcome.is_clean(), "{outcome:?}");

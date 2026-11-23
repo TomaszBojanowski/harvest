@@ -7,6 +7,8 @@
   <gresource prefix="/me/bojanowski/Harvest">
     <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/import-panel.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/import-progress.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/import-summary.ui</file>
     <file compressed="true" preprocess="xml-stripblanks" alias="shortcuts-dialog.ui">ui/shortcuts-dialog.ui</file>
     <file compressed="true" alias="icons/scalable/apps/me.bojanowski.Harvest.svg">icons/hicolor/scalable/apps/me.bojanowski.Harvest.svg</file>
     <file compressed="true" alias="icons/scalable/apps/me.bojanowski.Harvest.Devel.svg">icons/hicolor/scalable/apps/me.bojanowski.Harvest.Devel.svg</file>
