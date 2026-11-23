@@ -11,6 +11,7 @@
 
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -18,7 +19,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::copy::{self, CopyError, Fs, Part, Source};
-use crate::db::{Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport};
+use crate::db::{
+    Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport, Unfinished,
+};
 use crate::pattern::{Fields, Pattern, PatternError, Reserved};
 use crate::scan::{Kind, MediaFile};
 
@@ -37,6 +40,13 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 /// What the log says of a file with a problem.
 const ISSUE_EMPTY: &str = "empty";
 const ISSUE_TIME: &str = "time_not_kept";
+const ISSUE_CHANGED: &str = "source_changed";
+const ISSUE_ABANDONED: &str = "abandoned";
+
+/// A time on FAT may come back moved by the zone of the computer: whole
+/// quarters of an hour, up to this far (D40).
+const LARGEST_ZONE_NS: u64 = 14 * 3600 * 1_000_000_000;
+const QUARTER_NS: u64 = 900 * 1_000_000_000;
 
 /// The bytes that must be free for an import of `size` bytes (D36): all of
 /// it and 1% of it, at least 100 MB.
@@ -368,6 +378,8 @@ pub struct Outcome {
     pub warnings: usize,
     /// Verified files whose copy is not there at the end with its size.
     pub missing: Vec<String>,
+    /// Files that were gone or different on the card at a resume (D40).
+    pub source_changed: usize,
 }
 
 impl Outcome {
@@ -379,6 +391,7 @@ impl Outcome {
             && self.pending == 0
             && self.warnings == 0
             && self.missing.is_empty()
+            && self.source_changed == 0
     }
 }
 
@@ -876,6 +889,7 @@ pub fn outcome_of(
 ) -> Result<Outcome, DbError> {
     let mut outcome = Outcome::default();
     for file in database.files(import)? {
+        outcome.source_changed += usize::from(file.source_changed);
         match file.state {
             FileState::Pending | FileState::Copied => outcome.pending += 1,
             FileState::Error => outcome.errors += 1,
@@ -891,6 +905,171 @@ pub fn outcome_of(
         }
     }
     Ok(outcome)
+}
+
+/// The time of a file on the card is what the plan says, or that time
+/// moved by a time zone (D40).
+fn same_time(planned: i64, now: i64) -> bool {
+    let apart = planned.abs_diff(now);
+    apart == 0 || (apart <= LARGEST_ZONE_NS && apart.is_multiple_of(QUARTER_NS))
+}
+
+/// The file at `path` has the size and time of the plan.
+fn same_on_card(path: &Path, record: &FileRecord) -> bool {
+    fs::metadata(path).is_ok_and(|m| {
+        let now = m.mtime().saturating_mul(1_000_000_000) + m.mtime_nsec();
+        m.is_file() && m.len() == record.size && same_time(record.mtime_ns, now)
+    })
+}
+
+/// An unfinished import compared with what is on the card now (D40).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Comparison {
+    pub import: i64,
+    pub label: String,
+    pub destination: PathBuf,
+    /// The files of the plan.
+    pub total: usize,
+    /// The files left to copy that are still as planned.
+    pub left: usize,
+    /// The files of the plan gone or different on the card.
+    pub changed: Vec<i64>,
+}
+
+/// Compares each file of the plan with the card: its path, size and time.
+/// A file whose `.part` was written is read again and compared with the
+/// sum noted then.
+pub fn compare_with_source<F: Fs>(
+    fs: &F,
+    database: &Database,
+    unfinished: &Unfinished,
+    root: &Path,
+) -> Result<Comparison, DbError> {
+    let records = database.files(unfinished.id)?;
+    let mut buffer = vec![0; copy::CHUNK];
+    let mut changed = Vec::new();
+    let mut left = 0;
+    for record in &records {
+        if record.state == FileState::Error {
+            continue;
+        }
+        let path = root.join(&record.source_path);
+        let mut same = same_on_card(&path, record);
+        if same && record.state == FileState::Copied {
+            let source = Source {
+                path: &path,
+                size: record.size,
+                mtime_ns: record.mtime_ns,
+            };
+            let sum = copy::sum_source(fs, &source, &mut buffer, &|_| {});
+            same = sum.ok().as_deref() == record.sha1.as_deref();
+        }
+        if !same {
+            changed.push(record.id);
+        } else if matches!(record.state, FileState::Pending | FileState::Copied) {
+            left += 1;
+        }
+    }
+    Ok(Comparison {
+        import: unfinished.id,
+        label: unfinished.label.clone(),
+        destination: PathBuf::from(&unfinished.destination),
+        total: records.len(),
+        left,
+        changed,
+    })
+}
+
+/// Notes what changed on the card: a file not copied yet is an error, and
+/// a copy already there stays, marked, as it may be the only one of the
+/// old content. Either way the deletion gate stays closed (D40). What a
+/// break left of its `.part` files goes.
+fn apply_comparison(database: &Database, comparison: &Comparison) -> Result<(), DbError> {
+    database.reopen_copied(comparison.import)?;
+    let records = database.files(comparison.import)?;
+    for record in &records {
+        if comparison.changed.contains(&record.id) {
+            database.mark_source_changed(record.id)?;
+            if record.state == FileState::Pending {
+                database.mark_error(record.id, ISSUE_CHANGED)?;
+            }
+        }
+        if matches!(record.state, FileState::Pending | FileState::Error) {
+            let target = comparison.destination.join(&record.target_path);
+            if let Some(folder) = target.parent() {
+                let _ = fs::remove_file(folder.join(part_name(comparison.import, record.position)));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What to do with an unfinished import.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resume {
+    /// Copy the files left that are still as planned.
+    Finish,
+    /// Leave them: the import ends here, with what it has.
+    End,
+}
+
+/// Goes on with an unfinished import on a thread of its own.
+pub fn resume<F: Fs + Send + 'static>(
+    fs: F,
+    comparison: Comparison,
+    root: PathBuf,
+    how: Resume,
+    database: PathBuf,
+    stop: Arc<AtomicBool>,
+) -> async_channel::Receiver<Event> {
+    let (sender, receiver) = async_channel::unbounded();
+    let spawned = thread::Builder::new().name("import".into()).spawn({
+        let sender = sender.clone();
+        move || {
+            let report = |event| {
+                let _ = sender.send_blocking(event);
+            };
+            let result = Database::open(&database).and_then(|database| {
+                apply_comparison(&database, &comparison)?;
+                let import = comparison.import;
+                let destination = &comparison.destination;
+                let outcome = match how {
+                    Resume::Finish => run(
+                        &fs,
+                        &database,
+                        import,
+                        &root,
+                        destination,
+                        copy::CHUNK,
+                        &stop,
+                        &report,
+                    )?,
+                    Resume::End => end_import(&database, import, destination)?,
+                };
+                Ok((import, outcome))
+            });
+            report(match result {
+                Ok((import, outcome)) => Event::Finished { import, outcome },
+                Err(e) => Event::Failed(e.to_string()),
+            });
+        }
+    });
+    if let Err(e) = spawned {
+        let _ = sender.try_send(Event::Failed(e.to_string()));
+    }
+    receiver
+}
+
+/// Ends an import with its files left marked as not copied. The numbers
+/// of the counter it took are not given again.
+fn end_import(database: &Database, import: i64, destination: &Path) -> Result<Outcome, DbError> {
+    for record in database.files(import)? {
+        if record.state == FileState::Pending {
+            database.mark_error(record.id, ISSUE_ABANDONED)?;
+        }
+    }
+    database.set_import_state(import, ImportState::Finished, unix_now())?;
+    outcome_of(database, import, destination)
 }
 
 #[cfg(test)]

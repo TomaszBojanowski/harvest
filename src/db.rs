@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -61,6 +61,7 @@ const MIGRATIONS: [&str; 3] = [
     INSERT INTO counter (id, next) VALUES (1, 1);",
     "ALTER TABLE imports ADD COLUMN read_bytes INTEGER;
     ALTER TABLE imports ADD COLUMN read_ms INTEGER;",
+    "ALTER TABLE files ADD COLUMN source_changed INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -219,6 +220,16 @@ pub struct FileRecord {
     pub state: FileState,
     pub duplicate: bool,
     pub error: Option<String>,
+    /// The file on the card is gone or differs from the plan (D40).
+    pub source_changed: bool,
+}
+
+/// An import left with files to copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unfinished {
+    pub id: i64,
+    pub label: String,
+    pub destination: String,
 }
 
 pub struct Database {
@@ -324,7 +335,7 @@ impl Database {
     pub fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
-                state, duplicate, error
+                state, duplicate, error, source_changed
              FROM files WHERE import_id = ?1 ORDER BY position",
         )?;
         let rows = query.query_map([import], file_record)?;
@@ -446,6 +457,60 @@ impl Database {
         )
     }
 
+    /// The latest import of this source with files left: a card by its
+    /// UUID and label, a folder by its path. One still `running` was cut
+    /// off by a crash.
+    pub fn unfinished_import(
+        &self,
+        kind: &str,
+        uuid: Option<&str>,
+        label: &str,
+        path: &str,
+    ) -> Result<Option<Unfinished>, DbError> {
+        let row = |row: &Row<'_>| {
+            Ok(Unfinished {
+                id: row.get(0)?,
+                label: row.get(1)?,
+                destination: row.get(2)?,
+            })
+        };
+        let columns = "SELECT id, source_label, destination FROM imports
+             WHERE state IN ('running', 'interrupted') AND source_kind = ?1";
+        let found = if kind == "card" {
+            self.connection.query_row(
+                &format!(
+                    "{columns} AND source_uuid IS ?2 AND source_label = ?3
+                     ORDER BY id DESC LIMIT 1"
+                ),
+                params![kind, uuid, label],
+                row,
+            )
+        } else {
+            self.connection.query_row(
+                &format!("{columns} AND source_path = ?2 ORDER BY id DESC LIMIT 1"),
+                params![kind, path],
+                row,
+            )
+        };
+        Ok(found.optional()?)
+    }
+
+    /// The file on the card is not what the plan says (D40).
+    pub fn mark_source_changed(&self, file: i64) -> Result<(), DbError> {
+        self.connection
+            .execute("UPDATE files SET source_changed = 1 WHERE id = ?1", [file])?;
+        Ok(())
+    }
+
+    /// A file whose `.part` was cut off goes back to be copied again.
+    pub fn reopen_copied(&self, import: i64) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE files SET state = 'pending' WHERE import_id = ?1 AND state = 'copied'",
+            [import],
+        )?;
+        Ok(())
+    }
+
     /// A file failed, with the reason for the log.
     pub fn mark_error(&self, file: i64, message: &str) -> Result<(), DbError> {
         self.change(
@@ -503,6 +568,7 @@ fn file_record(row: &Row<'_>) -> rusqlite::Result<FileRecord> {
         state,
         duplicate: row.get(9)?,
         error: row.get(10)?,
+        source_changed: row.get(11)?,
     })
 }
 
@@ -829,6 +895,49 @@ mod tests {
             Some(ImportState::Interrupted)
         );
         assert_eq!(database.import_state(id + 1).unwrap(), None);
+    }
+
+    #[test]
+    fn an_unfinished_import_is_found_by_its_card_or_folder() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let find = |database: &Database, uuid, label| {
+            database
+                .unfinished_import("card", uuid, label, "/none")
+                .unwrap()
+                .map(|u| u.id)
+        };
+        let id = database
+            .plan_import(&import(), 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        // Cut off by a crash, it is still `running`.
+        assert_eq!(find(&database, Some("1234-ABCD"), "LUMIX"), Some(id));
+        assert_eq!(find(&database, Some("FFFF-0000"), "LUMIX"), None);
+        assert_eq!(find(&database, Some("1234-ABCD"), "OTHER"), None);
+        database
+            .set_import_state(id, ImportState::Interrupted, 3)
+            .unwrap();
+        assert_eq!(find(&database, Some("1234-ABCD"), "LUMIX"), Some(id));
+        database
+            .set_import_state(id, ImportState::Finished, 4)
+            .unwrap();
+        assert_eq!(find(&database, Some("1234-ABCD"), "LUMIX"), None);
+
+        let mut folder = import();
+        folder.source_kind = "folder";
+        folder.source_uuid = None;
+        folder.source_path = "/photos".to_owned();
+        let id = database
+            .plan_import(&folder, 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        let by_path = |path| {
+            database
+                .unfinished_import("folder", None, "whatever", path)
+                .unwrap()
+                .map(|u| u.id)
+        };
+        assert_eq!(by_path("/photos"), Some(id));
+        assert_eq!(by_path("/other"), None);
     }
 
     #[test]

@@ -42,6 +42,8 @@ mod imp {
         pub problems: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub done_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub resume_button: TemplateChild<gtk::Button>,
         pub cells: RefCell<Vec<gtk::Box>>,
     }
 
@@ -87,6 +89,12 @@ impl ImportSummary {
         imp.icon
             .add_css_class(if clean { "success" } else { "warning" });
         imp.headline.set_label(&headline_text(outcome));
+        imp.resume_button.set_visible(outcome.interrupted);
+        if outcome.interrupted {
+            imp.done_button.remove_css_class("suggested-action");
+        } else {
+            imp.done_button.add_css_class("suggested-action");
+        }
         imp.details.set_label(&facts.details);
 
         for cell in imp.cells.take() {
@@ -161,6 +169,13 @@ impl ImportSummary {
         self.imp().done_button.clone()
     }
 
+    /// The button that finishes a stopped import (debug builds, for the
+    /// tour).
+    #[cfg(debug_assertions)]
+    pub fn resume_button(&self) -> gtk::Button {
+        self.imp().resume_button.clone()
+    }
+
     /// The headline now (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn headline(&self) -> String {
@@ -220,9 +235,14 @@ fn headline_text(outcome: &Outcome) -> String {
 
 /// The files to name on the screen, with why.
 fn problem_rows(files: &[FileRecord], outcome: &Outcome) -> Vec<(String, String)> {
+    let abandoned = files
+        .iter()
+        .filter(|f| f.error.as_deref() == Some("abandoned"))
+        .count();
     let mut rows: Vec<(String, String)> = files
         .iter()
         .filter(|f| f.state == FileState::Error || f.error.is_some())
+        .filter(|f| f.error.as_deref() != Some("abandoned"))
         .map(|f| {
             let name = f.source_path.rsplit('/').next().unwrap_or(&f.source_path);
             (
@@ -231,6 +251,13 @@ fn problem_rows(files: &[FileRecord], outcome: &Outcome) -> Vec<(String, String)
             )
         })
         .collect();
+    if abandoned > 0 {
+        let count = u32::try_from(abandoned).unwrap_or(u32::MAX);
+        rows.push((
+            ngettext("{n} file", "{n} files", count).replace("{n}", &abandoned.to_string()),
+            issue_text("abandoned"),
+        ));
+    }
     for path in &outcome.missing {
         // Translators: a verified copy that is not at its place at the end.
         rows.push((path.clone(), gettext("the copy is missing or incomplete")));
@@ -251,7 +278,9 @@ pub fn issue_text(issue: &str) -> String {
     match issue {
         // Translators: of a file on a card, usually a sign of a damaged card.
         "empty" => gettext("the file has 0 bytes on the card and was not copied"),
-        "source_changed" => gettext("the file changed on the card"),
+        "source_changed" => gettext("the file on the card is gone or different"),
+        // Translators: of a file left when an import was ended.
+        "abandoned" => gettext("not copied: the import was ended"),
         "no_space" => gettext("the disk is full"),
         "mismatch" => gettext("the copy differs from the card, twice"),
         "target_exists" => gettext("a file with this name appeared"),

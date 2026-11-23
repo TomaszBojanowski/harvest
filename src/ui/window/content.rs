@@ -250,10 +250,14 @@ impl HarvestWindow {
                     entry.scan = Some(Scan::Failed(e));
                 }
             }
-            imp.current.borrow().as_ref() == Some(&entry.item)
+            let finished = matches!(entry.scan, Some(Scan::Done { .. }));
+            (imp.current.borrow().as_ref() == Some(&entry.item), finished)
         };
-        if shown {
+        if shown.0 {
             self.update_content();
+            if shown.1 {
+                self.offer_resume();
+            }
         }
     }
 

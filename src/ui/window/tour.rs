@@ -13,7 +13,8 @@
 //! opens the import panel, goes through its presets, a pattern that cannot
 //! work and the list of tokens, and keeps it open across the width where
 //! it moves to the bottom; it imports the card into a temporary folder,
-//! checks the copies, asks before closing, and stops an import half way;
+//! checks the copies, asks before closing, stops an import half way and
+//! finishes it, and asks about a card whose contents changed;
 //! it removes the folder with the menu of the sidebar and closes the window
 //! last. It prints a line for each check and "harvest: tour done" when all
 //! of them passed.
@@ -48,6 +49,7 @@ use super::rows::{self, ROW_MARGIN};
 use super::shot_list::session_header;
 use super::sidebar::{choose_destination_title, choose_folder_title};
 use crate::db::FileState;
+use crate::import::Comparison;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
 
@@ -110,6 +112,8 @@ enum Target {
     StopImport,
     /// “Done” on the summary.
     CloseSummary,
+    /// “Finish the Import” on the summary of a stopped import.
+    ResumeImport,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -812,13 +816,70 @@ impl Tour {
             stopped && left > 0,
             &format!("\"Cancel\" leaves {left} files for later: {text}"),
         );
+        self.survey("the summary of a stopped import", &self.import_targets());
         slow::DELAY_MS.store(0, Ordering::Relaxed);
+        self.imp().summary_page.resume_button().activate();
+        let resumed = until(10_000, || {
+            self.page() == "summary" && !self.imp().summary_page.resume_button().is_visible()
+        })
+        .await;
+        self.check(resumed, "\"Finish the Import\" copies the files left");
+        pause(SETTLE).await;
+        self.check_copies(5);
         self.leave_summary().await;
+        self.resume_question().await;
         self.window
             .import_panel()
             .imp()
             .presets
             .set_active_name(Some("date"));
+    }
+
+    /// The question about a card with other files: what it offers, and
+    /// that “Not Now” leaves everything as it is.
+    async fn resume_question(&self) {
+        let source = self
+            .imp()
+            .sources
+            .borrow()
+            .iter()
+            .find(|e| e.scan.is_some())
+            .map(|e| e.source.clone());
+        let Some(source) = source else {
+            self.check(false, "a source for the question");
+            return;
+        };
+        let comparison = Comparison {
+            import: -1,
+            label: source.name.clone(),
+            destination: self.window.destination(),
+            total: 141,
+            left: 118,
+            changed: (0..23).collect(),
+        };
+        self.window.ask_about_resume(comparison, source);
+        let shown = until(2_000, || self.window.visible_dialog().is_some()).await;
+        let dialog = self
+            .window
+            .visible_dialog()
+            .and_downcast::<adw::AlertDialog>();
+        let answers = dialog.as_ref().is_some_and(|d| {
+            ["later", "end", "finish"].iter().all(|r| d.has_response(r))
+                && d.response_label("finish").contains("118")
+                && d.body().contains("23")
+        });
+        self.check(
+            shown && answers,
+            "a card with other files is asked about, with the numbers",
+        );
+        if let Some(dialog) = dialog {
+            dialog.close();
+            until(2_000, || self.window.visible_dialog().is_none()).await;
+        }
+        self.check(
+            !self.window.import_is_running() && self.page() == "files",
+            "\"Not Now\" leaves the shots as they were",
+        );
     }
 
     /// The panel stays open when the window goes across the 900 sp where it
@@ -1310,6 +1371,7 @@ impl Tour {
             "win.close-import" => Some(Target::ClosePanel),
             "win.stop-import" => Some(Target::StopImport),
             "win.close-summary" => Some(Target::CloseSummary),
+            "win.resume-import" => Some(Target::ResumeImport),
             "win.choose-destination" => Some(Target::ChangeDestination),
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
@@ -1347,7 +1409,12 @@ impl Tour {
         }
         match self.page().as_str() {
             "progress" => targets.push(Target::StopImport),
-            "summary" => targets.push(Target::CloseSummary),
+            "summary" => {
+                targets.push(Target::CloseSummary);
+                if self.imp().summary_page.resume_button().is_visible() {
+                    targets.push(Target::ResumeImport);
+                }
+            }
             _ => {}
         }
         if self.window.import_is_open() {

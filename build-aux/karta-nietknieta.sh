@@ -5,7 +5,8 @@
 # a FAT32 image with access dates in the past, which a plain read would
 # update. After a whole pass (the scan, every thumbnail with the video and
 # a RAW through Exiv2, the import) the image must be the same, byte for
-# byte; the same is first checked for mounting and unmounting alone.
+# byte; the same is first checked for mounting and unmounting alone, and
+# last for an import with the card pulled out half way and put back.
 #
 # Usage: build-aux/karta-nietknieta.sh. Needs udisksctl, mkfs.vfat and
 # python3. The mount, the loop device and the image are removed at the end,
@@ -14,6 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 test=import::card_test::a_whole_pass_over_a_card
+pulled=import::card_test::a_card_pulled_out_and_put_back
 base=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/karty
 mkdir -p "$base"
 work=$(mktemp -d -p "$base" nietknieta.XXXXXX)
@@ -89,7 +91,7 @@ PY
 }
 
 truncate -s 64M "$image"
-mkfs.vfat -F 32 -n LUMIX "$image" > /dev/null
+mkfs.vfat -F 32 -n HARVESTTEST "$image" > /dev/null
 loop=$(timeout 15 udisksctl loop-setup --no-user-interaction -f "$image" |
     sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
 [ -n "$loop" ] || {
@@ -127,5 +129,24 @@ if cmp -s "$image" "$work/before.img"; then
     echo "a whole pass over $files files: SHA-256 $(sha256sum < "$image" | cut -c1-16)… before and after, the image is the same"
 else
     echo "a whole pass over $files files CHANGED $(cmp -l "$image" "$work/before.img" | wc -l) bytes of the image"
+    exit 1
+fi
+
+# The card pulled out in the middle of an import and put back: the import
+# finishes, and the card is still the same.
+mount_card
+mkdir "$work/pull"
+if ! HARVEST_CARD=$folder HARVEST_CARD_WORK=$work/pull HARVEST_CARD_DEVICE=$loop \
+    cargo test --quiet "$pulled" -- --ignored --exact --nocapture > "$work/log" 2>&1; then
+    tail -20 "$work/log"
+    echo "the import of a card pulled out failed"
+    exit 1
+fi
+sed -n 's/.*PULLED /the card pulled out /p' "$work/log"
+unmount_card
+if cmp -s "$image" "$work/before.img"; then
+    echo "after pulling it out and finishing the import, the image is the same"
+else
+    echo "pulling it out CHANGED $(cmp -l "$image" "$work/before.img" | wc -l) bytes of the image"
     exit 1
 fi

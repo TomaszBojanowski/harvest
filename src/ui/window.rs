@@ -87,6 +87,8 @@ mod imp {
         pub import_panel: OnceCell<ImportPanel>,
         /// The import shown in the window.
         pub job: RefCell<Option<job::Job>>,
+        /// Unfinished imports answered with “Not Now” in this session.
+        pub resume_later: RefCell<std::collections::HashSet<i64>>,
         /// The database, for what the window reads: open at first use.
         pub database: RefCell<Option<crate::db::Database>>,
         pub settings: OnceCell<gio::Settings>,
@@ -153,6 +155,9 @@ mod imp {
             });
             klass.install_action("win.close-summary", None, |window, _, _| {
                 window.close_summary();
+            });
+            klass.install_action("win.resume-import", None, |window, _, _| {
+                window.resume_shown();
             });
             // The check box of a session, with the number of the session.
             klass.install_action(

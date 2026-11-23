@@ -5,6 +5,9 @@
 //! with the screen of progress and then the summary. The other sources can
 //! be looked at meanwhile, and their thumbnails go on; those of its own
 //! source wait until it is done.
+//!
+//! An import left with files to copy is offered again when its card or
+//! folder is shown, after comparing its plan with what is there (D40).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,12 +17,15 @@ use std::time::Instant;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
-use gtk::glib;
+use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::content::key_of;
-use crate::db::{self, Database};
-use crate::import::{self, Event, Outcome, Refused, Request, ShotRequest, SourceFacts};
+use crate::copy::RealFs;
+use crate::db::{self, Database, Unfinished};
+use crate::import::{
+    self, Comparison, Event, Outcome, Refused, Request, Resume, ShotRequest, SourceFacts,
+};
 use crate::pattern::{COUNTER_DIGITS, PatternError};
 use crate::sources::{self, Source};
 use crate::ui::import_summary::SummaryFacts;
@@ -80,8 +86,8 @@ fn job_fs() -> slow::SlowFs {
 }
 
 #[cfg(not(debug_assertions))]
-fn job_fs() -> crate::copy::RealFs {
-    crate::copy::RealFs
+fn job_fs() -> RealFs {
+    RealFs
 }
 
 impl HarvestWindow {
@@ -112,9 +118,15 @@ impl HarvestWindow {
         let Some((request, label)) = self.import_request() else {
             return;
         };
+        let stop = self.begin_job(request.source.path.clone(), label);
+        self.follow(import::start(job_fs(), request, db::default_path(), stop));
+    }
+
+    /// Notes a new import of the source at `source`.
+    fn begin_job(&self, source: PathBuf, label: String) -> Arc<AtomicBool> {
         let stop = Arc::new(AtomicBool::new(false));
         self.imp().job.replace(Some(Job {
-            source: request.source.path.clone(),
+            source,
             label,
             stop: stop.clone(),
             started: Instant::now(),
@@ -124,7 +136,11 @@ impl HarvestWindow {
             close_after: false,
         }));
         self.update_import_actions();
-        let events = import::start(job_fs(), request, db::default_path(), stop);
+        stop
+    }
+
+    /// Hands the events of a job to the window as they come.
+    fn follow(&self, events: async_channel::Receiver<Event>) {
         let window = self.downgrade();
         glib::spawn_future_local(async move {
             while let Ok(event) = events.recv().await {
@@ -240,6 +256,7 @@ impl HarvestWindow {
                 return;
             };
             job.running = false;
+            job.shown = true;
             job.stopped = outcome.interrupted;
             job.close_after
         };
@@ -281,6 +298,126 @@ impl HarvestWindow {
         }
     }
 
+    /// Offers to finish an import left unfinished from the source shown.
+    pub(super) fn offer_resume(&self) {
+        if self.import_is_running() || self.visible_dialog().is_some() {
+            return;
+        }
+        let Some(source) = self.shown_source() else {
+            return;
+        };
+        let Some(unfinished) = self.unfinished_of(&source) else {
+            return;
+        };
+        if self.imp().resume_later.borrow().contains(&unfinished.id) {
+            return;
+        }
+        self.compare_and_go_on(unfinished, source, false);
+    }
+
+    fn unfinished_of(&self, source: &Source) -> Option<Unfinished> {
+        let kind = if source.is_card() { "card" } else { "folder" };
+        let uuid = source.uuid();
+        let path = source.path.to_string_lossy();
+        self.with_database(|database| {
+            database.unfinished_import(kind, uuid.as_deref(), &source.name, &path)
+        })?
+        .inspect_err(|e| glib::g_warning!("harvest", "cannot read earlier imports: {e}"))
+        .ok()
+        .flatten()
+    }
+
+    /// “Finish the Import” on the summary of a stopped import.
+    pub(super) fn resume_shown(&self) {
+        let source_path = self.imp().job.borrow().as_ref().map(|j| j.source.clone());
+        let source = source_path.and_then(|path| {
+            self.imp()
+                .sources
+                .borrow()
+                .iter()
+                .find(|e| e.source.path == path)
+                .map(|e| e.source.clone())
+        });
+        let found = source.and_then(|s| Some((self.unfinished_of(&s)?, s)));
+        match found {
+            Some((unfinished, source)) => self.compare_and_go_on(unfinished, source, true),
+            None => self.toast(&gettext("Insert the card to finish the import")),
+        }
+    }
+
+    /// Compares the plan with the source on another thread, then asks. An
+    /// import the user asked to finish goes on at once if nothing changed.
+    fn compare_and_go_on(&self, unfinished: Unfinished, source: Source, asked: bool) {
+        let root = source.path.clone();
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            let compared = gio::spawn_blocking(move || {
+                let database = Database::open(&db::default_path())?;
+                import::compare_with_source(&RealFs, &database, &unfinished, &root)
+            })
+            .await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            match compared {
+                Ok(Ok(comparison)) if asked && comparison.changed.is_empty() => {
+                    window.go_on(comparison, &source, Resume::Finish);
+                }
+                Ok(Ok(comparison)) => window.ask_about_resume(comparison, source),
+                Ok(Err(e)) => glib::g_warning!("harvest", "cannot compare the import: {e}"),
+                Err(_) => glib::g_warning!("harvest", "the comparison of the import stopped"),
+            }
+        });
+    }
+
+    fn go_on(&self, comparison: Comparison, source: &Source, how: Resume) {
+        if self.import_is_running() {
+            return;
+        }
+        let stop = self.begin_job(source.path.clone(), source.name.clone());
+        self.follow(import::resume(
+            job_fs(),
+            comparison,
+            source.path.clone(),
+            how,
+            db::default_path(),
+            stop,
+        ));
+    }
+
+    /// Asks what to do with an unfinished import (D40).
+    pub(super) fn ask_about_resume(&self, comparison: Comparison, source: Source) {
+        let (heading, body) = resume_texts(&comparison, &source);
+        let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
+        dialog.add_response("later", &gettext("_Not Now"));
+        dialog.add_response("end", &gettext("_End the Import"));
+        if comparison.left > 0 {
+            dialog.add_response("finish", &finish_label(&comparison));
+            dialog.set_response_appearance("finish", adw::ResponseAppearance::Suggested);
+            dialog.set_default_response(Some("finish"));
+        }
+        dialog.set_close_response("later");
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| match response {
+                    "finish" => window.go_on(comparison.clone(), &source, Resume::Finish),
+                    "end" => window.go_on(comparison.clone(), &source, Resume::End),
+                    _ => {
+                        window
+                            .imp()
+                            .resume_later
+                            .borrow_mut()
+                            .insert(comparison.import);
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
     /// Lets the files under way finish; the rest stay for later.
     pub(super) fn stop_import(&self) {
         let imp = self.imp();
@@ -294,10 +431,9 @@ impl HarvestWindow {
     fn update_import_actions(&self) {
         let running = self.import_is_running();
         self.action_set_enabled("win.stop-import", running);
-        self.action_set_enabled(
-            "win.close-summary",
-            !running && self.imp().job.borrow().is_some(),
-        );
+        let summary = !running && self.imp().job.borrow().is_some();
+        self.action_set_enabled("win.close-summary", summary);
+        self.action_set_enabled("win.resume-import", summary);
         self.update_bar();
     }
 
@@ -387,6 +523,51 @@ impl HarvestWindow {
         dialog.add_response("close", &gettext("_Close"));
         dialog.present(Some(self));
     }
+}
+
+/// The heading and text of the question about an unfinished import.
+fn resume_texts(comparison: &Comparison, source: &Source) -> (String, String) {
+    let total = u32::try_from(comparison.total).unwrap_or(u32::MAX);
+    if comparison.changed.is_empty() {
+        let body = ngettext(
+            "{left} of {total} file is left to copy.",
+            "{left} of {total} files are left to copy.",
+            total,
+        )
+        .replace("{left}", &comparison.left.to_string())
+        .replace("{total}", &comparison.total.to_string());
+        return (
+            gettext("Finish the Import From {source}?").replace("{source}", &source.name),
+            body,
+        );
+    }
+    let heading = if source.is_card() {
+        gettext("The Contents of Card {source} Changed")
+    } else {
+        gettext("The Contents of Folder {source} Changed")
+    }
+    .replace("{source}", &source.name);
+    let body = ngettext(
+        "{n} of {total} file is gone or changed. The copied files stay on the disk.",
+        "{n} of {total} files are gone or changed. The copied files stay on the disk.",
+        total,
+    )
+    .replace("{n}", &comparison.changed.len().to_string())
+    .replace("{total}", &comparison.total.to_string());
+    (heading, body)
+}
+
+/// “Finish” or “Finish 118 Unchanged”.
+fn finish_label(comparison: &Comparison) -> String {
+    if comparison.changed.is_empty() {
+        return gettext("_Finish");
+    }
+    ngettext(
+        "_Finish {n} Unchanged",
+        "_Finish {n} Unchanged",
+        u32::try_from(comparison.left).unwrap_or(u32::MAX),
+    )
+    .replace("{n}", &comparison.left.to_string())
 }
 
 /// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”.

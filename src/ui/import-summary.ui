@@ -89,15 +89,32 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="done_button">
+                  <object class="AdwWrapBox">
                     <property name="halign">end</property>
-                    <property name="label" translatable="yes">_Done</property>
-                    <property name="use-underline">True</property>
-                    <property name="action-name">win.close-summary</property>
-                    <style>
-                      <class name="suggested-action"/>
-                      <class name="pill"/>
-                    </style>
+                    <property name="child-spacing">12</property>
+                    <property name="line-spacing">6</property>
+                    <child>
+                      <object class="GtkButton" id="done_button">
+                        <property name="label" translatable="yes">_Done</property>
+                        <property name="use-underline">True</property>
+                        <property name="action-name">win.close-summary</property>
+                        <style>
+                          <class name="pill"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="resume_button">
+                        <property name="visible">False</property>
+                        <property name="label" translatable="yes">_Finish the Import</property>
+                        <property name="use-underline">True</property>
+                        <property name="action-name">win.resume-import</property>
+                        <style>
+                          <class name="suggested-action"/>
+                          <class name="pill"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

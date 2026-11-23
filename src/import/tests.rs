@@ -942,6 +942,192 @@ fn a_time_the_disk_did_not_keep_is_a_warning() {
     assert_eq!(db.files(id).unwrap()[0].error.as_deref(), Some(ISSUE_TIME));
 }
 
+/// An import stopped after its first file, with the rest left.
+fn stopped_import(dir: &TestDir, db: &mut Database, card: &Card) -> (Request, Unfinished) {
+    let destination = dir.path().join("out");
+    let request = request(card, &destination, "{counter}{ext}");
+    let stop = AtomicBool::new(false);
+    let (id, outcome) = import(&StopsAfterFirst(&stop), db, &request, &stop);
+    assert!(outcome.interrupted, "{outcome:?}");
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    assert_eq!(unfinished.id, id);
+    (request, unfinished)
+}
+
+fn eight_files(dir: &TestDir) -> Card {
+    let names: Vec<(String, usize)> = (0..8).map(|i| (format!("P{i}.JPG"), 200_000)).collect();
+    let files: Vec<(&str, usize)> = names.iter().map(|(n, s)| (n.as_str(), *s)).collect();
+    card(dir, &files)
+}
+
+/// Goes on as the window does, on this thread.
+fn go_on(db: &Database, comparison: &Comparison, root: &Path, how: Resume) -> Outcome {
+    apply_comparison(db, comparison).unwrap();
+    match how {
+        Resume::Finish => run(
+            &RealFs,
+            db,
+            comparison.import,
+            root,
+            &comparison.destination,
+            64 * 1024,
+            &AtomicBool::new(false),
+            &|_| {},
+        )
+        .unwrap(),
+        Resume::End => end_import(db, comparison.import, &comparison.destination).unwrap(),
+    }
+}
+
+#[test]
+fn a_time_moved_by_a_time_zone_is_the_same_time() {
+    let hour = 3600 * 1_000_000_000_i64;
+    let t = BASE_TIME;
+    assert!(same_time(t, t));
+    assert!(same_time(t, t + 2 * hour));
+    assert!(same_time(t, t - 14 * hour));
+    assert!(same_time(t, t + 5 * hour + hour / 4 * 3));
+    // Not whole quarters of an hour, or too far.
+    assert!(!same_time(t, t + 7 * 60 * 1_000_000_000));
+    assert!(!same_time(t, t + 1));
+    assert!(!same_time(t, t + 15 * hour));
+}
+
+#[test]
+fn an_unchanged_card_finishes_the_import() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (request, unfinished) = stopped_import(&dir, &mut db, &card);
+    let counter = db.next_number().unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    assert!(comparison.changed.is_empty());
+    assert_eq!(comparison.total, 8);
+    assert!(comparison.left > 0 && comparison.left < 8);
+
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(outcome.verified, 8);
+    assert_eq!(
+        db.import_state(unfinished.id).unwrap(),
+        Some(ImportState::Finished)
+    );
+    assert_eq!(tree(&request.destination).len(), 8);
+    for (file, record) in card.files.iter().zip(db.files(unfinished.id).unwrap()) {
+        let copy = request.destination.join(&record.target_path);
+        assert_eq!(fs::read(copy).unwrap(), fs::read(&file.path).unwrap());
+    }
+    // A resume takes no new numbers.
+    assert_eq!(db.next_number().unwrap(), counter);
+    // Only a run from start to end says how fast the card is.
+    assert_eq!(db.import_speed(unfinished.id).unwrap(), None);
+}
+
+#[test]
+fn a_card_with_other_files_finishes_those_unchanged_and_closes_the_gate() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (request, unfinished) = stopped_import(&dir, &mut db, &card);
+    let records = db.files(unfinished.id).unwrap();
+    let done = records
+        .iter()
+        .position(|r| r.state == FileState::Verified)
+        .unwrap();
+    let copy = request.destination.join(&records[done].target_path);
+    let old_copy = fs::read(&copy).unwrap();
+    // One copied file changed on the card, one left is gone, one left has
+    // another size.
+    fs::write(&card.files[done].path, b"another photo").unwrap();
+    fs::remove_file(&card.files[6].path).unwrap();
+    fs::write(&card.files[7].path, b"shorter").unwrap();
+
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    assert_eq!(comparison.changed.len(), 3);
+    let left_before = records
+        .iter()
+        .filter(|r| r.state == FileState::Pending)
+        .count();
+    assert_eq!(comparison.left, left_before - 2);
+
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(!outcome.is_clean(), "the deletion gate stays closed");
+    assert_eq!(outcome.source_changed, 3);
+    assert_eq!(outcome.errors, 2);
+    assert_eq!(outcome.pending, 0);
+    // The copy of the old content stays, as it may be the only one.
+    assert_eq!(fs::read(&copy).unwrap(), old_copy);
+    let after = db.files(unfinished.id).unwrap();
+    assert_eq!(after[done].state, FileState::Verified);
+    assert!(after[done].source_changed);
+    assert_eq!(after[6].error.as_deref(), Some(ISSUE_CHANGED));
+    assert_eq!(after[7].state, FileState::Error);
+}
+
+#[test]
+fn ending_an_import_leaves_its_copies_and_says_what_was_not_copied() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (request, unfinished) = stopped_import(&dir, &mut db, &card);
+    let copies = tree(&request.destination);
+    let counter = db.next_number().unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let outcome = go_on(&db, &comparison, &card.root, Resume::End);
+    assert!(!outcome.is_clean());
+    assert_eq!(outcome.pending, 0);
+    assert_eq!(outcome.errors, comparison.left);
+    assert_eq!(tree(&request.destination), copies);
+    assert_eq!(db.next_number().unwrap(), counter);
+    assert_eq!(
+        db.import_state(unfinished.id).unwrap(),
+        Some(ImportState::Finished)
+    );
+    assert!(
+        db.unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_part_with_another_sum_on_the_card_counts_as_changed() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (request, unfinished) = stopped_import(&dir, &mut db, &card);
+    let records = db.files(unfinished.id).unwrap();
+    let pending = records
+        .iter()
+        .find(|r| r.state == FileState::Pending)
+        .unwrap();
+    // As if cut off right after its `.part`, and the same size and time
+    // with other bytes on the card.
+    db.mark_copied(pending.id, "0000").unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    assert_eq!(comparison.changed, [pending.id]);
+
+    // What a crash left of its `.part` goes.
+    let folder = request.destination.join(
+        Path::new(&pending.target_path)
+            .parent()
+            .unwrap_or(Path::new("")),
+    );
+    let stale = folder.join(part_name(unfinished.id, pending.position));
+    fs::write(&stale, b"cut off").unwrap();
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert_eq!(outcome.source_changed, 1);
+    assert!(!stale.exists());
+    assert!(
+        tree(&request.destination)
+            .iter()
+            .all(|n| !n.contains(".part"))
+    );
+}
+
 /// The files under `root`, sorted, up to `limit` bytes.
 fn files_to_measure(root: &Path, limit: u64) -> Vec<MediaFile> {
     let mut total = 0;
