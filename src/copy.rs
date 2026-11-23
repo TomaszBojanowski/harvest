@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Copying one file so that the copy is known to be whole (PLAN.md 4.5,
+//! D33, D39). It knows nothing of imports or windows.
+//!
+//! The bytes read from the card go to the SHA-1 and to a `.part` file at
+//! once, in one read. The copy is then read back past the page cache and
+//! compared; on a difference the file is written once more. Only then does
+//! it get its time and its name, in this order:
+//!
+//! 1. the time of the card, `fsync`;
+//! 2. the final name, never over an existing file;
+//! 3. `fsync` of the same open file, and of the folder.
+//!
+//! The second `fsync` matters on FAT32: without it a power cut while the
+//! next file is written leaves 0 bytes under the final name. The file stays
+//! open from the first write until the caller drops its [`Part`].
+//!
+//! Every call that can fail goes through [`Fs`], so that the tests can make
+//! it fail. The source is opened read-only and without touching its time
+//! of access, which on a card would be a write.
+
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the import job and its window use it")
+)]
+
+mod sys;
+
+use std::fmt;
+use std::fs::{self, File, FileTimes, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use sha1::{Digest, Sha1};
+
+/// How much is read and written at a time.
+pub const CHUNK: usize = 4 * 1024 * 1024;
+
+/// What copying asks of the system. The methods are what they say; the
+/// tests override single ones to make them fail.
+pub trait Fs: Sync {
+    fn open_source(&self, path: &Path) -> io::Result<File> {
+        let without_atime = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOATIME)
+            .open(path);
+        match without_atime {
+            // Only the owner of a file may ask for this.
+            Err(e) if e.raw_os_error() == Some(libc::EPERM) => File::open(path),
+            other => other,
+        }
+    }
+
+    fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
+        source.read(buffer)
+    }
+
+    fn write_part(&self, part: &mut File, data: &[u8]) -> io::Result<()> {
+        part.write_all(data)
+    }
+
+    fn read_back(&self, part: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+        part.read_at(buffer, offset)
+    }
+
+    fn set_time(&self, part: &File, mtime_ns: i64) -> io::Result<()> {
+        part.set_times(FileTimes::new().set_modified(system_time(mtime_ns)))
+    }
+
+    /// `fsync` before the file has its name.
+    fn sync_part(&self, part: &File) -> io::Result<()> {
+        part.sync_all()
+    }
+
+    fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        sys::rename_no_replace(from, to)
+    }
+
+    fn hard_link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::hard_link(from, to)
+    }
+
+    /// `fsync` of the same open file after it got its name (D39).
+    fn sync_named(&self, file: &File) -> io::Result<()> {
+        file.sync_all()
+    }
+
+    fn sync_folder(&self, folder: &File) -> io::Result<()> {
+        folder.sync_all()
+    }
+
+    fn sync_file_system(&self, folder: &File) -> io::Result<()> {
+        sys::syncfs(folder)
+    }
+}
+
+/// The system as it is.
+pub struct RealFs;
+
+impl Fs for RealFs {}
+
+/// The file to copy, as the plan of the import has it.
+#[derive(Clone, Copy, Debug)]
+pub struct Source<'a> {
+    pub path: &'a Path,
+    pub size: u64,
+    pub mtime_ns: i64,
+}
+
+#[derive(Debug)]
+pub enum CopyError {
+    /// Reading the source failed: the card may be gone.
+    Source(io::Error),
+    /// The source does not have the size the plan says.
+    SourceChanged { expected: u64, found: u64 },
+    /// Writing, syncing or naming the copy failed.
+    Target(io::Error),
+    /// The disk of the destination is full.
+    NoSpace,
+    /// The copy differs from the source, twice.
+    Mismatch,
+    /// A file already has the final name.
+    TargetExists,
+    /// The destination can refuse to replace a file neither by a rename
+    /// nor by a hard link.
+    CannotKeepFiles,
+}
+
+impl fmt::Display for CopyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Source(e) => write!(f, "cannot read the source: {e}"),
+            Self::SourceChanged { expected, found } => {
+                write!(f, "the source has {found} bytes, not {expected}")
+            }
+            Self::Target(e) => write!(f, "cannot write the copy: {e}"),
+            Self::NoSpace => write!(f, "the disk is full"),
+            Self::Mismatch => write!(f, "the copy differs from the source"),
+            Self::TargetExists => write!(f, "a file with this name exists"),
+            Self::CannotKeepFiles => write!(f, "the destination cannot refuse to overwrite"),
+        }
+    }
+}
+
+impl std::error::Error for CopyError {}
+
+fn target_error(e: io::Error) -> CopyError {
+    match e.raw_os_error() {
+        Some(libc::ENOSPC | libc::EDQUOT) => CopyError::NoSpace,
+        _ => CopyError::Target(e),
+    }
+}
+
+/// The file system does not have this kind of rename.
+fn unsupported(e: &io::Error) -> bool {
+    matches!(
+        e.raw_os_error(),
+        Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
+    )
+}
+
+fn system_time(ns: i64) -> SystemTime {
+    let offset = Duration::from_nanos(ns.unsigned_abs());
+    if ns >= 0 {
+        UNIX_EPOCH + offset
+    } else {
+        UNIX_EPOCH - offset
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A copy on its way: a `.part` file, open, until it has its name. Dropped
+/// before that, the file goes.
+#[derive(Debug)]
+pub struct Part {
+    file: File,
+    path: PathBuf,
+    sha1: String,
+    size: u64,
+    named: bool,
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        if !self.named {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Reads `source` once into a new file at `part_path`, with its SHA-1, and
+/// syncs it. A file already at `part_path` is an error: it is not ours to
+/// overwrite.
+pub fn write_part<F: Fs>(
+    fs: &F,
+    source: &Source<'_>,
+    part_path: &Path,
+    buffer: &mut [u8],
+) -> Result<Part, CopyError> {
+    let mut input = fs.open_source(source.path).map_err(CopyError::Source)?;
+    sys::advise_sequential(&input);
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(part_path)
+        .map_err(target_error)?;
+    let mut part = Part {
+        file,
+        path: part_path.to_owned(),
+        sha1: String::new(),
+        size: 0,
+        named: false,
+    };
+    let mut sum = Sha1::new();
+    loop {
+        let read = match fs.read_source(&mut input, buffer) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(CopyError::Source(e)),
+        };
+        sum.update(&buffer[..read]);
+        fs.write_part(&mut part.file, &buffer[..read])
+            .map_err(target_error)?;
+        part.size += read as u64;
+    }
+    if part.size != source.size {
+        return Err(CopyError::SourceChanged {
+            expected: source.size,
+            found: part.size,
+        });
+    }
+    fs.sync_part(&part.file).map_err(target_error)?;
+    // A second try reads the card again, not this memory.
+    sys::drop_cache(&input);
+    part.sha1 = hex(&sum.finalize());
+    Ok(part)
+}
+
+/// `part` once its copy on disk is known to match, after writing it once
+/// more if it did not.
+pub fn verified<F: Fs>(
+    fs: &F,
+    source: &Source<'_>,
+    part: Part,
+    buffer: &mut [u8],
+) -> Result<Part, CopyError> {
+    if part.matches_on_disk(fs, buffer)? {
+        return Ok(part);
+    }
+    let path = part.path.clone();
+    drop(part);
+    let part = write_part(fs, source, &path, buffer)?;
+    if part.matches_on_disk(fs, buffer)? {
+        Ok(part)
+    } else {
+        Err(CopyError::Mismatch)
+    }
+}
+
+impl Part {
+    /// The SHA-1 of what was read from the source.
+    pub fn sha1(&self) -> &str {
+        &self.sha1
+    }
+
+    /// Reads the copy back past the page cache and compares it.
+    fn matches_on_disk<F: Fs>(&self, fs: &F, buffer: &mut [u8]) -> Result<bool, CopyError> {
+        sys::drop_cache(&self.file);
+        let mut sum = Sha1::new();
+        let mut offset = 0;
+        loop {
+            let read = match fs.read_back(&self.file, buffer, offset) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(CopyError::Target(e)),
+            };
+            sum.update(&buffer[..read]);
+            offset += read as u64;
+        }
+        sys::drop_cache(&self.file);
+        Ok(offset == self.size && hex(&sum.finalize()) == self.sha1)
+    }
+
+    /// Gives the verified copy the time of the source and the name
+    /// `target`, in the order of D39. `Ok(true)` when the file system kept
+    /// the time, to its resolution. [`CopyError::TargetExists`] leaves the
+    /// `.part`, so that the caller can try another name.
+    pub fn install<F: Fs>(
+        &mut self,
+        fs: &F,
+        mtime_ns: i64,
+        target: &Path,
+    ) -> Result<bool, CopyError> {
+        fs.set_time(&self.file, mtime_ns).map_err(target_error)?;
+        fs.sync_part(&self.file).map_err(target_error)?;
+        self.take_name(fs, target)?;
+        self.named = true;
+        fs.sync_named(&self.file).map_err(target_error)?;
+        if let Some(folder) = target.parent() {
+            sync_folder(fs, folder).map_err(target_error)?;
+        }
+        let kept = self
+            .file
+            .metadata()
+            .map_err(CopyError::Target)?
+            .mtime_ns_total();
+        Ok((kept - i128::from(mtime_ns)).abs() < i128::from(sys::time_resolution_ns(&self.file)))
+    }
+
+    /// The rename that never replaces a file, or a hard link where the file
+    /// system does not have it.
+    fn take_name<F: Fs>(&self, fs: &F, target: &Path) -> Result<(), CopyError> {
+        let renamed = fs.rename_no_replace(&self.path, target);
+        match &renamed {
+            Ok(()) => return Ok(()),
+            Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {
+                return Err(CopyError::TargetExists);
+            }
+            Err(e) if !unsupported(e) => return Err(target_error(renamed.unwrap_err())),
+            Err(_) => {}
+        }
+        let linked = fs.hard_link(&self.path, target);
+        // Over NFS a link can report an error and still have happened: the
+        // count of links of the open file says.
+        let links = self.file.metadata().map_err(CopyError::Target)?.nlink();
+        match linked {
+            _ if links == 2 => {}
+            Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {
+                return Err(CopyError::TargetExists);
+            }
+            Err(e) => return Err(target_error(e)),
+            Ok(()) => return Err(CopyError::CannotKeepFiles),
+        }
+        fs::remove_file(&self.path).map_err(target_error)
+    }
+}
+
+/// The nanoseconds of the time of modification.
+trait MtimeNs {
+    fn mtime_ns_total(&self) -> i128;
+}
+
+impl MtimeNs for fs::Metadata {
+    fn mtime_ns_total(&self) -> i128 {
+        i128::from(self.mtime()) * 1_000_000_000 + i128::from(self.mtime_nsec())
+    }
+}
+
+/// `fsync` of `folder`, or of its whole file system where a folder cannot
+/// be synced.
+fn sync_folder<F: Fs>(fs: &F, folder: &Path) -> io::Result<()> {
+    let handle = File::open(folder)?;
+    match fs.sync_folder(&handle) {
+        Err(e) if unsupported(&e) => fs.sync_file_system(&handle),
+        other => other,
+    }
+}
+
+/// Finds out before an import whether `folder` can refuse to replace a
+/// file (D39), with hidden files of its own that it removes.
+pub fn check_keeps_files<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
+    let name =
+        |suffix: &str| folder.join(format!(".harvest-probe-{}-{suffix}", std::process::id()));
+    let (first, second, third) = (name("a"), name("b"), name("c"));
+    let result = (|| {
+        File::create_new(&first).map_err(target_error)?;
+        File::create_new(&second).map_err(target_error)?;
+        match fs.rename_no_replace(&first, &second) {
+            Err(e) if e.raw_os_error() == Some(libc::EEXIST) => Ok(()),
+            // It replaced the file: the flag means nothing here.
+            Ok(()) => Err(CopyError::CannotKeepFiles),
+            Err(e) if unsupported(&e) => match fs.hard_link(&first, &third) {
+                Ok(()) => Ok(()),
+                Err(_) => Err(CopyError::CannotKeepFiles),
+            },
+            Err(e) => Err(target_error(e)),
+        }
+    })();
+    for path in [&first, &second, &third] {
+        let _ = fs::remove_file(path);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests;

@@ -4,6 +4,7 @@
 
 mod application;
 mod config;
+mod copy;
 mod dates;
 mod db;
 mod jpeg;

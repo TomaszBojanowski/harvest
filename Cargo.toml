@@ -25,6 +25,8 @@ libc = "0.2.191"
 # The log of imports, their state and the counter, in the SQLite of the
 # system (PLAN.md 3, D34).
 rusqlite = "0.43.0"
+# The checksum of a copy, as Immich compares files (PLAN.md 4.5, 4.9).
+sha1 = "0.11.0"
 # The key of a cached thumbnail (as in Kadr).
 sha2 = "0.11.1"
 # A JPEG without a preview, decoded at a reduced DCT scale (as in Kadr).
