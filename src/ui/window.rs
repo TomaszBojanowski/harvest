@@ -5,6 +5,7 @@ mod clock;
 mod content;
 #[cfg(debug_assertions)]
 mod frames;
+mod import;
 mod keyboard;
 mod rows;
 mod selecting;
@@ -23,6 +24,7 @@ mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
 
     use super::*;
+    use crate::ui::import_panel::ImportPanel;
     use crate::ui::thumbnails::ThumbnailLoader;
     use crate::volumes;
 
@@ -67,6 +69,15 @@ mod imp {
         pub selection_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub failed_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub import_sheet: TemplateChild<adw::BottomSheet>,
+        #[template_child]
+        pub import_split: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
+        pub import_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub selection_menu_button: TemplateChild<gtk::MenuButton>,
+        pub import_panel: OnceCell<ImportPanel>,
         pub settings: OnceCell<gio::Settings>,
         /// The sources in the order of the sidebar: cards, then folders.
         pub sources: RefCell<Vec<sidebar::Entry>>,
@@ -112,6 +123,15 @@ mod imp {
             klass.install_action("win.select-none", None, |window, _, _| {
                 window.select_all(false);
             });
+            klass.install_action("win.import", None, |window, _, _| {
+                window.open_import();
+            });
+            klass.install_action("win.close-import", None, |window, _, _| {
+                window.close_import();
+            });
+            klass.install_action("win.pattern-tokens", None, |window, _, _| {
+                window.show_pattern_tokens();
+            });
             // The check box of a session, with the number of the session.
             klass.install_action(
                 "win.toggle-session",
@@ -149,6 +169,7 @@ mod imp {
             obj.setup_content();
             obj.setup_selecting();
             obj.setup_keyboard();
+            obj.setup_import();
             obj.setup_bar();
             obj.setup_sources();
             #[cfg(debug_assertions)]

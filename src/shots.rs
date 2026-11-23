@@ -83,6 +83,7 @@ mod tests {
             size: 0,
             mtime_ns: 0,
             taken: None,
+            camera: None,
             duration: None,
         }
     }

@@ -26,6 +26,15 @@ impl HarvestWindow {
                 window.read_destination_space();
             }
         });
+        // A narrow window has no room for the number on the button.
+        self.imp()
+            .selection_menu_button
+            .connect_visible_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| window.update_bar()
+            ));
+        self.action_set_enabled("win.import", false);
     }
 
     /// Shows the bar while the shots of a source are shown, with what is
@@ -38,11 +47,18 @@ impl HarvestWindow {
         // At once, not slid in: the list under it is laid out once.
         imp.selection_bar.set_visible(list.is_some());
         let Some(list) = list else {
+            self.action_set_enabled("win.import", false);
             return;
         };
         let (files, size) = selected_files(list.shots(), &list.selection());
         imp.selection_label
             .set_label(&bar_text(files, size, imp.destination_free.get()));
+        imp.import_button
+            .set_label(&import_text(files, imp.selection_menu_button.is_visible()));
+        self.action_set_enabled("win.import", files > 0);
+        if self.import_is_open() {
+            self.update_import();
+        }
     }
 
     /// The text of the bar now (debug builds, for the tour).
@@ -62,13 +78,25 @@ impl HarvestWindow {
 }
 
 /// The files of the selected shots, and their size.
-fn selected_files(shots: &[Shot], selection: &Selection) -> (usize, u64) {
+pub(super) fn selected_files(shots: &[Shot], selection: &Selection) -> (usize, u64) {
     shots
         .iter()
         .enumerate()
         .filter(|(i, _)| selection.is_selected(*i))
         .flat_map(|(_, shot)| std::iter::once(&shot.main).chain(shot.raw.as_ref()))
         .fold((0, 0), |(files, size), file| (files + 1, size + file.size))
+}
+
+/// “Import 141 Files”, or only “Import…” in a narrow window.
+fn import_text(files: usize, narrow: bool) -> String {
+    if narrow {
+        // Translators: the button that opens the import panel, in a narrow
+        // window.
+        return gettext("Import…");
+    }
+    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    // Translators: the button that opens the import panel.
+    ngettext("Import {n} File", "Import {n} Files", count).replace("{n}", &files.to_string())
 }
 
 /// “141 files selected · 16.1 GB · 718 GB free on disk”.
@@ -103,6 +131,7 @@ mod tests {
             size,
             mtime_ns: 0,
             taken: None,
+            camera: None,
             duration: None,
         }
     }
@@ -126,5 +155,8 @@ mod tests {
             "3 files selected · 3.5\u{a0}MB · 718.0\u{a0}GB free on disk"
         );
         assert_eq!(bar_text(1, 0, None), "1 file selected · 0 bytes");
+        assert_eq!(import_text(3, false), "Import 3 Files");
+        assert_eq!(import_text(1, false), "Import 1 File");
+        assert_eq!(import_text(3, true), "Import…");
     }
 }

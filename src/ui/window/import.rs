@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Where the import panel lives in the window: over the content from the
+//! side, and from the bottom in a window of up to 900 sp
+//! (docs/makiety/README.md, 02). It has one widget, which moves between the
+//! two when the width crosses that line and stays open.
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::gettext;
+use gtk::glib;
+
+use super::HarvestWindow;
+use super::shot_list::session_label;
+use crate::sources;
+use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts, tokens_markup};
+
+impl HarvestWindow {
+    pub(super) fn setup_import(&self) {
+        let imp = self.imp();
+        let _ = imp.import_panel.set(ImportPanel::new());
+        self.place_import_panel();
+        imp.split_view.connect_collapsed_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.place_import_panel()
+        ));
+    }
+
+    pub(super) fn import_panel(&self) -> &ImportPanel {
+        self.imp()
+            .import_panel
+            .get()
+            .expect("the panel is made when the window is")
+    }
+
+    /// The panel is on screen.
+    pub(super) fn import_is_open(&self) -> bool {
+        let imp = self.imp();
+        imp.import_split.shows_sidebar() || imp.import_sheet.is_open()
+    }
+
+    /// Puts the panel where the width of the window wants it.
+    fn place_import_panel(&self) {
+        let imp = self.imp();
+        let open = self.import_is_open();
+        let panel = self.import_panel();
+        imp.import_split.set_show_sidebar(false);
+        imp.import_sheet.set_open(false);
+        if imp.split_view.is_collapsed() {
+            imp.import_split.set_sidebar(gtk::Widget::NONE);
+            imp.import_sheet.set_sheet(Some(panel));
+        } else {
+            imp.import_sheet.set_sheet(gtk::Widget::NONE);
+            imp.import_split.set_sidebar(Some(panel));
+        }
+        self.show_import_panel(open);
+    }
+
+    fn show_import_panel(&self, open: bool) {
+        let imp = self.imp();
+        if imp.split_view.is_collapsed() {
+            imp.import_sheet.set_open(open);
+        } else {
+            imp.import_split.set_show_sidebar(open);
+        }
+    }
+
+    pub(super) fn open_import(&self) {
+        self.update_import();
+        self.show_import_panel(true);
+    }
+
+    pub(super) fn close_import(&self) {
+        self.show_import_panel(false);
+    }
+
+    /// Gives the panel the selection as it is now.
+    pub(super) fn update_import(&self) {
+        if let Some(facts) = self.import_facts() {
+            self.import_panel().show_facts(facts);
+        }
+    }
+
+    fn import_facts(&self) -> Option<Facts> {
+        let list = self.shown_list()?;
+        let selection = list.selection();
+        let shots = list.shots();
+        let is_selected = |i: &usize| selection.is_selected(*i);
+        let key_of = |shot: usize| shots[shot].main.path.to_string_lossy().into_owned();
+
+        let mut sessions = Vec::new();
+        let mut sample = None;
+        for session in 0..list.session_count() {
+            let Some(range) = list.session_range(session) else {
+                continue;
+            };
+            let Some(first) = range.clone().find(is_selected) else {
+                continue;
+            };
+            let key = key_of(range.start);
+            let chosen: Vec<_> = range
+                .filter(is_selected)
+                .map(|i| shots[i].clone())
+                .collect();
+            sessions.push(SessionFacts {
+                key: key.clone(),
+                title: session_label(&chosen),
+            });
+            sample.get_or_insert_with(|| (shots[first].main.clone(), key));
+        }
+        let (files, size) = super::bar::selected_files(shots, &selection);
+        Some(Facts {
+            files,
+            size,
+            free: self.imp().destination_free.get(),
+            folder: sources::display_path(&self.destination(), &glib::home_dir()),
+            sessions,
+            sample,
+        })
+    }
+
+    /// The tokens of a pattern, with what each stands for.
+    pub(super) fn show_pattern_tokens(&self) {
+        let dialog = adw::AlertDialog::new(Some(&gettext("Path Tokens")), None);
+        dialog.set_body_use_markup(true);
+        dialog.set_body(&tokens_markup());
+        dialog.add_response("close", &gettext("_Close"));
+        dialog.present(Some(self));
+    }
+}

@@ -453,7 +453,7 @@ impl HarvestWindow {
         }
     }
 
-    fn destination(&self) -> PathBuf {
+    pub(super) fn destination(&self) -> PathBuf {
         sources::destination_folder(
             &self.settings().string("destination-folder"),
             &glib::home_dir(),

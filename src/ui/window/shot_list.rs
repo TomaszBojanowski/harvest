@@ -557,6 +557,31 @@ fn session_check_label(title: &str, detail: &str) -> String {
 
 /// “Saturday, October 25”, with the year when it is not this one (D26);
 /// “No Date” for the shots without a time.
+/// “Oct 25, 09:10–10:05”: a session in the import panel.
+pub(super) fn session_label(shots: &[Shot]) -> String {
+    let Some(taken) = shots.first().and_then(|s| s.main.taken.as_ref()) else {
+        return gettext("No Date");
+    };
+    let time = &taken.time;
+    // Translators: the short date of a session in the import panel, in the
+    // codes of g_date_time_format(): in Polish “%-d %b”.
+    let format = gettext("%b %-d");
+    let date = glib::DateTime::from_utc(
+        time.year,
+        i32::from(time.month),
+        i32::from(time.day),
+        12,
+        0,
+        0.0,
+    )
+    .and_then(|date| date.format(&format))
+    .map_or_else(|_| time.iso(), |s| s.to_string());
+    match hours_text(shots) {
+        Some(hours) => format!("{date}, {hours}"),
+        None => date,
+    }
+}
+
 fn session_title(shots: &[Shot], this_year: i32) -> String {
     let Some(taken) = shots.first().and_then(|s| s.main.taken.as_ref()) else {
         return gettext("No Date");
@@ -595,11 +620,9 @@ fn date_text(time: &LocalTime, this_year: i32) -> String {
     })
 }
 
-/// “07:52–11:18 · 96 photos (12 with RAW), 2 videos · 11.2 GB”: the hours,
-/// from the date of a file marked “~” (PLAN.md 4.4), the shots (D29), the
-/// size of their files.
-fn session_detail(shots: &[Shot]) -> String {
-    let mut parts = Vec::new();
+/// “07:52–11:18”, the hours of `shots`, from the date of a file marked “~”
+/// (PLAN.md 4.4).
+fn hours_text(shots: &[Shot]) -> Option<String> {
     let clock = |shot: Option<&Shot>| {
         let taken = shot?.main.taken.as_ref()?;
         let mark = if taken.source == DateSource::Modified {
@@ -610,10 +633,16 @@ fn session_detail(shots: &[Shot]) -> String {
         Some(format!("{mark}{}", clock_text(&taken.time)))
     };
     match (clock(shots.first()), clock(shots.last())) {
-        (Some(first), Some(last)) if first != last => parts.push(format!("{first}–{last}")),
-        (Some(first), _) => parts.push(first),
-        _ => {}
+        (Some(first), Some(last)) if first != last => Some(format!("{first}–{last}")),
+        (first, _) => first,
     }
+}
+
+/// “07:52–11:18 · 96 photos (12 with RAW), 2 videos · 11.2 GB”: the hours,
+/// from the date of a file marked “~” (PLAN.md 4.4), the shots (D29), the
+/// size of their files.
+fn session_detail(shots: &[Shot]) -> String {
+    let mut parts: Vec<String> = hours_text(shots).into_iter().collect();
     parts.push(shots_text(shots));
     let size: u64 = shots
         .iter()
@@ -653,6 +682,7 @@ mod tests {
                 time: LocalTime::from_exif(time, None).unwrap(),
                 source,
             }),
+            camera: None,
             duration: None,
         }
     }

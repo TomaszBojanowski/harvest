@@ -14,17 +14,31 @@ pub use gexiv2::{Error, Metadata, init};
 
 use crate::dates::LocalTime;
 
-/// When the photo at `path` was taken, from EXIF `DateTimeOriginal` and
-/// `SubSecTimeOriginal`. `None` when the file has no such date, or cannot
+/// What a photo says of itself.
+#[derive(Clone, Debug, Default)]
+pub struct PhotoDetails {
+    /// When it was taken, from EXIF `DateTimeOriginal` and
+    /// `SubSecTimeOriginal`.
+    pub time: Option<LocalTime>,
+    /// The model of the camera, from EXIF `Model`.
+    pub camera: Option<String>,
+}
+
+/// The details of the photo at `path`; none when it has no EXIF or cannot
 /// be read.
-pub fn date_taken(path: &Path) -> Option<LocalTime> {
-    let metadata = open(path)?;
-    let datetime = metadata.tag_string("Exif.Photo.DateTimeOriginal").ok()??;
-    let subsec = metadata
-        .tag_string("Exif.Photo.SubSecTimeOriginal")
-        .ok()
-        .flatten();
-    LocalTime::from_exif(&datetime, subsec.as_deref())
+pub fn photo_details(path: &Path) -> PhotoDetails {
+    let Some(metadata) = open(path) else {
+        return PhotoDetails::default();
+    };
+    let tag = |name: &str| metadata.tag_string(name).ok().flatten();
+    let subsec = tag("Exif.Photo.SubSecTimeOriginal");
+    PhotoDetails {
+        time: tag("Exif.Photo.DateTimeOriginal")
+            .and_then(|datetime| LocalTime::from_exif(&datetime, subsec.as_deref())),
+        camera: tag("Exif.Image.Model")
+            .map(|model| model.trim_matches([' ', '\0']).to_owned())
+            .filter(|model| !model.is_empty()),
+    }
 }
 
 /// The metadata of the file at `path`. From a JPEG or an RW2 only its
@@ -110,15 +124,29 @@ pub mod tests {
         fs::write(&broken, b"not a JPEG").unwrap();
 
         assert_eq!(
-            date_taken(&with).map(|t| t.iso()).as_deref(),
+            photo_details(&with).time.map(|t| t.iso()).as_deref(),
             Some("2026-10-07 20:03:04.832")
         );
         assert_eq!(
-            date_taken(&without).map(|t| t.iso()).as_deref(),
+            photo_details(&without).time.map(|t| t.iso()).as_deref(),
             Some("2026-10-07 20:03:05")
         );
-        assert!(date_taken(&broken).is_none());
-        assert!(date_taken(&dir.join("missing.jpg")).is_none());
+        assert!(photo_details(&broken).time.is_none());
+        assert!(photo_details(&dir.join("missing.jpg")).time.is_none());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_camera_comes_from_exif() {
+        if let Err(e) = init() {
+            crate::test_env::skip("the_camera_comes_from_exif", &e.to_string());
+            return;
+        }
+        let card = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/karta/DCIM/100TEST");
+        let camera = |name: &str| photo_details(&card.join(name)).camera;
+        assert_eq!(camera("P1000001.JPG").as_deref(), Some("DC-S5M2"));
+        assert_eq!(camera("P1000002.RW2").as_deref(), Some("DC-S5M2"));
+        // A photo without EXIF.
+        assert_eq!(camera("P1000004.JPG"), None);
     }
 }

@@ -8,7 +8,6 @@ mod dates;
 mod jpeg;
 mod metadata;
 mod mp4;
-#[cfg(test)]
 mod pattern;
 mod scan;
 mod selection;

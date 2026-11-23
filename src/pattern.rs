@@ -11,7 +11,6 @@
 //! holds on every destination, so that a folder can be moved to a card.
 
 use std::collections::HashSet;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::dates::LocalTime;
@@ -113,20 +112,6 @@ pub enum PatternError {
     /// The name of the file has no `{ext}`: a RAW file and its JPEG would
     /// get the same name, and a file an extension that is not its own.
     NoExtension,
-}
-
-impl fmt::Display for PatternError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "the pattern is empty"),
-            Self::UnknownToken(name) => write!(f, "no token {{{name}}}"),
-            Self::UnclosedBrace => write!(f, "a {{ without }}"),
-            Self::StrayBrace => write!(f, "a }} without {{"),
-            Self::OutsideDestination => write!(f, "outside the destination folder"),
-            Self::NoFileName => write!(f, "no file name after the last /"),
-            Self::NoExtension => write!(f, "no {{ext}} in the file name"),
-        }
-    }
 }
 
 /// What the tokens of a pattern stand for, for one file.
@@ -323,6 +308,7 @@ fn split_ext(name: &str) -> (&str, &str) {
 }
 
 /// `path` with `-n` before its extension: `a/P1.JPG` becomes `a/P1-2.JPG`.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the plan of an import"))]
 fn with_suffix(path: &Path, n: usize) -> PathBuf {
     if n == 0 {
         return path.to_owned();
@@ -336,6 +322,7 @@ fn with_suffix(path: &Path, n: usize) -> PathBuf {
 /// The paths given out so far, so that no two files of an import get the
 /// same one. Paths differing only by the case of letters count as the same:
 /// FAT and exFAT cannot hold both.
+#[cfg_attr(not(test), expect(dead_code, reason = "for the plan of an import"))]
 #[derive(Debug, Default)]
 pub struct Reserved {
     paths: HashSet<String>,
@@ -345,6 +332,7 @@ impl Reserved {
     /// The paths for the files of one shot: `paths`, or all of them with
     /// the first suffix free for all (`-1`, `-2`…), so that a RAW file and
     /// its JPEG keep one name.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the plan of an import"))]
     pub fn reserve(&mut self, paths: &[PathBuf]) -> Vec<PathBuf> {
         let key = |path: &Path| path.to_string_lossy().to_lowercase();
         for n in 0.. {

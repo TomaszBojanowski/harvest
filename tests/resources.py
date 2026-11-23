@@ -24,9 +24,9 @@ LOADED_BY_ADWAITA = {"shortcuts-dialog.ui"}
 # list only when it is in the style sheet of libadwaita.
 TOOLKIT_CLASSES = {
     "accent", "boxed-list", "caption", "card", "destructive-action", "devel",
-    "dimmed", "error", "flat", "heading", "navigation-sidebar", "numeric",
-    "osd", "pill", "selection-mode", "success", "suggested-action", "title-1",
-    "title-2", "title-3", "title-4", "toolbar", "warning",
+    "dimmed", "error", "flat", "heading", "monospace", "navigation-sidebar",
+    "numeric", "osd", "pill", "selection-mode", "success", "suggested-action",
+    "title-1", "title-2", "title-3", "title-4", "toolbar", "warning",
 }
 
 SET_IN_CODE = [

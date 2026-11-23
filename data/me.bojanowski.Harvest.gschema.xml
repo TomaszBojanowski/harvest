@@ -7,6 +7,11 @@
       <summary>Destination folder</summary>
       <description>Folder the photos and videos are imported to. Empty means the pictures folder of the user. A leading “~/” stands for the home folder.</description>
     </key>
+    <key name="path-pattern" type="s">
+      <default>'{YYYY}/{date}/{name}{ext}'</default>
+      <summary>Path pattern</summary>
+      <description>Where an imported file goes, relative to the destination folder, in the tokens of the import panel.</description>
+    </key>
     <key name="folders" type="as">
       <default>[]</default>
       <summary>Folders to import from</summary>

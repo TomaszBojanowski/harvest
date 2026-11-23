@@ -3,11 +3,14 @@ data/me.bojanowski.Harvest.desktop.in
 data/me.bojanowski.Harvest.gschema.xml
 data/me.bojanowski.Harvest.metainfo.xml.in
 src/application.rs
+src/ui/import-panel.ui
+src/ui/import_panel.rs
 src/ui/shortcuts-dialog.ui
 src/ui/tile.rs
 src/ui/window/bar.rs
 src/ui/window/clock.rs
 src/ui/window/content.rs
+src/ui/window/import.rs
 src/ui/window/shot_list.rs
 src/ui/window/sidebar.rs
 src/ui/window.ui

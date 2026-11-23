@@ -163,6 +163,7 @@ mod tests {
                 time: LocalTime::from_exif(t, None).unwrap(),
                 source: DateSource::Exif,
             }),
+            camera: None,
             duration: None,
         }
     }

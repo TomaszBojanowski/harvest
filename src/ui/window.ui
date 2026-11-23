@@ -53,6 +53,7 @@
       <object class="AdwBreakpoint">
         <condition>max-width: 900sp</condition>
         <setter object="split_view" property="collapsed">True</setter>
+        <setter object="import_split" property="min-sidebar-width">0</setter>
       </object>
     </child>
     <!-- The view switcher and the title do not both fit in the header bar
@@ -61,6 +62,7 @@
       <object class="AdwBreakpoint">
         <condition>max-width: 600sp</condition>
         <setter object="split_view" property="collapsed">True</setter>
+        <setter object="import_split" property="min-sidebar-width">0</setter>
         <setter object="view_switcher" property="visible">False</setter>
         <setter object="switcher_bar" property="reveal">True</setter>
         <setter object="selection_buttons" property="visible">False</setter>
@@ -70,300 +72,325 @@
     <property name="content">
       <object class="AdwToastOverlay" id="toast_overlay">
         <property name="child">
-          <object class="AdwToolbarView">
-            <child type="top">
-              <object class="AdwHeaderBar">
-                <!-- Shown only on the Import view, when the sidebar is
-                     hidden (window/sidebar.rs). -->
-                <child type="start">
-                  <object class="GtkToggleButton" id="sidebar_button">
-                    <property name="icon-name">sidebar-show-symbolic</property>
-                    <property name="tooltip-text" translatable="yes">Show Sidebar</property>
-                    <property name="visible">False</property>
-                    <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
-                  </object>
-                </child>
-                <child type="start">
-                  <object class="GtkMenuButton">
-                    <property name="icon-name">open-menu-symbolic</property>
-                    <property name="menu-model">primary_menu</property>
-                    <property name="primary">True</property>
-                    <property name="tooltip-text" translatable="yes">Main Menu</property>
-                  </object>
-                </child>
-                <child type="start">
-                  <object class="AdwInlineViewSwitcher" id="view_switcher">
-                    <property name="stack">view_stack</property>
-                  </object>
-                </child>
-                <property name="title-widget">
-                  <object class="AdwWindowTitle" id="window_title">
-                    <property name="title">Harvest</property>
-                  </object>
-                </property>
-              </object>
-            </child>
-            <child type="bottom">
-              <!-- What is selected, its size and the free space where it
-                   goes, on the Import view (window/bar.rs). In a narrow
-                   window the buttons go under the text, half its width
-                   each; their labels may then take two lines, so that they
-                   do not hold the window wider than 360 px. -->
-              <object class="GtkActionBar" id="selection_bar">
-                <property name="visible">False</property>
-                <child type="start">
-                  <object class="GtkBox" id="selection_box">
-                    <property name="hexpand">True</property>
-                    <property name="spacing">12</property>
-                    <child>
-                      <object class="GtkLabel" id="selection_label">
-                        <property name="hexpand">True</property>
-                        <property name="xalign">0</property>
-                        <property name="wrap">True</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkBox" id="selection_buttons">
-                        <property name="halign">end</property>
-                        <property name="spacing">6</property>
-                        <child>
-                          <object class="GtkButton">
-                            <property name="action-name">win.select-all</property>
-                            <property name="child">
-                              <object class="GtkLabel">
-                                <property name="label" translatable="yes">Select All</property>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkButton">
-                            <property name="action-name">win.select-none</property>
-                            <property name="child">
-                              <object class="GtkLabel">
-                                <property name="label" translatable="yes">Select None</property>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                      </object>
-                    </child>
-                    <!-- In a narrow window: one button with the same two actions. -->
-                    <child>
-                      <object class="GtkMenuButton" id="selection_menu_button">
-                        <property name="visible">False</property>
-                        <property name="valign">center</property>
-                        <property name="direction">up</property>
-                        <property name="icon-name">edit-select-all-symbolic</property>
-                        <property name="tooltip-text" translatable="yes">Selection</property>
-                        <!-- Ends where the button ends: the window is narrow. -->
-                        <property name="popover">
-                          <object class="GtkPopoverMenu">
-                            <property name="halign">end</property>
-                            <property name="menu-model">selection_menu</property>
-                          </object>
-                        </property>
-                        <accessibility>
-                          <property name="label" translatable="yes">Selection</property>
-                        </accessibility>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-              </object>
-            </child>
-            <child type="bottom">
-              <object class="AdwViewSwitcherBar" id="switcher_bar">
-                <property name="stack">view_stack</property>
-              </object>
-            </child>
+          <!-- The import panel comes over the window from the side, in a
+               narrow window from the bottom (window/import.rs). -->
+          <object class="AdwBottomSheet" id="import_sheet">
             <property name="content">
-              <object class="AdwViewStack" id="view_stack">
-                <child>
-                  <object class="AdwViewStackPage">
-                    <property name="name">import</property>
-                    <property name="title" translatable="yes">Import</property>
-                    <property name="icon-name">media-flash-symbolic</property>
-                    <property name="child">
-                      <object class="AdwOverlaySplitView" id="split_view">
-                        <property name="sidebar">
-                          <!-- The sources, then the destination. "Choose Folder…"
-                               and the destination act as buttons: the selection
-                               stays on the source shown (window/sidebar.rs). The
-                               chosen folders have a section of their own, as a
-                               context menu belongs to a whole section. -->
-                          <object class="AdwSidebar" id="sidebar">
+              <object class="AdwOverlaySplitView" id="import_split">
+                <property name="sidebar-position">end</property>
+                <property name="collapsed">True</property>
+                <property name="show-sidebar">False</property>
+                <property name="enable-show-gesture">False</property>
+                <property name="min-sidebar-width">440</property>
+                <property name="max-sidebar-width">560</property>
+                <property name="sidebar-width-fraction">0.47</property>
+                <property name="content">
+                  <object class="AdwToolbarView">
+                    <child type="top">
+                      <object class="AdwHeaderBar">
+                        <!-- Shown only on the Import view, when the sidebar is
+                             hidden (window/sidebar.rs). -->
+                        <child type="start">
+                          <object class="GtkToggleButton" id="sidebar_button">
+                            <property name="icon-name">sidebar-show-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Show Sidebar</property>
+                            <property name="visible">False</property>
+                            <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
+                          </object>
+                        </child>
+                        <child type="start">
+                          <object class="GtkMenuButton">
+                            <property name="icon-name">open-menu-symbolic</property>
+                            <property name="menu-model">primary_menu</property>
+                            <property name="primary">True</property>
+                            <property name="tooltip-text" translatable="yes">Main Menu</property>
+                          </object>
+                        </child>
+                        <child type="start">
+                          <object class="AdwInlineViewSwitcher" id="view_switcher">
+                            <property name="stack">view_stack</property>
+                          </object>
+                        </child>
+                        <property name="title-widget">
+                          <object class="AdwWindowTitle" id="window_title">
+                            <property name="title">Harvest</property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child type="bottom">
+                      <!-- What is selected, its size and the free space where it
+                           goes, on the Import view (window/bar.rs), and the button
+                           that opens the import panel. -->
+                      <object class="GtkActionBar" id="selection_bar">
+                        <property name="visible">False</property>
+                        <child type="end">
+                          <object class="GtkButton" id="import_button">
+                            <property name="valign">center</property>
+                            <property name="action-name">win.import</property>
+                            <style>
+                              <class name="suggested-action"/>
+                              <class name="pill"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child type="start">
+                          <object class="GtkBox" id="selection_box">
+                            <property name="hexpand">True</property>
+                            <property name="spacing">12</property>
                             <child>
-                              <object class="AdwSidebarSection" id="cards_section">
-                                <property name="title" translatable="yes">Cards and Cameras</property>
+                              <object class="GtkLabel" id="selection_label">
+                                <property name="hexpand">True</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">True</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox" id="selection_buttons">
+                                <property name="halign">end</property>
+                                <property name="spacing">6</property>
                                 <child>
-                                  <object class="AdwSidebarItem" id="choose_folder_item">
-                                    <property name="title" translatable="yes">Choose Folder…</property>
-                                    <property name="icon-name">folder-open-symbolic</property>
-                                    <property name="drag-motion-activate">False</property>
+                                  <object class="GtkButton">
+                                    <property name="action-name">win.select-all</property>
+                                    <property name="child">
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Select All</property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="action-name">win.select-none</property>
+                                    <property name="child">
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Select None</property>
+                                      </object>
+                                    </property>
                                   </object>
                                 </child>
                               </object>
                             </child>
+                            <!-- In a narrow window: one button with the same two actions. -->
                             <child>
-                              <object class="AdwSidebarSection" id="folders_section">
-                                <property name="title" translatable="yes">Folders</property>
-                                <property name="menu-model">folder_menu</property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="AdwSidebarSection">
-                                <property name="title" translatable="yes">Destination</property>
-                                <child>
-                                  <object class="AdwSidebarItem" id="destination_item">
-                                    <property name="title">~</property>
-                                    <property name="icon-name">folder-pictures-symbolic</property>
-                                    <property name="drag-motion-activate">False</property>
+                              <object class="GtkMenuButton" id="selection_menu_button">
+                                <property name="visible">False</property>
+                                <property name="valign">center</property>
+                                <property name="direction">up</property>
+                                <property name="icon-name">edit-select-all-symbolic</property>
+                                <property name="tooltip-text" translatable="yes">Selection</property>
+                                <!-- Ends where the button ends: the window is narrow. -->
+                                <property name="popover">
+                                  <object class="GtkPopoverMenu">
+                                    <property name="halign">end</property>
+                                    <property name="menu-model">selection_menu</property>
                                   </object>
-                                </child>
+                                </property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Selection</property>
+                                </accessibility>
                               </object>
                             </child>
                           </object>
-                        </property>
-                        <property name="content">
-                          <object class="GtkStack" id="source_stack">
-                            <!-- Until the cards mounted at start are found, so
-                             that the empty state does not flash. -->
-                            <child>
-                              <object class="GtkStackPage">
-                                <property name="name">loading</property>
-                                <property name="child">
-                                  <object class="AdwBin"/>
-                                </property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkStackPage">
-                                <property name="name">empty</property>
-                                <property name="child">
-                                  <object class="AdwStatusPage">
-                                    <property name="icon-name">media-flash-symbolic</property>
-                                    <property name="title" translatable="yes">Insert a Camera Card</property>
-                                    <property name="description" translatable="yes">Harvest detects it automatically. You can also choose a folder.</property>
-                                    <property name="child">
-                                      <object class="GtkButton">
-                                        <property name="label" translatable="yes">_Choose Folder…</property>
-                                        <property name="use-underline">True</property>
-                                        <property name="action-name">win.choose-folder</property>
-                                        <property name="halign">center</property>
-                                        <style>
-                                          <class name="pill"/>
-                                          <class name="suggested-action"/>
-                                        </style>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkStackPage">
-                                <property name="name">scanning</property>
-                                <property name="child">
-                                  <object class="AdwStatusPage" id="scanning_page">
-                                    <property name="paintable">
-                                      <object class="AdwSpinnerPaintable">
-                                        <property name="widget">scanning_page</property>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkStackPage">
-                                <property name="name">files</property>
-                                <property name="child">
-                                  <object class="GtkBox">
-                                    <property name="orientation">vertical</property>
+                        </child>
+                      </object>
+                    </child>
+                    <child type="bottom">
+                      <object class="AdwViewSwitcherBar" id="switcher_bar">
+                        <property name="stack">view_stack</property>
+                      </object>
+                    </child>
+                    <property name="content">
+                      <object class="AdwViewStack" id="view_stack">
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">import</property>
+                            <property name="title" translatable="yes">Import</property>
+                            <property name="icon-name">media-flash-symbolic</property>
+                            <property name="child">
+                              <object class="AdwOverlaySplitView" id="split_view">
+                                <property name="sidebar">
+                                  <!-- The sources, then the destination. "Choose Folder…"
+                                       and the destination act as buttons: the selection
+                                       stays on the source shown (window/sidebar.rs). The
+                                       chosen folders have a section of their own, as a
+                                       context menu belongs to a whole section. -->
+                                  <object class="AdwSidebar" id="sidebar">
                                     <child>
-                                      <object class="GtkScrolledWindow" id="list_scroll">
-                                        <property name="vexpand">True</property>
-                                        <property name="hscrollbar-policy">never</property>
+                                      <object class="AdwSidebarSection" id="cards_section">
+                                        <property name="title" translatable="yes">Cards and Cameras</property>
+                                        <child>
+                                          <object class="AdwSidebarItem" id="choose_folder_item">
+                                            <property name="title" translatable="yes">Choose Folder…</property>
+                                            <property name="icon-name">folder-open-symbolic</property>
+                                            <property name="drag-motion-activate">False</property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="AdwSidebarSection" id="folders_section">
+                                        <property name="title" translatable="yes">Folders</property>
+                                        <property name="menu-model">folder_menu</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="AdwSidebarSection">
+                                        <property name="title" translatable="yes">Destination</property>
+                                        <child>
+                                          <object class="AdwSidebarItem" id="destination_item">
+                                            <property name="title">~</property>
+                                            <property name="icon-name">folder-pictures-symbolic</property>
+                                            <property name="drag-motion-activate">False</property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </property>
+                                <property name="content">
+                                  <object class="GtkStack" id="source_stack">
+                                    <!-- Until the cards mounted at start are found, so
+                                     that the empty state does not flash. -->
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">loading</property>
                                         <property name="child">
-                                          <!-- Sessions of rows of tiles (window/shot_list.rs). -->
-                                          <object class="GtkListView" id="shot_list"/>
+                                          <object class="AdwBin"/>
                                         </property>
                                       </object>
                                     </child>
                                     <child>
-                                      <object class="GtkLabel" id="scan_note">
-                                        <property name="visible">False</property>
-                                        <property name="wrap">True</property>
-                                        <property name="xalign">0</property>
-                                        <property name="margin-top">6</property>
-                                        <property name="margin-bottom">6</property>
-                                        <property name="margin-start">12</property>
-                                        <property name="margin-end">12</property>
-                                        <style>
-                                          <class name="caption"/>
-                                          <class name="dimmed"/>
-                                        </style>
+                                      <object class="GtkStackPage">
+                                        <property name="name">empty</property>
+                                        <property name="child">
+                                          <object class="AdwStatusPage">
+                                            <property name="icon-name">media-flash-symbolic</property>
+                                            <property name="title" translatable="yes">Insert a Camera Card</property>
+                                            <property name="description" translatable="yes">Harvest detects it automatically. You can also choose a folder.</property>
+                                            <property name="child">
+                                              <object class="GtkButton">
+                                                <property name="label" translatable="yes">_Choose Folder…</property>
+                                                <property name="use-underline">True</property>
+                                                <property name="action-name">win.choose-folder</property>
+                                                <property name="halign">center</property>
+                                                <style>
+                                                  <class name="pill"/>
+                                                  <class name="suggested-action"/>
+                                                </style>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">scanning</property>
+                                        <property name="child">
+                                          <object class="AdwStatusPage" id="scanning_page">
+                                            <property name="paintable">
+                                              <object class="AdwSpinnerPaintable">
+                                                <property name="widget">scanning_page</property>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">files</property>
+                                        <property name="child">
+                                          <object class="GtkBox">
+                                            <property name="orientation">vertical</property>
+                                            <child>
+                                              <object class="GtkScrolledWindow" id="list_scroll">
+                                                <property name="vexpand">True</property>
+                                                <property name="hscrollbar-policy">never</property>
+                                                <property name="child">
+                                                  <!-- Sessions of rows of tiles (window/shot_list.rs). -->
+                                                  <object class="GtkListView" id="shot_list"/>
+                                                </property>
+                                              </object>
+                                            </child>
+                                            <child>
+                                              <object class="GtkLabel" id="scan_note">
+                                                <property name="visible">False</property>
+                                                <property name="wrap">True</property>
+                                                <property name="xalign">0</property>
+                                                <property name="margin-top">6</property>
+                                                <property name="margin-bottom">6</property>
+                                                <property name="margin-start">12</property>
+                                                <property name="margin-end">12</property>
+                                                <style>
+                                                  <class name="caption"/>
+                                                  <class name="dimmed"/>
+                                                </style>
+                                              </object>
+                                            </child>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">nothing</property>
+                                        <property name="child">
+                                          <object class="AdwStatusPage" id="nothing_page">
+                                            <property name="title" translatable="yes">No Photos or Videos</property>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">failed</property>
+                                        <property name="child">
+                                          <object class="AdwStatusPage" id="failed_page">
+                                            <property name="icon-name">dialog-warning-symbolic</property>
+                                          </object>
+                                        </property>
                                       </object>
                                     </child>
                                   </object>
                                 </property>
                               </object>
-                            </child>
-                            <child>
-                              <object class="GtkStackPage">
-                                <property name="name">nothing</property>
-                                <property name="child">
-                                  <object class="AdwStatusPage" id="nothing_page">
-                                    <property name="title" translatable="yes">No Photos or Videos</property>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkStackPage">
-                                <property name="name">failed</property>
-                                <property name="child">
-                                  <object class="AdwStatusPage" id="failed_page">
-                                    <property name="icon-name">dialog-warning-symbolic</property>
-                                  </object>
-                                </property>
-                              </object>
-                            </child>
+                            </property>
                           </object>
-                        </property>
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">rename</property>
+                            <property name="title" translatable="yes">Rename</property>
+                            <property name="icon-name">document-edit-symbolic</property>
+                            <property name="child">
+                              <object class="AdwStatusPage">
+                                <property name="icon-name">document-edit-symbolic</property>
+                                <property name="title" translatable="yes">Rename Files</property>
+                                <property name="description" translatable="yes">Name photos and videos after the date they were taken. Their contents stay the same.</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">log</property>
+                            <property name="title" translatable="yes">Log</property>
+                            <property name="icon-name">document-open-recent-symbolic</property>
+                            <property name="child">
+                              <object class="AdwStatusPage">
+                                <property name="icon-name">document-open-recent-symbolic</property>
+                                <property name="title" translatable="yes">No Imports Yet</property>
+                                <property name="description" translatable="yes">Imports and renamed files will appear here.</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
                       </object>
                     </property>
                   </object>
-                </child>
-                <child>
-                  <object class="AdwViewStackPage">
-                    <property name="name">rename</property>
-                    <property name="title" translatable="yes">Rename</property>
-                    <property name="icon-name">document-edit-symbolic</property>
-                    <property name="child">
-                      <object class="AdwStatusPage">
-                        <property name="icon-name">document-edit-symbolic</property>
-                        <property name="title" translatable="yes">Rename Files</property>
-                        <property name="description" translatable="yes">Name photos and videos after the date they were taken. Their contents stay the same.</property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwViewStackPage">
-                    <property name="name">log</property>
-                    <property name="title" translatable="yes">Log</property>
-                    <property name="icon-name">document-open-recent-symbolic</property>
-                    <property name="child">
-                      <object class="AdwStatusPage">
-                        <property name="icon-name">document-open-recent-symbolic</property>
-                        <property name="title" translatable="yes">No Imports Yet</property>
-                        <property name="description" translatable="yes">Imports and renamed files will appear here.</property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
+                </property>
               </object>
             </property>
           </object>

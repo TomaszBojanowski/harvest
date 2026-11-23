@@ -10,7 +10,9 @@
 //! and drags across tiles, cancels a drag, clicks the check box of a
 //! session, selects none and all, keeps a selection over "Refresh", and
 //! goes through the tiles with the keys of the list and out with Tab; it
-//! removes the folder with the menu of the sidebar and closes the window
+//! opens the import panel, goes through its presets, a pattern that cannot
+//! work and the list of tokens, and keeps it open across the width where
+//! it moves to the bottom; it removes the folder with the menu of the sidebar and closes the window
 //! last. It prints a line for each check and "harvest: tour done" when all
 //! of them passed.
 //!
@@ -87,6 +89,20 @@ enum Target {
     SelectNone,
     /// The menu with the same two in the bar of a narrow window.
     SelectionMenu,
+    /// The button of the bar that opens the import panel.
+    Import,
+    /// The close button and “Cancel” of the import panel.
+    ClosePanel,
+    /// “Change…” of the destination in the import panel.
+    ChangeDestination,
+    /// A preset of the pattern.
+    Preset,
+    /// The field of the pattern.
+    PatternEntry,
+    /// The field of the name of a session.
+    SessionEntry,
+    /// “Start Import”.
+    StartImport,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -161,6 +177,7 @@ impl Tour {
         } else if self.card.is_some() || self.folder.is_some() {
             self.files().await;
             self.selection().await;
+            self.import_panel().await;
             self.keyboard().await;
             self.menu().await;
             self.sources().await;
@@ -475,6 +492,170 @@ impl Tour {
                 "\"Select All\" selects all and the bar says so: {}",
                 self.window.bar_label()
             ),
+        );
+    }
+
+    /// The import panel: the button of the bar opens it with the selected
+    /// files and the path of the first one. Each preset gives its pattern
+    /// and path, a session name goes into the path, a pattern that cannot
+    /// work says why and is not saved, and the link shows the tokens. Both
+    /// close buttons close it; it stays open across the width where it moves
+    /// from the side to the bottom.
+    async fn import_panel(&self) {
+        let found = self.survey("the Import view", &self.import_targets());
+        let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::Import) else {
+            return;
+        };
+        let label = button
+            .downcast_ref::<gtk::Button>()
+            .and_then(|b| b.label())
+            .unwrap_or_default();
+        let narrow = self.window.width() < 600;
+        self.check(
+            if narrow {
+                matches!(label.as_str(), "Import…" | "Importuj…")
+            } else {
+                matches!(label.as_str(), "Import 5 Files" | "Importuj 5 plików")
+            },
+            &format!("the button of the bar says what it imports: {label}"),
+        );
+        button.activate();
+        self.check(
+            until(2_000, || self.window.import_is_open()).await,
+            "the button of the bar opens the import panel",
+        );
+        pause(SETTLE).await;
+        let found = self.survey("the import panel", &self.import_targets());
+        let panel = self.window.import_panel();
+        let inner = panel.imp();
+        let title = inner.title.title();
+        self.check(
+            matches!(title.as_str(), "Import of 5 Files" | "Import 5 plików"),
+            &format!("the panel names the files: {title}"),
+        );
+        self.check(
+            !inner.start_button.is_sensitive(),
+            "\"Start Import\" waits for the copying engine",
+        );
+
+        let first = "P1000003.MP4";
+        let previews = [
+            ("session", "2026/2026-10-25/P1000003.MP4".to_owned()),
+            ("counter", "2026/2026-10-25/2026-10-25_0001.MP4".to_owned()),
+            ("date", format!("2026/2026-10-25/{first}")),
+        ];
+        for (preset, path) in &previews {
+            inner.presets.set_active_name(Some(preset));
+            let text = panel.preview_text();
+            self.check(
+                panel.pattern_is_valid() && text.contains(path.as_str()),
+                &format!("the preset {preset} gives {path}: {text}"),
+            );
+        }
+        inner.presets.set_active_name(Some("session"));
+        let name_row = inner.session_rows.borrow().first().map(|(_, r)| r.clone());
+        if let Some(row) = &name_row {
+            row.set_text("Hel: plaża");
+            let text = panel.preview_text();
+            self.check(
+                text.contains("2026/2026-10-25 Hel_ plaża/P1000003.MP4"),
+                &format!("the name of the session goes into the path, cleaned: {text}"),
+            );
+        } else {
+            self.check(false, "the panel has a row for a session");
+        }
+
+        let settings = self.window.settings();
+        let saved = settings.string("path-pattern");
+        inner.pattern_row.set_text("{nope}{ext}");
+        let text = panel.preview_text();
+        self.check(
+            !panel.pattern_is_valid()
+                && text.contains("{nope}")
+                && inner.presets.active_name().as_deref() == Some("custom")
+                && settings.string("path-pattern") == saved,
+            &format!("a pattern that cannot work says why and is not saved: {text}"),
+        );
+        inner.presets.set_active_name(Some("date"));
+        self.check(
+            panel.pattern_is_valid() && settings.string("path-pattern") == crate::pattern::DEFAULT,
+            "a preset brings back a valid pattern, and it is saved",
+        );
+
+        let _: bool = inner
+            .preview_label
+            .emit_by_name("activate-link", &[&"tokens"]);
+        let shown = until(2_000, || {
+            self.window
+                .visible_dialog()
+                .is_some_and(|d| d.is::<adw::AlertDialog>())
+        })
+        .await;
+        self.check(shown, "the link of the preview shows the list of tokens");
+        if let Some(dialog) = self.window.visible_dialog() {
+            dialog.close();
+            let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
+            self.check(closed, "the list of tokens closes");
+        }
+
+        self.crosses_the_width().await;
+
+        let closers: Vec<_> = found
+            .iter()
+            .filter(|(t, _)| *t == Target::ClosePanel)
+            .map(|(_, w)| w.clone())
+            .collect();
+        self.check(
+            closers.len() == 2,
+            "the panel has two buttons that close it",
+        );
+        for closer in &closers {
+            closer.activate();
+            self.check(
+                until(2_000, || !self.window.import_is_open()).await,
+                "the button closes the panel",
+            );
+            self.activate("win.import");
+            self.check(
+                until(2_000, || self.window.import_is_open()).await,
+                "Ctrl+I opens the panel",
+            );
+        }
+        if let Some(row) = &name_row {
+            self.check(
+                row.text() == "Hel: plaża",
+                "the name of the session stays when the panel closes",
+            );
+            row.set_text("");
+        }
+        self.activate("win.close-import");
+        self.check(
+            until(2_000, || !self.window.import_is_open()).await,
+            "the panel is closed again",
+        );
+        pause(SETTLE).await;
+    }
+
+    /// The panel stays open when the window goes across the 900 sp where it
+    /// moves from the side to the bottom, and back.
+    async fn crosses_the_width(&self) {
+        let imp = self.imp();
+        let (width, height) = (self.window.width(), self.window.height());
+        let collapsed = imp.split_view.is_collapsed();
+        let other = if collapsed { 1200 } else { 800 };
+        self.window.set_default_size(other, height);
+        let moved = until(3_000, || imp.split_view.is_collapsed() != collapsed).await;
+        pause(SETTLE).await;
+        self.check(
+            moved && self.window.import_is_open(),
+            &format!("the panel stays open at {other} px"),
+        );
+        self.window.set_default_size(width, height);
+        let back = until(3_000, || imp.split_view.is_collapsed() == collapsed).await;
+        pause(SETTLE).await;
+        self.check(
+            back && self.window.import_is_open(),
+            &format!("the panel stays open back at {width} px"),
         );
     }
 
@@ -884,6 +1065,22 @@ impl Tour {
 
     fn target(&self, widget: &gtk::Widget) -> Option<Target> {
         let imp = self.imp();
+        let panel = self.window.import_panel();
+        if let Some(row) = widget.downcast_ref::<adw::EntryRow>() {
+            return row.is_ancestor(panel).then(|| {
+                if *row == *panel.imp().pattern_row {
+                    Target::PatternEntry
+                } else {
+                    Target::SessionEntry
+                }
+            });
+        }
+        if widget.is_ancestor(&*panel.imp().presets) {
+            return Some(Target::Preset);
+        }
+        if widget == panel.imp().start_button.upcast_ref::<gtk::Widget>() {
+            return Some(Target::StartImport);
+        }
         if let Some(row) = widget.downcast_ref::<gtk::ListBoxRow>() {
             if !row.is_ancestor(&*imp.sidebar) {
                 return None;
@@ -927,6 +1124,9 @@ impl Tour {
             "win.toggle-session" => Some(Target::SessionCheck),
             "win.select-all" => Some(Target::SelectAll),
             "win.select-none" => Some(Target::SelectNone),
+            "win.import" => Some(Target::Import),
+            "win.close-import" => Some(Target::ClosePanel),
+            "win.choose-destination" => Some(Target::ChangeDestination),
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
             }
@@ -959,6 +1159,17 @@ impl Tour {
                 targets.push(Target::SelectAll);
                 targets.push(Target::SelectNone);
             }
+            targets.push(Target::Import);
+        }
+        if self.window.import_is_open() {
+            targets.extend([
+                Target::ClosePanel,
+                Target::ChangeDestination,
+                Target::Preset,
+                Target::PatternEntry,
+                Target::SessionEntry,
+                Target::StartImport,
+            ]);
         }
         targets
     }

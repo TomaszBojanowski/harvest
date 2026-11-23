@@ -58,6 +58,8 @@ pub struct MediaFile {
     /// and size, the key of its thumbnail.
     pub mtime_ns: i128,
     pub taken: Option<Taken>,
+    /// The model of the camera, from the EXIF of a photo.
+    pub camera: Option<String>,
     /// Of a video, in seconds.
     pub duration: Option<f64>,
 }
@@ -129,8 +131,13 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
         let header = (found.kind == Kind::Video)
             .then(|| movie_header(&found.path))
             .flatten();
-        let taken = time_of(&found, header.as_ref(), &zone);
+        let details = match found.kind {
+            Kind::Photo | Kind::Raw => metadata::photo_details(&found.path),
+            Kind::Video => metadata::PhotoDetails::default(),
+        };
+        let taken = time_of(&found, details.time, header.as_ref(), &zone);
         files.push(MediaFile {
+            camera: details.camera,
             duration: header.and_then(|h| h.duration),
             name: display_name(&found.path, root),
             path: found.path,
@@ -277,11 +284,12 @@ fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
 
 fn time_of(
     found: &Found,
+    exif: Option<LocalTime>,
     header: Option<&mp4::MovieHeader>,
     zone: &glib::TimeZone,
 ) -> Option<Taken> {
     let own = match found.kind {
-        Kind::Photo | Kind::Raw => metadata::date_taken(&found.path).map(|time| Taken {
+        Kind::Photo | Kind::Raw => exif.map(|time| Taken {
             time,
             source: DateSource::Exif,
         }),
@@ -457,7 +465,7 @@ mod tests {
             size: 0,
             modified: None,
         };
-        let taken = time_of(&found, header.as_ref(), &zone).unwrap();
+        let taken = time_of(&found, None, header.as_ref(), &zone).unwrap();
         assert_eq!(taken.source, DateSource::Video);
         assert_eq!(taken.time.iso(), "2026-10-09 11:37:13");
     }

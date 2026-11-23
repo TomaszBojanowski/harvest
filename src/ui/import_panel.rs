@@ -1,0 +1,563 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The import panel (PLAN.md 5; docs/makiety/README.md, 02): where the
+//! selected files go and under what names, with the path of one of them as
+//! the pattern gives it. The pattern stays in the settings while it is
+//! valid.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::{gio, glib};
+
+use crate::config;
+use crate::pattern::{self, COUNTER_DIGITS, Fields, Pattern, PatternError};
+use crate::scan::{Kind, MediaFile};
+
+/// The name of the toggle for a pattern that is not a preset.
+const CUSTOM: &str = "custom";
+
+/// The speed the time of an import is estimated at, of a card in a UHS-I
+/// reader.
+const ESTIMATED_SPEED: u64 = 95_000_000;
+
+/// The least room left on the disk after an import (D36).
+const MIN_MARGIN: u64 = 100_000_000;
+
+/// The number `{counter}` shows in the preview.
+const PREVIEW_COUNTER: u64 = 1;
+
+/// A session with selected shots.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionFacts {
+    /// What tells it apart from the other sessions: the path of its first
+    /// file, which stays over a refresh.
+    pub key: String,
+    /// “Oct 25, 09:10–10:05”.
+    pub title: String,
+}
+
+/// What the panel shows of the selection.
+#[derive(Clone, Debug)]
+pub struct Facts {
+    pub files: usize,
+    pub size: u64,
+    /// The free space on the disk of the destination, once read.
+    pub free: Option<u64>,
+    /// The destination folder, as people see it.
+    pub folder: String,
+    pub sessions: Vec<SessionFacts>,
+    /// The first selected file and the key of its session.
+    pub sample: Option<(MediaFile, String)>,
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default, gtk::CompositeTemplate)]
+    #[template(resource = "/me/bojanowski/Harvest/ui/import-panel.ui")]
+    pub struct ImportPanel {
+        #[template_child]
+        pub title: TemplateChild<adw::WindowTitle>,
+        #[template_child]
+        pub folder_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub presets: TemplateChild<adw::ToggleGroup>,
+        #[template_child]
+        pub pattern_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub preview_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub sessions_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub estimate_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub estimate_note: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub start_button: TemplateChild<gtk::Button>,
+        pub settings: OnceCell<gio::Settings>,
+        pub facts: RefCell<Option<Facts>>,
+        /// The pattern in the field, when it is valid.
+        pub pattern: RefCell<Option<Pattern>>,
+        /// The rows of the sessions, with their keys.
+        pub session_rows: RefCell<Vec<(String, adw::EntryRow)>>,
+        /// The names given to sessions, by their keys.
+        pub session_names: RefCell<HashMap<String, String>>,
+        /// The field and the toggles are being set from each other.
+        pub syncing: Cell<bool>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for ImportPanel {
+        const NAME: &'static str = "ImportPanel";
+        type Type = super::ImportPanel;
+        type ParentType = adw::Bin;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for ImportPanel {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.obj().setup();
+        }
+    }
+
+    impl WidgetImpl for ImportPanel {}
+    impl BinImpl for ImportPanel {}
+}
+
+glib::wrapper! {
+    pub struct ImportPanel(ObjectSubclass<imp::ImportPanel>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl ImportPanel {
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    fn settings(&self) -> &gio::Settings {
+        self.imp()
+            .settings
+            .get_or_init(|| gio::Settings::new(config::BASE_ID))
+    }
+
+    fn setup(&self) {
+        let imp = self.imp();
+        imp.pattern_row.connect_changed(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| {
+                if !panel.imp().syncing.get() {
+                    panel.pattern_changed();
+                }
+            }
+        ));
+        imp.presets.connect_active_name_notify(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| panel.preset_chosen()
+        ));
+        imp.preview_label.connect_activate_link(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, _| {
+                if let Err(e) = panel.activate_action("win.pattern-tokens", None) {
+                    glib::g_warning!("harvest", "cannot show the tokens: {e}");
+                }
+                glib::Propagation::Stop
+            }
+        ));
+        let saved = self.settings().string("path-pattern");
+        imp.pattern_row.set_text(&saved);
+        // An empty field gives no signal.
+        self.pattern_changed();
+    }
+
+    /// Shows `facts`, the selection as it is now.
+    pub fn show_facts(&self, facts: Facts) {
+        let imp = self.imp();
+        imp.title.set_title(&title_text(facts.files));
+        imp.title
+            .set_subtitle(glib::format_size(facts.size).as_ref());
+        imp.folder_row
+            .set_subtitle(&folder_text(&facts.folder, facts.free, facts.size));
+        let estimate = estimate_text(facts.size);
+        imp.estimate_label.set_label(&estimate);
+        imp.estimate_note.set_label(&estimate);
+        self.show_sessions(&facts.sessions);
+        imp.facts.replace(Some(facts));
+        self.update_preview();
+    }
+
+    /// A row for each session, kept while the sessions stay the same.
+    fn show_sessions(&self, sessions: &[SessionFacts]) {
+        let imp = self.imp();
+        let same = {
+            let rows = imp.session_rows.borrow();
+            rows.len() == sessions.len()
+                && rows
+                    .iter()
+                    .zip(sessions)
+                    .all(|((key, row), s)| *key == s.key && row.title() == s.title)
+        };
+        if same {
+            return;
+        }
+        for (_, row) in imp.session_rows.take() {
+            imp.sessions_group.remove(&row);
+        }
+        let mut rows = Vec::with_capacity(sessions.len());
+        for session in sessions {
+            let row = adw::EntryRow::builder().title(&session.title).build();
+            if let Some(name) = imp.session_names.borrow().get(&session.key) {
+                row.set_text(name);
+            }
+            let key = session.key.clone();
+            row.connect_changed(glib::clone!(
+                #[weak(rename_to = panel)]
+                self,
+                move |row| {
+                    panel
+                        .imp()
+                        .session_names
+                        .borrow_mut()
+                        .insert(key.clone(), row.text().to_string());
+                    panel.update_preview();
+                }
+            ));
+            imp.sessions_group.add(&row);
+            rows.push((session.key.clone(), row));
+        }
+        imp.session_rows.replace(rows);
+    }
+
+    fn pattern_changed(&self) {
+        let imp = self.imp();
+        let text = imp.pattern_row.text();
+        let parsed = Pattern::parse(&text);
+        if parsed.is_ok() {
+            imp.pattern_row.remove_css_class("error");
+            if self.settings().string("path-pattern") != text
+                && let Err(e) = self.settings().set_string("path-pattern", &text)
+            {
+                glib::g_warning!("harvest", "cannot save the pattern: {e}");
+            }
+        } else {
+            imp.pattern_row.add_css_class("error");
+        }
+        imp.pattern.replace(parsed.ok());
+
+        imp.syncing.set(true);
+        imp.presets.set_active_name(Some(preset_of(&text)));
+        imp.syncing.set(false);
+        self.update_preview();
+    }
+
+    fn preset_chosen(&self) {
+        let imp = self.imp();
+        if imp.syncing.get() {
+            return;
+        }
+        let name = imp.presets.active_name();
+        match pattern::PRESETS
+            .iter()
+            .find(|p| Some(p.id) == name.as_deref())
+        {
+            Some(preset) => {
+                // Setting a text empties the field first: one change.
+                imp.syncing.set(true);
+                imp.pattern_row.set_text(preset.pattern);
+                imp.syncing.set(false);
+                self.pattern_changed();
+            }
+            None => {
+                imp.pattern_row.grab_focus();
+            }
+        }
+    }
+
+    fn update_preview(&self) {
+        let imp = self.imp();
+        let facts = imp.facts.borrow();
+        let text = match Pattern::parse(&imp.pattern_row.text()) {
+            Err(e) => glib::markup_escape_text(&error_text(&e)).to_string(),
+            Ok(pattern) => {
+                let path = facts
+                    .as_ref()
+                    .and_then(|f| f.sample.as_ref())
+                    .map(|(file, key)| {
+                        let names = imp.session_names.borrow();
+                        let session = names.get(key).map_or("", String::as_str);
+                        preview_path(&pattern, file, session)
+                    });
+                preview_markup(path.as_deref().unwrap_or(""))
+            }
+        };
+        // Translators: a link under the pattern of a path.
+        let link = glib::markup_escape_text(&gettext("list of tokens"));
+        imp.preview_label
+            .set_markup(&format!("{text} · <a href=\"tokens\">{link}</a>"));
+    }
+
+    /// The path in the preview now (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn preview_text(&self) -> String {
+        self.imp().preview_label.text().to_string()
+    }
+
+    /// The pattern in the field is valid (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn pattern_is_valid(&self) -> bool {
+        self.imp().pattern.borrow().is_some() && !self.imp().pattern_row.has_css_class("error")
+    }
+}
+
+/// The toggle of the pattern `text`.
+fn preset_of(text: &str) -> &'static str {
+    pattern::PRESETS
+        .iter()
+        .find(|p| p.pattern == text)
+        .map_or(CUSTOM, |p| p.id)
+}
+
+/// The path `pattern` gives `file` in a session named `session`.
+fn preview_path(pattern: &Pattern, file: &MediaFile, session: &str) -> String {
+    let stem = file.path.file_stem().map(|s| s.to_string_lossy());
+    let ext = file
+        .path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()));
+    let kind = match file.kind {
+        Kind::Photo | Kind::Raw => {
+            // Translators: a folder for photos, the value of {type} in a
+            // pattern of a path.
+            gettext("Photos")
+        }
+        // Translators: a folder for videos, the value of {type} in a
+        // pattern of a path.
+        Kind::Video => gettext("Videos"),
+    };
+    pattern
+        .render(&Fields {
+            time: file.taken.as_ref().map(|t| &t.time),
+            session,
+            camera: file.camera.as_deref().unwrap_or(""),
+            name: stem.as_deref().unwrap_or(""),
+            ext: ext.as_deref().unwrap_or(""),
+            counter: PREVIEW_COUNTER,
+            digits: COUNTER_DIGITS,
+            kind: &kind,
+        })
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// “Preview: 2026/2026-10-25/P1021394.JPG”, the path in monospace.
+fn preview_markup(path: &str) -> String {
+    let path = format!("<tt>{}</tt>", glib::markup_escape_text(path));
+    // Translators: under the pattern of a path; {path} is an example of
+    // the path it gives.
+    gettext("Preview: {path}").replace("{path}", &path)
+}
+
+/// “Import of 141 files”, the title of the panel.
+fn title_text(files: usize) -> String {
+    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    // Translators: the title of the import panel, a noun phrase (in Polish
+    // “Import 141 plików”).
+    ngettext("Import of {n} File", "Import of {n} Files", count).replace("{n}", &files.to_string())
+}
+
+/// The bytes that must be free for an import of `size` bytes (D36): all of
+/// it and 1% of it, at least 100 MB.
+fn space_needed(size: u64) -> u64 {
+    size.saturating_add((size / 100).max(MIN_MARGIN))
+}
+
+/// “~/Pictures · 718 GB free, enough”, under the title of the folder.
+fn folder_text(folder: &str, free: Option<u64>, size: u64) -> String {
+    let folder = glib::markup_escape_text(folder);
+    match free {
+        Some(free) => format!("{folder} · {}", space_text(free, size)),
+        None => folder.to_string(),
+    }
+}
+
+fn space_text(free: u64, size: u64) -> String {
+    let needed = space_needed(size);
+    let enough = free >= needed;
+    let free = glib::format_size(free);
+    if enough {
+        // Translators: the free space on the disk of the destination folder.
+        gettext("{free} free, enough").replace("{free}", &free)
+    } else {
+        // Translators: the free space on the disk of the destination
+        // folder, and the space the import needs with a margin.
+        gettext("{free} free, {needed} needed")
+            .replace("{free}", &free)
+            .replace("{needed}", &glib::format_size(needed))
+    }
+}
+
+/// “About 3 min at 95 MB/s”.
+fn estimate_text(size: u64) -> String {
+    let speed = format!("{} MB/s", ESTIMATED_SPEED / 1_000_000);
+    let seconds = size.div_ceil(ESTIMATED_SPEED);
+    if seconds < 60 {
+        // Translators: the time an import is expected to take, at the
+        // speed of a typical card reader.
+        return gettext("Under a minute at {speed}").replace("{speed}", &speed);
+    }
+    let minutes = seconds.div_ceil(60);
+    let time = if minutes < 60 {
+        // Translators: how long an import takes, in minutes.
+        gettext("{minutes} min").replace("{minutes}", &minutes.to_string())
+    } else {
+        // Translators: how long an import takes, in hours and minutes.
+        gettext("{hours} h {minutes} min")
+            .replace("{hours}", &(minutes / 60).to_string())
+            .replace("{minutes}", &(minutes % 60).to_string())
+    };
+    // Translators: the time an import is expected to take, at the speed of
+    // a typical card reader.
+    gettext("About {time} at {speed}")
+        .replace("{time}", &time)
+        .replace("{speed}", &speed)
+}
+
+/// What is wrong with a pattern.
+fn error_text(error: &PatternError) -> String {
+    match error {
+        PatternError::Empty => gettext("Enter a pattern"),
+        PatternError::UnknownToken(name) => {
+            // Translators: {token} is what was typed between the braces.
+            gettext("There is no token {token}").replace("{token}", &format!("{{{name}}}"))
+        }
+        PatternError::UnclosedBrace => gettext("A “{” has no closing “}”"),
+        PatternError::StrayBrace => gettext("A “}” has no opening “{”"),
+        PatternError::OutsideDestination => {
+            gettext("The path must stay inside the destination folder")
+        }
+        PatternError::NoFileName => gettext("The pattern must end with a file name"),
+        // Translators: {ext} is a token of the pattern, keep it as it is.
+        PatternError::NoExtension => gettext("The file name must have {ext}"),
+    }
+}
+
+/// The tokens of a pattern with what each stands for, as the body of a
+/// dialog.
+pub fn tokens_markup() -> String {
+    [
+        // Translators: what a token of a path pattern stands for.
+        ("{YYYY}", gettext("year")),
+        // Translators: what a token of a path pattern stands for.
+        ("{YY}", gettext("year, two digits")),
+        // Translators: what a token of a path pattern stands for.
+        ("{MM}", gettext("month")),
+        // Translators: what a token of a path pattern stands for.
+        ("{DD}", gettext("day")),
+        // Translators: what a token of a path pattern stands for.
+        ("{HH}", gettext("hour")),
+        // Translators: what a token of a path pattern stands for.
+        ("{mm}", gettext("minute")),
+        // Translators: what a token of a path pattern stands for.
+        ("{ss}", gettext("second")),
+        // Translators: what a token of a path pattern stands for.
+        ("{date}", gettext("date, as 2026-10-25")),
+        // Translators: what a token of a path pattern stands for.
+        ("{session}", gettext("name of the session")),
+        // Translators: what a token of a path pattern stands for.
+        ("{camera}", gettext("camera model")),
+        // Translators: what a token of a path pattern stands for.
+        ("{name}", gettext("original name, without the extension")),
+        // Translators: what a token of a path pattern stands for.
+        ("{ext}", gettext("original extension")),
+        // Translators: what a token of a path pattern stands for.
+        (
+            "{counter}",
+            gettext("counter that continues between imports"),
+        ),
+        // Translators: what a token of a path pattern stands for.
+        ("{type}", gettext("Photos or Videos")),
+    ]
+    .iter()
+    .map(|(token, what)| format!("<tt>{token}</tt> {}", glib::markup_escape_text(what)))
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::dates::LocalTime;
+    use crate::scan::{DateSource, Taken};
+
+    fn file() -> MediaFile {
+        MediaFile {
+            path: PathBuf::from("/card/DCIM/100TEST/P1021394.JPG"),
+            name: "100TEST/P1021394.JPG".to_owned(),
+            kind: Kind::Photo,
+            size: 1,
+            mtime_ns: 0,
+            taken: Some(Taken {
+                time: LocalTime::from_exif("2026:10:25 09:05:12", None).unwrap(),
+                source: DateSource::Exif,
+            }),
+            camera: Some("DC-S5M2".to_owned()),
+            duration: None,
+        }
+    }
+
+    #[test]
+    fn the_preview_is_the_path_of_a_selected_file() {
+        let path = |text: &str, session: &str| {
+            preview_path(&Pattern::parse(text).unwrap(), &file(), session)
+        };
+        assert_eq!(path(pattern::DEFAULT, ""), "2026/2026-10-25/P1021394.JPG");
+        assert_eq!(
+            path("{YYYY}/{date} {session}/{name}{ext}", "Hel"),
+            "2026/2026-10-25 Hel/P1021394.JPG"
+        );
+        assert_eq!(
+            path("{camera}/{type}/{counter}{ext}", ""),
+            "DC-S5M2/Photos/0001.JPG"
+        );
+    }
+
+    #[test]
+    fn the_margin_is_one_percent_of_the_import_and_at_least_100_mb() {
+        assert_eq!(space_needed(0), 100_000_000);
+        assert_eq!(space_needed(1_000_000_000), 1_100_000_000);
+        // Above 10 GB one percent is more than 100 MB.
+        assert_eq!(space_needed(20_000_000_000), 20_200_000_000);
+        assert_eq!(space_needed(u64::MAX), u64::MAX);
+    }
+
+    #[test]
+    fn the_free_space_says_whether_the_import_fits() {
+        assert_eq!(folder_text("~/a&b", None, 1), "~/a&amp;b");
+        assert_eq!(
+            folder_text("~/Pictures", Some(1_100_000_000), 1_000_000_000),
+            "~/Pictures · 1.1\u{a0}GB free, enough"
+        );
+        // One byte short of the size and the margin.
+        assert_eq!(
+            space_text(1_099_999_999, 1_000_000_000),
+            "1.1\u{a0}GB free, 1.1\u{a0}GB needed"
+        );
+    }
+
+    #[test]
+    fn the_estimate_reads_in_minutes_and_hours() {
+        assert_eq!(estimate_text(1_000), "Under a minute at 95 MB/s");
+        assert_eq!(estimate_text(16_100_000_000), "About 3 min at 95 MB/s");
+        assert_eq!(
+            estimate_text(950_000_000_000),
+            "About 2 h 47 min at 95 MB/s"
+        );
+    }
+
+    #[test]
+    fn a_pattern_is_a_preset_or_custom() {
+        assert_eq!(preset_of(pattern::DEFAULT), "date");
+        assert_eq!(preset_of(pattern::PRESETS[1].pattern), "session");
+        assert_eq!(preset_of(pattern::PRESETS[2].pattern), "counter");
+        assert_eq!(preset_of("{name}{ext}"), CUSTOM);
+    }
+}

@@ -53,6 +53,12 @@
         <property name="title" translatable="yes" context="shortcut window">Selection</property>
         <child>
           <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Import the Selection</property>
+            <property name="action-name">win.import</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
             <property name="title" translatable="yes" context="shortcut window">Select All Shots</property>
             <property name="action-name">win.select-all</property>
           </object>

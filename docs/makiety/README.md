@@ -17,7 +17,7 @@ Sześć ekranów w jasnym motywie (jeden w ciemnym), 1200×800 px. Pliki `.html`
 | Etykieta „MP4 · 0:42” w prawym górnym rogu filmów | `GtkLabel` z klasą `.caption` w `GtkBox` z klasą `.osd` | jak podpis z godziną |
 | Wyszarzona grupa „Już zaimportowane” z zieloną plakietką | kafelki z przygaszonym obrazem przez właściwość `opacity` widżetu (bez CSS), plakietka to `GtkLabel` z klasą `.success` w nagłówku grupy | |
 | Kafelek „+85 więcej” | nie jest osobnym widżetem — w kodzie lista pokazuje wszystkie zdjęcia; kafelek na makiecie to skrót rysunkowy | |
-| Dolny pasek: „Zaznaczono 141 plików · 16,1 GB · na dysku 718 GB wolne”, przycisk „Importuj 141 plików” | `GtkActionBar` wewnątrz `AdwToolbarView` (bottom), widoczny przy ujęciach źródła; tekst liczy pliki zaznaczonych ujęć (D29) i zmienia się na żywo; przyciski „Zaznacz wszystko” i „Odznacz wszystko” (D30); przycisk „Importuj” z klasami `.suggested-action .pill` | „Importuj” dopiero w M2 (D25); dochodzą „Zaznacz wszystko” i „Odznacz wszystko” (D30). W oknie do 600 sp zamiast nich, obok tekstu, jeden `GtkMenuButton` z ikoną `edit-select-all-symbolic`, podpowiedzią i nazwą dla czytnika ekranu „Zaznaczenie”, z menu „Zaznacz wszystko” (Ctrl+A) i „Odznacz wszystko” (Ctrl+Shift+A). Etykiety przycisków się nie zawijają |
+| Dolny pasek: „Zaznaczono 141 plików · 16,1 GB · na dysku 718 GB wolne”, przycisk „Importuj 141 plików” | `GtkActionBar` wewnątrz `AdwToolbarView` (bottom), widoczny przy ujęciach źródła; tekst liczy pliki zaznaczonych ujęć (D29) i zmienia się na żywo; przyciski „Zaznacz wszystko” i „Odznacz wszystko” (D30); przycisk „Importuj” z klasami `.suggested-action .pill` (Ctrl+I), otwiera panel importu | Dochodzą „Zaznacz wszystko” i „Odznacz wszystko” (D30). W oknie do 600 sp przycisk mówi tylko „Importuj…”, a zamiast tamtych dwóch, obok tekstu, jeden `GtkMenuButton` z ikoną `edit-select-all-symbolic`, podpowiedzią i nazwą dla czytnika ekranu „Zaznaczenie”, z menu „Zaznacz wszystko” (Ctrl+A) i „Odznacz wszystko” (Ctrl+Shift+A). Etykiety przycisków się nie zawijają |
 
 ## 02 — Panel importu (`02-panel-importu`)
 
@@ -28,15 +28,17 @@ Wysuwany z prawej, przyciemnia okno. Pokazuje tylko to, co zmienia się przy kon
 | Panel | `AdwOverlaySplitView` z `sidebar-position = end`, `collapsed = true` → wysuwany jako nakładka; przy szerokości < 900 px zamiast tego `AdwBottomSheet` |
 | Nagłówek „Import 141 plików · 16,1 GB” z przyciskiem zamknięcia | `AdwHeaderBar` wewnątrz panelu |
 | Grupy „Miejsce docelowe”, „Nazwy sesji”, „Po skopiowaniu” | `AdwPreferencesGroup` z tytułem, zawartość w `.boxed-list` |
-| Wiersz „Katalog ~/Obrazy · 718 GB wolne — zmieści się”, przycisk „Zmień…” | `AdwActionRow` z `subtitle`, w sufiksie `GtkButton` |
-| Chipy presetów „Rok / data”, „Sesja”, „Licznik”, „Własny…” | `AdwToggleGroup` |
-| Pole wzorca + „Podgląd: `2026/2026-10-25 Hel — spacer plażą/P1021394.JPG` · lista tokenów” | `AdwEntryRow` z czcionką `monospace`; podgląd jako `GtkLabel` `.caption .dimmed` z `GtkLinkButton` |
-| Wiersze sesji z polem nazwy | `AdwEntryRow` (tytuł = zakres sesji, tekst = nazwa) |
+| Wiersz „Katalog ~/Obrazy · 718 GB wolne, wystarczy”, przycisk „Zmień…” | `AdwActionRow` z `subtitle` (ścieżka i miejsce, z zapasem D36), w sufiksie `GtkButton` |
+| Chipy presetów „Rok / data”, „Sesja”, „Licznik”, „Własny…” | `AdwToggleGroup`; w panelu do 420 sp krótsze etykiety „Data” i „Własny” (`AdwBreakpointBin`) |
+| Pole wzorca + „Podgląd: `2026/2026-10-25 Hel — spacer plażą/P1021394.JPG` · lista tokenów” | `AdwEntryRow` z czcionką `monospace`; podgląd jako `GtkLabel` `.caption .dimmed` z odnośnikiem w tekście, który otwiera listę tokenów w `AdwAlertDialog` |
+| Wiersze sesji z polem nazwy | `AdwEntryRow` (tytuł = dzień i zakres godzin, tekst = nazwa) |
 | „Ostatnie: Hel — spacer plażą · Gdynia — port · …” | `AdwWrapBox` z `GtkButton` `.pill .small` |
 | Przełączniki „Wyślij do Immicha”, „Wysuń kartę” | `AdwSwitchRow` |
 | Szara notka pod przełącznikami | `GtkLabel` `.caption .dimmed` jako ostatni wiersz grupy (dozwolone od libadwaita 1.8) |
 | Żółte ostrzeżenie „1 plik ma 0 bajtów” | `AdwBanner` (revealed = true, bez przycisku) — lub `GtkBox` z klasą `.warning` i ikoną `dialog-warning-symbolic` |
-| Stopka „Ok. 3 min przy 95 MB/s”, Anuluj, „Rozpocznij import” | `GtkActionBar`; przycisk `.suggested-action .pill` |
+| Stopka „Ok. 3 min przy 95 MB/s”, Anuluj, „Rozpocznij import” | `GtkActionBar`; przycisk `.suggested-action .pill`; w panelu do 420 sp szacowany czas przechodzi nad stopkę |
+
+Przełączniki „Wyślij do Immicha” i „Wysuń kartę” oraz ich notka pojawią się razem z tymi funkcjami (M4, M5): przełącznik, który nic nie robi, wprowadzałby w błąd. Z notki zostaje zdanie o weryfikacji kopii.
 
 ## 03 — Postęp (`03-postep`)
 
