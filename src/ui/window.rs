@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod bar;
+mod clock;
 mod content;
 #[cfg(debug_assertions)]
 mod frames;

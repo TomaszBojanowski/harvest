@@ -24,6 +24,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
+use super::clock::clock_text;
 use super::content::{Scan, key_of, shots_text};
 use super::rows::{self, ROW_MARGIN, TilePool};
 use super::selecting::show_mixed;
@@ -606,10 +607,7 @@ fn session_detail(shots: &[Shot]) -> String {
         } else {
             ""
         };
-        Some(format!(
-            "{mark}{:02}:{:02}",
-            taken.time.hour, taken.time.minute
-        ))
+        Some(format!("{mark}{}", clock_text(&taken.time)))
     };
     match (clock(shots.first()), clock(shots.last())) {
         (Some(first), Some(last)) if first != last => parts.push(format!("{first}–{last}")),

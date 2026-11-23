@@ -19,6 +19,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
 use super::HarvestWindow;
+use super::clock::{clock_text, tile_clock_text};
 use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
 use crate::config;
@@ -293,7 +294,7 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
         shot: index,
         key: key_of(main),
         video: main.kind == Kind::Video,
-        time: taken.map(|t| format!("{:02}:{:02}", t.time.hour, t.time.minute)),
+        time: taken.map(|t| tile_clock_text(&t.time)),
         modified: taken.is_some_and(|t| t.source == DateSource::Modified),
         badge,
         tooltip,
@@ -303,7 +304,7 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
 
 /// What a screen reader says of a tile: “P1034126.JPG, 10:08, photo
 /// RAW+JPG”, “P1034127.MP4, 10:09, video 0:42”, “P1034128.JPG, ~10:08,
-/// time from the file date, photo”.
+/// time from the file date, photo”; the time as GNOME shows it (D32).
 fn accessible_text(file: &MediaFile, with_raw: bool) -> String {
     let name = file
         .path
@@ -312,7 +313,7 @@ fn accessible_text(file: &MediaFile, with_raw: bool) -> String {
         .unwrap_or_default();
     let mut parts = vec![name];
     if let Some(taken) = &file.taken {
-        let time = format!("{:02}:{:02}", taken.time.hour, taken.time.minute);
+        let time = clock_text(&taken.time);
         if taken.source == DateSource::Modified {
             parts.push(format!("~{time}"));
             // Translators: said of a time that is the time the file was
@@ -392,16 +393,26 @@ fn progress_text(done: usize, total: usize) -> String {
     .replace("{total}", &total.to_string())
 }
 
-/// “2026-10-07 20:03:04.832 · 8.4 MB”, with the time marked when it is
+/// “2026-10-07 20:03 · 8.4 MB”, with the time marked when it is
 /// only the time the file was modified (PLAN.md 4.4).
 fn detail_text(file: &MediaFile) -> String {
+    // “2026-10-25 09:05”, the time as GNOME shows it (D32).
+    let when = |t: &crate::dates::LocalTime| {
+        format!(
+            "{:04}-{:02}-{:02} {}",
+            t.year,
+            t.month,
+            t.day,
+            clock_text(t)
+        )
+    };
     let time = match &file.taken {
         Some(taken) if taken.source == DateSource::Modified => {
             // Translators: the file has no time it was taken, only the
             // time it was modified.
-            gettext("Modified {time}").replace("{time}", &taken.time.iso())
+            gettext("Modified {time}").replace("{time}", &when(&taken.time))
         }
-        Some(taken) => taken.time.iso(),
+        Some(taken) => when(&taken.time),
         None => gettext("No date"),
     };
     format!("{time} · {}", glib::format_size(file.size))

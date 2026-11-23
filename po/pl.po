@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 00:21+0100\n"
+"POT-Creation-Date: 2026-11-23 18:01+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -190,32 +190,54 @@ msgstr[2] "Zaznaczono {n} plików"
 msgid "{free} free on disk"
 msgstr "na dysku {free} wolne"
 
+#. Translators: the time of day of a photo or video with a 12-hour
+#. clock, in the codes of g_date_time_format(), as in GNOME: in
+#. Polish “%-l∶%M %p”, with U+2236 RATIO instead of the colon.
+#: src/ui/window/clock.rs:33
+msgid "%l:%M %p"
+msgstr "%-l∶%M %p"
+
+#. Translators: the time of day of a photo or video with a 24-hour
+#. clock, in the codes of g_date_time_format(), as in GNOME: in
+#. Polish “%H∶%M”, with U+2236 RATIO instead of the colon.
+#: src/ui/window/clock.rs:38
+msgid "%H:%M"
+msgstr "%H∶%M"
+
+#. Translators: the time of day on a small tile with a 12-hour
+#. clock, without AM or PM, for which it has no room, in the codes
+#. of g_date_time_format(): in Polish “%-l∶%M”, with U+2236 RATIO
+#. instead of the colon.
+#: src/ui/window/clock.rs:48
+msgid "%l:%M"
+msgstr "%-l∶%M"
+
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:320
+#: src/ui/window/content.rs:321
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:326
+#: src/ui/window/content.rs:327
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:330
+#: src/ui/window/content.rs:331
 msgid "video"
 msgstr "film"
 
-#: src/ui/window/content.rs:378
+#: src/ui/window/content.rs:379
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:380
+#: src/ui/window/content.rs:381
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:387
+#: src/ui/window/content.rs:388
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -225,16 +247,16 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:402
+#: src/ui/window/content.rs:413
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:405
+#: src/ui/window/content.rs:416
 msgid "No date"
 msgstr "Brak daty"
 
-#: src/ui/window/content.rs:434
+#: src/ui/window/content.rs:445
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -244,7 +266,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:441
+#: src/ui/window/content.rs:452
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -252,7 +274,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:452
+#: src/ui/window/content.rs:463
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -260,7 +282,7 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:470
+#: src/ui/window/content.rs:481
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -268,7 +290,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:481
+#: src/ui/window/content.rs:492
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -276,30 +298,30 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:511
+#: src/ui/window/content.rs:522
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:512
+#: src/ui/window/content.rs:523
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:516
+#: src/ui/window/content.rs:527
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:518
+#: src/ui/window/content.rs:529
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
-#: src/ui/window/shot_list.rs:554
+#: src/ui/window/shot_list.rs:555
 #, rust-format
 msgid "Select session: {session}"
 msgstr "Zaznacz sesję: {session}"
 
-#: src/ui/window/shot_list.rs:561
+#: src/ui/window/shot_list.rs:562
 msgid "No Date"
 msgstr "Bez daty"
 
@@ -307,18 +329,18 @@ msgstr "Bez daty"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:572
+#: src/ui/window/shot_list.rs:573
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:577
+#: src/ui/window/shot_list.rs:578
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:632
+#: src/ui/window/shot_list.rs:630
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"
