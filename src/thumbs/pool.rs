@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/thumbs/pool.rs (e79beaa), adapted: covers the tile, fills the disk cache in the background.
+// From Kadr: src/thumbs/pool.rs (e79beaa), adapted: covers the tile, fills the disk cache in the background, stops before the process exits.
 
 //! A small pool of threads that generate thumbnails.
 //!
@@ -14,11 +14,15 @@
 //! When the queue is empty, the threads put the thumbnails of the rest of
 //! the source into the disk cache, in order (the background list), so that
 //! tiles scrolled to later find them there.
+//!
+//! The threads are stopped and joined before the process exits
+//! ([`stop_all`]): at exit Mesa takes down its own threads, and a thread
+//! still decoding a video through VA-API would then crash the program.
 
 use std::collections::{HashSet, VecDeque};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::{self, JoinHandle};
 
 use super::{ThumbError, ThumbKey, Thumbnail, cache_path, covered, load_or_generate};
@@ -61,9 +65,43 @@ impl Shared {
     }
 }
 
+/// The threads of a pool.
+struct Workers {
+    shared: Arc<Shared>,
+    threads: Mutex<Vec<JoinHandle<()>>>,
+}
+
+impl Workers {
+    /// Lets the jobs under way finish and waits for the threads.
+    fn stop(&self) {
+        let mut state = self.shared.lock();
+        state.shutdown = true;
+        state.queue.clear();
+        state.background.clear();
+        drop(state);
+        self.shared.wake.notify_all();
+        let threads = std::mem::take(&mut *self.threads.lock().unwrap_or_else(|e| e.into_inner()));
+        for thread in threads {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The pools of the program, for [`stop_all`].
+static POOLS: Mutex<Vec<Weak<Workers>>> = Mutex::new(Vec::new());
+
+/// Stops the threads of every pool: the last thing before the process
+/// exits.
+pub fn stop_all() {
+    let pools = std::mem::take(&mut *POOLS.lock().unwrap_or_else(|e| e.into_inner()));
+    for workers in pools.iter().filter_map(Weak::upgrade) {
+        workers.stop();
+    }
+}
+
 pub struct ThumbPool {
     shared: Arc<Shared>,
-    workers: Vec<JoinHandle<()>>,
+    workers: Arc<Workers>,
 }
 
 impl ThumbPool {
@@ -76,7 +114,7 @@ impl ThumbPool {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
         });
-        let workers = (0..threads.max(1))
+        let threads = (0..threads.max(1))
             .map(|i| {
                 let shared = Arc::clone(&shared);
                 let cache_root = cache_root.to_path_buf();
@@ -87,6 +125,14 @@ impl ThumbPool {
                     .expect("cannot start thumbnail thread")
             })
             .collect();
+        let workers = Arc::new(Workers {
+            shared: Arc::clone(&shared),
+            threads: Mutex::new(threads),
+        });
+        let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
+        pools.retain(|pool| pool.strong_count() > 0);
+        pools.push(Arc::downgrade(&workers));
+        drop(pools);
         Self { shared, workers }
     }
 
@@ -127,15 +173,7 @@ impl ThumbPool {
 
 impl Drop for ThumbPool {
     fn drop(&mut self) {
-        let mut state = self.shared.lock();
-        state.shutdown = true;
-        state.queue.clear();
-        state.background.clear();
-        drop(state);
-        self.shared.wake.notify_all();
-        for w in self.workers.drain(..) {
-            let _ = w.join();
-        }
+        self.workers.stop();
     }
 }
 
@@ -213,12 +251,16 @@ mod tests {
     #[test]
     fn queue_is_lifo_and_merges_duplicates() {
         // A pool without worker threads, so the queue can be inspected.
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State::default()),
+            wake: Condvar::new(),
+        });
         let pool = ThumbPool {
-            shared: Arc::new(Shared {
-                state: Mutex::new(State::default()),
-                wake: Condvar::new(),
+            shared: Arc::clone(&shared),
+            workers: Arc::new(Workers {
+                shared,
+                threads: Mutex::new(Vec::new()),
             }),
-            workers: Vec::new(),
         };
         let (a, b) = (job("a", (271, 187)), job("b", (271, 187)));
         pool.request(a.clone());
@@ -233,6 +275,20 @@ mod tests {
         assert_eq!(pool.queued(), [b_panel.clone(), b.clone()]);
         pool.cancel(&b);
         assert_eq!(pool.queued(), [b_panel]);
+    }
+
+    #[test]
+    fn stopping_waits_for_the_threads() {
+        let dir = TestDir::new();
+        let (sender, receiver) = async_channel::unbounded();
+        let pool = ThumbPool::new(2, dir.path(), &sender);
+        drop(sender);
+        // Each thread holds a sender until it has ended.
+        assert_eq!(receiver.sender_count(), 2);
+        pool.workers.stop();
+        assert_eq!(receiver.sender_count(), 0);
+        // Stopping again, as dropping the pool does, finds nothing to do.
+        drop(pool);
     }
 
     #[test]

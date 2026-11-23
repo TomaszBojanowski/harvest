@@ -19,7 +19,7 @@ mod video;
 
 pub use age::remove_unused_in_background;
 pub use lru::ByteLru;
-pub use pool::{ThumbJob, ThumbPool};
+pub use pool::{ThumbJob, ThumbPool, stop_all};
 
 use std::fmt;
 use std::fs::{self, File};

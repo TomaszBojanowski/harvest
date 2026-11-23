@@ -53,5 +53,8 @@ fn main() -> glib::ExitCode {
     }
 
     glib::set_application_name("Harvest");
-    application::run()
+    let code = application::run();
+    // Before the exit handlers of Mesa take down what a decoder still uses.
+    thumbs::stop_all();
+    code
 }
