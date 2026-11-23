@@ -25,6 +25,7 @@ use crate::db::{
 use crate::pattern::{Fields, Pattern, PatternError, Reserved};
 use crate::scan::{self, Kind, MediaFile};
 use crate::sidecar::{self, Template};
+use crate::source_file;
 
 /// The least room left on the disk after an import (D36).
 const MIN_MARGIN: u64 = 100_000_000;
@@ -423,6 +424,11 @@ fn part_name(import: i64, position: u64) -> String {
     format!(".harvest-{import}-{position}.part")
 }
 
+/// The same for the sidecar of a file.
+fn sidecar_part_name(import: i64, position: u64) -> String {
+    format!(".harvest-{import}-{position}.xmp.part")
+}
+
 /// What the log says of a failed file.
 fn issue_of(error: &CopyError) -> String {
     match error {
@@ -490,6 +496,7 @@ fn write_new_part<F: Fs>(
 /// What the second stage needs while it goes through the files.
 struct Placing<'a, F: Fs> {
     fs: &'a F,
+    database: &'a Database,
     import: i64,
     destination: &'a Path,
     items: &'a [Item],
@@ -509,6 +516,14 @@ struct Placed {
     target: PathBuf,
     duplicate: bool,
     time_kept: bool,
+}
+
+/// What the sum of a file settled.
+enum Settled {
+    /// The file is at its name, with this sum.
+    There(Placed, String),
+    /// It is to be copied, and here is its `.part`.
+    ToPlace(Part),
 }
 
 /// Counts the bytes read from the card and tells the window, at most
@@ -532,8 +547,9 @@ impl Meter<'_> {
 }
 
 impl<F: Fs> Placing<'_, F> {
-    /// Gives file `index` and the rest of its shot the next free suffix.
-    fn next_name(&mut self, index: usize) {
+    /// Gives file `index` and the rest of its shot the next free suffix,
+    /// noted before a copy takes it.
+    fn next_name(&mut self, index: usize) -> Result<(), CopyError> {
         let shot = self.items[index].record.shot;
         let end = (index..self.items.len())
             .take_while(|&i| self.items[i].record.shot == shot)
@@ -543,15 +559,39 @@ impl<F: Fs> Placing<'_, F> {
         let names = self.reserved.reserve(&self.planned[index..end], |path| {
             fs::symlink_metadata(destination.join(path)).is_ok()
         });
-        for (slot, name) in self.targets[index..end].iter_mut().zip(names) {
-            *slot = name;
+        for (i, name) in (index..end).zip(names) {
+            self.database
+                .set_target(self.items[i].record.id, &name.to_string_lossy())
+                .map_err(|e| CopyError::Target(io::Error::other(e.to_string())))?;
+            self.targets[i] = name;
         }
+        Ok(())
+    }
+
+    /// The file at `target` has the sum `sum`. With the sum noted for this
+    /// file it is the copy this import made before it was cut off, and it
+    /// goes on from there; otherwise it was there before (D37).
+    fn found(&self, index: usize, target: PathBuf, sum: &str) -> Result<Placed, CopyError> {
+        let record = &self.items[index].record;
+        let own = record.sha1.as_deref() == Some(sum);
+        let time_kept = if own {
+            let file =
+                source_file::open(&self.destination.join(&target)).map_err(CopyError::Target)?;
+            copy::has_time(&file, record.mtime_ns)?
+        } else {
+            true
+        };
+        Ok(Placed {
+            target,
+            duplicate: !own,
+            time_kept,
+        })
     }
 
     /// What is left to do with a file whose sum alone was read: nothing
     /// when the file at its name has that sum; otherwise it is read from
     /// the card a second time and copied under the next name (D33).
-    fn settle_sum(&mut self, index: usize, sum: String) -> Result<(Placed, String), CopyError> {
+    fn settle_sum(&mut self, index: usize, sum: String) -> Result<Settled, CopyError> {
         let item = &self.items[index];
         let target = self.targets[index].clone();
         let full = self.destination.join(&target);
@@ -560,32 +600,42 @@ impl<F: Fs> Placing<'_, F> {
             // Both sums come from a read in this import (D37).
             let (existing, _) = copy::sum_on_disk(self.fs, &full, &mut self.buffer)?;
             if existing == sum {
-                let placed = Placed {
-                    target,
-                    duplicate: true,
-                    time_kept: true,
-                };
-                return Ok((placed, sum));
+                let placed = self.found(index, target, &sum)?;
+                return Ok(Settled::There(placed, sum));
             }
-            self.next_name(index);
+            self.next_name(index)?;
         }
         let meter = self.meter;
-        let part = write_new_part(
+        write_new_part(
             self.fs,
             self.import,
             self.destination,
             item,
             &mut self.buffer,
             &|n| meter.add(n),
-        )?;
-        let sha1 = part.sha1().to_owned();
-        self.place(index, part).map(|placed| (placed, sha1))
+        )
+        .map(Settled::ToPlace)
     }
 
-    /// Writes the sidecar of a new copy of a photo. What goes wrong is a
-    /// warning: the copy itself is good.
-    fn write_sidecar(&self, index: usize, placed: &Placed) -> Option<String> {
-        let template = self.template.as_ref()?;
+    /// Notes the sum of `part` and gives it its name: from then on a copy
+    /// with this sum is known to be of this import.
+    fn note_and_place(
+        &mut self,
+        index: usize,
+        part: Part,
+    ) -> Result<Result<(Placed, String), CopyError>, DbError> {
+        self.database
+            .mark_copied(self.items[index].record.id, part.sha1())?;
+        let sha1 = part.sha1().to_owned();
+        Ok(self.place(index, part).map(|placed| (placed, sha1)))
+    }
+
+    /// Writes the sidecar of a copy of a photo, without which the file is
+    /// not done.
+    fn write_sidecar(&self, index: usize, placed: &Placed) -> Result<(), CopyError> {
+        let Some(template) = self.template.as_ref() else {
+            return Ok(());
+        };
         let record = &self.items[index].record;
         if placed.duplicate
             || !matches!(
@@ -593,18 +643,16 @@ impl<F: Fs> Placing<'_, F> {
                 Some(Kind::Photo | Kind::Raw)
             )
         {
-            return None;
+            return Ok(());
         }
-        let temporary = format!(".harvest-{}-{}.xmp.part", self.import, record.position);
         sidecar::write(
             self.fs,
             &self.destination.join(&placed.target),
             template,
             record.session.as_deref().unwrap_or(""),
-            &temporary,
+            &sidecar_part_name(self.import, record.position),
         )
-        .err()
-        .map(|e| sidecar::issue(&e))
+        .map(|_| ())
     }
 
     fn tell_stage(&self, index: usize, stage: Stage) {
@@ -630,14 +678,10 @@ impl<F: Fs> Placing<'_, F> {
                     // Both sums come from a read in this import (D37).
                     let (sum, _) = copy::sum_on_disk(fs, &full, &mut self.buffer)?;
                     if sum == part.sha1() {
-                        return Ok(Placed {
-                            target,
-                            duplicate: true,
-                            time_kept: true,
-                        });
+                        return self.found(index, target, &sum);
                     }
                 }
-                self.next_name(index);
+                self.next_name(index)?;
                 continue;
             }
             if !read_back {
@@ -655,7 +699,7 @@ impl<F: Fs> Placing<'_, F> {
                         time_kept,
                     });
                 }
-                Err(CopyError::TargetExists) => self.next_name(index),
+                Err(CopyError::TargetExists) => self.next_name(index)?,
                 Err(e) => return Err(e),
             }
         }
@@ -710,12 +754,12 @@ fn second_stage<F: Fs>(
         }
         let record = &placing.items[index].record;
         let settled = match result {
-            Ok(FromCard::Part(part)) => {
-                database.mark_copied(record.id, part.sha1())?;
-                let sha1 = part.sha1().to_owned();
-                placing.place(index, part).map(|placed| (placed, sha1))
-            }
-            Ok(FromCard::Sum(sum)) => placing.settle_sum(index, sum),
+            Ok(FromCard::Part(part)) => placing.note_and_place(index, part)?,
+            Ok(FromCard::Sum(sum)) => match placing.settle_sum(index, sum) {
+                Ok(Settled::There(placed, sha1)) => Ok((placed, sha1)),
+                Ok(Settled::ToPlace(part)) => placing.note_and_place(index, part)?,
+                Err(e) => Err(e),
+            },
             Err(e) => Err(e),
         };
         let failed = |error: &CopyError| -> Result<(), DbError> {
@@ -730,10 +774,21 @@ fn second_stage<F: Fs>(
         match settled {
             Ok((placed, sha1)) => {
                 let target = placed.target.to_string_lossy().into_owned();
-                let sidecar_issue = placing.write_sidecar(index, &placed);
-                let warning = sidecar_issue
-                    .as_deref()
-                    .or((!placed.time_kept).then_some(ISSUE_TIME));
+                if let Err(error) = placing.write_sidecar(index, &placed) {
+                    // The copy stays and the file is not done: a resume
+                    // writes what is missing.
+                    let issue = sidecar::issue(&error);
+                    database.note_issue(record.id, &issue)?;
+                    report(Event::Error {
+                        position: record.position,
+                        issue,
+                    });
+                    if matches!(error, CopyError::NoSpace) {
+                        halt.store(true, Ordering::Relaxed);
+                    }
+                    continue;
+                }
+                let warning = (!placed.time_kept).then_some(ISSUE_TIME);
                 database.mark_verified(record.id, &target, &sha1, placed.duplicate, warning)?;
                 report(Event::Done {
                     position: record.position,
@@ -812,6 +867,7 @@ pub fn run<F: Fs>(
         .collect();
     let mut placing = Placing {
         fs,
+        database,
         import,
         destination,
         items: &items,
@@ -1036,7 +1092,12 @@ fn apply_comparison(database: &Database, comparison: &Comparison) -> Result<(), 
         if matches!(record.state, FileState::Pending | FileState::Error) {
             let target = comparison.destination.join(&record.target_path);
             if let Some(folder) = target.parent() {
-                let _ = fs::remove_file(folder.join(part_name(comparison.import, record.position)));
+                for name in [
+                    part_name(comparison.import, record.position),
+                    sidecar_part_name(comparison.import, record.position),
+                ] {
+                    let _ = fs::remove_file(folder.join(name));
+                }
             }
         }
     }
@@ -1104,7 +1165,13 @@ pub fn resume<F: Fs + Send + 'static>(
 fn end_import(database: &Database, import: i64, destination: &Path) -> Result<Outcome, DbError> {
     for record in database.files(import)? {
         if record.state == FileState::Pending {
-            database.mark_error(record.id, ISSUE_ABANDONED)?;
+            // A copy without its sidecar is not a file left uncopied.
+            let issue = record
+                .error
+                .as_deref()
+                .filter(|e| e.starts_with("sidecar: "))
+                .unwrap_or(ISSUE_ABANDONED);
+            database.mark_error(record.id, issue)?;
         }
     }
     database.set_import_state(import, ImportState::Finished, unix_now())?;

@@ -348,14 +348,14 @@ impl Part {
         if let Some(folder) = target.parent() {
             sync_folder(fs, folder).map_err(target_error)?;
         }
-        let kept = self
-            .file
-            .metadata()
-            .map_err(CopyError::Target)?
-            .mtime_ns_total();
-        Ok((kept - i128::from(source.mtime_ns)).abs()
-            < i128::from(sys::time_resolution_ns(&self.file)))
+        has_time(&self.file, source.mtime_ns)
     }
+}
+
+/// `file` has the time `mtime_ns`, as closely as its file system keeps one.
+pub fn has_time(file: &File, mtime_ns: i64) -> Result<bool, CopyError> {
+    let kept = file.metadata().map_err(CopyError::Target)?.mtime_ns_total();
+    Ok((kept - i128::from(mtime_ns)).abs() < i128::from(sys::time_resolution_ns(file)))
 }
 
 /// Gives the open `file` at `from` the name `to`: the rename that never

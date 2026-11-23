@@ -466,6 +466,26 @@ impl Database {
         )
     }
 
+    /// A file not finished yet goes to another name, noted before it takes
+    /// it, so that a resume finds the copy there.
+    pub fn set_target(&self, file: i64, target_path: &str) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET target_path = ?2
+             WHERE id = ?1 AND state IN ('pending', 'copied')",
+            params![file, target_path],
+        )
+    }
+
+    /// What keeps a file from being finished; a resume tries again.
+    pub fn note_issue(&self, file: i64, issue: &str) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET error = ?2 WHERE id = ?1 AND state IN ('pending', 'copied')",
+            params![file, issue],
+        )
+    }
+
     /// The template of metadata of an import, as it was stored.
     pub fn import_template(&self, import: i64) -> Result<Option<String>, DbError> {
         Ok(self.connection.query_row(

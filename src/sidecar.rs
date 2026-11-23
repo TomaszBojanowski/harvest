@@ -3,7 +3,8 @@
 //! The template of metadata (PLAN.md 4.6): author, rights, keywords, place
 //! and description, written only to an `.xmp` file next to a photo, named
 //! as Kadr names its sidecars (`P1.JPG.xmp`). The photo stays as it is, and
-//! a sidecar already there is never replaced.
+//! a sidecar already there is never replaced. An empty one, which a power
+//! cut can leave on FAT, is neither replaced nor taken for a written one.
 
 use std::fs::{self, File};
 use std::io::Write;
@@ -149,6 +150,9 @@ fn sidecar_path(photo: &Path, ext: &str) -> PathBuf {
 /// Writes the sidecar of the copy at `photo`, unless it has one. The packet
 /// goes to a hidden file named `temporary`, synced, and takes its name
 /// without replacing anything. `true` when it was written.
+///
+/// `temporary` belongs to this file of this import: one left by a crash is
+/// removed first.
 pub fn write<F: Fs>(
     fs: &F,
     photo: &Path,
@@ -156,14 +160,17 @@ pub fn write<F: Fs>(
     session: &str,
     temporary: &str,
 ) -> Result<bool, CopyError> {
-    if ["xmp", "XMP"]
-        .iter()
-        .any(|ext| fs::symlink_metadata(sidecar_path(photo, ext)).is_ok())
-    {
-        return Ok(false);
+    for ext in ["xmp", "XMP"] {
+        if let Ok(existing) = fs::symlink_metadata(sidecar_path(photo, ext)) {
+            if existing.is_file() && existing.len() == 0 {
+                return Err(CopyError::TargetExists);
+            }
+            return Ok(false);
+        }
     }
     let target = sidecar_path(photo, "xmp");
     let part = photo.with_file_name(temporary);
+    let _ = fs::remove_file(&part);
     let written = (|| -> Result<(), CopyError> {
         let mut file = File::create_new(&part).map_err(copy::target_error)?;
         file.write_all(packet(template, session).as_bytes())
@@ -272,6 +279,27 @@ mod tests {
             assert_eq!(fs::read(&existing).unwrap(), b"from Kadr");
             fs::remove_file(existing).unwrap();
         }
+    }
+
+    #[test]
+    fn an_empty_sidecar_is_kept_and_does_not_count() {
+        let dir = TestDir::new();
+        let photo = dir.write("P1.JPG", b"x");
+        let existing = dir.write("P1.JPG.xmp", b"");
+        assert!(write(&RealFs, &photo, &template(), "", ".tmp.xmp").is_err());
+        assert_eq!(fs::read(&existing).unwrap(), b"");
+        assert!(!dir.path().join(".tmp.xmp").exists());
+    }
+
+    #[test]
+    fn a_temporary_file_left_by_a_crash_does_not_stop_the_sidecar() {
+        let dir = TestDir::new();
+        let photo = dir.write("P1.JPG", b"x");
+        dir.write(".tmp.xmp", b"cut");
+        assert!(write(&RealFs, &photo, &template(), "Spacer", ".tmp.xmp").unwrap());
+        let text = fs::read_to_string(dir.path().join("P1.JPG.xmp")).unwrap();
+        assert!(text.contains("Sesja: Spacer"));
+        assert!(!dir.path().join(".tmp.xmp").exists());
     }
 
     /// Another program writes the sidecar just before the rename.

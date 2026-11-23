@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::fs::{File, FileTimes};
 use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -737,7 +738,7 @@ fn a_photo_gets_a_sidecar_with_its_session_and_a_video_none() {
 }
 
 #[test]
-fn a_sidecar_that_cannot_be_written_is_a_warning_and_the_copy_stays() {
+fn a_sidecar_that_cannot_be_written_leaves_the_file_to_a_resume() {
     struct NoSidecar;
     impl Fs for NoSidecar {
         fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -757,11 +758,158 @@ fn a_sidecar_that_cannot_be_written_is_a_warning_and_the_copy_stays() {
     });
     let mut db = database(&dir);
     let (id, outcome) = import(&NoSidecar, &mut db, &request, &AtomicBool::new(false));
-    assert_eq!((outcome.verified, outcome.warnings), (1, 1));
-    assert!(!outcome.is_clean());
+    assert_eq!((outcome.verified, outcome.pending), (0, 1));
+    assert!(outcome.interrupted && !outcome.is_clean());
     let issue = db.files(id).unwrap()[0].error.clone().unwrap();
     assert!(issue.starts_with("sidecar: "), "{issue}");
     assert_eq!(tree(&destination), ["P1.JPG"]);
+
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let resumed = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(resumed.is_clean(), "{resumed:?}");
+    assert_eq!(resumed.duplicates, 0);
+    assert_eq!(tree(&destination), ["P1.JPG", "P1.JPG.xmp"]);
+    assert_eq!(db.files(id).unwrap()[0].error, None);
+}
+
+/// Where a run is cut off, as by a crash or a power cut.
+#[derive(Clone, Copy, Debug)]
+enum Cut {
+    /// The copy has its name, its sidecar is not begun.
+    CopyNamed,
+    /// The sidecar is written under its hidden name.
+    SidecarWritten,
+    /// The sidecar has its name, the file is not noted as done.
+    SidecarNamed,
+}
+
+struct CutsOff {
+    at: Cut,
+    sidecar: PathBuf,
+}
+
+impl Fs for CutsOff {
+    fn sync_named(&self, file: &File) -> io::Result<()> {
+        assert!(!matches!(self.at, Cut::CopyNamed), "cut off");
+        file.sync_all()
+    }
+
+    fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        assert!(
+            !(matches!(self.at, Cut::SidecarWritten) && to == self.sidecar),
+            "cut off"
+        );
+        RealFs.rename_no_replace(from, to)
+    }
+
+    fn sync_folder(&self, folder: &File) -> io::Result<()> {
+        assert!(
+            !(matches!(self.at, Cut::SidecarNamed) && self.sidecar.exists()),
+            "cut off"
+        );
+        folder.sync_all()
+    }
+}
+
+/// An import of one photo with a template, cut off at `at`, compared with
+/// the card for a resume.
+fn cut_off(
+    dir: &TestDir,
+    db: &mut Database,
+    card: &Card,
+    at: Cut,
+    sidecar: &str,
+) -> (PathBuf, Comparison) {
+    let destination = dir.path().join("out");
+    let mut request = request(card, &destination, "{name}{ext}");
+    request.template = Some(Template {
+        author: "Anna".to_owned(),
+        description: "Sesja {session}".to_owned(),
+        ..Template::default()
+    });
+    let fs = CutsOff {
+        at,
+        sidecar: destination.join(sidecar),
+    };
+    let stop = AtomicBool::new(false);
+    let run = panic::catch_unwind(AssertUnwindSafe(|| import(&fs, db, &request, &stop)));
+    assert!(run.is_err(), "{at:?}: the run was not cut off");
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    assert_ne!(
+        db.files(unfinished.id).unwrap()[0].state,
+        FileState::Verified,
+        "{at:?}"
+    );
+    let comparison = compare_with_source(&RealFs, db, &unfinished, &card.root).unwrap();
+    (destination, comparison)
+}
+
+#[test]
+fn a_crash_around_the_sidecar_is_finished_by_a_resume() {
+    for at in [Cut::CopyNamed, Cut::SidecarWritten, Cut::SidecarNamed] {
+        let dir = TestDir::new();
+        let card = card(&dir, &[("P1.JPG", 1000)]);
+        let mut db = database(&dir);
+        let (destination, comparison) = cut_off(&dir, &mut db, &card, at, "P1.JPG.xmp");
+        assert_eq!(comparison.left, 1, "{at:?}");
+
+        let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+        assert_eq!(tree(&destination), ["P1.JPG", "P1.JPG.xmp"], "{at:?}");
+        assert!(outcome.is_clean(), "{at:?}: {outcome:?}");
+        assert_eq!(outcome.duplicates, 0, "{at:?}: its own copy");
+        let text = fs::read_to_string(destination.join("P1.JPG.xmp")).unwrap();
+        assert!(
+            text.contains("Anna") && text.contains("Sesja Hel"),
+            "{at:?}"
+        );
+        assert_eq!(
+            db.files(comparison.import).unwrap()[0].state,
+            FileState::Verified
+        );
+    }
+}
+
+#[test]
+fn a_resume_leaves_a_sidecar_that_appeared_after_the_crash() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let mut db = database(&dir);
+    let (destination, comparison) = cut_off(&dir, &mut db, &card, Cut::CopyNamed, "P1.JPG.xmp");
+    fs::write(destination.join("P1.JPG.xmp"), b"from Kadr").unwrap();
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(
+        fs::read(destination.join("P1.JPG.xmp")).unwrap(),
+        b"from Kadr"
+    );
+}
+
+#[test]
+fn a_crash_after_a_copy_took_another_name_finds_it_there() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let destination = dir.path().join("out");
+    let other = vec![9; 1000];
+    fs::create_dir_all(&destination).unwrap();
+    fs::write(destination.join("P1.JPG"), &other).unwrap();
+    let mut db = database(&dir);
+    let (_, comparison) = cut_off(&dir, &mut db, &card, Cut::CopyNamed, "unused");
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(outcome.duplicates, 0);
+    assert_eq!(
+        tree(&destination),
+        ["P1-1.JPG", "P1-1.JPG.xmp", "P1.JPG"],
+        "one copy, under the name it took"
+    );
+    assert_eq!(fs::read(destination.join("P1.JPG")).unwrap(), other);
 }
 
 #[test]
