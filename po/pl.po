@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 20:49+0100\n"
+"POT-Creation-Date: 2026-11-23 21:45+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -101,101 +101,104 @@ msgstr "Przeglądanie i porządkowanie zdjęć"
 msgid "Other Apps by the Author"
 msgstr "Inne programy autora"
 
-#: src/ui/import-panel.ui:18
-msgid "Date"
-msgstr "Data"
-
-#: src/ui/import-panel.ui:19
-msgid "Custom"
-msgstr "Własny"
-
-#: src/ui/import-panel.ui:36
+#: src/ui/import-panel.ui:34
 msgid "Close"
 msgstr "Zamknij"
 
-#: src/ui/import-panel.ui:46 src/ui/window.ui:239
+#: src/ui/import-panel.ui:44 src/ui/window.ui:241
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
-#: src/ui/import-panel.ui:49
+#: src/ui/import-panel.ui:47
 msgid "Folder"
 msgstr "Katalog"
 
-#: src/ui/import-panel.ui:52
+#: src/ui/import-panel.ui:50
 msgid "_Change…"
 msgstr "_Zmień…"
 
-#: src/ui/import-panel.ui:63 src/ui/import-panel.ui:74
+#: src/ui/import-panel.ui:61 src/ui/import-panel.ui:72
 msgid "Path Pattern"
 msgstr "Wzorzec ścieżki"
 
-#: src/ui/import-panel.ui:83
-msgid "Year / Date"
-msgstr "Rok / data"
+#: src/ui/import-panel.ui:81
+msgid "Date"
+msgstr "Data"
 
-#: src/ui/import-panel.ui:89
+#: src/ui/import-panel.ui:87
 msgid "Session"
 msgstr "Sesja"
 
-#: src/ui/import-panel.ui:95
+#: src/ui/import-panel.ui:93
 msgid "Counter"
 msgstr "Licznik"
 
-#: src/ui/import-panel.ui:101
-msgid "Custom…"
-msgstr "Własny…"
+#: src/ui/import-panel.ui:99
+msgid "Custom"
+msgstr "Własny"
 
-#: src/ui/import-panel.ui:112
+#: src/ui/import-panel.ui:110
 msgid "Pattern"
 msgstr "Wzorzec"
 
-#: src/ui/import-panel.ui:121
+#: src/ui/import-panel.ui:119
 msgid "Preview"
 msgstr "Podgląd"
 
-#: src/ui/import-panel.ui:144
+#: src/ui/import-panel.ui:142
 msgid "Session Names"
 msgstr "Nazwy sesji"
 
-#: src/ui/import-panel.ui:149
+#: src/ui/import-panel.ui:147
 msgid "Every copy is verified with a checksum."
 msgstr "Każda kopia jest weryfikowana sumą kontrolną."
 
-#: src/ui/import-panel.ui:179
+#: src/ui/import-panel.ui:177
 msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
-#: src/ui/import-panel.ui:190
+#: src/ui/import-panel.ui:188
 msgid "_Cancel"
 msgstr "_Anuluj"
 
+#. Translators: the empty field of a session name, when the
+#. pattern of the path has {session}.
+#: src/ui/import_panel.rs:248
+msgid "Name (required by this pattern)"
+msgstr "Nazwa (wymagana przez ten wzorzec)"
+
+#. Translators: the empty field of a session name.
+#: src/ui/import_panel.rs:251
+msgid "Name (optional)"
+msgstr "Nazwa (opcjonalnie)"
+
 #. Translators: a link under the pattern of a path.
-#: src/ui/import_panel.rs:281
+#: src/ui/import_panel.rs:322
 msgid "list of tokens"
 msgstr "lista tokenów"
 
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:318
+#: src/ui/import_panel.rs:388
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:322
+#: src/ui/import_panel.rs:392
 msgid "Videos"
 msgstr "Filmy"
 
 #. Translators: under the pattern of a path; {path} is an example of
 #. the path it gives.
-#: src/ui/import_panel.rs:344
+#: src/ui/import_panel.rs:411
 #, rust-format
 msgid "Preview: {path}"
 msgstr "Podgląd: {path}"
 
 #. Translators: the title of the import panel, a noun phrase (in Polish
 #. “Import 141 plików”).
-#: src/ui/import_panel.rs:352
+#: src/ui/import_panel.rs:419
 #, rust-format
 msgid "Import of {n} File"
 msgid_plural "Import of {n} Files"
@@ -204,142 +207,139 @@ msgstr[1] "Import {n} plików"
 msgstr[2] "Import {n} plików"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/import_panel.rs:376
+#: src/ui/import_panel.rs:437
 #, rust-format
 msgid "{free} free, enough"
 msgstr "{free} wolne, wystarczy"
 
 #. Translators: the free space on the disk of the destination
 #. folder, and the space the import needs with a margin.
-#: src/ui/import_panel.rs:380
+#: src/ui/import_panel.rs:441
 #, rust-format
 msgid "{free} free, {needed} needed"
 msgstr "{free} wolne, potrzeba {needed}"
 
-#. Translators: the time an import is expected to take, at the
-#. speed of a typical card reader.
-#: src/ui/import_panel.rs:393
-#, rust-format
-msgid "Under a minute at {speed}"
-msgstr "Poniżej minuty przy {speed}"
+#. Translators: how long an import takes, after “Estimated time:”.
+#: src/ui/import_panel.rs:454
+msgid "under a minute"
+msgstr "poniżej minuty"
 
 #. Translators: how long an import takes, in minutes.
-#: src/ui/import_panel.rs:398
+#: src/ui/import_panel.rs:459
 #, rust-format
 msgid "{minutes} min"
 msgstr "{minutes} min"
 
 #. Translators: how long an import takes, in hours and minutes.
-#: src/ui/import_panel.rs:401
+#: src/ui/import_panel.rs:462
 #, rust-format
 msgid "{hours} h {minutes} min"
 msgstr "{hours} h {minutes} min"
 
-#. Translators: the time an import is expected to take, at the speed of
-#. a typical card reader.
-#: src/ui/import_panel.rs:407
+#. Translators: in the bar of the import panel.
+#: src/ui/import_panel.rs:468
 #, rust-format
-msgid "About {time} at {speed}"
-msgstr "Ok. {time} przy {speed}"
+msgid "Estimated time: {time}"
+msgstr "Szacowany czas: {time}"
 
-#: src/ui/import_panel.rs:415
+#: src/ui/import_panel.rs:474
 msgid "Enter a pattern"
 msgstr "Należy wpisać wzorzec"
 
 #. Translators: {token} is what was typed between the braces.
-#: src/ui/import_panel.rs:418
+#: src/ui/import_panel.rs:477
 #, rust-format
 msgid "There is no token {token}"
 msgstr "Nie ma tokenu {token}"
 
-#: src/ui/import_panel.rs:420
+#: src/ui/import_panel.rs:479
 msgid "A “{” has no closing “}”"
 msgstr "Brak zamykającego „}” po „{”"
 
-#: src/ui/import_panel.rs:421
+#: src/ui/import_panel.rs:480
 msgid "A “}” has no opening “{”"
 msgstr "Brak otwierającego „{” przed „}”"
 
-#: src/ui/import_panel.rs:423
+#: src/ui/import_panel.rs:482
 msgid "The path must stay inside the destination folder"
 msgstr "Ścieżka musi pozostać w katalogu docelowym"
 
-#: src/ui/import_panel.rs:425
+#: src/ui/import_panel.rs:484
 msgid "The pattern must end with a file name"
 msgstr "Wzorzec musi kończyć się nazwą pliku"
 
 #. Translators: {ext} is a token of the pattern, keep it as it is.
-#: src/ui/import_panel.rs:427
+#: src/ui/import_panel.rs:486
 #, rust-format
 msgid "The file name must have {ext}"
 msgstr "Nazwa pliku musi zawierać {ext}"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:436
+#: src/ui/import_panel.rs:495
 msgid "year"
 msgstr "rok"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:438
+#: src/ui/import_panel.rs:497
 msgid "year, two digits"
 msgstr "rok, dwie cyfry"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:440
+#: src/ui/import_panel.rs:499
 msgid "month"
 msgstr "miesiąc"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:442
+#: src/ui/import_panel.rs:501
 msgid "day"
 msgstr "dzień"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:444
+#: src/ui/import_panel.rs:503
 msgid "hour"
 msgstr "godzina"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:446
+#: src/ui/import_panel.rs:505
 msgid "minute"
 msgstr "minuta"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:448
+#: src/ui/import_panel.rs:507
 msgid "second"
 msgstr "sekunda"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:450
+#: src/ui/import_panel.rs:509
 msgid "date, as 2026-10-25"
 msgstr "data, np. 2026-10-25"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:452
+#: src/ui/import_panel.rs:511
 msgid "name of the session"
 msgstr "nazwa sesji"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:454
+#: src/ui/import_panel.rs:513
 msgid "camera model"
 msgstr "model aparatu"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:456
+#: src/ui/import_panel.rs:515
 msgid "original name, without the extension"
 msgstr "oryginalna nazwa bez rozszerzenia"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:458
+#: src/ui/import_panel.rs:517
 msgid "original extension"
 msgstr "oryginalne rozszerzenie"
 
-#: src/ui/import_panel.rs:462
+#: src/ui/import_panel.rs:521
 msgid "counter that continues between imports"
 msgstr "licznik ciągły między importami"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/import_panel.rs:465
+#: src/ui/import_panel.rs:524
 msgid "Photos or Videos"
 msgstr "Zdjęcia albo Filmy"
 
@@ -436,12 +436,12 @@ msgstr "Czas z daty pliku — brak daty w metadanych"
 
 #. Translators: the button that opens the import panel, in a narrow
 #. window.
-#: src/ui/window/bar.rs:95
+#: src/ui/window/bar.rs:103
 msgid "Import…"
 msgstr "Importuj…"
 
 #. Translators: the button that opens the import panel.
-#: src/ui/window/bar.rs:99
+#: src/ui/window/bar.rs:107
 #, rust-format
 msgid "Import {n} File"
 msgid_plural "Import {n} Files"
@@ -449,7 +449,15 @@ msgstr[0] "Importuj {n} plik"
 msgstr[1] "Importuj {n} pliki"
 msgstr[2] "Importuj {n} plików"
 
-#: src/ui/window/bar.rs:106
+#: src/ui/window/bar.rs:113
+#, rust-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] "{n} plik"
+msgstr[1] "{n} pliki"
+msgstr[2] "{n} plików"
+
+#: src/ui/window/bar.rs:121
 #, rust-format
 msgid "{n} file selected"
 msgid_plural "{n} files selected"
@@ -459,7 +467,7 @@ msgstr[2] "Zaznaczono {n} plików"
 
 #. Translators: the free space on the disk of the destination
 #. folder, in the bar under the photos.
-#: src/ui/window/bar.rs:113
+#: src/ui/window/bar.rs:128
 #, rust-format
 msgid "{free} free on disk"
 msgstr "na dysku {free} wolne"
@@ -605,11 +613,11 @@ msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
 #. / The tokens of a pattern, with what each stands for.
-#: src/ui/window/import.rs:125
+#: src/ui/window/import.rs:168
 msgid "Path Tokens"
 msgstr "Tokeny ścieżki"
 
-#: src/ui/window/import.rs:128
+#: src/ui/window/import.rs:171
 msgid "_Close"
 msgstr "_Zamknij"
 
@@ -713,67 +721,67 @@ msgstr "Zaznacz _wszystko"
 msgid "Select _None"
 msgstr "_Odznacz wszystko"
 
-#: src/ui/window.ui:96
+#: src/ui/window.ui:98
 msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
-#: src/ui/window.ui:106
+#: src/ui/window.ui:108
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:157
+#: src/ui/window.ui:159
 msgid "Select All"
 msgstr "Zaznacz wszystko"
 
-#: src/ui/window.ui:167
+#: src/ui/window.ui:169
 msgid "Select None"
 msgstr "Odznacz wszystko"
 
-#: src/ui/window.ui:181 src/ui/window.ui:190
+#: src/ui/window.ui:183 src/ui/window.ui:192
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:208
+#: src/ui/window.ui:210
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:221
+#: src/ui/window.ui:223
 msgid "Cards and Cameras"
 msgstr "Karty i aparaty"
 
-#: src/ui/window.ui:224
+#: src/ui/window.ui:226
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:233
+#: src/ui/window.ui:235
 msgid "Folders"
 msgstr "Katalogi"
 
-#: src/ui/window.ui:269
+#: src/ui/window.ui:271
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę z aparatu"
 
-#: src/ui/window.ui:270
+#: src/ui/window.ui:272
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:273
+#: src/ui/window.ui:275
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
-#: src/ui/window.ui:341
+#: src/ui/window.ui:343
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
-#: src/ui/window.ui:365
+#: src/ui/window.ui:367
 msgid "Rename"
 msgstr "Zmień nazwy"
 
-#: src/ui/window.ui:370
+#: src/ui/window.ui:372
 msgid "Rename Files"
 msgstr "Zmiana nazw plików"
 
-#: src/ui/window.ui:371
+#: src/ui/window.ui:373
 msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
@@ -781,14 +789,14 @@ msgstr ""
 "Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
-#: src/ui/window.ui:379
+#: src/ui/window.ui:381
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:384
+#: src/ui/window.ui:386
 msgid "No Imports Yet"
 msgstr "Brak importów"
 
-#: src/ui/window.ui:385
+#: src/ui/window.ui:387
 msgid "Imports and renamed files will appear here."
 msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

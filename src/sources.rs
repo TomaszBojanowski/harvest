@@ -61,6 +61,15 @@ impl Source {
         }
     }
 
+    /// The UUID of the volume of a card; a folder has none.
+    pub fn uuid(&self) -> Option<String> {
+        let mount = self.mount()?;
+        mount
+            .uuid()
+            .or_else(|| mount.volume().and_then(|v| v.uuid()))
+            .map(|uuid| uuid.to_string())
+    }
+
     pub fn mount(&self) -> Option<&gio::Mount> {
         match &self.kind {
             SourceKind::Card(mount) => Some(mount),

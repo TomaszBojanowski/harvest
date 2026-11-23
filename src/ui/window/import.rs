@@ -12,6 +12,7 @@ use gtk::glib;
 
 use super::HarvestWindow;
 use super::shot_list::session_label;
+use crate::db::{self, Database};
 use crate::sources;
 use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts, tokens_markup};
 
@@ -117,7 +118,49 @@ impl HarvestWindow {
             folder: sources::display_path(&self.destination(), &glib::home_dir()),
             sessions,
             sample,
+            speed: self.earlier_speed(),
         })
+    }
+
+    /// How fast earlier imports of the source shown went.
+    fn earlier_speed(&self) -> Option<u64> {
+        let uuid = self.shown_source_uuid();
+        self.with_database(|database| database.recent_speed(uuid.as_deref()))
+            .and_then(|speed| {
+                speed
+                    .inspect_err(|e| {
+                        glib::g_warning!("harvest", "cannot read earlier imports: {e}");
+                    })
+                    .ok()
+                    .flatten()
+            })
+    }
+
+    /// The UUID of the card shown.
+    fn shown_source_uuid(&self) -> Option<String> {
+        let imp = self.imp();
+        let current = imp.current.borrow();
+        imp.sources
+            .borrow()
+            .iter()
+            .find(|e| Some(&e.item) == current.as_ref())
+            .and_then(|e| e.source.uuid())
+    }
+
+    /// Runs `f` on the database of the window, opened at first use.
+    pub(super) fn with_database<T>(&self, f: impl FnOnce(&mut Database) -> T) -> Option<T> {
+        let imp = self.imp();
+        let mut slot = imp.database.borrow_mut();
+        if slot.is_none() {
+            match Database::open(&db::default_path()) {
+                Ok(database) => *slot = Some(database),
+                Err(e) => {
+                    glib::g_warning!("harvest", "cannot open the database: {e}");
+                    return None;
+                }
+            }
+        }
+        slot.as_mut().map(f)
     }
 
     /// The tokens of a pattern, with what each stands for.

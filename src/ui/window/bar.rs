@@ -51,10 +51,14 @@ impl HarvestWindow {
             return;
         };
         let (files, size) = selected_files(list.shots(), &list.selection());
-        imp.selection_label
-            .set_label(&bar_text(files, size, imp.destination_free.get()));
-        imp.import_button
-            .set_label(&import_text(files, imp.selection_menu_button.is_visible()));
+        let narrow = imp.selection_menu_button.is_visible();
+        let free = imp.destination_free.get();
+        imp.selection_label.set_label(&if narrow {
+            narrow_bar_text(files, size)
+        } else {
+            bar_text(files, size, free)
+        });
+        imp.import_button.set_label(&import_text(files, narrow));
         self.action_set_enabled("win.import", files > 0);
         if self.import_is_open() {
             self.update_import();
@@ -73,7 +77,11 @@ impl HarvestWindow {
     pub(super) fn expected_bar_label(&self) -> Option<String> {
         let list = self.shown_list()?;
         let (files, size) = selected_files(list.shots(), &list.selection());
-        Some(bar_text(files, size, self.imp().destination_free.get()))
+        Some(if self.imp().selection_menu_button.is_visible() {
+            narrow_bar_text(files, size)
+        } else {
+            bar_text(files, size, self.imp().destination_free.get())
+        })
     }
 }
 
@@ -97,6 +105,13 @@ fn import_text(files: usize, narrow: bool) -> String {
     let count = u32::try_from(files).unwrap_or(u32::MAX);
     // Translators: the button that opens the import panel.
     ngettext("Import {n} File", "Import {n} Files", count).replace("{n}", &files.to_string())
+}
+
+/// “141 files · 16.1 GB”, on one line of a narrow window.
+fn narrow_bar_text(files: usize, size: u64) -> String {
+    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    let files = ngettext("{n} file", "{n} files", count).replace("{n}", &files.to_string());
+    format!("{files} · {}", glib::format_size(size))
 }
 
 /// “141 files selected · 16.1 GB · 718 GB free on disk”.
@@ -155,6 +170,8 @@ mod tests {
             "3 files selected · 3.5\u{a0}MB · 718.0\u{a0}GB free on disk"
         );
         assert_eq!(bar_text(1, 0, None), "1 file selected · 0 bytes");
+        assert_eq!(narrow_bar_text(5, 17_800), "5 files · 17.8\u{a0}kB");
+        assert_eq!(narrow_bar_text(1, 0), "1 file · 0 bytes");
         assert_eq!(import_text(3, false), "Import 3 Files");
         assert_eq!(import_text(1, false), "Import 1 File");
         assert_eq!(import_text(3, true), "Import…");

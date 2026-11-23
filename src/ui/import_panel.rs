@@ -21,9 +21,9 @@ use crate::scan::{Kind, MediaFile};
 /// The name of the toggle for a pattern that is not a preset.
 const CUSTOM: &str = "custom";
 
-/// The speed the time of an import is estimated at, of a card in a UHS-I
-/// reader.
-const ESTIMATED_SPEED: u64 = 95_000_000;
+/// The speed an import is estimated at, in bytes a second, until earlier
+/// imports say better: a card in a slow reader. It is never shown.
+const ASSUMED_SPEED: u64 = 40_000_000;
 
 /// The number `{counter}` shows in the preview.
 const PREVIEW_COUNTER: u64 = 1;
@@ -50,6 +50,16 @@ pub struct Facts {
     pub sessions: Vec<SessionFacts>,
     /// The first selected file and the key of its session.
     pub sample: Option<(MediaFile, String)>,
+    /// How fast earlier imports went, in bytes a second.
+    pub speed: Option<u64>,
+}
+
+/// The row of a session: its day and hours, and a field for its name.
+#[derive(Clone, Debug)]
+pub struct SessionRow {
+    pub key: String,
+    pub row: adw::PreferencesRow,
+    pub entry: gtk::Entry,
 }
 
 mod imp {
@@ -81,7 +91,7 @@ mod imp {
         /// The pattern in the field, when it is valid.
         pub pattern: RefCell<Option<Pattern>>,
         /// The rows of the sessions, with their keys.
-        pub session_rows: RefCell<Vec<(String, adw::EntryRow)>>,
+        pub session_rows: RefCell<Vec<SessionRow>>,
         /// The names given to sessions, by their keys.
         pub session_names: RefCell<HashMap<String, String>>,
         /// The field and the toggles are being set from each other.
@@ -173,7 +183,7 @@ impl ImportPanel {
             .set_subtitle(glib::format_size(facts.size).as_ref());
         imp.folder_row
             .set_subtitle(&folder_text(&facts.folder, facts.free, facts.size));
-        let estimate = estimate_text(facts.size);
+        let estimate = estimate_text(facts.size, facts.speed);
         imp.estimate_label.set_label(&estimate);
         imp.estimate_note.set_label(&estimate);
         self.show_sessions(&facts.sessions);
@@ -190,37 +200,59 @@ impl ImportPanel {
                 && rows
                     .iter()
                     .zip(sessions)
-                    .all(|((key, row), s)| *key == s.key && row.title() == s.title)
+                    .all(|(r, s)| r.key == s.key && r.row.title() == s.title)
         };
         if same {
             return;
         }
-        for (_, row) in imp.session_rows.take() {
-            imp.sessions_group.remove(&row);
+        for row in imp.session_rows.take() {
+            imp.sessions_group.remove(&row.row);
         }
         let mut rows = Vec::with_capacity(sessions.len());
         for session in sessions {
-            let row = adw::EntryRow::builder().title(&session.title).build();
+            let row = session_row(session);
             if let Some(name) = imp.session_names.borrow().get(&session.key) {
-                row.set_text(name);
+                row.entry.set_text(name);
             }
             let key = session.key.clone();
-            row.connect_changed(glib::clone!(
+            row.entry.connect_changed(glib::clone!(
                 #[weak(rename_to = panel)]
                 self,
-                move |row| {
+                move |entry| {
                     panel
                         .imp()
                         .session_names
                         .borrow_mut()
-                        .insert(key.clone(), row.text().to_string());
+                        .insert(key.clone(), entry.text().to_string());
                     panel.update_preview();
                 }
             ));
-            imp.sessions_group.add(&row);
-            rows.push((session.key.clone(), row));
+            imp.sessions_group.add(&row.row);
+            rows.push(row);
         }
         imp.session_rows.replace(rows);
+        self.update_name_hints();
+    }
+
+    /// A name is optional unless the pattern needs it (PLAN.md 4.3).
+    fn update_name_hints(&self) {
+        let imp = self.imp();
+        let needed = imp
+            .pattern
+            .borrow()
+            .as_ref()
+            .is_some_and(Pattern::uses_session);
+        let hint = if needed {
+            // Translators: the empty field of a session name, when the
+            // pattern of the path has {session}.
+            gettext("Name (required by this pattern)")
+        } else {
+            // Translators: the empty field of a session name.
+            gettext("Name (optional)")
+        };
+        for row in imp.session_rows.borrow().iter() {
+            row.entry.set_placeholder_text(Some(&hint));
+        }
     }
 
     fn pattern_changed(&self) {
@@ -242,6 +274,7 @@ impl ImportPanel {
         imp.syncing.set(true);
         imp.presets.set_active_name(Some(preset_of(&text)));
         imp.syncing.set(false);
+        self.update_name_hints();
         self.update_preview();
     }
 
@@ -286,7 +319,9 @@ impl ImportPanel {
             }
         };
         // Translators: a link under the pattern of a path.
-        let link = glib::markup_escape_text(&gettext("list of tokens"));
+        let link = gettext("list of tokens").replace(' ', "\u{a0}");
+        // With no-break spaces it goes to a new line as a whole.
+        let link = glib::markup_escape_text(&link);
         imp.preview_label
             .set_markup(&format!("{text} · <a href=\"tokens\">{link}</a>"));
     }
@@ -301,6 +336,38 @@ impl ImportPanel {
     #[cfg(debug_assertions)]
     pub fn pattern_is_valid(&self) -> bool {
         self.imp().pattern.borrow().is_some() && !self.imp().pattern_row.has_css_class("error")
+    }
+}
+
+/// A row with the day and hours of `session` above an empty field. The
+/// field is named after them for a screen reader.
+fn session_row(session: &SessionFacts) -> SessionRow {
+    let title = gtk::Label::builder()
+        .label(&session.title)
+        .xalign(0.0)
+        .wrap(true)
+        .build();
+    let entry = gtk::Entry::builder().hexpand(true).build();
+    entry.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .margin_top(9)
+        .margin_bottom(9)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    content.append(&title);
+    content.append(&entry);
+    let row = adw::PreferencesRow::builder()
+        .title(&session.title)
+        .activatable(false)
+        .child(&content)
+        .build();
+    SessionRow {
+        key: session.key.clone(),
+        row,
+        entry,
     }
 }
 
@@ -377,30 +444,28 @@ fn space_text(free: u64, size: u64) -> String {
     }
 }
 
-/// “About 3 min at 95 MB/s”.
-fn estimate_text(size: u64) -> String {
-    let speed = format!("{} MB/s", ESTIMATED_SPEED / 1_000_000);
-    let seconds = size.div_ceil(ESTIMATED_SPEED);
-    if seconds < 60 {
-        // Translators: the time an import is expected to take, at the
-        // speed of a typical card reader.
-        return gettext("Under a minute at {speed}").replace("{speed}", &speed);
-    }
-    let minutes = seconds.div_ceil(60);
-    let time = if minutes < 60 {
-        // Translators: how long an import takes, in minutes.
-        gettext("{minutes} min").replace("{minutes}", &minutes.to_string())
+/// “Estimated time: 3 min”, at the speed of earlier imports or, without
+/// them, at a cautious one.
+fn estimate_text(size: u64, speed: Option<u64>) -> String {
+    let speed = speed.filter(|s| *s > 0).unwrap_or(ASSUMED_SPEED);
+    let seconds = size.div_ceil(speed);
+    let time = if seconds < 60 {
+        // Translators: how long an import takes, after “Estimated time:”.
+        gettext("under a minute")
     } else {
-        // Translators: how long an import takes, in hours and minutes.
-        gettext("{hours} h {minutes} min")
-            .replace("{hours}", &(minutes / 60).to_string())
-            .replace("{minutes}", &(minutes % 60).to_string())
+        let minutes = seconds.div_ceil(60);
+        if minutes < 60 {
+            // Translators: how long an import takes, in minutes.
+            gettext("{minutes} min").replace("{minutes}", &minutes.to_string())
+        } else {
+            // Translators: how long an import takes, in hours and minutes.
+            gettext("{hours} h {minutes} min")
+                .replace("{hours}", &(minutes / 60).to_string())
+                .replace("{minutes}", &(minutes % 60).to_string())
+        }
     };
-    // Translators: the time an import is expected to take, at the speed of
-    // a typical card reader.
-    gettext("About {time} at {speed}")
-        .replace("{time}", &time)
-        .replace("{speed}", &speed)
+    // Translators: in the bar of the import panel.
+    gettext("Estimated time: {time}").replace("{time}", &time)
 }
 
 /// What is wrong with a pattern.
@@ -520,11 +585,24 @@ mod tests {
 
     #[test]
     fn the_estimate_reads_in_minutes_and_hours() {
-        assert_eq!(estimate_text(1_000), "Under a minute at 95 MB/s");
-        assert_eq!(estimate_text(16_100_000_000), "About 3 min at 95 MB/s");
+        let measured = Some(95_000_000);
         assert_eq!(
-            estimate_text(950_000_000_000),
-            "About 2 h 47 min at 95 MB/s"
+            estimate_text(1_000, measured),
+            "Estimated time: under a minute"
+        );
+        assert_eq!(
+            estimate_text(16_100_000_000, measured),
+            "Estimated time: 3 min"
+        );
+        assert_eq!(
+            estimate_text(950_000_000_000, measured),
+            "Estimated time: 2 h 47 min"
+        );
+        // Without earlier imports: a cautious 40 MB/s.
+        assert_eq!(estimate_text(16_100_000_000, None), "Estimated time: 7 min");
+        assert_eq!(
+            estimate_text(16_100_000_000, Some(0)),
+            "Estimated time: 7 min"
         );
     }
 

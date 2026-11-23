@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
+use std::time::Instant;
 
 use crate::copy::{self, CopyError, Fs, Part, Source};
 use crate::db::{Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport};
@@ -540,7 +541,9 @@ pub fn run<F: Fs>(
     chunk: usize,
     stop: &AtomicBool,
 ) -> Result<Outcome, DbError> {
+    let started = Instant::now();
     let records = database.files(import)?;
+    let whole_import = records.iter().all(|r| r.state == FileState::Pending);
     let mut reserved = Reserved::default();
     for record in &records {
         reserved.add(Path::new(&record.target_path));
@@ -643,6 +646,12 @@ pub fn run<F: Fs>(
         ImportState::Finished
     };
     database.set_import_state(import, state, unix_now())?;
+    // Only a run from start to end says how fast a card is.
+    if whole_import && state == ImportState::Finished {
+        let bytes = items.iter().map(|i| i.record.size).sum();
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        database.set_speed(import, bytes, ms.max(1))?;
+    }
     Ok(Outcome {
         interrupted: outcome.pending > 0,
         ..outcome

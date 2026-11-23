@@ -99,8 +99,6 @@ enum Target {
     Preset,
     /// The field of the pattern.
     PatternEntry,
-    /// The field of the name of a session.
-    SessionEntry,
     /// “Start Import”.
     StartImport,
 }
@@ -538,6 +536,24 @@ impl Tour {
             "\"Start Import\" waits for the copying engine",
         );
 
+        let presets = inner.presets.toggles();
+        let labels: Vec<String> = (0..presets.n_items())
+            .filter_map(|i| presets.item(i).and_downcast::<adw::Toggle>())
+            .filter_map(|t| t.label().map(|l| l.to_string()))
+            .collect();
+        self.check(
+            labels == ["Date", "Session", "Counter", "Custom"]
+                || labels == ["Data", "Sesja", "Licznik", "Własny"],
+            &format!("the presets have the same names at every width: {labels:?}"),
+        );
+        if narrow {
+            let bar = &self.imp().selection_label;
+            self.check(
+                !bar.wraps() && bar.label().matches(" · ").count() == 1,
+                &format!("a narrow bar has one line, files and size: {}", bar.label()),
+            );
+        }
+
         let first = "P1000003.MP4";
         let previews = [
             ("session", "2026/2026-10-25/P1000003.MP4".to_owned()),
@@ -553,7 +569,7 @@ impl Tour {
             );
         }
         inner.presets.set_active_name(Some("session"));
-        let name_row = inner.session_rows.borrow().first().map(|(_, r)| r.clone());
+        let name_row = inner.session_rows.borrow().first().map(|r| r.entry.clone());
         if let Some(row) = &name_row {
             row.set_text("Hel: plaża");
             let text = panel.preview_text();
@@ -1068,11 +1084,8 @@ impl Tour {
         let panel = self.window.import_panel();
         if let Some(row) = widget.downcast_ref::<adw::EntryRow>() {
             return row.is_ancestor(panel).then(|| {
-                if *row == *panel.imp().pattern_row {
-                    Target::PatternEntry
-                } else {
-                    Target::SessionEntry
-                }
+                debug_assert!(*row == *panel.imp().pattern_row);
+                Target::PatternEntry
             });
         }
         if widget.is_ancestor(&*panel.imp().presets) {
@@ -1167,7 +1180,6 @@ impl Tour {
                 Target::ChangeDestination,
                 Target::Preset,
                 Target::PatternEntry,
-                Target::SessionEntry,
                 Target::StartImport,
             ]);
         }

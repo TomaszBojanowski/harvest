@@ -66,6 +66,8 @@
         <setter object="view_switcher" property="visible">False</setter>
         <setter object="switcher_bar" property="reveal">True</setter>
         <setter object="selection_buttons" property="visible">False</setter>
+        <setter object="selection_label" property="wrap">False</setter>
+        <setter object="selection_label" property="ellipsize">end</setter>
         <setter object="selection_menu_button" property="visible">True</setter>
       </object>
     </child>

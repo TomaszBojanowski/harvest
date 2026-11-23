@@ -678,6 +678,27 @@ impl Fs for BadSource {
 }
 
 #[test]
+fn only_a_whole_import_notes_its_speed() {
+    let dir = TestDir::new();
+    let names: Vec<(String, usize)> = (0..8).map(|i| (format!("P{i}.JPG"), 200_000)).collect();
+    let files: Vec<(&str, usize)> = names.iter().map(|(n, s)| (n.as_str(), *s)).collect();
+    let card = card(&dir, &files);
+    let whole = request(&card, &dir.path().join("whole"), "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, _) = import(&RealFs, &mut db, &whole, &AtomicBool::new(false));
+    assert_eq!(
+        db.import_speed(id).unwrap().map(|(bytes, _)| bytes),
+        Some(1_600_000)
+    );
+    // Stopped half way.
+    let stopped = request(&card, &dir.path().join("stopped"), "{name}{ext}");
+    let stop = AtomicBool::new(false);
+    let (id, outcome) = import(&StopsAfterFirst(&stop), &mut db, &stopped, &stop);
+    assert!(outcome.interrupted, "{outcome:?}");
+    assert_eq!(db.import_speed(id).unwrap(), None);
+}
+
+#[test]
 fn a_card_pulled_half_way_leaves_the_rest_to_resume() {
     let dir = TestDir::new();
     let card = card(&dir, &PAIR_AND_MORE);

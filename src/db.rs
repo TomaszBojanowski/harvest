@@ -9,21 +9,16 @@
 //! version of the program is left alone. Commits are synchronous: a state
 //! or a reserved number that was committed survives a power cut.
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the import job and its window use it")
-)]
-
 use std::fmt;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 2] = [
+const MIGRATIONS: [&str; 3] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -64,7 +59,15 @@ const MIGRATIONS: [&str; 2] = [
         next INTEGER NOT NULL CHECK (next >= 1)
     );
     INSERT INTO counter (id, next) VALUES (1, 1);",
+    "ALTER TABLE imports ADD COLUMN read_bytes INTEGER;
+    ALTER TABLE imports ADD COLUMN read_ms INTEGER;",
 ];
+
+/// An import counts for the speed of the next ones from this size up.
+const SPEED_MIN_BYTES: i64 = 1_000_000_000;
+
+/// How many of the latest imports the speed is the median of.
+const SPEED_IMPORTS: i64 = 5;
 
 /// How long a writer waits for another one.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -346,6 +349,65 @@ impl Database {
         Ok(())
     }
 
+    /// Notes how long an import that ran from start to end without a break
+    /// took to read its `bytes`.
+    pub fn set_speed(&self, import: i64, bytes: u64, ms: u64) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE imports SET read_bytes = ?2, read_ms = ?3 WHERE id = ?1",
+            params![import, stored(bytes)?, stored(ms)?],
+        )?;
+        Ok(())
+    }
+
+    /// What [`Database::set_speed`] noted for `import`.
+    #[cfg(test)]
+    pub fn import_speed(&self, import: i64) -> Result<Option<(u64, u64)>, DbError> {
+        let row: (Option<i64>, Option<i64>) = self.connection.query_row(
+            "SELECT read_bytes, read_ms FROM imports WHERE id = ?1",
+            [import],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok(row
+            .0
+            .zip(row.1)
+            .map(|(b, m)| (b.cast_unsigned(), m.cast_unsigned())))
+    }
+
+    /// The median speed, in bytes a second, of the latest finished imports
+    /// of at least 1 GB that had no break: those from the card `uuid` when
+    /// there are any, otherwise from any source.
+    pub fn recent_speed(&self, uuid: Option<&str>) -> Result<Option<u64>, DbError> {
+        let of_card = match uuid {
+            Some(uuid) => self.speeds(
+                "AND source_uuid = ?3",
+                params![SPEED_MIN_BYTES, SPEED_IMPORTS, uuid],
+            )?,
+            None => Vec::new(),
+        };
+        let mut speeds = if of_card.is_empty() {
+            self.speeds("", params![SPEED_MIN_BYTES, SPEED_IMPORTS])?
+        } else {
+            of_card
+        };
+        speeds.sort_unstable();
+        Ok(median(&speeds))
+    }
+
+    fn speeds(&self, filter: &str, values: impl rusqlite::Params) -> Result<Vec<u64>, DbError> {
+        let sql = format!(
+            "SELECT read_bytes, read_ms FROM imports
+             WHERE state = 'finished' AND read_ms > 0 AND read_bytes >= ?1 {filter}
+             ORDER BY id DESC LIMIT ?2"
+        );
+        let mut query = self.connection.prepare(&sql)?;
+        let rows = query.query_map(values, |row| {
+            let bytes: i64 = row.get(0)?;
+            let ms: i64 = row.get(1)?;
+            Ok(bytes.cast_unsigned().saturating_mul(1000) / ms.cast_unsigned())
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// The `.part` of a pending file is written and synced.
     pub fn mark_copied(&self, file: i64, sha1: &str) -> Result<(), DbError> {
         self.change(
@@ -392,6 +454,23 @@ impl Database {
             _ => Ok(()),
         }
     }
+}
+
+/// The middle of sorted `values`, the mean of the two for an even count.
+fn median(values: &[u64]) -> Option<u64> {
+    let middle = values.len() / 2;
+    match values.len() {
+        0 => None,
+        n if n % 2 == 1 => Some(values[middle]),
+        _ => Some(values[middle - 1] / 2 + values[middle] / 2),
+    }
+}
+
+/// Where the database of this build is: a development build has its own.
+pub fn default_path() -> PathBuf {
+    gtk::glib::user_data_dir()
+        .join(crate::config::APP_ID)
+        .join("harvest.sqlite3")
 }
 
 /// `n` as SQLite keeps it.
@@ -516,7 +595,7 @@ mod tests {
                 .unwrap();
         }
         let database = Database::open(&path).unwrap();
-        assert_eq!(user_version(&database.connection), 2);
+        assert_eq!(user_version(&database.connection), MIGRATIONS.len() as i64);
         assert_eq!(
             database.import_state(7).unwrap(),
             Some(ImportState::Finished)
@@ -640,6 +719,57 @@ mod tests {
             .collect();
         all.sort_unstable();
         assert_eq!(all, (0..40).map(|n| 1 + n * 2).collect::<Vec<u64>>());
+    }
+
+    /// A finished import of `gb` GB at `speed` MB/s.
+    fn finished(database: &mut Database, uuid: &str, gb: u64, speed: u64) {
+        let mut new = import();
+        new.source_uuid = Some(uuid.to_owned());
+        let id = database
+            .plan_import(&new, 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        database
+            .set_import_state(id, ImportState::Finished, 2)
+            .unwrap();
+        let bytes = gb * 1_000_000_000;
+        database
+            .set_speed(id, bytes, (bytes / (speed * 1000)).max(1))
+            .unwrap();
+    }
+
+    #[test]
+    fn the_speed_is_the_median_of_the_latest_imports_of_the_card() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        assert_eq!(database.recent_speed(Some("A")).unwrap(), None);
+        // An old one, out of the latest five of its card.
+        finished(&mut database, "A", 2, 500);
+        for speed in [40, 100, 50, 25, 200] {
+            finished(&mut database, "A", 2, speed);
+        }
+        assert_eq!(database.recent_speed(Some("A")).unwrap(), Some(50_000_000));
+        // Too small to count.
+        finished(&mut database, "B", 0, 1);
+        // A card without imports of its own takes those of any card.
+        assert_eq!(database.recent_speed(Some("C")).unwrap(), Some(50_000_000));
+        assert_eq!(database.recent_speed(None).unwrap(), Some(50_000_000));
+        finished(&mut database, "C", 6, 100);
+        finished(&mut database, "C", 6, 120);
+        assert_eq!(database.recent_speed(Some("C")).unwrap(), Some(110_000_000));
+    }
+
+    #[test]
+    fn an_import_with_a_break_does_not_count_for_the_speed() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        // No time noted, as for an import that was interrupted.
+        let id = database
+            .plan_import(&import(), 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        database
+            .set_import_state(id, ImportState::Finished, 2)
+            .unwrap();
+        assert_eq!(database.recent_speed(None).unwrap(), None);
     }
 
     #[test]

@@ -78,6 +78,8 @@ mod imp {
         #[template_child]
         pub selection_menu_button: TemplateChild<gtk::MenuButton>,
         pub import_panel: OnceCell<ImportPanel>,
+        /// The database, for what the window reads: open at first use.
+        pub database: RefCell<Option<crate::db::Database>>,
         pub settings: OnceCell<gio::Settings>,
         /// The sources in the order of the sidebar: cards, then folders.
         pub sources: RefCell<Vec<sidebar::Entry>>,
