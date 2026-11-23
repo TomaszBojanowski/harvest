@@ -5,6 +5,7 @@
 mod application;
 mod config;
 mod dates;
+mod db;
 mod jpeg;
 mod metadata;
 mod mp4;

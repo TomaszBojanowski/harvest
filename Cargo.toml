@@ -22,6 +22,9 @@ gstreamer = "0.25.4"
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # posix_fadvise: no read-ahead while reading the head of each file on a card.
 libc = "0.2.191"
+# The log of imports, their state and the counter, in the SQLite of the
+# system (PLAN.md 3, D34).
+rusqlite = "0.43.0"
 # The key of a cached thumbnail (as in Kadr).
 sha2 = "0.11.1"
 # A JPEG without a preview, decoded at a reduced DCT scale (as in Kadr).

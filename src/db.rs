@@ -1,0 +1,706 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The database of imports (PLAN.md 4.7, D34): what each import was to do
+//! and how far each of its files got, so that an import can be resumed and
+//! the log can be shown, and the continuous counter (D35).
+//!
+//! The schema grows through [`MIGRATIONS`]: `PRAGMA user_version` says how
+//! many have run, each runs in a transaction, and a database from a newer
+//! version of the program is left alone. Commits are synchronous: a state
+//! or a reserved number that was committed survives a power cut.
+
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the import job and its window use it")
+)]
+
+use std::fmt;
+use std::io;
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+
+/// The schema, one step at a time. The position + 1 is the `user_version`
+/// a step leads to.
+const MIGRATIONS: [&str; 2] = [
+    "CREATE TABLE imports (
+        id INTEGER PRIMARY KEY,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        source_kind TEXT NOT NULL CHECK (source_kind IN ('card', 'folder')),
+        source_label TEXT NOT NULL,
+        source_uuid TEXT,
+        source_path TEXT NOT NULL,
+        destination TEXT NOT NULL,
+        pattern TEXT NOT NULL,
+        state TEXT NOT NULL
+            CHECK (state IN ('running', 'interrupted', 'finished', 'failed'))
+    );
+    CREATE TABLE files (
+        id INTEGER PRIMARY KEY,
+        import_id INTEGER NOT NULL REFERENCES imports (id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        shot INTEGER NOT NULL,
+        source_path TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        mtime_ns INTEGER NOT NULL,
+        taken TEXT,
+        camera TEXT,
+        target_path TEXT NOT NULL,
+        sha1 TEXT,
+        state TEXT NOT NULL CHECK (state IN (
+            'pending', 'copied', 'verified', 'uploaded', 'deleted_from_card', 'error'
+        )),
+        duplicate INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        UNIQUE (import_id, position)
+    );
+    CREATE INDEX files_of_import ON files (import_id, state);
+    CREATE INDEX files_by_sha1 ON files (sha1);
+    CREATE INDEX files_by_shot ON files (size, taken, camera);",
+    "CREATE TABLE counter (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        next INTEGER NOT NULL CHECK (next >= 1)
+    );
+    INSERT INTO counter (id, next) VALUES (1, 1);",
+];
+
+/// How long a writer waits for another one.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Debug)]
+pub enum DbError {
+    Sqlite(rusqlite::Error),
+    Io(io::Error),
+    /// The database is of schema version `found`, newer than this program
+    /// knows.
+    TooNew {
+        found: i64,
+    },
+    /// A file is not in a state the change can start from.
+    WrongState {
+        file: i64,
+    },
+    /// A number too large for SQLite.
+    TooLarge(u64),
+}
+
+impl fmt::Display for DbError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sqlite(e) => write!(f, "{e}"),
+            Self::Io(e) => write!(f, "{e}"),
+            Self::TooNew { found } => write!(
+                f,
+                "the database has schema version {found}, this program knows {}",
+                MIGRATIONS.len()
+            ),
+            Self::WrongState { file } => write!(f, "file {file} is not in the right state"),
+            Self::TooLarge(n) => write!(f, "{n} is too large for the database"),
+        }
+    }
+}
+
+impl std::error::Error for DbError {}
+
+impl From<rusqlite::Error> for DbError {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Sqlite(e)
+    }
+}
+
+impl From<io::Error> for DbError {
+    fn from(e: io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+/// How far an import got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportState {
+    Running,
+    /// Stopped with files left to copy: it can be resumed.
+    Interrupted,
+    Finished,
+    Failed,
+}
+
+impl ImportState {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Interrupted => "interrupted",
+            Self::Finished => "finished",
+            Self::Failed => "failed",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "running" => Self::Running,
+            "interrupted" => Self::Interrupted,
+            "finished" => Self::Finished,
+            "failed" => Self::Failed,
+            _ => return None,
+        })
+    }
+}
+
+/// How far a file got (PLAN.md 4.7). Later milestones add the transitions
+/// to `uploaded` and `deleted_from_card`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileState {
+    Pending,
+    /// `.part` written and synced, the sum of the card known.
+    Copied,
+    /// The copy read back matches and has its final name.
+    Verified,
+    Uploaded,
+    DeletedFromCard,
+    Error,
+}
+
+impl FileState {
+    fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "pending" => Self::Pending,
+            "copied" => Self::Copied,
+            "verified" => Self::Verified,
+            "uploaded" => Self::Uploaded,
+            "deleted_from_card" => Self::DeletedFromCard,
+            "error" => Self::Error,
+            _ => return None,
+        })
+    }
+}
+
+/// An import about to start.
+#[derive(Clone, Debug)]
+pub struct NewImport {
+    pub started_at: i64,
+    /// `card` or `folder`.
+    pub source_kind: &'static str,
+    pub source_label: String,
+    pub source_uuid: Option<String>,
+    pub source_path: String,
+    pub destination: String,
+    pub pattern: String,
+}
+
+/// A file of the plan of an import.
+#[derive(Clone, Debug)]
+pub struct NewFile {
+    /// The shot it belongs to: a RAW file and its JPEG share one.
+    pub shot: u64,
+    pub source_path: String,
+    pub size: u64,
+    pub mtime_ns: i64,
+    pub taken: Option<String>,
+    pub camera: Option<String>,
+    /// Relative to the destination.
+    pub target_path: String,
+}
+
+/// A file of an import as the database has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileRecord {
+    pub id: i64,
+    pub position: u64,
+    pub shot: u64,
+    pub source_path: String,
+    pub size: u64,
+    pub mtime_ns: i64,
+    pub target_path: String,
+    pub sha1: Option<String>,
+    pub state: FileState,
+    pub duplicate: bool,
+    pub error: Option<String>,
+}
+
+pub struct Database {
+    connection: Connection,
+}
+
+impl Database {
+    /// Opens the database at `path`, making it and its folder if needed,
+    /// and brings its schema up to date.
+    pub fn open(path: &Path) -> Result<Self, DbError> {
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let mut connection = Connection::open(path)?;
+        connection.busy_timeout(BUSY_TIMEOUT)?;
+        // WAL lets the window read while an import writes.
+        connection.pragma_update(None, "journal_mode", "WAL")?;
+        connection.pragma_update(None, "synchronous", "FULL")?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        migrate(&mut connection, &MIGRATIONS)?;
+        Ok(Self { connection })
+    }
+
+    /// The number the counter gives next.
+    pub fn next_number(&self) -> Result<u64, DbError> {
+        let next: i64 =
+            self.connection
+                .query_row("SELECT next FROM counter WHERE id = 1", [], |row| {
+                    row.get(0)
+                })?;
+        Ok(next.cast_unsigned())
+    }
+
+    /// Writes down an import and its files as `pending`, in one transaction
+    /// with reserving `numbers` numbers of the counter (D35): `files` gets
+    /// the first of them. If anything fails, neither the import nor the
+    /// numbers remain.
+    pub fn plan_import(
+        &mut self,
+        import: &NewImport,
+        numbers: u64,
+        files: impl FnOnce(u64) -> Vec<NewFile>,
+    ) -> Result<i64, DbError> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let first: i64 =
+            transaction.query_row("SELECT next FROM counter WHERE id = 1", [], |row| {
+                row.get(0)
+            })?;
+        transaction.execute(
+            "UPDATE counter SET next = next + ?1 WHERE id = 1",
+            params![stored(numbers)?],
+        )?;
+        transaction.execute(
+            "INSERT INTO imports (started_at, source_kind, source_label, source_uuid,
+                source_path, destination, pattern, state)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'running')",
+            params![
+                import.started_at,
+                import.source_kind,
+                import.source_label,
+                import.source_uuid,
+                import.source_path,
+                import.destination,
+                import.pattern,
+            ],
+        )?;
+        let id = transaction.last_insert_rowid();
+        {
+            let mut insert = transaction.prepare(
+                "INSERT INTO files (import_id, position, shot, source_path, size, mtime_ns,
+                    taken, camera, target_path, state)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending')",
+            )?;
+            for (position, file) in files(first.cast_unsigned()).iter().enumerate() {
+                insert.execute(params![
+                    id,
+                    position as i64,
+                    stored(file.shot)?,
+                    file.source_path,
+                    stored(file.size)?,
+                    file.mtime_ns,
+                    file.taken,
+                    file.camera,
+                    file.target_path,
+                ])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    /// The files of an import, in the order of its plan.
+    pub fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
+                state, duplicate, error
+             FROM files WHERE import_id = ?1 ORDER BY position",
+        )?;
+        let rows = query.query_map([import], file_record)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn import_state(&self, import: i64) -> Result<Option<ImportState>, DbError> {
+        let state: Option<String> = self
+            .connection
+            .query_row("SELECT state FROM imports WHERE id = ?1", [import], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        Ok(state.as_deref().and_then(ImportState::parse))
+    }
+
+    /// Ends or interrupts an import. `finished_at` is set unless it can
+    /// still go on.
+    pub fn set_import_state(
+        &self,
+        import: i64,
+        state: ImportState,
+        now: i64,
+    ) -> Result<(), DbError> {
+        let finished = matches!(state, ImportState::Finished | ImportState::Failed).then_some(now);
+        self.connection.execute(
+            "UPDATE imports SET state = ?1, finished_at = ?2 WHERE id = ?3",
+            params![state.as_str(), finished, import],
+        )?;
+        Ok(())
+    }
+
+    /// The `.part` of a pending file is written and synced.
+    pub fn mark_copied(&self, file: i64, sha1: &str) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET state = 'copied', sha1 = ?2, error = NULL
+             WHERE id = ?1 AND state = 'pending'",
+            params![file, sha1],
+        )
+    }
+
+    /// The copy of a file read back as `sha1` and is at `target_path`;
+    /// `duplicate` when it was there before and only compared (D37).
+    pub fn mark_verified(
+        &self,
+        file: i64,
+        target_path: &str,
+        sha1: &str,
+        duplicate: bool,
+    ) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET state = 'verified', target_path = ?2, sha1 = ?3,
+                duplicate = ?4, error = NULL
+             WHERE id = ?1 AND state IN ('pending', 'copied')",
+            params![file, target_path, sha1, duplicate],
+        )
+    }
+
+    /// A file failed, with the reason for the log.
+    pub fn mark_error(&self, file: i64, message: &str) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET state = 'error', error = ?2
+             WHERE id = ?1 AND state IN ('pending', 'copied')",
+            params![file, message],
+        )
+    }
+
+    fn change(&self, file: i64, sql: &str, values: impl rusqlite::Params) -> Result<(), DbError> {
+        match self.connection.execute(sql, values)? {
+            0 => Err(DbError::WrongState { file }),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `n` as SQLite keeps it.
+fn stored(n: u64) -> Result<i64, DbError> {
+    i64::try_from(n).map_err(|_| DbError::TooLarge(n))
+}
+
+fn file_record(row: &Row<'_>) -> rusqlite::Result<FileRecord> {
+    let state: String = row.get(8)?;
+    let state = FileState::parse(&state).ok_or_else(|| {
+        rusqlite::Error::InvalidColumnType(8, "state".to_owned(), rusqlite::types::Type::Text)
+    })?;
+    Ok(FileRecord {
+        id: row.get(0)?,
+        position: row.get::<_, i64>(1)?.cast_unsigned(),
+        shot: row.get::<_, i64>(2)?.cast_unsigned(),
+        source_path: row.get(3)?,
+        size: row.get::<_, i64>(4)?.cast_unsigned(),
+        mtime_ns: row.get(5)?,
+        target_path: row.get(6)?,
+        sha1: row.get(7)?,
+        state,
+        duplicate: row.get(9)?,
+        error: row.get(10)?,
+    })
+}
+
+/// Runs the steps of `steps` the database has not had, each in a
+/// transaction with its new `user_version`.
+fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), DbError> {
+    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let known = steps.len() as i64;
+    if version > known {
+        return Err(DbError::TooNew { found: version });
+    }
+    for (step, sql) in steps.iter().enumerate().skip(version as usize) {
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        transaction.execute_batch(sql)?;
+        transaction.pragma_update(None, "user_version", step as i64 + 1)?;
+        transaction.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TestDir;
+
+    fn user_version(connection: &Connection) -> i64 {
+        connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap()
+    }
+
+    fn tables(connection: &Connection) -> Vec<String> {
+        let mut query = connection
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .unwrap();
+        let names = query.query_map([], |row| row.get(0)).unwrap();
+        names.map(Result::unwrap).collect()
+    }
+
+    fn import() -> NewImport {
+        NewImport {
+            started_at: 1_790_000_000,
+            source_kind: "card",
+            source_label: "LUMIX".to_owned(),
+            source_uuid: Some("1234-ABCD".to_owned()),
+            source_path: "/run/media/u/LUMIX".to_owned(),
+            destination: "/home/u/Obrazy".to_owned(),
+            pattern: "{date}/{counter}{ext}".to_owned(),
+        }
+    }
+
+    fn file(shot: u64, name: &str) -> NewFile {
+        NewFile {
+            shot,
+            source_path: format!("DCIM/100/{name}"),
+            size: 1000,
+            mtime_ns: 1_790_000_000_000_000_001,
+            taken: Some("2026-10-25 09:05:12".to_owned()),
+            camera: Some("DC-S5M2".to_owned()),
+            target_path: format!("2026/{name}"),
+        }
+    }
+
+    #[test]
+    fn an_empty_database_gets_the_whole_schema() {
+        let dir = TestDir::new();
+        let database = Database::open(&dir.path().join("a/b/harvest.sqlite3")).unwrap();
+        let connection = &database.connection;
+        assert_eq!(user_version(connection), MIGRATIONS.len() as i64);
+        assert_eq!(tables(connection), ["counter", "files", "imports"]);
+        assert_eq!(database.next_number().unwrap(), 1);
+        let mode: String = connection
+            .pragma_query_value(None, "journal_mode", |row| row.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal");
+        let synchronous: i64 = connection
+            .pragma_query_value(None, "synchronous", |row| row.get(0))
+            .unwrap();
+        assert_eq!(synchronous, 2, "FULL");
+    }
+
+    #[test]
+    fn a_database_of_version_1_keeps_its_imports() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        {
+            let mut connection = Connection::open(&path).unwrap();
+            migrate(&mut connection, &MIGRATIONS[..1]).unwrap();
+            assert_eq!(user_version(&connection), 1);
+            assert_eq!(tables(&connection), ["files", "imports"]);
+            connection
+                .execute(
+                    "INSERT INTO imports (id, started_at, source_kind, source_label,
+                        source_path, destination, pattern, state)
+                     VALUES (7, 1, 'folder', 'a', '/a', '/b', '{name}{ext}', 'finished')",
+                    [],
+                )
+                .unwrap();
+        }
+        let database = Database::open(&path).unwrap();
+        assert_eq!(user_version(&database.connection), 2);
+        assert_eq!(
+            database.import_state(7).unwrap(),
+            Some(ImportState::Finished)
+        );
+        assert_eq!(database.next_number().unwrap(), 1);
+        // Opened again, nothing runs twice.
+        drop(database);
+        let database = Database::open(&path).unwrap();
+        assert_eq!(database.next_number().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_migration_that_fails_leaves_the_version_before_it() {
+        let dir = TestDir::new();
+        let mut connection = Connection::open(dir.path().join("harvest.sqlite3")).unwrap();
+        let steps = [
+            MIGRATIONS[0],
+            "CREATE TABLE half (a); CREATE TABLE imports (a);",
+        ];
+        assert!(migrate(&mut connection, &steps).is_err());
+        assert_eq!(user_version(&connection), 1);
+        assert!(!tables(&connection).contains(&"half".to_owned()));
+    }
+
+    #[test]
+    fn a_database_of_a_newer_program_is_left_alone() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection.pragma_update(None, "user_version", 99).unwrap();
+        }
+        assert!(matches!(
+            Database::open(&path),
+            Err(DbError::TooNew { found: 99 })
+        ));
+        let connection = Connection::open(&path).unwrap();
+        assert_eq!(user_version(&connection), 99);
+        assert!(tables(&connection).is_empty());
+    }
+
+    #[test]
+    fn the_counter_goes_on_from_one_import_to_the_next() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        let mut database = Database::open(&path).unwrap();
+        let mut given = 0;
+        database
+            .plan_import(&import(), 3, |first| {
+                given = first;
+                vec![file(0, "a.JPG")]
+            })
+            .unwrap();
+        assert_eq!(given, 1);
+        database
+            .plan_import(&import(), 2, |first| {
+                given = first;
+                vec![file(0, "b.JPG")]
+            })
+            .unwrap();
+        assert_eq!(given, 4);
+        drop(database);
+        // Across a restart, and with an import that takes no numbers.
+        let mut database = Database::open(&path).unwrap();
+        assert_eq!(database.next_number().unwrap(), 6);
+        database
+            .plan_import(&import(), 0, |_| vec![file(0, "c.JPG")])
+            .unwrap();
+        assert_eq!(database.next_number().unwrap(), 6);
+    }
+
+    #[test]
+    fn a_plan_that_fails_reserves_no_numbers() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let result = database.plan_import(&import(), 5, |_| {
+            let mut bad = file(0, "b.JPG");
+            // More than SQLite can hold.
+            bad.size = u64::MAX;
+            vec![file(0, "a.JPG"), bad]
+        });
+        assert!(result.is_err());
+        assert_eq!(database.next_number().unwrap(), 1);
+        let imports: i64 = database
+            .connection
+            .query_row("SELECT count(*) FROM imports", [], |row| row.get(0))
+            .unwrap();
+        let files: i64 = database
+            .connection
+            .query_row("SELECT count(*) FROM files", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((imports, files), (0, 0));
+    }
+
+    #[test]
+    fn two_writers_never_get_the_same_numbers() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        Database::open(&path).unwrap();
+        let threads: Vec<_> = (0..2)
+            .map(|_| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let mut database = Database::open(&path).unwrap();
+                    let mut firsts = Vec::new();
+                    for _ in 0..20 {
+                        database
+                            .plan_import(&import(), 2, |first| {
+                                firsts.push(first);
+                                vec![file(0, "a.JPG")]
+                            })
+                            .unwrap();
+                    }
+                    firsts
+                })
+            })
+            .collect();
+        let mut all: Vec<u64> = threads
+            .into_iter()
+            .flat_map(|t| t.join().unwrap())
+            .collect();
+        all.sort_unstable();
+        assert_eq!(all, (0..40).map(|n| 1 + n * 2).collect::<Vec<u64>>());
+    }
+
+    #[test]
+    fn a_file_goes_through_its_states_in_order() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let id = database
+            .plan_import(&import(), 0, |_| {
+                vec![file(0, "a.JPG"), file(0, "a.RW2"), file(1, "b.JPG")]
+            })
+            .unwrap();
+        let files = database.files(id).unwrap();
+        assert_eq!(files.len(), 3);
+        assert!(files.iter().all(|f| f.state == FileState::Pending));
+        assert_eq!(files[1].shot, 0);
+        assert_eq!(files[1].mtime_ns, 1_790_000_000_000_000_001);
+
+        database.mark_copied(files[0].id, "aa").unwrap();
+        // Not copied twice.
+        assert!(matches!(
+            database.mark_copied(files[0].id, "bb"),
+            Err(DbError::WrongState { .. })
+        ));
+        database
+            .mark_verified(files[0].id, "2026/a-1.JPG", "aa", false)
+            .unwrap();
+        database
+            .mark_verified(files[1].id, "2026/a-1.RW2", "cc", true)
+            .unwrap();
+        database.mark_error(files[2].id, "EIO").unwrap();
+        // A verified file does not turn into an error.
+        assert!(database.mark_error(files[0].id, "late").is_err());
+
+        let files = database.files(id).unwrap();
+        assert_eq!(files[0].state, FileState::Verified);
+        assert_eq!(files[0].target_path, "2026/a-1.JPG");
+        assert_eq!(files[0].sha1.as_deref(), Some("aa"));
+        assert!(!files[0].duplicate);
+        assert!(files[1].duplicate);
+        assert_eq!(files[2].state, FileState::Error);
+        assert_eq!(files[2].error.as_deref(), Some("EIO"));
+
+        database
+            .set_import_state(id, ImportState::Interrupted, 5)
+            .unwrap();
+        assert_eq!(
+            database.import_state(id).unwrap(),
+            Some(ImportState::Interrupted)
+        );
+        assert_eq!(database.import_state(id + 1).unwrap(), None);
+    }
+
+    #[test]
+    fn the_schema_refuses_a_state_it_does_not_know() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let id = database
+            .plan_import(&import(), 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        let wrong = database.connection.execute(
+            "UPDATE files SET state = 'almost' WHERE import_id = ?1",
+            [id],
+        );
+        assert!(wrong.is_err());
+    }
+}
