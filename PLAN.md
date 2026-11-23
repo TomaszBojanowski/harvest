@@ -76,26 +76,31 @@ Dwa mechanizmy, oba w wersji 1:
 - Domyślny wzorzec: `{YYYY}/{date}/{name}{ext}`.
 - Podgląd na żywo: przykładowa ścieżka wynikowa dla zaznaczonego pliku.
 - Zapisywane szablony (presety) wzorców.
-- **Licznik ciągły**: nie zeruje się między importami; wartość widoczna i ustawialna w ustawieniach.
+- **Licznik ciągły**: nie zeruje się między importami; trzymany w bazie i rezerwowany w tej samej transakcji co plan importu. Ustawienia pokazują go i zmieniają, czytając z bazy (interfejs przy oknie Preferencji; D35).
 - Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie). Na kartach z exFAT/FAT czas modyfikacji jest przesunięty o strefę czasową (system plików nie zapisuje strefy; na karcie z Lumixa S5II +2 h względem EXIF), więc to tylko ostateczny fallback.
 - Czas z daty pliku jest używany bez korekty. Na kartach exFAT może być przesunięty o różnicę strefy czasowej, więc plik bez daty w metadanych może trafić do innej sesji; jest oznaczony „~”. Korekta przesunięcia wejdzie, gdy pojawi się rzeczywista karta z takimi plikami (D27).
 - Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
+- **Oczyszczanie nazw** działa zawsze, niezależnie od systemu plików celu: znaki niedozwolone na FAT oraz kropki i spacje na końcu nazw (D39).
+- Numery licznika zarezerwowane przez przerwany import nie wracają do puli (D40).
 
 ### 4.5. Silnik kopiowania z weryfikacją
 Dla każdego pliku:
-1. **Odczyt źródła i suma SHA-1** (osobny odczyt, pominięcie pamięci podręcznej przez `posix_fadvise(DONTNEED)`).
-2. Zapis do `plik.part` w katalogu docelowym, `fsync`.
-3. **Odczyt kopii** z pominięciem pamięci podręcznej, suma SHA-1, porównanie ze sumą źródła.
-4. Zgodne → atomowy `rename` do nazwy docelowej, odtworzenie czasu modyfikacji z karty, `fsync` katalogu.
-5. Niezgodne → jedna ponowna próba całego pliku; dalej niezgodne → błąd pliku, `.part` usunięty, wpis w dzienniku.
+1. **Jeden odczyt karty**: te same bajty idą do sumy SHA-1 i do `plik.part` w katalogu docelowym, potem `fsync`. Bez drugiego odczytu źródła (D33).
+2. **Odczyt kopii z dysku** z pominięciem pamięci podręcznej (`posix_fadvise(DONTNEED)`), suma SHA-1, porównanie z sumą z odczytu karty.
+3. Zgodne → odtworzenie czasu modyfikacji z karty, `fsync`, `rename` bez nadpisywania, `fsync` tego samego otwartego pliku i katalogu; dopiero potem stan `verified`. Na FAT32 sam `fsync` katalogu po zmianie nazwy zostawiał plik 0 B (D39).
+4. Niezgodne → jedna ponowna próba całego pliku; dalej niezgodne → błąd pliku, `.part` usunięty, wpis w dzienniku.
 
 Oraz:
-- **Kontrola wolnego miejsca przed pierwszym odczytem** — import się nie zaczyna, jeśli zaznaczenie się nie zmieści.
+- **Kontrola wolnego miejsca przed pierwszym odczytem** — import się nie zaczyna, jeśli zaznaczenie się nie zmieści. Zapas: większa z wartości 1% rozmiaru importu (nie dysku) i 100 MB (D36).
+- **Nigdy nie nadpisuje** (D39): `renameat2(RENAME_NOREPLACE)`; gdy system plików celu tego nie obsługuje, `link()` ze sprawdzeniem liczby dowiązań i usunięcie `.part` (ścieżka sprawdzona testem ze wstrzykniętym błędem, nie na prawdziwym NFS ani SMB); gdy nie działa też `link()`, jasny błąd przed startem, nigdy zwykły `rename`. Rozstrzyga próba na własnych plikach w katalogu docelowym.
+- **Ograniczenia systemu plików celu** (D39): pliki ponad limit FAT32 dają błąd przed startem, który wymienia je z nazwy. Gdy `fsync` katalogu nie jest obsługiwany, `syncfs`. Czas modyfikacji porównywany z dokładnością systemu plików (FAT 2 s, exFAT 10 ms).
 - **Alarm o plikach 0-bajtowych** na karcie (zwykle objaw uszkodzonej karty) — ostrzeżenie przed startem.
 - **Kontrola kompletności na koniec**: każdy zaznaczony plik ma zweryfikowaną kopię na miejscu.
 - Pliki kopiowane po kolei (czytnik SD nie zyskuje na równoległości).
 - Postęp: pliki, bajty, szybkość, szacowany czas. „Anuluj” dokańcza bieżący plik.
+- **Zamknięcie okna w trakcie importu**: pytanie, dokończenie bieżącego pliku, stop; reszta zostaje `pending` do wznowienia (D38).
 - **Wznawianie**: stan zadania i każdego pliku w bazie; po wyjęciu karty lub zamknięciu programu — przy ponownym włożeniu tej samej karty propozycja dokończenia zadania.
+- **Porównanie planu z kartą przed wznowieniem** (D40): każdy plik planu musi mieć na karcie tę samą ścieżkę, rozmiar i czas; przesunięcie czasu o pełne kwadranse do ±14 h jest zgodne, bo FAT zapisuje czas lokalny. Pliki `copied` są czytane z karty jeszcze raz i porównane z zapisaną sumą. Przy tej samej etykiecie i UUID, ale innej zawartości: okno „Zawartość karty się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Zakończ import” i „Nie teraz”. Istniejąca kopia starej treści zostaje na dysku.
 
 ### 4.6. Szablon metadanych (sidecar)
 - Opcjonalny szablon: autor, prawa autorskie, słowa kluczowe, miejsce/opis.
@@ -112,8 +117,8 @@ Oraz:
 
 ### 4.8. Usuwanie z karty — bramka
 Przycisk **„Usuń z karty”** jest aktywny tylko, gdy jednocześnie:
-- wszystkie pliki do usunięcia mają zweryfikowaną kopię (stan `verified` lub dalszy),
-- import zakończył się bez żadnego ostrzeżenia ani błędu,
+- wszystkie pliki do usunięcia mają zweryfikowaną kopię (stan `verified` lub dalszy); duplikat w miejscu docelowym liczy się tylko wtedy, gdy obie sumy policzono w tym imporcie z faktycznego odczytu (karta i istniejący plik), nigdy z samej bazy (D37),
+- import zakończył się bez żadnego ostrzeżenia ani błędu; różnica między planem a kartą przy wznowieniu zamyka bramkę dla całego zadania (D40),
 - jeśli w ustawieniach włączono „usuwaj dopiero po wysłaniu do Immicha” — pliki mają stan `uploaded`.
 
 Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. W dymku podpowiedź, że karta najlepiej formatować w aparacie.
@@ -230,10 +235,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1 (kroki 1–5), w tym zaznaczanie przeciąganiem (D30) i lista z kafelkami tylko dla rzędów na ekranie (D31); ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno i testem obciążeniowym (§8); decyzje w `docs/DECYZJE.md`.
-- **W toku:** porządki po M1 — format godziny, pasek w wąskim oknie.
-- **Następne:** M2 — silnik kopiowania, najpierw projekt.
-- **Później:** M3–M7.
+- **Zrobione:** M1 (kroki 1–5), w tym zaznaczanie przeciąganiem (D30) i lista z kafelkami tylko dla rzędów na ekranie (D31); godzina jak w GNOME (D32); ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno i testem obciążeniowym (§8); decyzje w `docs/DECYZJE.md`.
+- **W toku:** M2 — silnik kopiowania, projekt przyjęty (D33–D40).
+- **Następne:** M3 — widok dziennika i wykrywanie już zaimportowanych.
+- **Później:** M4–M7.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
@@ -246,18 +251,19 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 ### M2 — silnik kopiowania
 1. Wzorzec ścieżki z tokenami, podgląd na żywo, presety, licznik ciągły. Silnik wzorców od początku jako osobny moduł, niezależny od importu (użyje go M6).
-2. Kopiowanie z weryfikacją (4.5 pkt 1–5), zachowanie czasu modyfikacji.
-3. Kontrola miejsca, alarm 0-bajtowy, kontrola kompletności, kolizje nazw. Nieistniejący katalog docelowy powstaje przy imporcie; odczyt jego wolnego miejsca nie daje ostrzeżenia GLib.
-4. Postęp, anulowanie, wznawianie po wyjęciu karty.
-5. Nazwa sesji z podpowiedziami, szablon metadanych do .xmp.
+2. Baza: tabele importów i plików (4.7), czyli dziennik importów i stan kolejki, oraz licznik ciągły (D34, D35).
+3. Kopiowanie z weryfikacją (4.5 pkt 1–4), zachowanie czasu modyfikacji.
+4. Kontrola miejsca, alarm 0-bajtowy, kontrola kompletności, kolizje nazw. Nieistniejący katalog docelowy powstaje przy imporcie; odczyt jego wolnego miejsca nie daje ostrzeżenia GLib.
+5. Postęp, anulowanie, wznawianie po wyjęciu karty.
+6. Nazwa sesji z podpowiedziami, szablon metadanych do .xmp.
 
 **Test:** import karty; `sha1sum` kopii zgodny z kartą; czasy modyfikacji zachowane; wyjęcie karty w połowie i wznowienie kończą import poprawnie. Przegląd wyglądu wg 5.1.
 
 ### M3 — dziennik i duplikaty
-1. Tabele importów i plików, stany plików.
-2. Szybkie rozpoznawanie duplikatów przy skanie, wyszarzenie w podglądzie, odróżnione od przygaszenia odznaczonych ujęć (D20).
-3. Indeksowanie istniejącej kolekcji `~/Obrazy` w tle.
-4. Widok dziennika.
+Na tabelach z M2 (D34):
+1. Szybkie rozpoznawanie duplikatów przy skanie, wyszarzenie w podglądzie, odróżnione od przygaszenia odznaczonych ujęć (D20).
+2. Indeksowanie istniejącej kolekcji `~/Obrazy` w tle.
+3. Widok dziennika.
 
 **Test:** ponowne włożenie tej samej karty — wszystko wyszarzone; zdjęcia zgrane wcześniej digiKamem też rozpoznane. Przegląd wyglądu wg 5.1.
 
