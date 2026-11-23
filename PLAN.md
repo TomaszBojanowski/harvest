@@ -185,8 +185,8 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 ## 5. Interfejs (szkic)
 
-- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” i „Odznacz wszystko” (D30), przycisk „Importuj”.
-- **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”.
+- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” i „Odznacz wszystko” (D30), przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
+- **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
 - **Ekran postępu**: pasek, bieżący plik, szybkość, „Anuluj”.
 - **Ekran podsumowania**: wynik, ostrzeżenia, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
 - **Ustawienia**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
@@ -237,7 +237,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1 (kroki 1–5), w tym zaznaczanie przeciąganiem (D30) i lista z kafelkami tylko dla rzędów na ekranie (D31); godzina jak w GNOME (D32); ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno i testem obciążeniowym (§8); decyzje w `docs/DECYZJE.md`.
-- **W toku:** M2 — silnik kopiowania, projekt przyjęty (D33–D40).
+- **W toku:** M2 — silnik kopiowania, kroki 1–6 w kodzie (D33–D42); przed zamknięciem: `.xmp` przy wznowieniu, ekran postępu przy 360 px, próba na prawdziwej karcie.
 - **Następne:** M3 — widok dziennika i wykrywanie już zaimportowanych.
 - **Później:** M4–M7.
 
