@@ -82,9 +82,11 @@ enum Target {
     Tile,
     /// The check box of a session.
     SessionCheck,
-    /// “Select All” and “Select None” in the bar.
+    /// “Select All” and “Select None” in the bar of a wide window.
     SelectAll,
     SelectNone,
+    /// The menu with the same two in the bar of a narrow window.
+    SelectionMenu,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -401,59 +403,79 @@ impl Tour {
             matches(),
             &format!("the bar counts the files: {}", self.window.bar_label()),
         );
-        // A narrow window shows the buttons with icons, named as the buttons
-        // with labels are; a wide one those with labels, which do not wrap.
-        let narrow = self.window.width() < 600;
-        for (target, action) in [
-            (Target::SelectAll, "win.select-all"),
-            (Target::SelectNone, "win.select-none"),
-        ] {
-            let Some(shown) = button(target.clone()).and_downcast::<gtk::Button>() else {
-                continue;
+        // A narrow window has one menu with the two actions, a wide one two
+        // buttons with labels that do not wrap.
+        let menu = button(Target::SelectionMenu)
+            .and_then(|w| w.parent())
+            .and_downcast::<gtk::MenuButton>();
+        if let Some(menu) = &menu {
+            let actions = menu
+                .popover()
+                .and_downcast::<gtk::PopoverMenu>()
+                .and_then(|p| p.menu_model())
+                .map(|m| menu_actions(&m))
+                .unwrap_or_default();
+            let name = menu.tooltip_text();
+            self.check(
+                menu.icon_name().as_deref() == Some("edit-select-all-symbolic")
+                    && matches!(name.as_deref(), Some("Selection" | "Zaznaczenie"))
+                    && actions == ["win.select-all", "win.select-none"],
+                &format!(
+                    "the menu of the bar: icon {:?}, tooltip {name:?}, actions {actions:?}",
+                    menu.icon_name()
+                ),
+            );
+            let keys = |action: &str| -> Vec<_> {
+                self.window
+                    .application()
+                    .map(|app| app.accels_for_action(action))
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|accel| gtk::accelerator_parse(accel.as_str()))
+                    .collect()
             };
-            let label = all_buttons(imp.selection_bar.upcast_ref(), action)
-                .iter()
-                .find_map(|b| b.child().and_downcast::<gtk::Label>())
-                .map(|l| (l.label().to_string(), l.wraps()));
-            let ok = if narrow {
-                shown.icon_name().is_some()
-                    && shown.tooltip_text().map(|t| t.to_string())
-                        == label.as_ref().map(|l| l.0.clone())
-            } else {
-                shown.icon_name().is_none() && label.as_ref().is_some_and(|l| !l.1)
-            };
+            let control = gtk::gdk::ModifierType::CONTROL_MASK;
+            let shift = gtk::gdk::ModifierType::SHIFT_MASK;
             self.check(
-                ok,
-                &format!(
-                    "{target:?} in a {} window: icon {:?}, tooltip {:?}, label {label:?}",
-                    if narrow { "narrow" } else { "wide" },
-                    shown.icon_name(),
-                    shown.tooltip_text()
-                ),
+                keys("win.select-all") == [(gtk::gdk::Key::a, control)]
+                    && keys("win.select-none") == [(gtk::gdk::Key::a, control | shift)],
+                "the items of the menu of the bar show Ctrl+A and Ctrl+Shift+A",
             );
         }
-        if let Some(none) = button(Target::SelectNone) {
-            none.activate();
-            let cleared = until(2_000, || self.selected() == ".".repeat(SHOTS)).await;
-            self.check(
-                cleared && matches(),
-                &format!(
-                    "\"Select None\" clears all and the bar says so: {}",
-                    self.window.bar_label()
-                ),
-            );
+        for target in [Target::SelectAll, Target::SelectNone] {
+            if let Some(shown) = button(target.clone()).and_downcast::<gtk::Button>() {
+                let label = shown.child().and_downcast::<gtk::Label>();
+                self.check(
+                    label.is_some_and(|l| !l.wraps()),
+                    &format!("the label of {target:?} does not wrap"),
+                );
+            }
         }
-        if let Some(all) = button(Target::SelectAll) {
-            all.activate();
-            let selected = until(2_000, || self.selected() == "x".repeat(SHOTS)).await;
-            self.check(
-                selected && matches(),
-                &format!(
-                    "\"Select All\" selects all and the bar says so: {}",
-                    self.window.bar_label()
-                ),
-            );
-        }
+        // The items of the menu run the same actions as the wide buttons.
+        let run = |target: Target, action: &str| match button(target) {
+            Some(shown) => {
+                shown.activate();
+            }
+            None => self.activate(action),
+        };
+        run(Target::SelectNone, "win.select-none");
+        let cleared = until(2_000, || self.selected() == ".".repeat(SHOTS)).await;
+        self.check(
+            cleared && matches(),
+            &format!(
+                "\"Select None\" clears all and the bar says so: {}",
+                self.window.bar_label()
+            ),
+        );
+        run(Target::SelectAll, "win.select-all");
+        let selected = until(2_000, || self.selected() == "x".repeat(SHOTS)).await;
+        self.check(
+            selected && matches(),
+            &format!(
+                "\"Select All\" selects all and the bar says so: {}",
+                self.window.bar_label()
+            ),
+        );
     }
 
     /// The shot of the `n`-th tile on screen.
@@ -884,7 +906,12 @@ impl Tour {
             return Some(Target::Tile);
         }
         if let Some(menu) = widget.parent().and_downcast::<gtk::MenuButton>() {
-            return menu.is_primary().then_some(Target::MainMenu);
+            return if menu.is_primary() {
+                Some(Target::MainMenu)
+            } else {
+                menu.is_ancestor(&*imp.selection_bar)
+                    .then_some(Target::SelectionMenu)
+            };
         }
         let switcher = widget
             .ancestor(adw::InlineViewSwitcher::static_type())
@@ -926,8 +953,12 @@ impl Tour {
         if self.page() == "files" {
             targets.push(Target::Tile);
             targets.push(Target::SessionCheck);
-            targets.push(Target::SelectAll);
-            targets.push(Target::SelectNone);
+            if self.window.width() < 600 {
+                targets.push(Target::SelectionMenu);
+            } else {
+                targets.push(Target::SelectAll);
+                targets.push(Target::SelectNone);
+            }
         }
         targets
     }
@@ -1462,22 +1493,6 @@ fn texts(widget: &gtk::Widget) -> Vec<String> {
     while let Some(current) = child {
         found.extend(texts(&current));
         child = current.next_sibling();
-    }
-    found
-}
-
-/// The buttons under `root` with the action `action`, shown or not.
-fn all_buttons(root: &gtk::Widget, action: &str) -> Vec<gtk::Button> {
-    let mut found = Vec::new();
-    let mut child = root.first_child();
-    while let Some(widget) = child {
-        if let Some(button) = widget.downcast_ref::<gtk::Button>()
-            && button.action_name().as_deref() == Some(action)
-        {
-            found.push(button.clone());
-        }
-        found.extend(all_buttons(&widget, action));
-        child = widget.next_sibling();
     }
     found
 }

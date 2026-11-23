@@ -30,6 +30,18 @@
       </item>
     </section>
   </menu>
+  <menu id="selection_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Select _All</attribute>
+        <attribute name="action">win.select-all</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Select _None</attribute>
+        <attribute name="action">win.select-none</attribute>
+      </item>
+    </section>
+  </menu>
   <template class="HarvestWindow" parent="AdwApplicationWindow">
     <property name="title">Harvest</property>
     <property name="width-request">360</property>
@@ -52,7 +64,7 @@
         <setter object="view_switcher" property="visible">False</setter>
         <setter object="switcher_bar" property="reveal">True</setter>
         <setter object="selection_buttons" property="visible">False</setter>
-        <setter object="selection_icons" property="visible">True</setter>
+        <setter object="selection_menu_button" property="visible">True</setter>
       </object>
     </child>
     <property name="content">
@@ -136,32 +148,24 @@
                         </child>
                       </object>
                     </child>
-                    <!-- In a narrow window: the same buttons with icons. -->
+                    <!-- In a narrow window: one button with the same two actions. -->
                     <child>
-                      <object class="GtkBox" id="selection_icons">
+                      <object class="GtkMenuButton" id="selection_menu_button">
                         <property name="visible">False</property>
                         <property name="valign">center</property>
-                        <property name="spacing">6</property>
-                        <child>
-                          <object class="GtkButton">
-                            <property name="action-name">win.select-all</property>
-                            <property name="icon-name">checkbox-checked-symbolic</property>
-                            <property name="tooltip-text" translatable="yes">Select All</property>
-                            <accessibility>
-                              <property name="label" translatable="yes">Select All</property>
-                            </accessibility>
+                        <property name="direction">up</property>
+                        <property name="icon-name">edit-select-all-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Selection</property>
+                        <!-- Ends where the button ends: the window is narrow. -->
+                        <property name="popover">
+                          <object class="GtkPopoverMenu">
+                            <property name="halign">end</property>
+                            <property name="menu-model">selection_menu</property>
                           </object>
-                        </child>
-                        <child>
-                          <object class="GtkButton">
-                            <property name="action-name">win.select-none</property>
-                            <property name="icon-name">checkbox-symbolic</property>
-                            <property name="tooltip-text" translatable="yes">Select None</property>
-                            <accessibility>
-                              <property name="label" translatable="yes">Select None</property>
-                            </accessibility>
-                          </object>
-                        </child>
+                        </property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Selection</property>
+                        </accessibility>
                       </object>
                     </child>
                   </object>
