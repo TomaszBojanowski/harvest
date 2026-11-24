@@ -238,7 +238,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1 (kroki 1–5), w tym zaznaczanie przeciąganiem (D30) i lista z kafelkami tylko dla rzędów na ekranie (D31); godzina jak w GNOME (D32); ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno i testem obciążeniowym (§8); decyzje w `docs/DECYZJE.md`.
-- **W toku:** M2 — silnik kopiowania, kroki 1–6 w kodzie (D33–D42); przed zamknięciem: `.xmp` przy wznowieniu, ekran postępu przy 360 px, próba na prawdziwej karcie.
+- **W toku:** M2 — kroki 1–6 w kodzie (D33–D45); przed zamknięciem: próba B na prawdziwej karcie z wyjęciem na początku i pod koniec.
 - **Następne:** M3 — widok dziennika i wykrywanie już zaimportowanych.
 - **Później:** M4–M7.
 
