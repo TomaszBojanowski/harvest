@@ -372,6 +372,7 @@ impl HarvestWindow {
 
     /// “Finish the Import” on the summary of a stopped import.
     pub(super) fn resume_shown(&self) {
+        let card = self.imp().job.borrow().as_ref().is_none_or(|j| j.card);
         let source_path = self.imp().job.borrow().as_ref().map(|j| j.source.clone());
         let source = source_path.and_then(|path| {
             self.imp()
@@ -384,7 +385,10 @@ impl HarvestWindow {
         let found = source.and_then(|s| Some((self.unfinished_of(&s)?, s)));
         match found {
             Some((unfinished, source)) => self.compare_and_go_on(unfinished, source, true),
-            None => self.toast(&gettext("Insert the card to finish the import")),
+            None if card => self.toast(&gettext("Insert the card to finish the import")),
+            None => self.toast(&gettext(
+                "The folder is not available. When it is back, the import can be finished.",
+            )),
         }
     }
 
@@ -532,12 +536,17 @@ impl HarvestWindow {
     }
 
     fn ask_to_stop(&self) {
-        let dialog = adw::AlertDialog::new(
-            Some(&gettext("Stop the Import?")),
-            Some(&gettext(
+        let card = self.imp().job.borrow().as_ref().is_none_or(|j| j.card);
+        let body = if card {
+            gettext(
                 "The file being copied will be finished. The rest stays on the card, and the import can be finished later.",
-            )),
-        );
+            )
+        } else {
+            gettext(
+                "The file being copied will be finished. The rest stays in the folder, and the import can be finished later.",
+            )
+        };
+        let dialog = adw::AlertDialog::new(Some(&gettext("Stop the Import?")), Some(&body));
         dialog.add_response("keep", &gettext("_Keep Importing"));
         dialog.add_response("stop", &gettext("_Stop and Close"));
         dialog.set_response_appearance("stop", adw::ResponseAppearance::Destructive);

@@ -145,7 +145,7 @@ impl ImportSummary {
         imp.numbers_line.set_visible(numbers.is_some());
         imp.numbers_line.set_label(numbers.as_deref().unwrap_or(""));
 
-        let problems = problems(&facts.files, outcome);
+        let problems = problems(&facts.files, outcome, facts.card);
         for (group, box_, list) in [
             (Group::Errors, &imp.errors_group, &imp.errors_list),
             (Group::Warnings, &imp.warnings_group, &imp.warnings_list),
@@ -357,9 +357,9 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
             (true, true) => {
                 gettext("Card {source} was removed. Put it back and choose “Finish the Import”.")
             }
-            (true, false) => {
-                gettext("Folder {source} is gone. When it is back, choose “Finish the Import”.")
-            }
+            (true, false) => gettext(
+                "Folder {source} is no longer available. When it is back, choose “Finish the Import”.",
+            ),
             (false, true) => {
                 gettext("The import can be finished now or after putting the card back.")
             }
@@ -398,7 +398,7 @@ fn group_of(state: FileState, issue: &str) -> Group {
 /// The files to name on the screen, with why: those that failed, copies
 /// with something not right and copies not finished. A file left only
 /// because the import stopped is in the number left.
-fn problems(files: &[FileRecord], outcome: &Outcome) -> Vec<Problem> {
+fn problems(files: &[FileRecord], outcome: &Outcome, card: bool) -> Vec<Problem> {
     let abandoned = files
         .iter()
         .filter(|f| f.error.as_deref() == Some("abandoned"))
@@ -416,7 +416,7 @@ fn problems(files: &[FileRecord], outcome: &Outcome) -> Vec<Problem> {
         .filter(|f| f.error.as_deref() != Some("abandoned"))
         .map(|f| {
             let issue = f.error.as_deref().unwrap_or("");
-            let (text, detail) = issue_text(issue);
+            let (text, detail) = issue_text(issue, card);
             Problem {
                 group: group_of(f.state, issue),
                 name: f
@@ -435,7 +435,7 @@ fn problems(files: &[FileRecord], outcome: &Outcome) -> Vec<Problem> {
         found.push(Problem {
             group: Group::Skipped,
             name: ngettext("{n} file", "{n} files", count).replace("{n}", &abandoned.to_string()),
-            text: issue_text("abandoned").0,
+            text: issue_text("abandoned", card).0,
             detail: None,
         });
     }
@@ -452,26 +452,32 @@ fn problems(files: &[FileRecord], outcome: &Outcome) -> Vec<Problem> {
 }
 
 /// What the log says of a file, plainly, and the error of the system
-/// behind it, if there is one (D44).
-pub fn issue_text(issue: &str) -> (String, Option<String>) {
+/// behind it, if there is one (D44); of a file on a card or in a folder.
+pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
     let (code, detail) = match issue.split_once(": ") {
         Some((code, detail)) => (code, Some(detail.to_owned())),
         None => (issue, None),
     };
-    let text = match code {
-        "source" | "unreadable" => gettext("The file could not be read from the card"),
-        "sidecar" => gettext("The XMP file could not be written"),
-        "target" => gettext("The copy could not be written"),
+    let text = match (code, card) {
+        ("source" | "unreadable", true) => gettext("The file could not be read from the card"),
+        ("source" | "unreadable", false) => gettext("The file could not be read"),
+        ("sidecar", _) => gettext("The XMP file could not be written"),
+        ("target", _) => gettext("The copy could not be written"),
         // Translators: of a file on a card, usually a sign of a damaged card.
-        "empty" => gettext("The file has 0 bytes on the card"),
-        "source_changed" => gettext("The file on the card is gone or changed"),
+        ("empty", true) => gettext("The file has 0 bytes on the card"),
+        ("empty", false) => gettext("The file has 0 bytes"),
+        ("source_changed", true) => gettext("The file on the card is gone or changed"),
+        ("source_changed", false) => gettext("The file is gone or changed"),
         // Translators: of a file left when an import was ended.
-        "abandoned" => gettext("Not copied, as the import was ended"),
-        "no_space" => gettext("The disk ran out of space"),
-        "mismatch" => gettext("The copy differed from the card twice"),
-        "target_exists" => gettext("A file with this name appeared"),
-        "cannot_keep_files" => gettext("The destination cannot keep files from being overwritten"),
-        "time_not_kept" => gettext("The disk did not keep the time of the file"),
+        ("abandoned", _) => gettext("Not copied, as the import was ended"),
+        ("no_space", _) => gettext("The disk ran out of space"),
+        ("mismatch", true) => gettext("The copy differed from the card twice"),
+        ("mismatch", false) => gettext("The copy differed from the original twice"),
+        ("target_exists", _) => gettext("A file with this name appeared"),
+        ("cannot_keep_files", _) => {
+            gettext("The destination cannot keep files from being overwritten")
+        }
+        ("time_not_kept", _) => gettext("The disk did not keep the time of the file"),
         _ => return (issue.to_owned(), None),
     };
     (text, detail)
@@ -525,15 +531,36 @@ mod tests {
     #[test]
     fn a_problem_is_said_plainly_with_the_error_aside() {
         assert_eq!(
-            issue_text("no_space"),
+            issue_text("no_space", true),
             ("The disk ran out of space".to_owned(), None)
         );
         assert_eq!(
-            issue_text("source: Input/output error (os error 5)"),
+            issue_text("source: Input/output error (os error 5)", true),
             (
                 "The file could not be read from the card".to_owned(),
                 Some("Input/output error (os error 5)".to_owned())
             )
+        );
+    }
+
+    #[test]
+    fn a_folder_is_not_called_a_card() {
+        for issue in [
+            "source: x",
+            "unreadable: x",
+            "empty",
+            "source_changed",
+            "mismatch",
+        ] {
+            let text = issue_text(issue, false).0;
+            assert!(!text.contains("card"), "{issue}: {text}");
+        }
+        let mut gone = outcome(3, 0, 5);
+        gone.card_gone = true;
+        let (text, _) = note_text(&gone, "Zdjęcia", false).unwrap();
+        assert!(
+            text.starts_with("Folder Zdjęcia is no longer available"),
+            "{text}"
         );
     }
 
@@ -611,7 +638,7 @@ mod tests {
             file(FileState::Pending, None),
             file(FileState::Verified, None),
         ];
-        let groups: Vec<Group> = problems(&files, &Outcome::default())
+        let groups: Vec<Group> = problems(&files, &Outcome::default(), true)
             .iter()
             .map(|p| p.group)
             .collect();
