@@ -50,7 +50,7 @@ use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
 use super::shot_list::session_header;
 use super::sidebar::{choose_destination_title, choose_folder_title};
-use crate::db::{FileState, ImportState};
+use crate::db::{FileRecord, FileState, ImportState};
 use crate::import::Comparison;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -118,8 +118,10 @@ enum Target {
     RecentName,
     /// “Start Import”.
     StartImport,
-    /// “Cancel After the Current File” on the screen of progress.
+    /// “Cancel” on the screen of progress.
     StopImport,
+    /// “Details” on the screen of progress.
+    ProgressDetails,
     /// “Done” on the summary.
     CloseSummary,
     /// “Finish the Import” on the summary of a stopped import.
@@ -810,51 +812,88 @@ impl Tour {
         pause(SETTLE).await;
     }
 
-    /// The words under the numbers of the screen of progress are the same
-    /// for any number, so that they do not flicker as the files go. The
-    /// next import starts the screen over.
-    fn steady_captions(&self) {
+    /// The title of the screen of progress keeps its words as the files go,
+    /// so that it does not flicker, and a line of errors shows only with an
+    /// error (D44). The next import starts the screen over.
+    fn steady_title(&self) {
         let page = self.imp().progress_page.get();
-        page.start(Vec::new(), None);
-        let first = page.captions();
-        let mut steady = !first.0.is_empty() && !first.1.is_empty();
+        let files = self
+            .window
+            .with_database(|db| {
+                let id = db.latest_import().ok().flatten()?;
+                db.files(id).ok()
+            })
+            .flatten()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|file| FileRecord {
+                state: FileState::Pending,
+                ..file
+            })
+            .collect();
+        page.start(files, None, "LUMIX");
+        let words = |text: &str| text.replace(|c: char| c.is_ascii_digit(), "");
+        let (first, error) = page.shown_texts();
+        let mut steady = error.is_none();
         for n in 1..=5 {
             page.file_done(n, "", "", false);
-            page.file_failed(n, "empty");
-            steady &= page.captions() == first;
+            steady &= words(&page.shown_texts().0) == words(&first);
         }
         self.check(
             steady,
-            &format!("the words under the numbers stay as they are: {first:?}"),
+            &format!("the title keeps its words as the files go: {first}"),
+        );
+        page.file_failed(1, "source: Input/output error");
+        let (_, error) = page.shown_texts();
+        self.check(
+            error.is_some(),
+            &format!("an error shows its line on the screen of progress: {error:?}"),
         );
     }
 
-    /// In a narrow window the button that stops the import is on the screen
-    /// without scrolling and the stages go two by two; in a wide one the
-    /// button is in the card and the stages in a row. The keyboard focus
-    /// follows the button from one place to the other.
+    /// In a narrow window “Details” and “Cancel” are in a bar, on the
+    /// screen without scrolling, and the stages go two by two; in a wide
+    /// one they are in the card and the stages in a row. “Details” keep
+    /// their state, and the keyboard focus follows the button from one
+    /// place to the other.
     async fn check_progress_layout(&self) {
         let page = self.imp().progress_page.get();
         let narrow = self.window.width() <= 600;
         self.check(
             page.stop_is_in_bar() == narrow,
-            "the button that stops the import is in a bar only when narrow",
+            "\"Details\" and \"Cancel\" are in a bar only when narrow",
         );
-        let button = page.stop_button();
-        let on_screen = button
-            .compute_bounds(&page)
-            .is_some_and(|b| b.y() >= 0.0 && b.y() + b.height() <= page.height() as f32);
+        let on_screen = |widget: &gtk::Widget| {
+            widget
+                .compute_bounds(&page)
+                .is_some_and(|b| b.y() >= 0.0 && b.y() + b.height() <= page.height() as f32)
+        };
+        let expander = page.details_expander();
         self.check(
-            on_screen || !narrow,
-            "a narrow window shows the button that stops the import",
+            !narrow
+                || on_screen(page.stop_button().upcast_ref()) && on_screen(expander.upcast_ref()),
+            "a narrow window shows \"Details\" and \"Cancel\"",
         );
+
+        expander.set_expanded(true);
+        let settings = self.window.settings().clone();
+        self.check(
+            settings.boolean("progress-details-expanded"),
+            "\"Details\" keep their state",
+        );
+        let shown = until(2_000, || {
+            page.stage_widgets().iter().all(|cell| cell.is_mapped())
+        })
+        .await;
+        pause(SETTLE * 3).await;
         let cells: Vec<(f32, f32)> = page
             .stage_widgets()
             .iter()
             .filter_map(|cell| cell.compute_bounds(&page))
             .map(|b| (b.x(), b.y()))
             .collect();
-        let laid_out = cells.len() == 4
+        let laid_out = shown
+            && cells.len() == 4
             && if narrow {
                 cells[0].1 == cells[1].1
                     && cells[2].1 == cells[3].1
@@ -865,15 +904,16 @@ impl Tour {
                 cells.iter().all(|c| c.1 == cells[0].1)
             };
         self.check(laid_out, &format!("the stages are laid out: {cells:?}"));
+        expander.set_expanded(false);
 
         page.focus_stop();
-        page.set_stop_in_bar(!narrow);
+        page.set_footer_in_bar(!narrow);
         let moved = until(2_000, || page.stop_button().has_focus()).await;
         self.check(
             moved && page.stop_is_in_bar() != narrow,
             "the focus follows the button that stops the import",
         );
-        page.set_stop_in_bar(narrow);
+        page.set_footer_in_bar(narrow);
         let back = until(2_000, || page.stop_button().has_focus()).await;
         self.check(back, "the focus comes back with the button");
     }
@@ -959,7 +999,7 @@ impl Tour {
         );
         self.leave_summary().await;
 
-        self.steady_captions();
+        self.steady_title();
 
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("counter").await;
@@ -1486,6 +1526,9 @@ impl Tour {
 
     fn target(&self, widget: &gtk::Widget) -> Option<Target> {
         let imp = self.imp();
+        if widget.is::<gtk::Expander>() && widget.is_ancestor(&*imp.progress_page) {
+            return Some(Target::ProgressDetails);
+        }
         let panel = self.window.import_panel();
         let template = panel.imp().template_row.upcast_ref::<gtk::Widget>();
         if widget == template || widget.is_ancestor(template) {
@@ -1590,7 +1633,7 @@ impl Tour {
             targets.push(Target::Import);
         }
         match self.page().as_str() {
-            "progress" => targets.push(Target::StopImport),
+            "progress" => targets.extend([Target::StopImport, Target::ProgressDetails]),
             "summary" => {
                 targets.push(Target::CloseSummary);
                 if self.imp().summary_page.resume_button().is_visible() {
@@ -2216,6 +2259,7 @@ fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
     while let Some(widget) = child {
         if widget.is_mapped() && widget.width() > 0 && widget.height() > 0 && widget.can_target() {
             let button = widget.is::<gtk::Button>()
+                || widget.is::<gtk::Expander>()
                 || widget.is::<gtk::CheckButton>()
                 || widget.is::<gtk::Switch>()
                 || widget.is::<Tile>();

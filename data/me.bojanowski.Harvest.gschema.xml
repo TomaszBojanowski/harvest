@@ -39,6 +39,11 @@
       <summary>Description in the metadata template</summary>
       <description>May have {session}, the name of the session of the photo.</description>
     </key>
+    <key name="progress-details-expanded" type="b">
+      <default>false</default>
+      <summary>Details shown on the screen of an import</summary>
+      <description>The speed, the stages of the file, where it goes and the latest files, under “Details”.</description>
+    </key>
     <key name="folders" type="as">
       <default>[]</default>
       <summary>Folders to import from</summary>

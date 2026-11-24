@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The screen of an import under way (PLAN.md 5; docs/makiety/README.md,
-//! 03): how far it is, how fast, the stages of the file being worked on and
-//! the latest files. It speaks plainly: the sums are in the tooltips, for a
-//! screen reader and in the log (D42).
+//! 03; D44): up front only how many files are done, how far and how long
+//! still, and the file being copied. The speed, the stages of the file,
+//! where it goes and the latest files are under “Details”. The numbers and
+//! the name change at most a few times a second, so that nothing flickers
+//! at several files a second; the bar follows every report. The sums are in
+//! the tooltips, for a screen reader and in the log (D42).
 //!
 //! The time left does not follow the speed of the moment. For the first
 //! seconds it comes from earlier imports, then from the mean speed of the
@@ -15,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gettextrs::gettext;
-use gtk::glib;
+use gettextrs::{gettext, ngettext};
+use gtk::{gio, glib};
 
 use super::import_panel::ASSUMED_SPEED;
 use super::import_summary::issue_text;
@@ -25,6 +28,12 @@ use crate::import::Stage;
 
 /// The latest files on the screen.
 const RECENT: usize = 4;
+
+/// How often the numbers and the name of the file change at most.
+const REFRESH: Duration = Duration::from_millis(250);
+
+/// The key of the state of “Details”.
+const DETAILS_KEY: &str = "progress-details-expanded";
 
 /// The speed is the mean of this long a time.
 const SPEED_WINDOW: Duration = Duration::from_secs(20);
@@ -128,33 +137,29 @@ mod imp {
     #[template(resource = "/me/bojanowski/Harvest/ui/import-progress.ui")]
     pub struct ImportProgress {
         #[template_child]
+        pub source_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub title: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub position_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub left_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub bar: TemplateChild<gtk::ProgressBar>,
         #[template_child]
         pub bytes_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub percent_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub speed_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub verified_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub verified_caption: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub errors_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub errors_caption: TemplateChild<gtk::Label>,
+        pub left_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub file_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub size_label: TemplateChild<gtk::Label>,
+        pub error_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub error_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub details: TemplateChild<gtk::Revealer>,
+        #[template_child]
+        pub speed_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub target_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub size_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub stages_start: TemplateChild<gtk::Box>,
         #[template_child]
@@ -164,13 +169,25 @@ mod imp {
         #[template_child]
         pub recent: TemplateChild<gtk::ListBox>,
         #[template_child]
+        pub footer: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub details_expander: TemplateChild<gtk::Expander>,
+        #[template_child]
         pub stop_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub stop_bar: TemplateChild<gtk::ActionBar>,
         #[template_child]
+        pub details_bar_expander: TemplateChild<gtk::Expander>,
+        #[template_child]
         pub stop_bar_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub narrow: TemplateChild<adw::Breakpoint>,
+        /// Where the state of “Details” is kept.
+        pub settings: RefCell<Option<gio::Settings>>,
+        /// The change of the numbers waiting for its moment.
+        pub refresh: RefCell<Option<glib::SourceId>>,
+        /// The quarters of the import told to a screen reader.
+        pub told: Cell<u32>,
         /// The dots of the stages.
         pub dots: RefCell<Vec<gtk::Image>>,
         /// The files of the plan.
@@ -212,16 +229,17 @@ mod imp {
             self.parent_constructed();
             let obj = self.obj();
             obj.setup_stages();
+            obj.setup_footer();
             let page = obj.downgrade();
             self.narrow.connect_apply(move |_| {
                 if let Some(page) = page.upgrade() {
-                    page.set_stop_in_bar(true);
+                    page.set_footer_in_bar(true);
                 }
             });
             let page = obj.downgrade();
             self.narrow.connect_unapply(move |_| {
                 if let Some(page) = page.upgrade() {
-                    page.set_stop_in_bar(false);
+                    page.set_footer_in_bar(false);
                 }
             });
         }
@@ -275,10 +293,37 @@ impl ImportProgress {
         imp.dots.replace(images);
     }
 
-    /// Starts over with the files of a plan, those already done counted,
-    /// and the speed of earlier imports if there were any.
-    pub fn start(&self, files: Vec<FileRecord>, earlier_speed: Option<u64>) {
+    /// “Details” keep their state, and “Cancel” says that the current file
+    /// is finished first.
+    fn setup_footer(&self) {
         let imp = self.imp();
+        let settings = gio::Settings::new(crate::config::BASE_ID);
+        for expander in [&*imp.details_expander, &*imp.details_bar_expander] {
+            settings.bind(DETAILS_KEY, expander, "expanded").build();
+            expander.update_relation(&[gtk::accessible::Relation::Controls(&[imp
+                .details
+                .upcast_ref()])]);
+        }
+        settings
+            .bind(DETAILS_KEY, &*imp.details, "reveal-child")
+            .get_only()
+            .build();
+        imp.settings.replace(Some(settings));
+        // Translators: the tooltip of “Cancel” while files are copied.
+        let finished = gettext("The current file will be finished first");
+        for button in [&*imp.stop_button, &*imp.stop_bar_button] {
+            button.set_tooltip_text(Some(&finished));
+            button.update_property(&[gtk::accessible::Property::Description(&finished)]);
+        }
+    }
+
+    /// Starts over with the files of a plan from `source`, those already
+    /// done counted, and the speed of earlier imports if there were any.
+    pub fn start(&self, files: Vec<FileRecord>, earlier_speed: Option<u64>, source: &str) {
+        let imp = self.imp();
+        imp.source_label
+            .set_label(&gettext("Importing From {source}").replace("{source}", source));
+        imp.told.set(0);
         let done = |f: &&FileRecord| !matches!(f.state, FileState::Pending | FileState::Copied);
         imp.bytes_before
             .set(files.iter().filter(done).map(|f| f.size).sum());
@@ -303,10 +348,8 @@ impl ImportProgress {
             imp.recent.remove(&row);
         }
         imp.recent.set_visible(false);
-        imp.stop_button
-            .set_label(&gettext("Cancel After the Current File"));
-        self.show_current();
-        self.show_numbers();
+        imp.stop_button.set_label(&gettext("_Cancel"));
+        self.refresh();
     }
 
     /// Gives the keyboard focus to the button that stops the import.
@@ -324,18 +367,34 @@ impl ImportProgress {
         }
     }
 
-    /// Moves the button to the bar of a narrow window or back, with the
-    /// keyboard focus if it had it.
-    pub(super) fn set_stop_in_bar(&self, in_bar: bool) {
+    /// “Details”, of the two for the width.
+    fn shown_expander(&self) -> gtk::Expander {
         let imp = self.imp();
-        let focused = self.shown_stop_button().has_focus();
+        if imp.stop_bar.is_visible() {
+            imp.details_bar_expander.get()
+        } else {
+            imp.details_expander.get()
+        }
+    }
+
+    /// Moves “Details” and “Cancel” to the bar of a narrow window or back,
+    /// with the keyboard focus if one of them had it.
+    pub(super) fn set_footer_in_bar(&self, in_bar: bool) {
+        let imp = self.imp();
+        let stop = self.shown_stop_button().has_focus();
+        let shown = self.shown_expander();
+        let expander = shown.has_focus() || shown.focus_child().is_some();
         imp.stop_bar.set_visible(in_bar);
-        imp.stop_button.set_visible(!in_bar);
-        if focused {
+        imp.footer.set_visible(!in_bar);
+        if stop || expander {
             let page = self.downgrade();
             glib::idle_add_local_once(move || {
                 if let Some(page) = page.upgrade() {
-                    page.focus_stop();
+                    if stop {
+                        page.focus_stop();
+                    } else {
+                        page.shown_expander().grab_focus();
+                    }
                 }
             });
         }
@@ -346,12 +405,13 @@ impl ImportProgress {
         let imp = self.imp();
         imp.read.set(read);
         imp.pace.borrow_mut().add(self.elapsed(), read);
-        self.show_numbers();
+        imp.bar.set_fraction(self.fraction());
+        self.refresh_soon();
     }
 
     pub fn set_stage(&self, position: u64, stage: Stage) {
         self.imp().under_way.borrow_mut().insert(position, stage);
-        self.show_current();
+        self.refresh_soon();
     }
 
     /// File `position` has its copy, or was found at the destination.
@@ -379,8 +439,7 @@ impl ImportProgress {
             &status,
             Some(&details),
         );
-        self.show_current();
-        self.show_numbers();
+        self.refresh_soon();
     }
 
     pub fn file_failed(&self, position: u64, issue: &str) {
@@ -395,8 +454,10 @@ impl ImportProgress {
             &text,
             detail.as_deref(),
         );
-        self.show_current();
-        self.show_numbers();
+        if imp.errors.get() == 1 {
+            self.announce(&errors_text(1), gtk::AccessibleAnnouncementPriority::Medium);
+        }
+        self.refresh_soon();
     }
 
     /// The import stops after the files under way.
@@ -439,7 +500,46 @@ impl ImportProgress {
         }
     }
 
-    /// The oldest file under way, with its stages.
+    /// Changes the numbers and the name of the file in a moment, at most
+    /// every [`REFRESH`].
+    fn refresh_soon(&self) {
+        let imp = self.imp();
+        if imp.refresh.borrow().is_some() {
+            return;
+        }
+        let page = self.downgrade();
+        let source = glib::timeout_add_local_once(REFRESH, move || {
+            if let Some(page) = page.upgrade() {
+                page.imp().refresh.take();
+                page.refresh();
+            }
+        });
+        imp.refresh.replace(Some(source));
+    }
+
+    /// The numbers and the file as they are now.
+    fn refresh(&self) {
+        if let Some(source) = self.imp().refresh.take() {
+            source.remove();
+        }
+        self.show_current();
+        self.show_numbers();
+    }
+
+    /// How far the import is, from 0 to 1.
+    fn fraction(&self) -> f64 {
+        let imp = self.imp();
+        let total = imp.bytes_total.get();
+        let done = (imp.bytes_before.get() + imp.read.get()).min(total);
+        if total == 0 {
+            1.0
+        } else {
+            done as f64 / total as f64
+        }
+    }
+
+    /// The oldest file under way, with its stages, and how many files are
+    /// done.
     fn show_current(&self) {
         let imp = self.imp();
         let under_way = imp.under_way.borrow();
@@ -465,41 +565,47 @@ impl ImportProgress {
             image.add_css_class(class);
             image.update_property(&[gtk::accessible::Property::Label(&spoken)]);
         }
-        let done = imp.verified.get() + imp.errors.get();
-        let total = files.len();
-        let number = (done + 1).min(total);
-        imp.position_label.set_label(&position_text(number, total));
+        imp.title
+            .set_label(&title_text(imp.verified.get(), files.len()));
     }
 
     fn show_numbers(&self) {
         let imp = self.imp();
         let total = imp.bytes_total.get();
         let done = (imp.bytes_before.get() + imp.read.get()).min(total);
-        let fraction = if total == 0 {
-            1.0
-        } else {
-            done as f64 / total as f64
-        };
+        let fraction = self.fraction();
         imp.bar.set_fraction(fraction);
-        imp.bytes_label.set_label(
-            &gettext("{done} of {total}")
-                .replace("{done}", &glib::format_size(done))
-                .replace("{total}", &glib::format_size(total)),
-        );
-        imp.percent_label
-            .set_label(&format!("{}\u{a0}%", (fraction * 100.0).floor() as u32));
+        let bytes = gettext("{done} of {total}")
+            .replace("{done}", &glib::format_size(done))
+            .replace("{total}", &glib::format_size(total));
+        imp.bytes_label.set_label(&bytes);
+        imp.bar
+            .update_property(&[gtk::accessible::Property::ValueText(&bytes)]);
         let at = self.elapsed();
         let mut pace = imp.pace.borrow_mut();
-        imp.speed_label.set_label(&pace.speed().map_or_else(
+        let speed = pace.speed().map_or_else(
             || "–".to_owned(),
             |s| format!("{}/s", glib::format_size(s as u64)),
-        ));
+        );
+        // Translators: {speed} is like “92.5 MB/s”.
+        imp.speed_label
+            .set_label(&gettext("Speed: {speed}").replace("{speed}", &speed));
         let left = pace.left(at, total - done, imp.earlier_speed.get());
         drop(pace);
         imp.left_label.set_label(&left_text(left.round() as u64));
-        let verified = imp.verified.get();
-        imp.verified_label.set_label(&verified.to_string());
-        imp.errors_label.set_label(&imp.errors.get().to_string());
+        let errors = imp.errors.get();
+        imp.error_box.set_visible(errors > 0);
+        imp.error_label.set_label(&errors_text(errors));
+        // A screen reader hears of the import at each quarter, not at each
+        // file.
+        let quarter = ((fraction * 4.0).floor() as u32).min(3);
+        if quarter > imp.told.get() {
+            imp.told.set(quarter);
+            // Translators: told to a screen reader at 25, 50 and 75 %.
+            let text =
+                gettext("{percent} % imported").replace("{percent}", &(quarter * 25).to_string());
+            self.announce(&text, gtk::AccessibleAnnouncementPriority::Low);
+        }
     }
 
     /// How long this run has been going.
@@ -523,6 +629,26 @@ impl ImportProgress {
         self.imp().stop_bar.is_visible()
     }
 
+    /// “Details” of the width now (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn details_expander(&self) -> gtk::Expander {
+        self.shown_expander()
+    }
+
+    /// The title and the line of errors, when it is shown (debug builds,
+    /// for the tour).
+    #[cfg(debug_assertions)]
+    pub fn shown_texts(&self) -> (String, Option<String>) {
+        self.refresh();
+        let imp = self.imp();
+        (
+            imp.title.label().into(),
+            imp.error_box
+                .is_visible()
+                .then(|| imp.error_label.label().into()),
+        )
+    }
+
     /// The four stages, in order (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn stage_widgets(&self) -> Vec<gtk::Widget> {
@@ -531,17 +657,6 @@ impl ImportProgress {
             .into_iter()
             .flat_map(|pair| std::iter::successors(pair.first_child(), gtk::Widget::next_sibling))
             .collect()
-    }
-
-    /// The words under the numbers of verified files and errors (debug
-    /// builds, for the tour).
-    #[cfg(debug_assertions)]
-    pub fn captions(&self) -> (String, String) {
-        let imp = self.imp();
-        (
-            imp.verified_caption.label().into(),
-            imp.errors_caption.label().into(),
-        )
     }
 
     /// The files verified so far (debug builds, for the tour).
@@ -556,12 +671,28 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// “file 87 of 141”.
-fn position_text(number: usize, total: usize) -> String {
-    // Translators: which file of an import is being copied.
-    gettext("file {n} of {total}")
-        .replace("{n}", &number.to_string())
-        .replace("{total}", &total.to_string())
+/// “244 of 310 files”: the form follows the total, which does not change,
+/// so that the title does not flicker.
+fn title_text(done: usize, total: usize) -> String {
+    // Translators: the files of an import copied and verified so far, as
+    // the title of the screen; the form follows {total}.
+    ngettext(
+        "{done} of {total} File",
+        "{done} of {total} Files",
+        u32::try_from(total).unwrap_or(u32::MAX),
+    )
+    .replace("{done}", &done.to_string())
+    .replace("{total}", &total.to_string())
+}
+
+/// “3 files were not copied”.
+fn errors_text(errors: usize) -> String {
+    ngettext(
+        "{n} file was not copied",
+        "{n} files were not copied",
+        u32::try_from(errors).unwrap_or(u32::MAX),
+    )
+    .replace("{n}", &errors.to_string())
 }
 
 /// The seconds of the time left as they are shown: each second under a
@@ -613,6 +744,13 @@ mod tests {
         assert_eq!(dots(Stage::Copy), [Current, Current, Waiting, Waiting]);
         assert_eq!(dots(Stage::Compare), [Done, Done, Current, Waiting]);
         assert_eq!(dots(Stage::Name), [Done, Done, Done, Current]);
+    }
+
+    #[test]
+    fn the_title_keeps_its_words_as_the_files_go() {
+        let words = |done| title_text(done, 310).replace(|c: char| c.is_ascii_digit(), "");
+        assert!((0..=310).all(|done| words(done) == words(0)));
+        assert_eq!(title_text(244, 310), "244 of 310 Files");
     }
 
     #[test]

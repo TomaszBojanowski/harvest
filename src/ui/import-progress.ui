@@ -3,15 +3,16 @@
 <interface domain="harvest">
   <requires lib="gtk" version="4.24"/>
   <requires lib="libadwaita" version="1.10"/>
-  <!-- An import under way (docs/makiety/README.md, 03). -->
+  <!-- An import under way (docs/makiety/README.md, 03; D44): little up
+       front, the rest under "Details". -->
   <template class="ImportProgress" parent="AdwBin">
     <property name="child">
       <object class="AdwBreakpointBin">
         <property name="width-request">300</property>
         <property name="height-request">150</property>
-        <!-- In a narrow window the button that stops the import stays on
-             the screen in a bar of its own (import_progress.rs), and the
-             stages go two by two. -->
+        <!-- In a narrow window "Details" and "Cancel" stay on the screen in
+             a bar of their own (import_progress.rs), and the stages go two
+             by two. -->
         <child>
           <object class="AdwBreakpoint" id="narrow">
             <condition>max-width: 600sp</condition>
@@ -23,296 +24,244 @@
         <property name="child">
           <object class="AdwToolbarView">
             <property name="content">
-            <object class="GtkScrolledWindow">
-              <property name="hscrollbar-policy">never</property>
-              <property name="child">
-                <object class="AdwClamp">
-                  <property name="maximum-size">720</property>
-                  <property name="valign">center</property>
-                  <property name="margin-top">12</property>
-                  <property name="margin-bottom">12</property>
-                  <property name="margin-start">12</property>
-                  <property name="margin-end">12</property>
-                  <property name="child">
-                    <object class="GtkBox">
-                      <style>
-                        <class name="card"/>
-                      </style>
-                      <child>
-                        <object class="GtkBox">
-                          <property name="orientation">vertical</property>
-                          <property name="hexpand">True</property>
-                          <property name="spacing">18</property>
-                          <property name="margin-top">18</property>
-                          <property name="margin-bottom">18</property>
-                          <property name="margin-start">18</property>
-                          <property name="margin-end">18</property>
-                          <child>
-                            <object class="AdwWrapBox">
-                              <property name="child-spacing">12</property>
-                              <property name="line-spacing">3</property>
-                              <child>
-                                <object class="GtkLabel" id="title">
-                                  <property name="xalign">0</property>
-                                  <property name="wrap">True</property>
-                                  <property name="label" translatable="yes">Copying and Verifying</property>
-                                  <style>
-                                    <class name="title-2"/>
-                                  </style>
-                                </object>
-                              </child>
-                              <child>
-                                <object class="GtkLabel" id="position_label">
-                                  <property name="valign">baseline</property>
-                                  <style>
-                                    <class name="dimmed"/>
-                                  </style>
-                                </object>
-                              </child>
-                              <child>
-                                <object class="GtkLabel" id="left_label">
-                                  <property name="valign">baseline</property>
-                                  <style>
-                                    <class name="dimmed"/>
-                                  </style>
-                                </object>
-                              </child>
-                            </object>
-                          </child>
-                          <child>
-                            <object class="GtkBox">
-                              <property name="orientation">vertical</property>
-                              <property name="spacing">6</property>
-                              <child>
-                                <object class="GtkProgressBar" id="bar">
-                                  <accessibility>
-                                    <property name="label" translatable="yes">Progress of the Import</property>
-                                  </accessibility>
-                                </object>
-                              </child>
-                              <child>
-                                <object class="GtkBox">
-                                  <child>
-                                    <object class="GtkLabel" id="bytes_label">
-                                      <property name="hexpand">True</property>
-                                      <property name="xalign">0</property>
-                                      <style>
-                                        <class name="caption"/>
-                                        <class name="numeric"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                  <child>
-                                    <object class="GtkLabel" id="percent_label">
-                                      <style>
-                                        <class name="caption"/>
-                                        <class name="numeric"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                </object>
-                              </child>
-                            </object>
-                          </child>
-                          <child>
-                            <object class="AdwWrapBox">
-                              <property name="child-spacing">24</property>
-                              <property name="line-spacing">12</property>
-                              <child>
-                                <object class="GtkBox">
-                                  <property name="orientation">vertical</property>
-                                  <child>
-                                    <object class="GtkLabel" id="speed_label">
-                                      <property name="xalign">0</property>
-                                      <style>
-                                        <class name="title-1"/>
-                                        <class name="numeric"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                  <child>
-                                    <object class="GtkLabel">
-                                      <property name="xalign">0</property>
-                                      <property name="label" translatable="yes">speed</property>
-                                      <style>
-                                        <class name="caption"/>
-                                        <class name="dimmed"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                </object>
-                              </child>
-                              <child>
-                                <object class="GtkBox">
-                                  <property name="orientation">vertical</property>
-                                  <child>
-                                    <object class="GtkLabel" id="verified_label">
-                                      <property name="xalign">0</property>
-                                      <style>
-                                        <class name="title-1"/>
-                                        <class name="numeric"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                  <child>
-                                    <object class="GtkLabel" id="verified_caption">
-                                      <property name="xalign">0</property>
-                                      <property name="label" translatable="yes" context="under a number" comments="Files whose copy matches the card. One form for any number: the number changes as the files go.">verified</property>
-                                      <style>
-                                        <class name="caption"/>
-                                        <class name="dimmed"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                </object>
-                              </child>
-                              <child>
-                                <object class="GtkBox">
-                                  <property name="orientation">vertical</property>
-                                  <child>
-                                    <object class="GtkLabel" id="errors_label">
-                                      <property name="xalign">0</property>
-                                      <style>
-                                        <class name="title-1"/>
-                                        <class name="numeric"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                  <child>
-                                    <object class="GtkLabel" id="errors_caption">
-                                      <property name="xalign">0</property>
-                                      <property name="label" translatable="yes" context="under a number" comments="Files that failed. One form for any number: the number changes as the files go.">errors</property>
-                                      <style>
-                                        <class name="caption"/>
-                                        <class name="dimmed"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                </object>
-                              </child>
-                            </object>
-                          </child>
-                          <child>
-                            <object class="GtkBox">
-                              <style>
-                                <class name="card"/>
-                              </style>
-                              <child>
-                                <object class="GtkBox">
-                                  <property name="orientation">vertical</property>
-                                  <property name="hexpand">True</property>
-                                  <property name="spacing">6</property>
-                                  <property name="margin-top">12</property>
-                                  <property name="margin-bottom">12</property>
-                                  <property name="margin-start">12</property>
-                                  <property name="margin-end">12</property>
-                                  <child>
-                                    <object class="GtkBox">
-                                      <property name="spacing">6</property>
-                                      <child>
-                                        <object class="GtkImage">
-                                          <property name="icon-name">image-x-generic-symbolic</property>
-                                          <property name="accessible-role">presentation</property>
-                                        </object>
-                                      </child>
-                                      <child>
-                                        <object class="GtkLabel" id="file_label">
-                                          <property name="hexpand">True</property>
-                                          <property name="xalign">0</property>
-                                          <property name="ellipsize">middle</property>
-                                          <style>
-                                            <class name="monospace"/>
-                                          </style>
-                                        </object>
-                                      </child>
-                                      <child>
-                                        <object class="GtkLabel" id="size_label">
-                                          <style>
-                                            <class name="caption"/>
-                                            <class name="dimmed"/>
-                                          </style>
-                                        </object>
-                                      </child>
-                                    </object>
-                                  </child>
-                                  <child>
-                                    <object class="GtkLabel" id="target_label">
-                                      <property name="xalign">0</property>
-                                      <property name="ellipsize">middle</property>
-                                      <style>
-                                        <class name="caption"/>
-                                        <class name="dimmed"/>
-                                        <class name="monospace"/>
-                                      </style>
-                                    </object>
-                                  </child>
-                                  <child>
-                                    <object class="GtkBox" id="stages">
-                                      <property name="spacing">12</property>
-                                      <child>
-                                        <object class="GtkBox" id="stages_start">
-                                          <property name="spacing">12</property>
-                                        </object>
-                                      </child>
-                                      <child>
-                                        <object class="GtkBox" id="stages_end">
-                                          <property name="spacing">12</property>
-                                        </object>
-                                      </child>
-                                    </object>
-                                  </child>
-                                </object>
-                              </child>
-                            </object>
-                          </child>
-                          <child>
-                            <object class="GtkListBox" id="recent">
-                              <property name="selection-mode">none</property>
-                              <property name="visible">False</property>
-                              <style>
-                                <class name="boxed-list"/>
-                              </style>
-                            </object>
-                          </child>
-                          <child>
-                            <object class="AdwWrapBox">
-                              <property name="child-spacing">12</property>
-                              <property name="line-spacing">6</property>
-                              <property name="align">1</property>
-                              <child>
-                                <object class="GtkLabel" id="note">
-                                  <property name="xalign">0</property>
-                                  <property name="wrap">True</property>
-                                  <property name="max-width-chars">52</property>
-                                  <property name="label" translatable="yes">Files are copied one at a time. Removing the card or closing the app does not spoil the import: it can be finished when the card is back.</property>
-                                  <style>
-                                    <class name="caption"/>
-                                    <class name="dimmed"/>
-                                  </style>
-                                </object>
-                              </child>
-                              <child>
-                                <object class="GtkButton" id="stop_button">
-                                  <property name="label" translatable="yes">Cancel After the Current File</property>
-                                  <property name="action-name">win.stop-import</property>
-                                </object>
-                              </child>
-                            </object>
-                          </child>
-                        </object>
-                      </child>
-                    </object>
-                  </property>
-                </object>
-              </property>
-            </object>
+              <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">never</property>
+                <property name="child">
+                  <object class="AdwClamp">
+                    <property name="maximum-size">720</property>
+                    <property name="valign">center</property>
+                    <property name="margin-top">12</property>
+                    <property name="margin-bottom">12</property>
+                    <property name="margin-start">12</property>
+                    <property name="margin-end">12</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <style>
+                          <class name="card"/>
+                        </style>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="hexpand">True</property>
+                            <property name="spacing">12</property>
+                            <property name="margin-top">18</property>
+                            <property name="margin-bottom">18</property>
+                            <property name="margin-start">18</property>
+                            <property name="margin-end">18</property>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">3</property>
+                                <child>
+                                  <object class="GtkLabel" id="source_label">
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">True</property>
+                                    <style>
+                                      <class name="caption"/>
+                                      <class name="dimmed"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="title">
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">True</property>
+                                    <style>
+                                      <class name="title-1"/>
+                                      <class name="numeric"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkProgressBar" id="bar">
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Progress of the Import</property>
+                                    </accessibility>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="spacing">12</property>
+                                    <child>
+                                      <object class="GtkLabel" id="bytes_label">
+                                        <property name="hexpand">True</property>
+                                        <property name="xalign">0</property>
+                                        <style>
+                                          <class name="caption"/>
+                                          <class name="numeric"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel" id="left_label">
+                                        <property name="xalign">1</property>
+                                        <style>
+                                          <class name="caption"/>
+                                          <class name="numeric"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="file_label">
+                                <property name="xalign">0</property>
+                                <property name="ellipsize">middle</property>
+                                <style>
+                                  <class name="dimmed"/>
+                                  <class name="monospace"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox" id="error_box">
+                                <property name="visible">False</property>
+                                <property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkImage">
+                                    <property name="icon-name">dialog-warning-symbolic</property>
+                                    <property name="valign">start</property>
+                                    <property name="accessible-role">presentation</property>
+                                    <style>
+                                      <class name="warning"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="error_label">
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">True</property>
+                                    <style>
+                                      <class name="warning"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkRevealer" id="details">
+                                <property name="transition-type">slide-down</property>
+                                <property name="child">
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">12</property>
+                                    <child>
+                                      <object class="GtkLabel" id="speed_label">
+                                        <property name="xalign">0</property>
+                                        <style>
+                                          <class name="numeric"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property>
+                                        <property name="spacing">6</property>
+                                        <child>
+                                          <object class="GtkBox">
+                                            <property name="spacing">12</property>
+                                            <child>
+                                              <object class="GtkLabel" id="target_label">
+                                                <property name="hexpand">True</property>
+                                                <property name="xalign">0</property>
+                                                <property name="ellipsize">middle</property>
+                                                <style>
+                                                  <class name="caption"/>
+                                                  <class name="dimmed"/>
+                                                  <class name="monospace"/>
+                                                </style>
+                                              </object>
+                                            </child>
+                                            <child>
+                                              <object class="GtkLabel" id="size_label">
+                                                <style>
+                                                  <class name="caption"/>
+                                                  <class name="dimmed"/>
+                                                </style>
+                                              </object>
+                                            </child>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkBox" id="stages">
+                                            <property name="spacing">12</property>
+                                            <child>
+                                              <object class="GtkBox" id="stages_start">
+                                                <property name="spacing">12</property>
+                                              </object>
+                                            </child>
+                                            <child>
+                                              <object class="GtkBox" id="stages_end">
+                                                <property name="spacing">12</property>
+                                              </object>
+                                            </child>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkListBox" id="recent">
+                                        <property name="selection-mode">none</property>
+                                        <property name="visible">False</property>
+                                        <style>
+                                          <class name="boxed-list"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox" id="footer">
+                                <property name="spacing">12</property>
+                                <child>
+                                  <object class="GtkExpander" id="details_expander">
+                                    <property name="label" translatable="yes">_Details</property>
+                                    <property name="use-underline">True</property>
+                                    <property name="hexpand">True</property>
+                                    <property name="valign">center</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="stop_button">
+                                    <property name="label" translatable="yes">_Cancel</property>
+                                    <property name="use-underline">True</property>
+                                    <property name="action-name">win.stop-import</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
             </property>
             <child type="bottom">
               <object class="GtkActionBar" id="stop_bar">
                 <property name="visible">False</property>
-                <child type="center">
+                <child type="start">
+                  <object class="GtkExpander" id="details_bar_expander">
+                    <property name="label" translatable="yes">_Details</property>
+                    <property name="use-underline">True</property>
+                    <property name="valign">center</property>
+                  </object>
+                </child>
+                <child type="end">
                   <object class="GtkButton" id="stop_bar_button">
                     <property name="label" bind-source="stop_button" bind-property="label" bind-flags="sync-create"/>
+                    <property name="use-underline">True</property>
                     <property name="action-name">win.stop-import</property>
                   </object>
                 </child>

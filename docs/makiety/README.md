@@ -44,15 +44,19 @@ Przełączniki „Wyślij do Immicha” i „Wysuń kartę” oraz ich notka poj
 
 Zastępuje siatkę w `GtkStack` źródła (strona „progress”), nie jest dialogiem — można przeglądać inne karty w panelu bocznym.
 
+Odstępstwo od makiety (D44): na pierwszym planie tylko źródło, liczba plików, pasek, rozmiar, pozostały czas i bieżący plik; reszta w „Szczegółach”. Liczby i nazwa pliku zmieniają się najwyżej 4 razy na sekundę, pasek przy każdym raporcie silnika.
+
 | Element | Widżet |
 |---|---|
-| Karta na środku | `AdwClamp` (maximum-size 720) → `GtkBox` z klasą `.card` i paddingiem 24 |
-| „Kopiowanie i weryfikacja · plik 87 z 141 · zostało ok. 1 min 10 s” | `GtkLabel` `.title-2` + dwa `.dimmed` |
-| Pasek postępu z „9,9 GB z 16,1 GB · 62 %” | `GtkProgressBar` (bez tekstu w środku), podpisy pod spodem `.caption` |
-| Liczby: szybkość, zweryfikowanych, błędów (w kolejce do Immicha od M4) | `AdwWrapBox`, każda to `GtkBox` pionowy: `GtkLabel` `.title-1` + `.caption .dimmed` |
-| Bieżący plik z czterema etapami: Odczyt, Zapis, Sprawdzenie, Gotowe | wiersz: ikona `image-x-generic-symbolic`, nazwa `monospace`, strzałka, ścieżka docelowa `.dimmed`; etapy jako `GtkBox` z kropkami — kropka to `GtkImage` z `media-record-symbolic`, klasy `.success` (gotowe) / `.accent` (bieżący) / `.dimmed` (następne), stan także w nazwie dla czytnika; odczyt i zapis idą razem, więc ich kropki zmieniają się razem. Odstępstwo od makiety: prosty język, bez „.part”, „fsync” i „suma” (D42); na stronie do 600 sp etapy dwa na dwa (`GtkBox` pionowy par, `GtkSizeGroup` wyrównuje kolumny) |
-| Lista ostatnich plików | `GtkListBox` `.boxed-list`, wiersze `AdwActionRow`: ikona `object-select-symbolic` `.success` (w Adwaita nie ma `emblem-ok-symbolic`) lub `document-open-recent-symbolic` `.dimmed`, tytuł = nazwa pliku, podtytuł = stan („zweryfikowany”). Odstępstwo od makiety: suma SHA-1 w podpowiedzi wiersza i w opisie dla czytnika ekranu; pełne sumy w bazie dla dziennika (D42) |
-| Notka o wznawianiu + „Anuluj po bieżącym pliku” | `GtkLabel` `.caption .dimmed` + `GtkButton`; na stronie do 600 sp przycisk stoi w `GtkActionBar` na dole, widoczny bez przewijania, a w szerszej w karcie |
+| Karta na środku | `AdwClamp` (maximum-size 720) → `GtkBox` z klasą `.card` i paddingiem 18 |
+| „Importowanie z LUMIX” | `GtkLabel` `.caption .dimmed` |
+| „244 z 310 plików” | `GtkLabel` `.title-1 .numeric`; liczba plików zweryfikowanych, odmiana według sumy, która się nie zmienia, więc tytuł nie miga. Czytnik ekranu słyszy postęp przy 25, 50 i 75 % (`gtk_accessible_announce`), nie przy każdym pliku |
+| Pasek postępu, pod nim „3,1 GB z 4,0 GB” i „zostało ok. 10 s” | `GtkProgressBar` (bez tekstu w środku) z nazwą „Postęp importu” i wartością „3,1 GB z 4,0 GB” dla czytnika; podpisy `.caption .numeric`, czas wyrównany do prawej. Bez procentów i prędkości |
+| Bieżący plik | jedna linia: nazwa `GtkLabel` `.dimmed .monospace`, skracana w środku, bez ścieżki docelowej |
+| Linia błędów, tylko gdy są: „3 pliki nie zostały skopiowane” | `GtkBox`: `GtkImage` `dialog-warning-symbolic` `.warning` + `GtkLabel` `.warning` |
+| „Szczegóły” | `GtkExpander` bez dziecka, z relacją `controls` do `GtkRevealer` nad stopką; stan w kluczu GSettings `progress-details-expanded` (domyślnie zwinięte). W środku: „Szybkość: 92,5 MB/s”, ścieżka docelowa i rozmiar bieżącego pliku, etapy Odczyt, Zapis, Sprawdzenie, Gotowe (kropka to `GtkImage` z `media-record-symbolic`, klasy `.success` / `.accent` / `.dimmed`, stan w nazwie dla czytnika; na stronie do 600 sp dwa na dwa, `GtkSizeGroup` wyrównuje kolumny) i lista ostatnich plików |
+| Lista ostatnich plików (w „Szczegółach”) | `GtkListBox` `.boxed-list`, wiersze `AdwActionRow`: ikona `object-select-symbolic` `.success` lub `document-open-recent-symbolic` `.dimmed`, tytuł = nazwa pliku, podtytuł = stan („zweryfikowany”); suma SHA-1 w podpowiedzi wiersza i w opisie dla czytnika ekranu (D42) |
+| Stopka: „Szczegóły” po lewej, „Anuluj” po prawej | `GtkBox` w karcie; na stronie do 600 sp ta sama para w `GtkActionBar` na dole strony, zawsze widoczna bez przewijania, a fokus przechodzi z nią. „Anuluj” ma podpowiedź i opis dla czytnika „Bieżący plik zostanie najpierw dokończony”. Informacja o wznawianiu jest dopiero na podsumowaniu przerwanego importu |
 
 ## 04 — Podsumowanie i bramka (`04-podsumowanie`)
 

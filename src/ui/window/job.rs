@@ -253,7 +253,14 @@ impl HarvestWindow {
                 }
             }
             Event::Started { files } => {
-                imp.progress_page.start(files, self.earlier_speed());
+                let source = imp
+                    .job
+                    .borrow()
+                    .as_ref()
+                    .map(|job| job.label.clone())
+                    .unwrap_or_default();
+                imp.progress_page
+                    .start(files, self.earlier_speed(), &source);
                 if let Some(job) = imp.job.borrow_mut().as_mut() {
                     job.shown = true;
                 }
