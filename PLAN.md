@@ -188,8 +188,8 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 - **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” i „Odznacz wszystko” (D30), przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
-- **Ekran postępu** (D44): źródło, „N z M plików”, pasek z rozmiarem i pozostałym czasem, nazwa bieżącego pliku, zwinięte „Szczegóły” (prędkość, etapy, ścieżka, ostatnie pliki) i „Anuluj”; błędy jedną linią, gdy są.
-- **Ekran podsumowania**: wynik, ostrzeżenia, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
+- **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd kopiowanego zdjęcia z jego miniatury, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
+- **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, liczby większe od zera jedną linią, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
 - **Ustawienia**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
 - **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik**: lista importów i zmian nazw, szczegóły.
