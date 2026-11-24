@@ -1202,7 +1202,9 @@ fn a_bad_file_on_a_card_still_there_is_an_error_and_the_rest_go_on() {
     let fs_bad = TestCard::bad(&[&card.files[2].path]);
     let mut db = database(&dir);
     let (id, outcome) = import(&fs_bad, &mut db, &request, &AtomicBool::new(false));
-    assert!(!outcome.interrupted);
+    // It stays open for the file to be tried again (D43).
+    assert!(outcome.interrupted);
+    assert_eq!(outcome.to_try_again, 1);
     assert_eq!(
         (outcome.verified, outcome.errors, outcome.pending),
         (3, 1, 0)
@@ -1660,4 +1662,85 @@ fn measure() {
         bytes as f64 / seconds / 1e6
     );
     assert_eq!(CHUNK, 4 * 1024 * 1024);
+}
+
+/// Goes on as the window does, reading through `fs`.
+fn go_on_through<F: Fs>(fs: &F, db: &Database, comparison: &Comparison, root: &Path) -> Outcome {
+    apply_comparison(db, comparison).unwrap();
+    run(
+        fs,
+        db,
+        comparison.import,
+        root,
+        &comparison.destination,
+        64 * 1024,
+        &AtomicBool::new(false),
+        &|_| {},
+    )
+    .unwrap()
+}
+
+/// The state of a card pulled out after 26 of 310 files, while the check
+/// of the card still found it for 47 of them: they failed to be read, and
+/// the rest were left to copy.
+#[test]
+fn a_resume_tries_again_the_files_the_card_did_not_give() {
+    let dir = TestDir::new();
+    let names: Vec<(String, usize)> = (0..310).map(|i| (format!("P{i:04}.JPG"), 2000)).collect();
+    let files: Vec<(&str, usize)> = names.iter().map(|(n, s)| (n.as_str(), *s)).collect();
+    let card = card(&dir, &files);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let pulled = TestCard::pulled_at(&card.files[26].path);
+    let (id, first) = import(&pulled, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((first.verified, first.pending), (26, 284), "{first:?}");
+    for record in &db.files(id).unwrap()[26..73] {
+        db.mark_error(record.id, "source: Input/output error (os error 5)")
+            .unwrap();
+    }
+
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(outcome.verified, 310);
+}
+
+#[test]
+fn a_file_unreadable_twice_ends_the_import_with_an_error() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let bad = TestCard::bad(&[&card.files[3].path]);
+    let (id, first) = import(&bad, &mut db, &request, &AtomicBool::new(false));
+    assert!(first.interrupted, "{first:?}");
+    assert_eq!((first.errors, first.to_try_again), (1, 1));
+
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .expect("an import with a file to try again is offered");
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    assert_eq!(comparison.left, 1);
+    let second = go_on_through(&bad, &db, &comparison, &card.root);
+    assert!(!second.interrupted, "{second:?}");
+    assert_eq!(
+        (second.verified, second.errors, second.to_try_again),
+        (7, 1, 0)
+    );
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Finished));
+    let error = db.files(id).unwrap()[3].error.clone().unwrap();
+    assert!(error.starts_with("unreadable: "), "{error}");
+    assert!(
+        db.unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+            .unwrap()
+            .is_none(),
+        "no offer to finish an import with only errors for good"
+    );
 }

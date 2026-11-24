@@ -487,6 +487,25 @@ impl Database {
         )
     }
 
+    /// A file the card did not give is tried once more, its error kept
+    /// until then (D43).
+    pub fn retry(&self, file: i64) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET state = 'pending' WHERE id = ?1 AND state = 'error'",
+            [file],
+        )
+    }
+
+    /// The error of a failed file becomes `issue`.
+    pub fn settle(&self, file: i64, issue: &str) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET error = ?2 WHERE id = ?1 AND state = 'error'",
+            params![file, issue],
+        )
+    }
+
     /// What keeps a file from being finished; a resume tries again.
     pub fn note_issue(&self, file: i64, issue: &str) -> Result<(), DbError> {
         self.change(

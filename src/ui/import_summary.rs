@@ -90,6 +90,7 @@ impl ImportSummary {
             .add_css_class(if clean { "success" } else { "warning" });
         imp.headline.set_label(&headline_text(outcome));
         imp.resume_button.set_visible(outcome.interrupted);
+        imp.resume_button.set_label(&resume_label(outcome));
         if outcome.interrupted {
             imp.done_button.remove_css_class("suggested-action");
         } else {
@@ -220,12 +221,13 @@ fn number_cell(number: usize, caption: &str, marked: bool) -> gtk::Box {
 fn headline_text(outcome: &Outcome) -> String {
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     if outcome.interrupted {
+        let left = outcome.pending + outcome.to_try_again;
         return ngettext(
             "Import Stopped: {n} File Left",
             "Import Stopped: {n} Files Left",
-            count(outcome.pending),
+            count(left),
         )
-        .replace("{n}", &outcome.pending.to_string());
+        .replace("{n}", &left.to_string());
     }
     let copied = outcome.verified - outcome.duplicates;
     if copied == 0 && outcome.duplicates > 0 && outcome.errors == 0 {
@@ -242,6 +244,20 @@ fn headline_text(outcome: &Outcome) -> String {
         count(copied),
     )
     .replace("{n}", &copied.to_string())
+}
+
+/// “Finish the Import”, or “Try 47 Files Again” when only the files the
+/// card did not give are left (D43).
+fn resume_label(outcome: &Outcome) -> String {
+    if outcome.pending > 0 || outcome.to_try_again == 0 {
+        return gettext("_Finish the Import");
+    }
+    ngettext(
+        "_Try {n} File Again",
+        "_Try {n} Files Again",
+        u32::try_from(outcome.to_try_again).unwrap_or(u32::MAX),
+    )
+    .replace("{n}", &outcome.to_try_again.to_string())
 }
 
 /// The files to name on the screen, with why.
@@ -278,7 +294,10 @@ fn problem_rows(files: &[FileRecord], outcome: &Outcome) -> Vec<(String, String)
 
 /// What the log says of a file, for people.
 pub fn issue_text(issue: &str) -> String {
-    if let Some(detail) = issue.strip_prefix("source: ") {
+    if let Some(detail) = issue
+        .strip_prefix("source: ")
+        .or_else(|| issue.strip_prefix("unreadable: "))
+    {
         // Translators: {reason} is an error of the system.
         return gettext("cannot read it from the card: {reason}").replace("{reason}", detail);
     }
@@ -318,6 +337,20 @@ mod tests {
             pending,
             ..Outcome::default()
         }
+    }
+
+    #[test]
+    fn the_files_the_card_did_not_give_are_tried_again() {
+        let mut stopped = outcome(263, 0, 237);
+        stopped.errors = 47;
+        stopped.to_try_again = 47;
+        assert_eq!(resume_label(&stopped), "_Finish the Import");
+        assert_eq!(headline_text(&stopped), "Import Stopped: 284 Files Left");
+        let mut only_errors = outcome(263, 0, 0);
+        only_errors.interrupted = true;
+        only_errors.errors = 47;
+        only_errors.to_try_again = 47;
+        assert_eq!(resume_label(&only_errors), "_Try 47 Files Again");
     }
 
     #[test]
