@@ -101,6 +101,7 @@ Oraz:
 - Postęp: pliki, bajty, szybkość, szacowany czas. „Anuluj” dokańcza bieżący plik.
 - **Zamknięcie okna w trakcie importu**: pytanie, dokończenie bieżącego pliku, stop; reszta zostaje `pending` do wznowienia (D38).
 - **Wznawianie**: stan zadania i każdego pliku w bazie; po wyjęciu karty lub zamknięciu programu — przy ponownym włożeniu tej samej karty propozycja dokończenia zadania.
+- **Wyjęcie karty a błąd pliku** (D43): po błędzie odczytu karty silnik od razu sprawdza urządzenie odczytem z pominięciem pamięci podręcznej. Karty nie ma: plik wraca do `pending`, import jest przerwany bez błędu. Karta odpowiada: to błąd tego pliku; trzy takie pod rząd przerywają import. Błędy odczytu wznowienie ponawia.
 - **Porównanie planu z kartą przed wznowieniem** (D40): każdy plik planu musi mieć na karcie tę samą ścieżkę, rozmiar i czas; przesunięcie czasu o pełne kwadranse do ±14 h jest zgodne, bo FAT zapisuje czas lokalny. Pliki `copied` są czytane z karty jeszcze raz i porównane z zapisaną sumą. Przy tej samej etykiecie i UUID, ale innej zawartości: okno „Zawartość karty się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Zakończ import” i „Nie teraz”. Istniejąca kopia starej treści zostaje na dysku.
 
 ### 4.6. Szablon metadanych (sidecar)
@@ -187,7 +188,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 - **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” i „Odznacz wszystko” (D30), przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
-- **Ekran postępu**: pasek, bieżący plik, szybkość, „Anuluj”.
+- **Ekran postępu** (D44): źródło, „N z M plików”, pasek z rozmiarem i pozostałym czasem, nazwa bieżącego pliku, zwinięte „Szczegóły” (prędkość, etapy, ścieżka, ostatnie pliki) i „Anuluj”; błędy jedną linią, gdy są.
 - **Ekran podsumowania**: wynik, ostrzeżenia, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
 - **Ustawienia**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
 - **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
