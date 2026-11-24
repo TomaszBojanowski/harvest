@@ -63,9 +63,9 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 |---|---|
 | Kolumna na środku | `AdwClamp` (maximum-size 560, `valign` center), bez `.card`. Odstępstwo od makiety (D45) |
 | Rząd zdjęć importu | do pięciu `HarvestPreview` (3:2, `.card`) w `GtkBox` homogeneous, równo rozłożonych z całego importu, tylko te z miniaturą w pamięci podręcznej; bez nich rzędu nie ma |
-| Nagłówek „140 plików skopiowanych i zweryfikowanych” | `GtkLabel` `.title-1`, wyśrodkowany; przy błędach „Skopiowano 263 z 310 plików”, po przerwaniu „Import przerwany: pozostało N plików”. Bez ikony |
-| Podpis „LUMIX → ~/Pictures · 16,1 GB · 2 min 51 s” | `GtkLabel` `.dimmed` |
-| Liczby | jedna linia `GtkLabel`, tylko liczby większe od zera: „3 już na dysku · 2 ostrzeżenia · 47 błędów · 237 pozostało”; bez rzędu wielkich cyfr. Odstępstwo od makiety (D45) |
+| Nagłówek „Zaimportowano 140 plików” | `GtkLabel` `.title-1`, wyśrodkowany, przy 1200 px w jednej linii; przy błędach „Skopiowano 263 z 310 plików”, po przerwaniu „Import przerwany: pozostało N plików”, gdy wszystko już było „N plików już na dysku”. Bez ikony. Tytuł okna mówi to samo: „Import zakończony”, „Import zakończony z błędami” albo „Import przerwany” |
+| Podpis „Skopiowane i zweryfikowane · LUMIX → ~/Obrazy · 16,1 GB · 2 min 51 s” | `GtkLabel` `.dimmed`; „Skopiowane i zweryfikowane” tylko po udanym imporcie |
+| Liczby | jedna linia `GtkLabel` tylko z tym, czego nie mówi nagłówek ani listy niżej, czyli „3 już na dysku”, gdy są takie pliki; pozostałe są w nagłówku, błędy i ostrzeżenia w listach. Bez rzędu wielkich cyfr. Odstępstwo od makiety (D45) |
 | Linia o przerwanym imporcie | `GtkLabel`: po wyjęciu karty `.warning` „Karta LUMIX została wyjęta. Włóż ją i wybierz „Dokończ import”.”, po „Anuluj” `.dimmed` |
 | Immich: „Wysyłanie 128 z 140 · 12 serwer już miał · 11 MB/s” + pasek | `AdwPreferencesGroup` „Immich” → `.card` z `GtkLabel` i `GtkProgressBar` |
 | Listy „Nie udało się skopiować”, „Ostrzeżenia” i „Pominięte”, każda tylko, gdy nie jest pusta | `AdwPreferencesGroup` z `GtkListBox` `.boxed-list`, `AdwActionRow`: ikona `dialog-warning-symbolic` `.warning` (błędy, ostrzeżenia) albo `action-unavailable-symbolic` `.dimmed` (pominięte), tytuł = nazwa pliku, podtytuł = powód prostym językiem, błąd systemu w podpowiedzi i w opisie dla czytnika. Odstępstwo od makiety: trzy listy zamiast jednej (D44) |

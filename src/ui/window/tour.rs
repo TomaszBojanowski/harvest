@@ -976,6 +976,11 @@ impl Tour {
             again.contains('5'),
             &format!("the same import again finds its files: {again}"),
         );
+        let (_, numbers) = self.imp().summary_page.photos_and_numbers();
+        self.check(
+            numbers.is_none(),
+            &format!("the numbers do not say again the files on disk: {numbers:?}"),
+        );
         self.leave_summary().await;
 
         self.steady_title();
@@ -1011,10 +1016,8 @@ impl Tour {
         );
         let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(
-            numbers
-                .as_deref()
-                .is_some_and(|line| !line.split(" · ").any(|part| part.starts_with("0 "))),
-            &format!("a stopped import says what is left, and no zero: {numbers:?}"),
+            numbers.is_none(),
+            &format!("the numbers do not say again the files left: {numbers:?}"),
         );
         let note = self.imp().summary_page.note();
         self.check(

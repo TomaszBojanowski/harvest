@@ -140,7 +140,8 @@ impl ImportSummary {
         } else {
             imp.done_button.add_css_class("suggested-action");
         }
-        imp.details.set_label(&facts.details);
+        imp.details
+            .set_label(&details_line(outcome, &facts.details));
         let numbers = numbers_text(outcome);
         imp.numbers_line.set_visible(numbers.is_some());
         imp.numbers_line.set_label(numbers.as_deref().unwrap_or(""));
@@ -277,38 +278,42 @@ fn spread<T: Clone>(items: &[T], most: usize) -> Vec<T> {
         .collect()
 }
 
-/// “47 errors · 237 left”: the numbers that are not zero, in one line.
+/// The numbers the headline and the lists below do not say already: the
+/// files left are in the headline, errors and warnings in the lists, so
+/// only the files that were on the disk already, when there are some.
 fn numbers_text(outcome: &Outcome) -> Option<String> {
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    let warnings = outcome.warnings + outcome.missing.len();
-    let mut parts = Vec::new();
-    if outcome.duplicates > 0 {
+    // “5 Files Already on Disk” says them itself.
+    let only_on_disk =
+        outcome.pending == 0 && outcome.errors == 0 && outcome.verified == outcome.duplicates;
+    (outcome.duplicates > 0 && !only_on_disk).then(|| {
         // Translators: files found at the destination already.
-        let text = ngettext(
+        ngettext(
             "{n} already on disk",
             "{n} already on disk",
-            count(outcome.duplicates),
-        );
-        parts.push(text.replace("{n}", &outcome.duplicates.to_string()));
-    }
-    if warnings > 0 {
-        let text = ngettext("{n} warning", "{n} warnings", count(warnings));
-        parts.push(text.replace("{n}", &warnings.to_string()));
-    }
-    if outcome.errors > 0 {
-        let text = ngettext("{n} error", "{n} errors", count(outcome.errors));
-        parts.push(text.replace("{n}", &outcome.errors.to_string()));
-    }
-    if outcome.pending > 0 {
-        // Translators: files an interrupted import did not get to.
-        let text = ngettext("{n} left", "{n} left", count(outcome.pending));
-        parts.push(text.replace("{n}", &outcome.pending.to_string()));
-    }
-    (!parts.is_empty()).then(|| parts.join(" · "))
+            u32::try_from(outcome.duplicates).unwrap_or(u32::MAX),
+        )
+        .replace("{n}", &outcome.duplicates.to_string())
+    })
 }
 
-/// “140 files copied and verified”, or what went wrong: how many of how
-/// many when some could not be copied (D44).
+/// The headline says the import went well: nothing failed or was left.
+fn went_well(outcome: &Outcome) -> bool {
+    outcome.pending == 0 && outcome.errors == 0 && outcome.verified > outcome.duplicates
+}
+
+/// “Copied and verified · LUMIX → ~/Pictures · 511 MB · 29 s” after an
+/// import that went well, otherwise where from and to alone.
+fn details_line(outcome: &Outcome, details: &str) -> String {
+    if went_well(outcome) {
+        // Translators: the start of the line under “60 Files Imported”.
+        format!("{} · {details}", gettext("Copied and verified"))
+    } else {
+        details.to_owned()
+    }
+}
+
+/// “140 Files Imported”, or what went wrong: how many of how many when
+/// some could not be copied (D44).
 fn headline_text(outcome: &Outcome) -> String {
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     if outcome.pending > 0 {
@@ -341,12 +346,8 @@ fn headline_text(outcome: &Outcome) -> String {
         )
         .replace("{n}", &outcome.duplicates.to_string());
     }
-    ngettext(
-        "{n} File Copied and Verified",
-        "{n} Files Copied and Verified",
-        count(copied),
-    )
-    .replace("{n}", &copied.to_string())
+    ngettext("{n} File Imported", "{n} Files Imported", count(copied))
+        .replace("{n}", &copied.to_string())
 }
 
 /// The line under the headline, and whether it warns: why a stopped import
@@ -527,10 +528,7 @@ mod tests {
 
     #[test]
     fn the_headline_says_what_the_import_did() {
-        assert_eq!(
-            headline_text(&outcome(5, 0, 0)),
-            "5 Files Copied and Verified"
-        );
+        assert_eq!(headline_text(&outcome(5, 0, 0)), "5 Files Imported");
         assert_eq!(headline_text(&outcome(5, 5, 0)), "5 Files Already on Disk");
         assert_eq!(
             headline_text(&outcome(2, 0, 3)),
@@ -598,7 +596,7 @@ mod tests {
         ended.errors = 47;
         assert_eq!(headline_text(&ended), "Copied 263 of 310 Files");
         assert_eq!(note_text(&ended, "LUMIX", true), None);
-        assert_eq!(numbers_text(&ended).as_deref(), Some("47 errors"));
+        assert_eq!(numbers_text(&ended), None, "the list says the errors");
         let mut pulled = outcome(26, 0, 284);
         pulled.card_gone = true;
         assert_eq!(headline_text(&pulled), "Import Stopped: 284 Files Left");
@@ -613,15 +611,34 @@ mod tests {
     }
 
     #[test]
-    fn only_the_numbers_that_are_not_zero_are_said() {
+    fn the_line_of_numbers_says_only_what_nothing_else_says() {
         assert_eq!(numbers_text(&outcome(310, 0, 0)), None);
         let mut stopped = outcome(26, 3, 237);
         stopped.errors = 1;
         stopped.warnings = 2;
+        // The files left are in the headline, the rest in the lists.
+        assert_eq!(numbers_text(&stopped).as_deref(), Some("3 already on disk"));
+        stopped.duplicates = 0;
+        assert_eq!(numbers_text(&stopped), None);
+        // “5 Files Already on Disk” says them already.
+        assert_eq!(numbers_text(&outcome(5, 5, 0)), None);
         assert_eq!(
-            numbers_text(&stopped).as_deref(),
-            Some("3 already on disk · 2 warnings · 1 error · 237 left")
+            numbers_text(&outcome(8, 3, 0)).as_deref(),
+            Some("3 already on disk")
         );
+    }
+
+    #[test]
+    fn an_import_that_went_well_says_so_shortly() {
+        let well = outcome(60, 0, 0);
+        assert_eq!(headline_text(&well), "60 Files Imported");
+        assert_eq!(
+            details_line(&well, "LUMIX → ~/Pictures · 511 MB · 29 s"),
+            "Copied and verified · LUMIX → ~/Pictures · 511 MB · 29 s"
+        );
+        let mut errors = outcome(19, 0, 0);
+        errors.errors = 1;
+        assert_eq!(details_line(&errors, "LUMIX"), "LUMIX");
     }
 
     #[test]
