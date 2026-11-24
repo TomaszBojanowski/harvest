@@ -700,6 +700,9 @@ impl Tour {
         })
         .await;
         self.check(shown, "\"Start Import\" shows the screen of the import");
+        // A screen shown for the first time has its size at the next frame:
+        // before it, what is on it cannot be clicked.
+        next_frame(&self.window).await;
         self.check(
             !self.window.import_is_open(),
             "the panel closes when the import starts",
@@ -991,6 +994,7 @@ impl Tour {
         self.check(first, "the screen of progress counts a verified file");
         self.imp().progress_page.stop_button().activate();
         let stopped = until(10_000, || self.page() == "summary").await;
+        next_frame(&self.window).await;
         let text = self.imp().summary_page.headline();
         let left = self
             .window
