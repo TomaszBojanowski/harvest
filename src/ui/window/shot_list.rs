@@ -63,7 +63,36 @@ pub(super) struct RowItem {
     pub(super) columns: usize,
 }
 
+/// How many of the first shots, of these sizes, fit in `limit` bytes.
+#[cfg(debug_assertions)]
+fn shots_within(sizes: impl Iterator<Item = u64>, limit: u64) -> usize {
+    let mut total = 0_u64;
+    sizes
+        .take_while(|size| {
+            total = total.saturating_add(*size);
+            total <= limit
+        })
+        .count()
+}
+
 impl ShotList {
+    /// Leaves selected only the first shots up to `limit` bytes (debug
+    /// builds, for a trial import).
+    #[cfg(debug_assertions)]
+    pub fn limit_selection(&self, limit: u64) {
+        let sizes = self
+            .shots
+            .iter()
+            .map(|s| s.main.size + s.raw.as_ref().map_or(0, |raw| raw.size));
+        let within = shots_within(sizes, limit);
+        let mut selection = self.selection.borrow_mut();
+        for shot in within..self.shots.len() {
+            if selection.is_selected(shot) {
+                selection.toggle(shot);
+            }
+        }
+    }
+
     /// The shots of a source, all selected; after a refresh, as they were
     /// in `previous` (by their paths).
     pub fn new(shots: Vec<Shot>, previous: Option<&Self>) -> Self {
@@ -668,6 +697,15 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_limit_keeps_the_first_shots_that_fit() {
+        assert_eq!(shots_within([4, 4, 4].into_iter(), 8), 2);
+        assert_eq!(shots_within([4, 4, 4].into_iter(), 7), 1);
+        assert_eq!(shots_within([9, 1].into_iter(), 8), 0);
+        assert_eq!(shots_within([1, 2].into_iter(), 100), 2);
+    }
     use crate::scan::{Kind, MediaFile, Taken};
     use crate::shots;
 

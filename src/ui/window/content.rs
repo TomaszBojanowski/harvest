@@ -239,6 +239,10 @@ impl HarvestWindow {
                     };
                     let shots = shots::shots(&contents.files);
                     let list = Rc::new(ShotList::new(shots, previous.as_deref()));
+                    #[cfg(debug_assertions)]
+                    if let Some(limit) = crate::application::debug::import_limit() {
+                        list.limit_selection(limit);
+                    }
                     entry.scan = Some(Scan::Done { contents, list });
                 }
                 Event::Finished(Err(e)) => {

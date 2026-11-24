@@ -90,7 +90,7 @@ fn show_about(app: &adw::Application) {
 /// GNOME Shell does not let other programs take screenshots, so the window
 /// renders itself to a PNG.
 #[cfg(debug_assertions)]
-mod debug {
+pub(crate) mod debug {
     use adw::prelude::*;
     use gtk::glib;
 
@@ -98,6 +98,13 @@ mod debug {
 
     fn var(name: &str) -> Option<String> {
         std::env::var(name).ok().filter(|v| !v.is_empty())
+    }
+
+    /// `HARVEST_DEBUG_IMPORT_LIMIT=4000000000`: of a source that has been
+    /// read, only the first shots up to that many bytes stay selected
+    /// (`build-aux/proba-importu.sh`).
+    pub fn import_limit() -> Option<u64> {
+        var("HARVEST_DEBUG_IMPORT_LIMIT")?.parse().ok()
     }
 
     /// Before the window is shown: `HARVEST_DEBUG_SIZE=360x700` gives it
