@@ -193,9 +193,22 @@ pub fn write<F: Fs>(
     }
 }
 
-/// An error of a sidecar for the log.
-pub fn issue(error: &CopyError) -> String {
-    format!("sidecar: {error}")
+/// The empty sidecar next to the copy at `photo`, which a power cut can
+/// leave on FAT and which is not ours to remove.
+pub fn empty_one(photo: &Path) -> Option<PathBuf> {
+    ["xmp", "XMP"]
+        .iter()
+        .map(|ext| sidecar_path(photo, ext))
+        .find(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0))
+}
+
+/// An error of the sidecar of the copy at `photo` for the log: an empty
+/// sidecar in the way is named, so that it can be removed.
+pub fn issue(error: &CopyError, photo: &Path) -> String {
+    match (error, empty_one(photo)) {
+        (CopyError::TargetExists, Some(empty)) => format!("sidecar_empty: {}", empty.display()),
+        _ => format!("sidecar: {error}"),
+    }
 }
 
 #[cfg(test)]

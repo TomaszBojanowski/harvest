@@ -1763,3 +1763,36 @@ fn a_file_without_the_right_to_read_it_fails_by_itself() {
     let error = db.files(id).unwrap()[3].error.clone().unwrap();
     assert!(error.starts_with("source: "), "{error}");
 }
+
+/// A power cut on FAT can leave a sidecar empty under its name.
+#[test]
+fn an_empty_sidecar_in_the_way_is_named_and_the_file_waits() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    let empty = destination.join("P1.JPG.xmp");
+    fs::write(&empty, b"").unwrap();
+    let mut request = request(&card, &destination, "{name}{ext}");
+    request.template = Some(Template {
+        author: "Anna".to_owned(),
+        ..Template::default()
+    });
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((outcome.verified, outcome.pending), (0, 1), "{outcome:?}");
+    let issue = db.files(id).unwrap()[0].error.clone().unwrap();
+    assert_eq!(issue, format!("sidecar_empty: {}", empty.display()));
+    assert_eq!(fs::read(&empty).unwrap(), b"", "it is not replaced");
+
+    // Removed by the user, the import is finished.
+    fs::remove_file(&empty).unwrap();
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let resumed = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(resumed.is_clean(), "{resumed:?}");
+    assert!(fs::read_to_string(&empty).unwrap().contains("Anna"));
+}

@@ -873,7 +873,7 @@ fn second_stage<F: Fs>(
                 if let Err(error) = placing.write_sidecar(index, &placed) {
                     // The copy stays and the file is not done: a resume
                     // writes what is missing.
-                    let issue = sidecar::issue(&error);
+                    let issue = sidecar::issue(&error, &placing.destination.join(&placed.target));
                     database.note_issue(record.id, &issue)?;
                     report(Event::Error {
                         position: record.position,
@@ -1320,7 +1320,7 @@ fn end_import(database: &Database, import: i64, destination: &Path) -> Result<Ou
         if record.state == FileState::Pending {
             // A copy without its sidecar is not a file left uncopied, and a
             // file the card did not give stays one.
-            let issue = if issue.starts_with("sidecar: ") {
+            let issue = if issue.starts_with("sidecar") {
                 issue.to_owned()
             } else if issue.starts_with(ISSUE_READ) {
                 unreadable(issue)

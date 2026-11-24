@@ -422,10 +422,9 @@ fn problems(files: &[FileRecord], outcome: &Outcome, card: bool) -> Vec<Problem>
         .iter()
         .filter(|f| match f.state {
             FileState::Error | FileState::Verified => f.error.is_some(),
-            FileState::Pending | FileState::Copied => f
-                .error
-                .as_deref()
-                .is_some_and(|e| e.starts_with("sidecar: ")),
+            FileState::Pending | FileState::Copied => {
+                f.error.as_deref().is_some_and(|e| e.starts_with("sidecar"))
+            }
             _ => false,
         })
         .filter(|f| f.error.as_deref() != Some("abandoned"))
@@ -477,6 +476,13 @@ pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
         ("source" | "unreadable", true) => gettext("The file could not be read from the card"),
         ("source" | "unreadable", false) => gettext("The file could not be read"),
         ("sidecar", _) => gettext("The XMP file could not be written"),
+        // An empty one in the way, left by a power cut: what to do.
+        ("sidecar_empty", _) => {
+            let path = detail.unwrap_or_default();
+            // Translators: {path} is the path of an empty XMP file.
+            let text = gettext("Remove the empty XMP file {path}, then finish the import");
+            return (text.replace("{path}", &path), None);
+        }
         ("target", _) => gettext("The copy could not be written"),
         // Translators: of a file on a card, usually a sign of a damaged card.
         ("empty", true) => gettext("The file has 0 bytes on the card"),
@@ -567,6 +573,16 @@ mod tests {
         assert_eq!(window_title(&stopped), "Import Stopped");
         assert!(headline_text(&stopped).starts_with("Import Stopped"));
         assert_eq!(window_title(&outcome(5, 0, 0)), "Import Finished");
+    }
+
+    #[test]
+    fn an_empty_sidecar_in_the_way_is_named_with_what_to_do() {
+        let (text, detail) = issue_text("sidecar_empty: /home/a/Obrazy/2026/P1.JPG.xmp", true);
+        assert_eq!(
+            text,
+            "Remove the empty XMP file /home/a/Obrazy/2026/P1.JPG.xmp, then finish the import"
+        );
+        assert_eq!(detail, None);
     }
 
     #[test]

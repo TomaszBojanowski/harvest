@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 23:42+0100\n"
+"POT-Creation-Date: 2026-11-24 23:46+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -604,7 +604,7 @@ msgstr[0] "_Spróbuj ponownie {n} plik"
 msgstr[1] "_Spróbuj ponownie {n} pliki"
 msgstr[2] "_Spróbuj ponownie {n} plików"
 
-#: src/ui/import_summary.rs:452 src/ui/window/bar.rs:113
+#: src/ui/import_summary.rs:451 src/ui/window/bar.rs:113
 #, rust-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -613,69 +613,75 @@ msgstr[1] "{n} pliki"
 msgstr[2] "{n} plików"
 
 #. Translators: a verified copy that is not at its place at the end.
-#: src/ui/import_summary.rs:462
+#: src/ui/import_summary.rs:461
 msgid "The copy is missing or incomplete"
 msgstr "Kopii nie ma albo jest niepełna"
 
-#: src/ui/import_summary.rs:477
+#: src/ui/import_summary.rs:476
 msgid "The file could not be read from the card"
 msgstr "Nie udało się odczytać pliku z karty"
 
-#: src/ui/import_summary.rs:478
+#: src/ui/import_summary.rs:477
 msgid "The file could not be read"
 msgstr "Nie udało się odczytać pliku"
 
-#: src/ui/import_summary.rs:479
+#: src/ui/import_summary.rs:478
 msgid "The XMP file could not be written"
 msgstr "Nie udało się zapisać pliku XMP"
 
-#: src/ui/import_summary.rs:480
+#. Translators: {path} is the path of an empty XMP file.
+#: src/ui/import_summary.rs:483
+#, rust-format
+msgid "Remove the empty XMP file {path}, then finish the import"
+msgstr "Usuń pusty plik XMP {path}, a potem dokończ import"
+
+#: src/ui/import_summary.rs:486
 msgid "The copy could not be written"
 msgstr "Nie udało się zapisać kopii"
 
 #. Translators: of a file on a card, usually a sign of a damaged card.
-#: src/ui/import_summary.rs:482
+#: src/ui/import_summary.rs:488
 msgid "The file has 0 bytes on the card"
 msgstr "Plik ma 0 bajtów na karcie"
 
-#: src/ui/import_summary.rs:483
+#: src/ui/import_summary.rs:489
 msgid "The file has 0 bytes"
 msgstr "Plik ma 0 bajtów"
 
-#: src/ui/import_summary.rs:484
+#: src/ui/import_summary.rs:490
 msgid "The file on the card is gone or changed"
 msgstr "Plik na karcie zniknął albo się zmienił"
 
-#: src/ui/import_summary.rs:485
+#: src/ui/import_summary.rs:491
 msgid "The file is gone or changed"
 msgstr "Plik zniknął albo się zmienił"
 
 #. Translators: of a file left when an import was ended.
-#: src/ui/import_summary.rs:487
+#: src/ui/import_summary.rs:493
 msgid "Not copied, as the import was ended"
 msgstr "Nie skopiowano, bo import zakończono"
 
-#: src/ui/import_summary.rs:488
+#: src/ui/import_summary.rs:494
 msgid "The disk ran out of space"
 msgstr "Na dysku zabrakło miejsca"
 
-#: src/ui/import_summary.rs:489
+#: src/ui/import_summary.rs:495
 msgid "The copy differed from the card twice"
 msgstr "Kopia dwa razy różniła się od pliku na karcie"
 
-#: src/ui/import_summary.rs:490
+#: src/ui/import_summary.rs:496
 msgid "The copy differed from the original twice"
 msgstr "Kopia dwa razy różniła się od oryginału"
 
-#: src/ui/import_summary.rs:491
+#: src/ui/import_summary.rs:497
 msgid "A file with this name appeared"
 msgstr "Pojawił się plik o tej nazwie"
 
-#: src/ui/import_summary.rs:493
+#: src/ui/import_summary.rs:499
 msgid "The destination cannot keep files from being overwritten"
 msgstr "Miejsce docelowe nie chroni plików przed nadpisaniem"
 
-#: src/ui/import_summary.rs:495
+#: src/ui/import_summary.rs:501
 msgid "The disk did not keep the time of the file"
 msgstr "Dysk nie zachował czasu pliku"
 
