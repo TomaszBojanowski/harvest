@@ -1746,3 +1746,20 @@ fn a_file_unreadable_twice_ends_the_import_with_an_error() {
         "no offer to finish an import with only errors for good"
     );
 }
+
+#[test]
+fn a_file_without_the_right_to_read_it_fails_by_itself() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let locked = &card.files[3].path;
+    fs::set_permissions(locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    fs::set_permissions(locked, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!((outcome.verified, outcome.errors), (7, 1), "{outcome:?}");
+    let error = db.files(id).unwrap()[3].error.clone().unwrap();
+    assert!(error.starts_with("source: "), "{error}");
+}

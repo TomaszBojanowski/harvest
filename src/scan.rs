@@ -485,6 +485,22 @@ mod tests {
     }
 
     #[test]
+    fn a_file_without_the_right_to_read_it_is_still_a_shot() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TestDir::new("scan-locked-file");
+        dir.file("DCIM/100/a.jpg", b"");
+        let locked = dir.0.join("DCIM/100/b.jpg");
+        fs::write(&locked, b"").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let contents = scan(&dir.0.join("DCIM"));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+        let contents = contents.unwrap();
+        let names: Vec<&str> = contents.files.iter().map(|f| f.name.as_str()).collect();
+        assert!(names.iter().any(|n| n.ends_with("b.jpg")), "{names:?}");
+        assert!(contents.unreadable.is_empty(), "{:?}", contents.unreadable);
+    }
+
+    #[test]
     fn a_stopped_scan_does_not_finish() {
         let dir = TestDir::new("scan-stop");
         dir.file("a.jpg", b"");
