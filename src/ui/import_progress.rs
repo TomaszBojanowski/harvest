@@ -398,8 +398,12 @@ impl ImportProgress {
         let bytes = gettext("{done} of {total}")
             .replace("{done}", &glib::format_size(done))
             .replace("{total}", &glib::format_size(total));
-        imp.bar
-            .update_property(&[gtk::accessible::Property::ValueText(&bytes)]);
+        // GTK does not pass the value text of a bar on to AT-SPI, so a
+        // screen reader gets it as the description too.
+        imp.bar.update_property(&[
+            gtk::accessible::Property::ValueText(&bytes),
+            gtk::accessible::Property::Description(&bytes),
+        ]);
         let at = self.elapsed();
         let mut pace = imp.pace.borrow_mut();
         let speed = pace.speed();

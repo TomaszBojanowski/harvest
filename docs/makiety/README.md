@@ -52,7 +52,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | Podgląd kopiowanego zdjęcia | `HarvestPreview`: miniatura 3:2 na `.card` (zaokrąglone rogi przez `overflow` hidden), z pamięci podręcznej miniatur, czytana w wątku tła; karta nie jest czytana ani nic z niej nie jest dekodowane. Zmiana najwyżej raz na sekundę, z przenikaniem (`GtkStack`, crossfade 400 ms); film ma swoją pierwszą klatkę, plik bez miniatury ikonę `image-x-generic-symbolic` albo `video-x-generic-symbolic`. Nazwa pliku w podpowiedzi i w opisie dla czytnika |
 | „244 z 310” | `GtkLabel` `.title-1 .numeric`; czytnik ekranu słyszy go przy 25, 50 i 75 % (`gtk_accessible_announce`), nie przy każdym pliku |
 | „Importowanie z LUMIX” | `GtkLabel` `.dimmed` |
-| Pasek postępu | `GtkProgressBar` z nazwą „Postęp importu” i wartością tekstową „3,1 GB z 4,0 GB” dla czytnika |
+| Pasek postępu | `GtkProgressBar` z nazwą „Postęp importu”, wartością tekstową i opisem „3,1 GB z 4,0 GB” dla czytnika; GTK 4.24 nie przekazuje wartości tekstowej do AT-SPI (`Value.Text` jest puste), więc czytnik dostaje ją w opisie |
 | „3,1 GB z 4,0 GB · zostało ok. 10 s” | `GtkLabel` `.dimmed .numeric`; prędkość („Szybkość: 92,5 MB/s”) w podpowiedzi i w opisie dla czytnika |
 | Linia błędów, tylko gdy są: „3 pliki nie zostały skopiowane” | `GtkBox`: `GtkImage` `dialog-warning-symbolic` `.warning` + `GtkLabel` `.warning` |
 | „Anuluj” | `GtkButton` `.pill` z podpowiedzią i opisem dla czytnika „Bieżący plik zostanie najpierw dokończony”; ma fokus na starcie. W oknie niższym niż 420 sp przechodzi do `GtkActionBar` na dole strony, z fokusem; przy 1200 i 360 px stoi w kolumnie, widoczny bez przewijania |
