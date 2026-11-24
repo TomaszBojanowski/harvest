@@ -810,6 +810,55 @@ impl Tour {
         pause(SETTLE).await;
     }
 
+    /// In a narrow window the button that stops the import is on the screen
+    /// without scrolling and the stages go two by two; in a wide one the
+    /// button is in the card and the stages in a row. The keyboard focus
+    /// follows the button from one place to the other.
+    async fn check_progress_layout(&self) {
+        let page = self.imp().progress_page.get();
+        let narrow = self.window.width() <= 600;
+        self.check(
+            page.stop_is_in_bar() == narrow,
+            "the button that stops the import is in a bar only when narrow",
+        );
+        let button = page.stop_button();
+        let on_screen = button
+            .compute_bounds(&page)
+            .is_some_and(|b| b.y() >= 0.0 && b.y() + b.height() <= page.height() as f32);
+        self.check(
+            on_screen || !narrow,
+            "a narrow window shows the button that stops the import",
+        );
+        let cells: Vec<(f32, f32)> = page
+            .stage_widgets()
+            .iter()
+            .filter_map(|cell| cell.compute_bounds(&page))
+            .map(|b| (b.x(), b.y()))
+            .collect();
+        let laid_out = cells.len() == 4
+            && if narrow {
+                cells[0].1 == cells[1].1
+                    && cells[2].1 == cells[3].1
+                    && cells[2].1 > cells[0].1
+                    && cells[0].0 == cells[2].0
+                    && cells[1].0 == cells[3].0
+            } else {
+                cells.iter().all(|c| c.1 == cells[0].1)
+            };
+        self.check(laid_out, &format!("the stages are laid out: {cells:?}"));
+
+        page.focus_stop();
+        page.set_stop_in_bar(!narrow);
+        let moved = until(2_000, || page.stop_button().has_focus()).await;
+        self.check(
+            moved && page.stop_is_in_bar() != narrow,
+            "the focus follows the button that stops the import",
+        );
+        page.set_stop_in_bar(narrow);
+        let back = until(2_000, || page.stop_button().has_focus()).await;
+        self.check(back, "the focus comes back with the button");
+    }
+
     /// An import from the panel: the screen of progress, the question when
     /// the window closes, the summary and the copies; the same again, which
     /// finds them all; and one stopped after the first file.
@@ -838,6 +887,8 @@ impl Tour {
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("date").await;
         self.survey("the screen of progress", &self.import_targets());
+        pause(SETTLE).await;
+        self.check_progress_layout().await;
 
         self.window.close();
         let asked = until(2_000, || {

@@ -50,9 +50,9 @@ Zastępuje siatkę w `GtkStack` źródła (strona „progress”), nie jest dial
 | „Kopiowanie i weryfikacja · plik 87 z 141 · zostało ok. 1 min 10 s” | `GtkLabel` `.title-2` + dwa `.dimmed` |
 | Pasek postępu z „9,9 GB z 16,1 GB · 62 %” | `GtkProgressBar` (bez tekstu w środku), podpisy pod spodem `.caption` |
 | Liczby: szybkość, zweryfikowanych, błędów (w kolejce do Immicha od M4) | `AdwWrapBox`, każda to `GtkBox` pionowy: `GtkLabel` `.title-1` + `.caption .dimmed` |
-| Bieżący plik z czterema etapami: Odczyt, Zapis, Sprawdzenie, Gotowe | wiersz: ikona `image-x-generic-symbolic`, nazwa `monospace`, strzałka, ścieżka docelowa `.dimmed`; etapy jako `GtkBox` z kropkami — kropka to `GtkImage` z `media-record-symbolic`, klasy `.success` (gotowe) / `.accent` (bieżący) / `.dimmed` (następne), stan także w nazwie dla czytnika; odczyt i zapis idą razem, więc ich kropki zmieniają się razem. Odstępstwo od makiety: prosty język, bez „.part”, „fsync” i „suma” (D42) |
+| Bieżący plik z czterema etapami: Odczyt, Zapis, Sprawdzenie, Gotowe | wiersz: ikona `image-x-generic-symbolic`, nazwa `monospace`, strzałka, ścieżka docelowa `.dimmed`; etapy jako `GtkBox` z kropkami — kropka to `GtkImage` z `media-record-symbolic`, klasy `.success` (gotowe) / `.accent` (bieżący) / `.dimmed` (następne), stan także w nazwie dla czytnika; odczyt i zapis idą razem, więc ich kropki zmieniają się razem. Odstępstwo od makiety: prosty język, bez „.part”, „fsync” i „suma” (D42); na stronie do 600 sp etapy dwa na dwa (`GtkBox` pionowy par, `GtkSizeGroup` wyrównuje kolumny) |
 | Lista ostatnich plików | `GtkListBox` `.boxed-list`, wiersze `AdwActionRow`: ikona `object-select-symbolic` `.success` (w Adwaita nie ma `emblem-ok-symbolic`) lub `document-open-recent-symbolic` `.dimmed`, tytuł = nazwa pliku, podtytuł = stan („zweryfikowany”). Odstępstwo od makiety: suma SHA-1 w podpowiedzi wiersza i w opisie dla czytnika ekranu; pełne sumy w bazie dla dziennika (D42) |
-| Notka o wznawianiu + „Anuluj po bieżącym pliku” | `GtkLabel` `.caption .dimmed` + `GtkButton` |
+| Notka o wznawianiu + „Anuluj po bieżącym pliku” | `GtkLabel` `.caption .dimmed` + `GtkButton`; na stronie do 600 sp przycisk stoi w `GtkActionBar` na dole, widoczny bez przewijania, a w szerszej w karcie |
 
 ## 04 — Podsumowanie i bramka (`04-podsumowanie`)
 

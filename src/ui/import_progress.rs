@@ -156,11 +156,21 @@ mod imp {
         #[template_child]
         pub target_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub stages: TemplateChild<adw::WrapBox>,
+        pub stages_start: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub stages_end: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub stage_column: TemplateChild<gtk::SizeGroup>,
         #[template_child]
         pub recent: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub stop_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub stop_bar: TemplateChild<gtk::ActionBar>,
+        #[template_child]
+        pub stop_bar_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub narrow: TemplateChild<adw::Breakpoint>,
         /// The dots of the stages.
         pub dots: RefCell<Vec<gtk::Image>>,
         /// The files of the plan.
@@ -200,7 +210,20 @@ mod imp {
     impl ObjectImpl for ImportProgress {
         fn constructed(&self) {
             self.parent_constructed();
-            self.obj().setup_stages();
+            let obj = self.obj();
+            obj.setup_stages();
+            let page = obj.downgrade();
+            self.narrow.connect_apply(move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.set_stop_in_bar(true);
+                }
+            });
+            let page = obj.downgrade();
+            self.narrow.connect_unapply(move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.set_stop_in_bar(false);
+                }
+            });
         }
     }
 
@@ -230,7 +253,7 @@ impl ImportProgress {
             gettext("Finish"),
         ];
         let mut images = Vec::with_capacity(STAGES);
-        for name in names {
+        for (index, name) in names.into_iter().enumerate() {
             let image = gtk::Image::from_icon_name("media-record-symbolic");
             let label = gtk::Label::builder()
                 .label(name)
@@ -239,7 +262,14 @@ impl ImportProgress {
             let stage = gtk::Box::builder().spacing(6).build();
             stage.append(&image);
             stage.append(&label);
-            imp.stages.append(&stage);
+            if index % 2 == 0 {
+                imp.stage_column.add_widget(&stage);
+            }
+            if index < STAGES / 2 {
+                imp.stages_start.append(&stage);
+            } else {
+                imp.stages_end.append(&stage);
+            }
             images.push(image);
         }
         imp.dots.replace(images);
@@ -281,7 +311,34 @@ impl ImportProgress {
 
     /// Gives the keyboard focus to the button that stops the import.
     pub fn focus_stop(&self) {
-        self.imp().stop_button.grab_focus();
+        self.shown_stop_button().grab_focus();
+    }
+
+    /// The button that stops the import, of the two for the width.
+    fn shown_stop_button(&self) -> gtk::Button {
+        let imp = self.imp();
+        if imp.stop_bar.is_visible() {
+            imp.stop_bar_button.get()
+        } else {
+            imp.stop_button.get()
+        }
+    }
+
+    /// Moves the button to the bar of a narrow window or back, with the
+    /// keyboard focus if it had it.
+    pub(super) fn set_stop_in_bar(&self, in_bar: bool) {
+        let imp = self.imp();
+        let focused = self.shown_stop_button().has_focus();
+        imp.stop_bar.set_visible(in_bar);
+        imp.stop_button.set_visible(!in_bar);
+        if focused {
+            let page = self.downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(page) = page.upgrade() {
+                    page.focus_stop();
+                }
+            });
+        }
     }
 
     /// The bytes read from the card so far in this run.
@@ -466,7 +523,24 @@ impl ImportProgress {
     /// The button that stops the import (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn stop_button(&self) -> gtk::Button {
-        self.imp().stop_button.clone()
+        self.shown_stop_button()
+    }
+
+    /// The button is in the bar of a narrow window (debug builds, for the
+    /// tour).
+    #[cfg(debug_assertions)]
+    pub fn stop_is_in_bar(&self) -> bool {
+        self.imp().stop_bar.is_visible()
+    }
+
+    /// The four stages, in order (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn stage_widgets(&self) -> Vec<gtk::Widget> {
+        let imp = self.imp();
+        [&*imp.stages_start, &*imp.stages_end]
+            .into_iter()
+            .flat_map(|pair| std::iter::successors(pair.first_child(), gtk::Widget::next_sibling))
+            .collect()
     }
 
     /// The files verified so far (debug builds, for the tour).
