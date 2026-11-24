@@ -986,6 +986,11 @@ impl Tour {
             stopped && left > 0,
             &format!("\"Cancel\" leaves {left} files for later: {text}"),
         );
+        let note = self.imp().summary_page.note();
+        self.check(
+            note.as_deref().is_some_and(|n| !n.is_empty()),
+            &format!("the summary of a stopped import says how it goes on: {note:?}"),
+        );
         self.survey("the summary of a stopped import", &self.import_targets());
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.imp().summary_page.resume_button().activate();

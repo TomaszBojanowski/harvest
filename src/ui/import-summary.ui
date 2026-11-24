@@ -44,6 +44,13 @@
                           </object>
                         </child>
                         <child>
+                          <object class="GtkLabel" id="note">
+                            <property name="visible">False</property>
+                            <property name="xalign">0</property>
+                            <property name="wrap">True</property>
+                          </object>
+                        </child>
+                        <child>
                           <object class="GtkLabel" id="details">
                             <property name="xalign">0</property>
                             <property name="wrap">True</property>
@@ -76,10 +83,39 @@
                   </object>
                 </child>
                 <child>
-                  <object class="AdwPreferencesGroup" id="problems_group">
-                    <property name="title" translatable="yes">Warnings and Skipped Files</property>
+                  <object class="AdwPreferencesGroup" id="errors_group">
+                    <property name="title" translatable="yes">Could Not Be Copied</property>
+                    <property name="visible">False</property>
                     <child>
-                      <object class="GtkListBox" id="problems">
+                      <object class="GtkListBox" id="errors_list">
+                        <property name="selection-mode">none</property>
+                        <style>
+                          <class name="boxed-list"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwPreferencesGroup" id="warnings_group">
+                    <property name="title" translatable="yes">Warnings</property>
+                    <property name="visible">False</property>
+                    <child>
+                      <object class="GtkListBox" id="warnings_list">
+                        <property name="selection-mode">none</property>
+                        <style>
+                          <class name="boxed-list"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwPreferencesGroup" id="skipped_group">
+                    <property name="title" translatable="yes">Skipped</property>
+                    <property name="visible">False</property>
+                    <child>
+                      <object class="GtkListBox" id="skipped_list">
                         <property name="selection-mode">none</property>
                         <style>
                           <class name="boxed-list"/>

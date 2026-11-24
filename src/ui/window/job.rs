@@ -35,6 +35,8 @@ pub struct Job {
     /// The folder of its source.
     source: PathBuf,
     label: String,
+    /// Its source is a card, not a folder.
+    card: bool,
     stop: Arc<AtomicBool>,
     /// The system said its card was removed.
     removed: Arc<AtomicBool>,
@@ -123,12 +125,13 @@ impl HarvestWindow {
         let Some((request, label)) = self.import_request() else {
             return;
         };
-        let (stop, fs) = self.begin_job(request.source.path.clone(), label);
+        let card = request.source.kind == "card";
+        let (stop, fs) = self.begin_job(request.source.path.clone(), label, card);
         self.follow(import::start(fs, request, db::default_path(), stop));
     }
 
     /// Notes a new import of the source at `source`.
-    fn begin_job(&self, source: PathBuf, label: String) -> (Arc<AtomicBool>, JobFs) {
+    fn begin_job(&self, source: PathBuf, label: String, card: bool) -> (Arc<AtomicBool>, JobFs) {
         #[cfg(debug_assertions)]
         slow::from_env();
         let stop = Arc::new(AtomicBool::new(false));
@@ -136,6 +139,7 @@ impl HarvestWindow {
         self.imp().job.replace(Some(Job {
             source,
             label,
+            card,
             stop: stop.clone(),
             removed: removed.clone(),
             started: Instant::now(),
@@ -297,15 +301,21 @@ impl HarvestWindow {
             .with_database(|database: &mut Database| database.files(import))
             .and_then(Result::ok)
             .unwrap_or_default();
-        let details = {
+        let (details, source, card) = {
             let job = imp.job.borrow();
             let job = job.as_ref().expect("the job was there above");
-            summary_details(&job.label, &self.destination(), &files, job.started)
+            (
+                summary_details(&job.label, &self.destination(), &files, job.started),
+                job.label.clone(),
+                job.card,
+            )
         };
         imp.summary_page.show_facts(&SummaryFacts {
             outcome,
             files,
             details,
+            source,
+            card,
         });
         self.update_import_actions();
         self.read_destination_space();
@@ -405,7 +415,7 @@ impl HarvestWindow {
         if self.import_is_running() {
             return;
         }
-        let (stop, fs) = self.begin_job(source.path.clone(), source.name.clone());
+        let (stop, fs) = self.begin_job(source.path.clone(), source.name.clone(), source.is_card());
         self.follow(import::resume(
             fs,
             comparison,

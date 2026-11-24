@@ -387,12 +387,13 @@ impl ImportProgress {
         let imp = self.imp();
         imp.under_way.borrow_mut().remove(&position);
         imp.errors.set(imp.errors.get() + 1);
+        let (text, detail) = issue_text(issue);
         self.add_row(
             position,
             "dialog-warning-symbolic",
             "warning",
-            &issue_text(issue),
-            None,
+            &text,
+            detail.as_deref(),
         );
         self.show_current();
         self.show_numbers();

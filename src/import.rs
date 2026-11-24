@@ -417,6 +417,8 @@ pub struct Outcome {
     /// Of the errors, files the card did not give, which a resume tries
     /// again (D43).
     pub to_try_again: usize,
+    /// It stopped because its card was pulled out.
+    pub card_gone: bool,
 }
 
 impl Outcome {
@@ -590,6 +592,8 @@ struct Placing<'a, F: Fs> {
     /// A file of the card read in this run or an earlier one, for a check
     /// of the card.
     known: Option<PathBuf>,
+    /// The card was found gone.
+    card_gone: bool,
     import: i64,
     destination: &'a Path,
     items: &'a [Item],
@@ -907,6 +911,7 @@ fn second_stage<F: Fs>(
                         for file in read_errors.drain(..) {
                             database.reopen(file)?;
                         }
+                        placing.card_gone = true;
                         halt.store(true, Ordering::Relaxed);
                     }
                     Card::There if read_errors.len() + 1 >= READ_ERRORS_IN_A_ROW => {
@@ -1012,6 +1017,7 @@ pub fn run<F: Fs>(
         database,
         probe: Probe::of(fs, source_root),
         known: known_file,
+        card_gone: false,
         import,
         destination,
         items: &items,
@@ -1066,6 +1072,7 @@ pub fn run<F: Fs>(
     }
     Ok(Outcome {
         interrupted: outcome.pending > 0 || outcome.to_try_again > 0,
+        card_gone: placing.card_gone,
         ..outcome
     })
 }

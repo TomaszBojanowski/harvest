@@ -20,6 +20,32 @@ pub struct SummaryFacts {
     pub files: Vec<FileRecord>,
     /// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”.
     pub details: String,
+    /// The name of the source.
+    pub source: String,
+    /// The source is a card, not a folder.
+    pub card: bool,
+}
+
+/// The lists of files with a problem (D44).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    /// Not copied, or not finished.
+    Errors,
+    /// Copied, with something not right.
+    Warnings,
+    /// Not copied, on purpose.
+    Skipped,
+}
+
+/// A file with a problem, for its list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Problem {
+    group: Group,
+    name: String,
+    /// What happened, plainly.
+    text: String,
+    /// The error of the system, for the tooltip and a screen reader.
+    detail: Option<String>,
 }
 
 mod imp {
@@ -33,13 +59,23 @@ mod imp {
         #[template_child]
         pub headline: TemplateChild<gtk::Label>,
         #[template_child]
+        pub note: TemplateChild<gtk::Label>,
+        #[template_child]
         pub details: TemplateChild<gtk::Label>,
         #[template_child]
         pub numbers: TemplateChild<adw::WrapBox>,
         #[template_child]
-        pub problems_group: TemplateChild<adw::PreferencesGroup>,
+        pub errors_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub problems: TemplateChild<gtk::ListBox>,
+        pub errors_list: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub warnings_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub warnings_list: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub skipped_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub skipped_list: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub done_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -89,6 +125,16 @@ impl ImportSummary {
         imp.icon
             .add_css_class(if clean { "success" } else { "warning" });
         imp.headline.set_label(&headline_text(outcome));
+        let note = note_text(outcome, &facts.source, facts.card);
+        imp.note.set_visible(note.is_some());
+        for class in ["warning", "dimmed"] {
+            imp.note.remove_css_class(class);
+        }
+        if let Some((text, warning)) = note {
+            imp.note.set_label(&text);
+            imp.note
+                .add_css_class(if warning { "warning" } else { "dimmed" });
+        }
         imp.resume_button.set_visible(outcome.interrupted);
         imp.resume_button.set_label(&resume_label(outcome));
         if outcome.interrupted {
@@ -148,19 +194,19 @@ impl ImportSummary {
         }
         imp.cells.replace(cells);
 
-        imp.problems.remove_all();
-        let problems = problem_rows(&facts.files, outcome);
-        imp.problems_group.set_visible(!problems.is_empty());
-        for (name, reason) in problems {
-            let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&name).as_str())
-                .subtitle(glib::markup_escape_text(&reason).as_str())
-                .build();
-            let image = gtk::Image::from_icon_name("dialog-warning-symbolic");
-            image.add_css_class("warning");
-            image.set_accessible_role(gtk::AccessibleRole::Presentation);
-            row.add_prefix(&image);
-            imp.problems.append(&row);
+        let problems = problems(&facts.files, outcome);
+        for (group, box_, list) in [
+            (Group::Errors, &imp.errors_group, &imp.errors_list),
+            (Group::Warnings, &imp.warnings_group, &imp.warnings_list),
+            (Group::Skipped, &imp.skipped_group, &imp.skipped_list),
+        ] {
+            list.remove_all();
+            let mut any = false;
+            for problem in problems.iter().filter(|p| p.group == group) {
+                list.append(&problem_row(problem));
+                any = true;
+            }
+            box_.set_visible(any);
         }
     }
 
@@ -188,11 +234,41 @@ impl ImportSummary {
         self.imp().resume_button.clone()
     }
 
+    /// The line under the headline, when it is shown (debug builds, for
+    /// the tour).
+    #[cfg(debug_assertions)]
+    pub fn note(&self) -> Option<String> {
+        let note = &self.imp().note;
+        note.is_visible().then(|| note.label().to_string())
+    }
+
     /// The headline now (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn headline(&self) -> String {
         self.imp().headline.label().to_string()
     }
+}
+
+/// The row of a file with a problem.
+fn problem_row(problem: &Problem) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(glib::markup_escape_text(&problem.name).as_str())
+        .subtitle(glib::markup_escape_text(&problem.text).as_str())
+        .build();
+    if let Some(detail) = &problem.detail {
+        row.set_tooltip_text(Some(detail));
+        row.upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Description(detail)]);
+    }
+    let (icon, class) = match problem.group {
+        Group::Skipped => ("action-unavailable-symbolic", "dimmed"),
+        Group::Errors | Group::Warnings => ("dialog-warning-symbolic", "warning"),
+    };
+    let image = gtk::Image::from_icon_name(icon);
+    image.add_css_class(class);
+    image.set_accessible_role(gtk::AccessibleRole::Presentation);
+    row.add_prefix(&image);
+    row
 }
 
 fn number_cell(number: usize, caption: &str, marked: bool) -> gtk::Box {
@@ -217,10 +293,11 @@ fn number_cell(number: usize, caption: &str, marked: bool) -> gtk::Box {
     cell
 }
 
-/// “140 files copied and verified”, or what went wrong.
+/// “140 files copied and verified”, or what went wrong: how many of how
+/// many when some could not be copied (D44).
 fn headline_text(outcome: &Outcome) -> String {
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    if outcome.interrupted {
+    if outcome.pending > 0 {
         let left = outcome.pending + outcome.to_try_again;
         return ngettext(
             "Import Stopped: {n} File Left",
@@ -229,8 +306,20 @@ fn headline_text(outcome: &Outcome) -> String {
         )
         .replace("{n}", &left.to_string());
     }
+    if outcome.errors > 0 {
+        let total = outcome.verified + outcome.errors;
+        // Translators: {done} and {total} are numbers of files; the form
+        // follows {total}.
+        return ngettext(
+            "Copied {done} of {total} File",
+            "Copied {done} of {total} Files",
+            count(total),
+        )
+        .replace("{done}", &outcome.verified.to_string())
+        .replace("{total}", &total.to_string());
+    }
     let copied = outcome.verified - outcome.duplicates;
-    if copied == 0 && outcome.duplicates > 0 && outcome.errors == 0 {
+    if copied == 0 && outcome.duplicates > 0 {
         return ngettext(
             "{n} File Already on Disk",
             "{n} Files Already on Disk",
@@ -244,6 +333,44 @@ fn headline_text(outcome: &Outcome) -> String {
         count(copied),
     )
     .replace("{n}", &copied.to_string())
+}
+
+/// The line under the headline, and whether it warns: why a stopped import
+/// stopped and how it goes on, or how many files could not be copied.
+fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, bool)> {
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    if outcome.pending > 0 {
+        let text = match (outcome.card_gone, card) {
+            (true, true) => {
+                gettext("Card {source} was removed. Put it back and choose “Finish the Import”.")
+            }
+            (true, false) => {
+                gettext("Folder {source} is gone. When it is back, choose “Finish the Import”.")
+            }
+            (false, true) => {
+                gettext("The import can be finished now or after putting the card back.")
+            }
+            (false, false) => gettext("The import can be finished now or later."),
+        };
+        return Some((text.replace("{source}", source), outcome.card_gone));
+    }
+    if outcome.to_try_again > 0 {
+        let text = ngettext(
+            "{n} file could not be read from the card",
+            "{n} files could not be read from the card",
+            count(outcome.to_try_again),
+        );
+        return Some((text.replace("{n}", &outcome.to_try_again.to_string()), true));
+    }
+    if outcome.errors > 0 {
+        let text = ngettext(
+            "{n} file could not be copied",
+            "{n} files could not be copied",
+            count(outcome.errors),
+        );
+        return Some((text.replace("{n}", &outcome.errors.to_string()), true));
+    }
+    None
 }
 
 /// “Finish the Import”, or “Try 47 Files Again” when only the files the
@@ -260,69 +387,97 @@ fn resume_label(outcome: &Outcome) -> String {
     .replace("{n}", &outcome.to_try_again.to_string())
 }
 
-/// The files to name on the screen, with why.
-fn problem_rows(files: &[FileRecord], outcome: &Outcome) -> Vec<(String, String)> {
+/// The list of a file with `issue`.
+fn group_of(state: FileState, issue: &str) -> Group {
+    if state == FileState::Verified {
+        return Group::Warnings;
+    }
+    match issue {
+        "empty" | "source_changed" | "abandoned" => Group::Skipped,
+        _ => Group::Errors,
+    }
+}
+
+/// The files to name on the screen, with why: those that failed, copies
+/// with something not right and copies not finished. A file left only
+/// because the import stopped is in the number left.
+fn problems(files: &[FileRecord], outcome: &Outcome) -> Vec<Problem> {
     let abandoned = files
         .iter()
         .filter(|f| f.error.as_deref() == Some("abandoned"))
         .count();
-    let mut rows: Vec<(String, String)> = files
+    let mut found: Vec<Problem> = files
         .iter()
-        .filter(|f| f.state == FileState::Error || f.error.is_some())
+        .filter(|f| match f.state {
+            FileState::Error | FileState::Verified => f.error.is_some(),
+            FileState::Pending | FileState::Copied => f
+                .error
+                .as_deref()
+                .is_some_and(|e| e.starts_with("sidecar: ")),
+            _ => false,
+        })
         .filter(|f| f.error.as_deref() != Some("abandoned"))
         .map(|f| {
-            let name = f.source_path.rsplit('/').next().unwrap_or(&f.source_path);
-            (
-                name.to_owned(),
-                issue_text(f.error.as_deref().unwrap_or("")),
-            )
+            let issue = f.error.as_deref().unwrap_or("");
+            let (text, detail) = issue_text(issue);
+            Problem {
+                group: group_of(f.state, issue),
+                name: f
+                    .source_path
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(&f.source_path)
+                    .to_owned(),
+                text,
+                detail,
+            }
         })
         .collect();
     if abandoned > 0 {
         let count = u32::try_from(abandoned).unwrap_or(u32::MAX);
-        rows.push((
-            ngettext("{n} file", "{n} files", count).replace("{n}", &abandoned.to_string()),
-            issue_text("abandoned"),
-        ));
+        found.push(Problem {
+            group: Group::Skipped,
+            name: ngettext("{n} file", "{n} files", count).replace("{n}", &abandoned.to_string()),
+            text: issue_text("abandoned").0,
+            detail: None,
+        });
     }
     for path in &outcome.missing {
-        // Translators: a verified copy that is not at its place at the end.
-        rows.push((path.clone(), gettext("the copy is missing or incomplete")));
+        found.push(Problem {
+            group: Group::Errors,
+            name: path.clone(),
+            // Translators: a verified copy that is not at its place at the end.
+            text: gettext("The copy is missing or incomplete"),
+            detail: None,
+        });
     }
-    rows
+    found
 }
 
-/// What the log says of a file, for people.
-pub fn issue_text(issue: &str) -> String {
-    if let Some(detail) = issue
-        .strip_prefix("source: ")
-        .or_else(|| issue.strip_prefix("unreadable: "))
-    {
-        // Translators: {reason} is an error of the system.
-        return gettext("cannot read it from the card: {reason}").replace("{reason}", detail);
-    }
-    if let Some(detail) = issue.strip_prefix("sidecar: ") {
-        // Translators: {reason} is an error. A sidecar is the XMP file next
-        // to a photo.
-        return gettext("cannot write the XMP sidecar: {reason}").replace("{reason}", detail);
-    }
-    if let Some(detail) = issue.strip_prefix("target: ") {
-        // Translators: {reason} is an error of the system.
-        return gettext("cannot write the copy: {reason}").replace("{reason}", detail);
-    }
-    match issue {
+/// What the log says of a file, plainly, and the error of the system
+/// behind it, if there is one (D44).
+pub fn issue_text(issue: &str) -> (String, Option<String>) {
+    let (code, detail) = match issue.split_once(": ") {
+        Some((code, detail)) => (code, Some(detail.to_owned())),
+        None => (issue, None),
+    };
+    let text = match code {
+        "source" | "unreadable" => gettext("The file could not be read from the card"),
+        "sidecar" => gettext("The XMP file could not be written"),
+        "target" => gettext("The copy could not be written"),
         // Translators: of a file on a card, usually a sign of a damaged card.
-        "empty" => gettext("the file has 0 bytes on the card and was not copied"),
-        "source_changed" => gettext("the file on the card is gone or different"),
+        "empty" => gettext("The file has 0 bytes on the card"),
+        "source_changed" => gettext("The file on the card is gone or changed"),
         // Translators: of a file left when an import was ended.
-        "abandoned" => gettext("not copied: the import was ended"),
-        "no_space" => gettext("the disk is full"),
-        "mismatch" => gettext("the copy differs from the card, twice"),
-        "target_exists" => gettext("a file with this name appeared"),
-        "cannot_keep_files" => gettext("the destination cannot refuse to overwrite files"),
-        "time_not_kept" => gettext("the disk did not keep the time of the file"),
-        other => other.to_owned(),
-    }
+        "abandoned" => gettext("Not copied, as the import was ended"),
+        "no_space" => gettext("The disk ran out of space"),
+        "mismatch" => gettext("The copy differed from the card twice"),
+        "target_exists" => gettext("A file with this name appeared"),
+        "cannot_keep_files" => gettext("The destination cannot keep files from being overwritten"),
+        "time_not_kept" => gettext("The disk did not keep the time of the file"),
+        _ => return (issue.to_owned(), None),
+    };
+    (text, detail)
 }
 
 #[cfg(test)]
@@ -371,11 +526,91 @@ mod tests {
     }
 
     #[test]
-    fn a_problem_is_said_for_people() {
-        assert_eq!(issue_text("no_space"), "the disk is full");
+    fn a_problem_is_said_plainly_with_the_error_aside() {
         assert_eq!(
-            issue_text("source: Input/output error"),
-            "cannot read it from the card: Input/output error"
+            issue_text("no_space"),
+            ("The disk ran out of space".to_owned(), None)
+        );
+        assert_eq!(
+            issue_text("source: Input/output error (os error 5)"),
+            (
+                "The file could not be read from the card".to_owned(),
+                Some("Input/output error (os error 5)".to_owned())
+            )
+        );
+    }
+
+    #[test]
+    fn the_headline_tells_the_files_that_could_not_be_copied() {
+        let mut ended = outcome(263, 0, 0);
+        ended.errors = 47;
+        assert_eq!(headline_text(&ended), "Copied 263 of 310 Files");
+        assert_eq!(
+            note_text(&ended, "LUMIX", true),
+            Some(("47 files could not be copied".to_owned(), true))
+        );
+        let mut pulled = outcome(26, 0, 284);
+        pulled.card_gone = true;
+        assert_eq!(headline_text(&pulled), "Import Stopped: 284 Files Left");
+        assert_eq!(
+            note_text(&pulled, "LUMIX", true),
+            Some((
+                "Card LUMIX was removed. Put it back and choose “Finish the Import”.".to_owned(),
+                true
+            ))
+        );
+        assert_eq!(note_text(&outcome(5, 0, 0), "LUMIX", true), None);
+    }
+
+    fn file(state: FileState, error: Option<&str>) -> FileRecord {
+        FileRecord {
+            id: 1,
+            position: 0,
+            shot: 0,
+            source_path: "DCIM/100/P1.JPG".to_owned(),
+            size: 1,
+            mtime_ns: 0,
+            target_path: "P1.JPG".to_owned(),
+            sha1: None,
+            state,
+            duplicate: false,
+            error: error.map(str::to_owned),
+            source_changed: false,
+            session: None,
+        }
+    }
+
+    #[test]
+    fn errors_warnings_and_skipped_files_have_lists_of_their_own() {
+        let files = [
+            file(FileState::Error, Some("unreadable: Input/output error")),
+            file(FileState::Error, Some("mismatch")),
+            file(FileState::Verified, Some("time_not_kept")),
+            file(FileState::Error, Some("empty")),
+            file(FileState::Error, Some("source_changed")),
+            file(FileState::Error, Some("abandoned")),
+            file(
+                FileState::Pending,
+                Some("sidecar: cannot write the copy: x"),
+            ),
+            file(FileState::Pending, None),
+            file(FileState::Verified, None),
+        ];
+        let groups: Vec<Group> = problems(&files, &Outcome::default())
+            .iter()
+            .map(|p| p.group)
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                Group::Errors,
+                Group::Errors,
+                Group::Warnings,
+                Group::Skipped,
+                Group::Skipped,
+                Group::Errors,
+                Group::Skipped,
+            ]
         );
     }
 }
