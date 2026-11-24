@@ -9,6 +9,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use sha1::{Digest, Sha1};
@@ -668,28 +669,198 @@ fn a_name_taken_during_the_import_moves_the_rest_of_the_pair() {
     );
 }
 
-/// Fails the reads of the file named `bad`.
-struct BadSource {
-    bad: PathBuf,
-    code: i32,
-    present: bool,
-    current: Mutex<bool>,
+fn inode(path: &Path) -> u64 {
+    fs::metadata(path).unwrap().ino()
 }
 
-impl Fs for BadSource {
-    fn open_source(&self, path: &Path) -> io::Result<File> {
-        *self.current.lock().unwrap() = path == self.bad;
-        RealFs.open_source(path)
+/// A card for the tests of reading (D43): files that cannot be read while
+/// it answers, and a file half way through which it is pulled out.
+#[derive(Default)]
+struct TestCard {
+    /// The inodes of the files that cannot be read.
+    bad: Vec<u64>,
+    /// The inode of the file during whose read the card is pulled out.
+    pulled_at: Option<u64>,
+    pulled: AtomicBool,
+    /// Checks of the device that still find the card once pulled out.
+    found_after_pull: AtomicUsize,
+    /// The file system has no reads past the caches.
+    no_direct: bool,
+    /// The system tells that the card is gone.
+    system_tells: bool,
+}
+
+impl TestCard {
+    fn pulled_at(path: &Path) -> Self {
+        Self {
+            pulled_at: Some(inode(path)),
+            ..Self::default()
+        }
     }
+
+    fn bad(paths: &[&PathBuf]) -> Self {
+        Self {
+            bad: paths.iter().map(|p| inode(p)).collect(),
+            ..Self::default()
+        }
+    }
+}
+
+impl Fs for TestCard {
     fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
-        if *self.current.lock().unwrap() {
-            return Err(errno(self.code));
+        if self.pulled.load(Ordering::Relaxed) {
+            return Err(errno(libc::EIO));
+        }
+        let read = source.metadata()?.ino();
+        if Some(read) == self.pulled_at {
+            // Half a buffer comes, then the card is gone.
+            self.pulled.store(true, Ordering::Relaxed);
+            let half = buffer.len() / 2;
+            return source.read(&mut buffer[..half]);
+        }
+        if self.bad.contains(&read) {
+            return Err(errno(libc::EIO));
         }
         source.read(buffer)
     }
-    fn source_present(&self, _: &Path) -> bool {
-        self.present
+
+    fn read_from_device(&self, path: &Path) -> io::Result<()> {
+        if self.no_direct {
+            return Err(errno(libc::EINVAL));
+        }
+        if self.pulled.load(Ordering::Relaxed) {
+            let found = self.found_after_pull.load(Ordering::Relaxed);
+            if found > 0 {
+                self.found_after_pull.store(found - 1, Ordering::Relaxed);
+                return Ok(());
+            }
+            return Err(errno(libc::EIO));
+        }
+        if self.bad.contains(&inode(path)) {
+            return Err(errno(libc::EIO));
+        }
+        Ok(())
     }
+
+    fn source_removed(&self) -> bool {
+        self.system_tells && self.pulled.load(Ordering::Relaxed)
+    }
+}
+
+/// Eight files of the card in `dir` through `test_card`, then whatever is
+/// left resumed on the card as it is.
+fn eight_through(dir: &TestDir, test_card: &dyn Fn(&Card) -> TestCard) -> (Outcome, Outcome) {
+    let card = eight_files(dir);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(dir);
+    let (id, first) = import(
+        &test_card(&card),
+        &mut db,
+        &request,
+        &AtomicBool::new(false),
+    );
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap();
+    let then = match unfinished {
+        Some(unfinished) => {
+            assert_eq!(unfinished.id, id);
+            let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+            go_on(&db, &comparison, &card.root, Resume::Finish)
+        }
+        None => outcome_of(&db, id, &destination).unwrap(),
+    };
+    (first, then)
+}
+
+#[test]
+fn a_card_pulled_out_half_way_through_a_file_fails_no_file() {
+    let dir = TestDir::new();
+    let (first, then) = eight_through(&dir, &|card| TestCard::pulled_at(&card.files[3].path));
+    assert!(first.interrupted, "{first:?}");
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (3, 0, 5),
+        "{first:?}"
+    );
+    assert!(then.is_clean(), "{then:?}");
+    assert_eq!(then.verified, 8);
+}
+
+#[test]
+fn a_card_still_found_by_the_first_checks_fails_no_file() {
+    let dir = TestDir::new();
+    let (first, then) = eight_through(&dir, &|card| {
+        let test_card = TestCard::pulled_at(&card.files[3].path);
+        test_card.found_after_pull.store(2, Ordering::Relaxed);
+        test_card
+    });
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (3, 0, 5),
+        "{first:?}"
+    );
+    assert!(then.is_clean(), "{then:?}");
+}
+
+#[test]
+fn the_system_telling_that_the_card_is_gone_is_enough() {
+    let dir = TestDir::new();
+    let (first, _) = eight_through(&dir, &|card| {
+        let test_card = TestCard {
+            system_tells: true,
+            ..TestCard::pulled_at(&card.files[3].path)
+        };
+        test_card.found_after_pull.store(100, Ordering::Relaxed);
+        test_card
+    });
+    assert_eq!((first.errors, first.pending), (0, 5), "{first:?}");
+}
+
+#[test]
+fn an_unreadable_file_on_a_card_that_answers_is_one_error() {
+    let dir = TestDir::new();
+    let (first, _) = eight_through(&dir, &|card| TestCard::bad(&[&card.files[3].path]));
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (7, 1, 0),
+        "{first:?}"
+    );
+}
+
+#[test]
+fn three_unreadable_files_in_a_row_stop_the_import() {
+    let dir = TestDir::new();
+    let (first, _) = eight_through(&dir, &|card| {
+        TestCard::bad(&[
+            &card.files[2].path,
+            &card.files[3].path,
+            &card.files[4].path,
+        ])
+    });
+    assert!(first.interrupted, "{first:?}");
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (2, 2, 4),
+        "{first:?}"
+    );
+}
+
+#[test]
+fn without_reads_past_the_caches_a_plain_read_tells_the_card() {
+    let dir = TestDir::new();
+    let (bad, _) = eight_through(&dir, &|card| TestCard {
+        no_direct: true,
+        ..TestCard::bad(&[&card.files[3].path])
+    });
+    assert_eq!((bad.verified, bad.errors), (7, 1), "{bad:?}");
+    let dir = TestDir::new();
+    let (pulled, _) = eight_through(&dir, &|card| TestCard {
+        no_direct: true,
+        ..TestCard::pulled_at(&card.files[3].path)
+    });
+    assert_eq!((pulled.errors, pulled.pending), (0, 5), "{pulled:?}");
 }
 
 #[test]
@@ -1010,12 +1181,7 @@ fn a_card_pulled_half_way_leaves_the_rest_to_resume() {
     let card = card(&dir, &PAIR_AND_MORE);
     let destination = dir.path().join("out");
     let request = request(&card, &destination, "{name}{ext}");
-    let fs_gone = BadSource {
-        bad: card.files[2].path.clone(),
-        code: libc::ENODEV,
-        present: false,
-        current: Mutex::new(false),
-    };
+    let fs_gone = TestCard::pulled_at(&card.files[2].path);
     let mut db = database(&dir);
     let (id, outcome) = import(&fs_gone, &mut db, &request, &AtomicBool::new(false));
     assert!(outcome.interrupted);
@@ -1033,12 +1199,7 @@ fn a_bad_file_on_a_card_still_there_is_an_error_and_the_rest_go_on() {
     let card = card(&dir, &PAIR_AND_MORE);
     let destination = dir.path().join("out");
     let request = request(&card, &destination, "{name}{ext}");
-    let fs_bad = BadSource {
-        bad: card.files[2].path.clone(),
-        code: libc::EIO,
-        present: true,
-        current: Mutex::new(false),
-    };
+    let fs_bad = TestCard::bad(&[&card.files[2].path]);
     let mut db = database(&dir);
     let (id, outcome) = import(&fs_bad, &mut db, &request, &AtomicBool::new(false));
     assert!(!outcome.interrupted);

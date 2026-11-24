@@ -26,6 +26,7 @@ use crate::pattern::{Fields, Pattern, PatternError, Reserved};
 use crate::scan::{self, Kind, MediaFile};
 use crate::sidecar::{self, Template};
 use crate::source_file;
+use gtk::glib;
 
 /// The least room left on the disk after an import (D36).
 const MIN_MARGIN: u64 = 100_000_000;
@@ -35,6 +36,10 @@ const FAT_MAX_FILE: u64 = 0xFFFF_FFFF;
 
 /// The files waiting between the two stages.
 const QUEUE: usize = 2;
+
+/// Errors of reading a card that answers, one file after another, that
+/// stop an import instead of failing more files (D43).
+const READ_ERRORS_IN_A_ROW: usize = 3;
 
 /// How often the window hears of the bytes read.
 const REPORT_EVERY: Duration = Duration::from_millis(100);
@@ -442,6 +447,64 @@ fn issue_of(error: &CopyError) -> String {
     }
 }
 
+/// The card of an import, as it was when the import started: what tells
+/// later that it was pulled out (D43).
+struct Probe {
+    root: PathBuf,
+    device: Option<u64>,
+    /// The device is a block device whose presence the system shows.
+    block: bool,
+}
+
+impl Probe {
+    fn of<F: Fs>(fs: &F, root: &Path) -> Self {
+        let device = fs.device_of(root).ok();
+        Self {
+            root: root.to_owned(),
+            device,
+            block: device.is_some_and(|d| fs.device_present(d) == Some(true)),
+        }
+    }
+}
+
+/// What a check of the card after a read error found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Card {
+    Gone,
+    There,
+}
+
+/// Whether the card is still there after a read error (D43). The caches
+/// of the system answer for a card for a while after it was pulled out,
+/// so the device itself is asked: through `known`, a file read before, if
+/// there is one.
+fn check_card<F: Fs>(fs: &F, probe: &Probe, known: Option<&Path>) -> Card {
+    if fs.source_removed() {
+        return Card::Gone;
+    }
+    if let Some(device) = probe.device {
+        if fs.device_of(&probe.root).ok() != Some(device) {
+            return Card::Gone;
+        }
+        if probe.block && fs.device_present(device) == Some(false) {
+            return Card::Gone;
+        }
+    }
+    let Some(known) = known else {
+        return Card::There;
+    };
+    let read = match fs.read_from_device(known) {
+        // No reads past the caches here (FUSE): never by itself a sign of
+        // a card gone, a plain read once more says.
+        Err(e) if e.raw_os_error() == Some(libc::EINVAL) => copy::read_start(fs, known),
+        other => other,
+    };
+    match read {
+        Ok(()) => Card::There,
+        Err(_) => Card::Gone,
+    }
+}
+
 /// What the first stage has for the second.
 enum FromCard {
     /// A synced `.part`, with the sum of what was read.
@@ -497,6 +560,10 @@ fn write_new_part<F: Fs>(
 struct Placing<'a, F: Fs> {
     fs: &'a F,
     database: &'a Database,
+    probe: Probe,
+    /// A file of the card read in this run or an earlier one, for a check
+    /// of the card.
+    known: Option<PathBuf>,
     import: i64,
     destination: &'a Path,
     items: &'a [Item],
@@ -739,14 +806,14 @@ fn first_stage<F: Fs>(
 
 /// The second stage: each file read back, named and written down.
 fn second_stage<F: Fs>(
-    fs: &F,
     database: &Database,
-    source_root: &Path,
     placing: &mut Placing<'_, F>,
     halt: &AtomicBool,
     receiver: &mpsc::Receiver<(usize, Result<FromCard, CopyError>)>,
 ) -> Result<(), DbError> {
     let report = placing.meter.report;
+    // The files that failed to be read since the last one read.
+    let mut read_errors: Vec<i64> = Vec::new();
     for (index, result) in receiver {
         if halt.load(Ordering::Relaxed) {
             // The `.part` goes with it; the file stays pending.
@@ -771,6 +838,10 @@ fn second_stage<F: Fs>(
             });
             Ok(())
         };
+        if settled.is_ok() {
+            read_errors.clear();
+            placing.known = Some(placing.items[index].source.clone());
+        }
         match settled {
             Ok((placed, sha1)) => {
                 let target = placed.target.to_string_lossy().into_owned();
@@ -797,9 +868,34 @@ fn second_stage<F: Fs>(
                     duplicate: placed.duplicate,
                 });
             }
-            Err(CopyError::Source(_)) if !fs.source_present(source_root) => {
-                // The card is gone: a resume takes it from here.
-                halt.store(true, Ordering::Relaxed);
+            Err(error @ (CopyError::Source(_) | CopyError::SourceChanged { .. })) => {
+                let source = placing.items[index].source.display();
+                let others = placing
+                    .known
+                    .as_deref()
+                    .filter(|k| **k != *placing.items[index].source);
+                match check_card(placing.fs, &placing.probe, others) {
+                    Card::Gone => {
+                        glib::g_message!("harvest", "{source}: {error}; the card is gone");
+                        // They failed as it went: a resume copies them.
+                        for file in read_errors.drain(..) {
+                            database.reopen(file)?;
+                        }
+                        halt.store(true, Ordering::Relaxed);
+                    }
+                    Card::There if read_errors.len() + 1 >= READ_ERRORS_IN_A_ROW => {
+                        glib::g_message!(
+                            "harvest",
+                            "{source}: {error}; {READ_ERRORS_IN_A_ROW} files in a row could not be read, the import stops"
+                        );
+                        halt.store(true, Ordering::Relaxed);
+                    }
+                    Card::There => {
+                        glib::g_message!("harvest", "{source}: {error}; the card is there");
+                        read_errors.push(record.id);
+                        failed(&error)?;
+                    }
+                }
             }
             Err(error @ CopyError::NoSpace) => {
                 halt.store(true, Ordering::Relaxed);
@@ -835,6 +931,11 @@ pub fn run<F: Fs>(
     report(Event::Started {
         files: records.clone(),
     });
+    // A file read in an earlier run, for a check of the card.
+    let known_file = records
+        .iter()
+        .find(|r| r.state == FileState::Verified)
+        .map(|r| source_root.join(&r.source_path));
     let mut items = Vec::new();
     for record in records {
         if record.state != FileState::Pending {
@@ -868,6 +969,8 @@ pub fn run<F: Fs>(
     let mut placing = Placing {
         fs,
         database,
+        probe: Probe::of(fs, source_root),
+        known: known_file,
         import,
         destination,
         items: &items,
@@ -897,7 +1000,7 @@ pub fn run<F: Fs>(
                 &sender,
             );
         });
-        let result = second_stage(fs, database, source_root, &mut placing, halt, &receiver);
+        let result = second_stage(database, &mut placing, halt, &receiver);
         // Whatever happened, the first stage stops and its files go.
         halt.store(true, Ordering::Relaxed);
         drop(receiver);

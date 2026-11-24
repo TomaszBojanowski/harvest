@@ -21,7 +21,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::content::key_of;
-use crate::copy::RealFs;
+use crate::copy::{Fs, RealFs};
 use crate::db::{self, Database, Unfinished};
 use crate::import::{
     self, Comparison, Event, Outcome, Refused, Request, Resume, ShotRequest, SourceFacts,
@@ -36,6 +36,8 @@ pub struct Job {
     source: PathBuf,
     label: String,
     stop: Arc<AtomicBool>,
+    /// The system said its card was removed.
+    removed: Arc<AtomicBool>,
     started: Instant,
     /// It has passed its checks and shows its screens.
     shown: bool,
@@ -47,47 +49,50 @@ pub struct Job {
     close_after: bool,
 }
 
-/// How the import reads and writes: in a debug build, as slowly as a test
-/// asks for, so that its screens can be seen.
+/// How an import of the window reads and writes: as the system does, told
+/// by the window when its card is removed (D43).
+pub(super) struct JobFs {
+    removed: Arc<AtomicBool>,
+}
+
+impl Fs for JobFs {
+    #[cfg(debug_assertions)]
+    fn read_source(&self, source: &mut std::fs::File, buffer: &mut [u8]) -> std::io::Result<usize> {
+        slow::wait();
+        RealFs.read_source(source, buffer)
+    }
+
+    fn source_removed(&self) -> bool {
+        self.removed.load(Ordering::Relaxed)
+    }
+}
+
+/// In a debug build an import reads as slowly as a test asks for, so that
+/// its screens can be seen.
 #[cfg(debug_assertions)]
 pub(super) mod slow {
-    use std::fs::File;
-    use std::io;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
-
-    use crate::copy::{Fs, RealFs};
 
     /// Milliseconds to wait at each read of a card.
     pub static DELAY_MS: AtomicU64 = AtomicU64::new(0);
 
-    pub struct SlowFs;
-
-    impl Fs for SlowFs {
-        fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
-            let delay = DELAY_MS.load(Ordering::Relaxed);
-            if delay > 0 {
-                std::thread::sleep(Duration::from_millis(delay));
-            }
-            RealFs.read_source(source, buffer)
+    pub fn wait() {
+        let delay = DELAY_MS.load(Ordering::Relaxed);
+        if delay > 0 {
+            std::thread::sleep(Duration::from_millis(delay));
         }
     }
-}
 
-#[cfg(debug_assertions)]
-fn job_fs() -> slow::SlowFs {
-    if let Some(delay) = std::env::var("HARVEST_DEBUG_IMPORT_DELAY")
-        .ok()
-        .and_then(|d| d.parse().ok())
-    {
-        slow::DELAY_MS.store(delay, Ordering::Relaxed);
+    /// `HARVEST_DEBUG_IMPORT_DELAY=25`: the milliseconds of [`DELAY_MS`].
+    pub fn from_env() {
+        if let Some(delay) = std::env::var("HARVEST_DEBUG_IMPORT_DELAY")
+            .ok()
+            .and_then(|d| d.parse().ok())
+        {
+            DELAY_MS.store(delay, Ordering::Relaxed);
+        }
     }
-    slow::SlowFs
-}
-
-#[cfg(not(debug_assertions))]
-fn job_fs() -> RealFs {
-    RealFs
 }
 
 impl HarvestWindow {
@@ -118,17 +123,21 @@ impl HarvestWindow {
         let Some((request, label)) = self.import_request() else {
             return;
         };
-        let stop = self.begin_job(request.source.path.clone(), label);
-        self.follow(import::start(job_fs(), request, db::default_path(), stop));
+        let (stop, fs) = self.begin_job(request.source.path.clone(), label);
+        self.follow(import::start(fs, request, db::default_path(), stop));
     }
 
     /// Notes a new import of the source at `source`.
-    fn begin_job(&self, source: PathBuf, label: String) -> Arc<AtomicBool> {
+    fn begin_job(&self, source: PathBuf, label: String) -> (Arc<AtomicBool>, JobFs) {
+        #[cfg(debug_assertions)]
+        slow::from_env();
         let stop = Arc::new(AtomicBool::new(false));
+        let removed = Arc::new(AtomicBool::new(false));
         self.imp().job.replace(Some(Job {
             source,
             label,
             stop: stop.clone(),
+            removed: removed.clone(),
             started: Instant::now(),
             shown: false,
             running: true,
@@ -136,7 +145,18 @@ impl HarvestWindow {
             close_after: false,
         }));
         self.update_import_actions();
-        stop
+        (stop, JobFs { removed })
+    }
+
+    /// The card at `path` was removed: the import of it, if one runs, is
+    /// told (D43).
+    pub(super) fn note_source_removed(&self, path: &std::path::Path) {
+        if let Some(job) = self.imp().job.borrow().as_ref()
+            && job.running
+            && job.source == path
+        {
+            job.removed.store(true, Ordering::Relaxed);
+        }
     }
 
     /// Hands the events of a job to the window as they come.
@@ -385,9 +405,9 @@ impl HarvestWindow {
         if self.import_is_running() {
             return;
         }
-        let stop = self.begin_job(source.path.clone(), source.name.clone());
+        let (stop, fs) = self.begin_job(source.path.clone(), source.name.clone());
         self.follow(import::resume(
-            job_fs(),
+            fs,
             comparison,
             source.path.clone(),
             how,

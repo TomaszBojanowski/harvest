@@ -93,10 +93,27 @@ pub trait Fs: Sync {
         sys::is_fat(&File::open(folder)?)
     }
 
-    /// The source can still be listed: after an error of reading, tells a
-    /// card that is gone from a bad file.
-    fn source_present(&self, root: &Path) -> bool {
-        fs::read_dir(root).is_ok()
+    /// Reads the start of `path` from the device itself, past the caches
+    /// that still answer for a card already pulled out (`O_DIRECT`, D43).
+    /// `EINVAL` where the file system has no such reads.
+    fn read_from_device(&self, path: &Path) -> io::Result<()> {
+        sys::read_direct(path)
+    }
+
+    /// The system said the source was removed.
+    fn source_removed(&self) -> bool {
+        false
+    }
+
+    /// The device that holds `path`.
+    fn device_of(&self, path: &Path) -> io::Result<u64> {
+        fs::metadata(path).map(|m| m.dev())
+    }
+
+    /// The block device `device` is there with its medium; `None` when it
+    /// is no block device or it cannot be told.
+    fn device_present(&self, device: u64) -> Option<bool> {
+        sys::block_device_present(device)
     }
 }
 
@@ -394,6 +411,15 @@ impl MtimeNs for fs::Metadata {
     fn mtime_ns_total(&self) -> i128 {
         i128::from(self.mtime()) * 1_000_000_000 + i128::from(self.mtime_nsec())
     }
+}
+
+/// Reads the start of `path` plainly, its pages dropped first: where the
+/// file system has no reads past the caches.
+pub fn read_start<F: Fs>(fs: &F, path: &Path) -> io::Result<()> {
+    let mut file = fs.open_source(path)?;
+    sys::drop_cache(&file);
+    let mut buffer = [0_u8; 4096];
+    fs.read_source(&mut file, &mut buffer).map(|_| ())
 }
 
 /// `fsync` of `folder`, or of its whole file system where a folder cannot

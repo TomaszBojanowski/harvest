@@ -629,3 +629,19 @@ fn a_power_cut_after_the_name_leaves_the_file_whole() {
     );
     assert_eq!(sum_of(&content.unwrap()), sum_of(&first));
 }
+
+#[test]
+fn a_read_past_the_caches_reads_a_file_on_a_disk() {
+    let on_disk = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    match sys::read_direct(&on_disk) {
+        Ok(()) => {}
+        // A file system without such reads: the plain read stands in.
+        Err(e) if e.raw_os_error() == Some(libc::EINVAL) => {
+            read_start(&RealFs, &on_disk).unwrap();
+        }
+        Err(e) => panic!("{e}"),
+    }
+    let missing = on_disk.with_file_name("not-there");
+    assert!(sys::read_direct(&missing).is_err());
+    assert!(read_start(&RealFs, &missing).is_err());
+}

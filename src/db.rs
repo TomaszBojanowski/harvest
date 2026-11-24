@@ -477,6 +477,16 @@ impl Database {
         )
     }
 
+    /// A file that failed while the card was being pulled out is to be
+    /// copied again (D43).
+    pub fn reopen(&self, file: i64) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET state = 'pending', error = NULL WHERE id = ?1 AND state = 'error'",
+            [file],
+        )
+    }
+
     /// What keeps a file from being finished; a resume tries again.
     pub fn note_issue(&self, file: i64, issue: &str) -> Result<(), DbError> {
         self.change(

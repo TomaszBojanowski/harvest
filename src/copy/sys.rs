@@ -10,6 +10,7 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 /// `f_type` of FAT file systems and of exFAT, from `linux/magic.h` and
@@ -68,6 +69,38 @@ pub fn drop_cache(file: &File) {
     // SAFETY: a valid descriptor; the advice changes no data.
     unsafe {
         libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
+    }
+}
+
+/// The bytes of a read past the caches: a block of any device.
+const DIRECT: usize = 4096;
+
+/// Reads the start of `path` from the device itself, past every cache
+/// (`O_DIRECT`). `EINVAL` where the file system has no such reads.
+pub fn read_direct(path: &Path) -> io::Result<()> {
+    let file = crate::source_file::open_direct(path)?;
+    // The memory of a read past the caches is aligned to a block.
+    let mut buffer = vec![0_u8; 2 * DIRECT];
+    let start = buffer.as_ptr().align_offset(DIRECT);
+    let block = buffer
+        .get_mut(start..start + DIRECT)
+        .ok_or_else(|| io::Error::other("no aligned memory"))?;
+    file.read_at(block, 0).map(|_| ())
+}
+
+/// The block device `device` is still there with its medium: its folder
+/// in `/sys` is gone when a reader is pulled out, and its size is 0 when a
+/// card is pulled out of a reader. `None` when it cannot be told.
+pub fn block_device_present(device: u64) -> Option<bool> {
+    let size = format!(
+        "/sys/dev/block/{}:{}/size",
+        libc::major(device),
+        libc::minor(device)
+    );
+    match std::fs::read_to_string(size) {
+        Ok(size) => Some(size.trim() != "0"),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(false),
+        Err(_) => None,
     }
 }
 

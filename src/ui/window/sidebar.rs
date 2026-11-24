@@ -240,6 +240,8 @@ impl HarvestWindow {
         else {
             return;
         };
+        let path = imp.sources.borrow()[position].source.path.clone();
+        self.note_source_removed(&path);
         self.remove_entry(position);
     }
 

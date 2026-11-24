@@ -47,6 +47,11 @@ pub fn open(path: &Path) -> io::Result<File> {
     open_with(path, 0)
 }
 
+/// Opens the file at `path` for reads past every cache (`O_DIRECT`).
+pub fn open_direct(path: &Path) -> io::Result<File> {
+    open_with(path, libc::O_DIRECT)
+}
+
 /// An entry of a folder.
 #[derive(Debug)]
 pub struct Entry {
