@@ -3,6 +3,7 @@
 mod import_panel;
 mod import_progress;
 mod import_summary;
+mod preview;
 mod thumbnails;
 mod tile;
 mod window;

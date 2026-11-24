@@ -22,7 +22,6 @@ use super::HarvestWindow;
 use super::clock::{clock_text, seconds_clock_text, tile_clock_text};
 use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
-use crate::config;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Shot};
 use crate::sources::Source;
@@ -61,9 +60,7 @@ impl Drop for Stop {
 impl HarvestWindow {
     pub(super) fn setup_content(&self) {
         let imp = self.imp();
-        let cache = glib::user_cache_dir()
-            .join(config::APP_ID)
-            .join("thumbnails");
+        let cache = crate::ui::thumbnails::cache_root();
         crate::thumbs::remove_unused_in_background(&cache);
         let loader = ThumbnailLoader::new(&cache);
         loader.set_viewport(&imp.list_scroll);

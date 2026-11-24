@@ -44,29 +44,32 @@ Przełączniki „Wyślij do Immicha” i „Wysuń kartę” oraz ich notka poj
 
 Zastępuje siatkę w `GtkStack` źródła (strona „progress”), nie jest dialogiem — można przeglądać inne karty w panelu bocznym.
 
-Odstępstwo od makiety (D44): na pierwszym planie tylko źródło, liczba plików, pasek, rozmiar, pozostały czas i bieżący plik; reszta w „Szczegółach”. Liczby i nazwa pliku zmieniają się najwyżej 4 razy na sekundę, pasek przy każdym raporcie silnika.
+Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Liczby zmieniają się najwyżej 4 razy na sekundę, podgląd najwyżej raz na sekundę, pasek przy każdym raporcie silnika.
 
 | Element | Widżet |
 |---|---|
-| Karta na środku | `AdwClamp` (maximum-size 720) → `GtkBox` z klasą `.card` i paddingiem 18 |
-| „Importowanie z LUMIX” | `GtkLabel` `.caption .dimmed` |
-| „244 z 310 plików” | `GtkLabel` `.title-1 .numeric`; liczba plików zweryfikowanych, odmiana według sumy, która się nie zmienia, więc tytuł nie miga. Czytnik ekranu słyszy postęp przy 25, 50 i 75 % (`gtk_accessible_announce`), nie przy każdym pliku |
-| Pasek postępu, pod nim „3,1 GB z 4,0 GB” i „zostało ok. 10 s” | `GtkProgressBar` (bez tekstu w środku) z nazwą „Postęp importu” i wartością „3,1 GB z 4,0 GB” dla czytnika; podpisy `.caption .numeric`, czas wyrównany do prawej. Bez procentów i prędkości |
-| Bieżący plik | jedna linia: nazwa `GtkLabel` `.dimmed .monospace`, skracana w środku, bez ścieżki docelowej |
+| Kolumna na środku | `AdwClamp` (maximum-size 480, `valign` center) → `GtkBox` pionowy, treść wyśrodkowana, bez `.card` |
+| Podgląd kopiowanego zdjęcia | `HarvestPreview`: miniatura 3:2 na `.card` (zaokrąglone rogi przez `overflow` hidden), z pamięci podręcznej miniatur, czytana w wątku tła; karta nie jest czytana ani nic z niej nie jest dekodowane. Zmiana najwyżej raz na sekundę, z przenikaniem (`GtkStack`, crossfade 400 ms); film ma swoją pierwszą klatkę, plik bez miniatury ikonę `image-x-generic-symbolic` albo `video-x-generic-symbolic`. Nazwa pliku w podpowiedzi i w opisie dla czytnika |
+| „244 z 310” | `GtkLabel` `.title-1 .numeric`; czytnik ekranu słyszy go przy 25, 50 i 75 % (`gtk_accessible_announce`), nie przy każdym pliku |
+| „Importowanie z LUMIX” | `GtkLabel` `.dimmed` |
+| Pasek postępu | `GtkProgressBar` z nazwą „Postęp importu” i wartością tekstową „3,1 GB z 4,0 GB” dla czytnika |
+| „3,1 GB z 4,0 GB · zostało ok. 10 s” | `GtkLabel` `.dimmed .numeric`; prędkość („Szybkość: 92,5 MB/s”) w podpowiedzi i w opisie dla czytnika |
 | Linia błędów, tylko gdy są: „3 pliki nie zostały skopiowane” | `GtkBox`: `GtkImage` `dialog-warning-symbolic` `.warning` + `GtkLabel` `.warning` |
-| „Szczegóły” | `GtkExpander` bez dziecka, z relacją `controls` do `GtkRevealer` nad stopką; stan w kluczu GSettings `progress-details-expanded` (domyślnie zwinięte). W środku: „Szybkość: 92,5 MB/s”, ścieżka docelowa i rozmiar bieżącego pliku, etapy Odczyt, Zapis, Sprawdzenie, Gotowe (kropka to `GtkImage` z `media-record-symbolic`, klasy `.success` / `.accent` / `.dimmed`, stan w nazwie dla czytnika; na stronie do 600 sp dwa na dwa, `GtkSizeGroup` wyrównuje kolumny) i lista ostatnich plików |
-| Lista ostatnich plików (w „Szczegółach”) | `GtkListBox` `.boxed-list`, wiersze `AdwActionRow`: ikona `object-select-symbolic` `.success` lub `document-open-recent-symbolic` `.dimmed`, tytuł = nazwa pliku, podtytuł = stan („zweryfikowany”); suma SHA-1 w podpowiedzi wiersza i w opisie dla czytnika ekranu (D42) |
-| Stopka: „Szczegóły” po lewej, „Anuluj” po prawej | `GtkBox` w karcie; na stronie do 600 sp ta sama para w `GtkActionBar` na dole strony, zawsze widoczna bez przewijania, a fokus przechodzi z nią. „Anuluj” ma podpowiedź i opis dla czytnika „Bieżący plik zostanie najpierw dokończony”. Informacja o wznawianiu jest dopiero na podsumowaniu przerwanego importu |
+| „Anuluj” | `GtkButton` `.pill` z podpowiedzią i opisem dla czytnika „Bieżący plik zostanie najpierw dokończony”; ma fokus na starcie. W oknie niższym niż 420 sp przechodzi do `GtkActionBar` na dole strony, z fokusem; przy 1200 i 360 px stoi w kolumnie, widoczny bez przewijania |
 
 ## 04 — Podsumowanie i bramka (`04-podsumowanie`)
 
 | Element | Widżet |
 |---|---|
-| Nagłówek z zieloną ikoną i „140 plików skopiowanych i zweryfikowanych” | `GtkImage` 40 px `object-select-symbolic` `.success` albo `dialog-warning-symbolic` `.warning` + `GtkLabel` `.title-2` + `.dimmed`. Odstępstwo od makiety (D44): przy błędach nagłówek „Skopiowano 263 z 310 plików”, a pod nim `GtkLabel` `.warning` „Nie udało się skopiować 47 plików”; po przerwaniu linia mówi, jak dokończyć import (po wyjęciu karty `.warning`, inaczej `.dimmed`) |
-| Liczby w jednym rzędzie: zweryfikowane, już na dysku, ostrzeżenia, błędy, a po przerwaniu pozostałe | `AdwWrapBox` w `GtkBox` `.card`, bez separatorów, bo przy 360 px liczby przechodzą do drugiej linii; liczba `.title-1`, podpis `.caption .dimmed`; liczba ostrzeżeń i błędów większa od zera z klasą `.warning` |
+| Kolumna na środku | `AdwClamp` (maximum-size 560, `valign` center), bez `.card`. Odstępstwo od makiety (D45) |
+| Rząd zdjęć importu | do pięciu `HarvestPreview` (3:2, `.card`) w `GtkBox` homogeneous, równo rozłożonych z całego importu, tylko te z miniaturą w pamięci podręcznej; bez nich rzędu nie ma |
+| Nagłówek „140 plików skopiowanych i zweryfikowanych” | `GtkLabel` `.title-1`, wyśrodkowany; przy błędach „Skopiowano 263 z 310 plików”, po przerwaniu „Import przerwany: pozostało N plików”. Bez ikony |
+| Podpis „LUMIX → ~/Pictures · 16,1 GB · 2 min 51 s” | `GtkLabel` `.dimmed` |
+| Liczby | jedna linia `GtkLabel`, tylko liczby większe od zera: „3 już na dysku · 2 ostrzeżenia · 47 błędów · 237 pozostało”; bez rzędu wielkich cyfr. Odstępstwo od makiety (D45) |
+| Linia o przerwanym imporcie | `GtkLabel`: po wyjęciu karty `.warning` „Karta LUMIX została wyjęta. Włóż ją i wybierz „Dokończ import”.”, po „Anuluj” `.dimmed` |
 | Immich: „Wysyłanie 128 z 140 · 12 serwer już miał · 11 MB/s” + pasek | `AdwPreferencesGroup` „Immich” → `.card` z `GtkLabel` i `GtkProgressBar` |
 | Listy „Nie udało się skopiować”, „Ostrzeżenia” i „Pominięte”, każda tylko, gdy nie jest pusta | `AdwPreferencesGroup` z `GtkListBox` `.boxed-list`, `AdwActionRow`: ikona `dialog-warning-symbolic` `.warning` (błędy, ostrzeżenia) albo `action-unavailable-symbolic` `.dimmed` (pominięte), tytuł = nazwa pliku, podtytuł = powód prostym językiem, błąd systemu w podpowiedzi i w opisie dla czytnika. Odstępstwo od makiety: trzy listy zamiast jednej (D44) |
-| Przyciski | „Gotowe”, a po przerwaniu także „Dokończ import” albo, gdy zostały tylko pliki nieodczytane z karty, „Spróbuj ponownie N plików” (D43), w `AdwWrapBox`. „Pokaż dziennik” dojdzie w M3, „Otwórz w Plikach” i „Wysuń kartę” w M5 |
+| Przyciski | `.pill`, wyśrodkowane: „Gotowe”, a po przerwaniu także „Dokończ import” albo, gdy zostały tylko pliki nieodczytane z karty, „Spróbuj ponownie N plików” (D43), w `AdwWrapBox`; fokus na głównym. „Pokaż dziennik” dojdzie w M3, „Otwórz w Plikach” i „Wysuń kartę” w M5 |
 | Karta bramki po prawej (od M5, do tego czasu jej nie ma; Immich od M4): tytuł „Zwolnij miejsce na karcie”, cztery warunki ze znacznikami, nieaktywny przycisk „Usuń 140 plików z karty”, wyjaśnienie | `GtkBox` pionowy `.card` szerokości 360; warunki to `GtkBox` poziome: `GtkImage` 20 px w kółku (`emblem-ok-symbolic` `.success`, `dialog-warning-symbolic` `.warning`, `content-loading-symbolic` `.dimmed`) + `GtkLabel`; przycisk `GtkButton` `.destructive-action .pill` z `sensitive = false` i `tooltip-text` = powód blokady; wyjaśnienie `.caption .dimmed` |
 | Po kliknięciu aktywnego przycisku | `AdwAlertDialog` z `destructive` appearance, treść: liczba plików i rozmiar |
 

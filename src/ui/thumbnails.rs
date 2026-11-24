@@ -29,6 +29,13 @@ use gtk::{gdk, glib};
 use super::tile::Tile;
 use crate::thumbs::{ByteLru, ThumbError, ThumbJob, ThumbKey, ThumbPool, Thumbnail};
 
+/// The folder of the disk cache of the thumbnails.
+pub fn cache_root() -> std::path::PathBuf {
+    glib::user_cache_dir()
+        .join(crate::config::APP_ID)
+        .join("thumbnails")
+}
+
 /// Memory for decoded thumbnails, as in Kadr.
 const CACHE_BUDGET_BYTES: usize = 200 * 1024 * 1024;
 /// How long the size of a tile with a texture must stay put before it

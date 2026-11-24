@@ -1134,10 +1134,9 @@ fn a_run_tells_how_each_file_goes() {
     .unwrap();
     let events = events.into_inner().unwrap();
     assert!(matches!(&events[0], Event::Started { files } if files.len() == 3));
-    assert!(matches!(
-        &events[1],
-        Event::Error { position: 0, issue } if issue == ISSUE_EMPTY
-    ));
+    assert!(matches!(&events[1], Event::Error { position: 0 }));
+    let files = db.files(id).unwrap();
+    assert_eq!(files[0].error.as_deref(), Some(ISSUE_EMPTY));
     for position in [1, 2] {
         let stages: Vec<Stage> = events
             .iter()
@@ -1147,9 +1146,12 @@ fn a_run_tells_how_each_file_goes() {
             })
             .collect();
         assert_eq!(stages, [Stage::Copy, Stage::Compare, Stage::Name]);
-        assert!(events.iter().any(
-            |e| matches!(e, Event::Done { position: p, duplicate: false, .. } if *p == position)
-        ));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::Done { position: p } if *p == position))
+        );
+        assert!(!files[position as usize].duplicate);
     }
     assert!(matches!(events.last(), Some(Event::Bytes(3000))));
 }

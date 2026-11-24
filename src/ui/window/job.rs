@@ -253,14 +253,14 @@ impl HarvestWindow {
                 }
             }
             Event::Started { files } => {
-                let source = imp
+                let (source, root) = imp
                     .job
                     .borrow()
                     .as_ref()
-                    .map(|job| job.label.clone())
+                    .map(|job| (job.label.clone(), job.source.clone()))
                     .unwrap_or_default();
                 imp.progress_page
-                    .start(files, self.earlier_speed(), &source);
+                    .start(files, self.earlier_speed(), &source, root);
                 if let Some(job) = imp.job.borrow_mut().as_mut() {
                     job.shown = true;
                 }
@@ -274,15 +274,8 @@ impl HarvestWindow {
             }
             Event::Stage { position, stage } => imp.progress_page.set_stage(position, stage),
             Event::Bytes(read) => imp.progress_page.set_read(read),
-            Event::Done {
-                position,
-                target,
-                sha1,
-                duplicate,
-            } => imp
-                .progress_page
-                .file_done(position, &target, &sha1, duplicate),
-            Event::Error { position, issue } => imp.progress_page.file_failed(position, &issue),
+            Event::Done { position, .. } => imp.progress_page.file_done(position),
+            Event::Error { position, .. } => imp.progress_page.file_failed(position),
             Event::Finished { import, outcome } => self.import_finished(import, outcome),
         }
     }
@@ -308,12 +301,13 @@ impl HarvestWindow {
             .with_database(|database: &mut Database| database.files(import))
             .and_then(Result::ok)
             .unwrap_or_default();
-        let (details, source, card) = {
+        let (details, source, root, card) = {
             let job = imp.job.borrow();
             let job = job.as_ref().expect("the job was there above");
             (
                 summary_details(&job.label, &self.destination(), &files, job.started),
                 job.label.clone(),
+                job.source.clone(),
                 job.card,
             )
         };
@@ -322,6 +316,7 @@ impl HarvestWindow {
             files,
             details,
             source,
+            root,
             card,
         });
         self.update_import_actions();

@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A thumbnail of a file in 3:2 on a `.card`, for the screens of an import
+//! (D45). It comes from the disk cache of the thumbnails only, read on a
+//! worker thread: nothing is read from the card or decoded from it, so the
+//! import is not slowed. A file without a thumbnail in the cache shows an
+//! icon. A new picture comes in with a cross-fade.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+use gtk::{gdk, gio, glib};
+
+use crate::scan::{self, Kind};
+use crate::thumbs::{self, ThumbKey};
+
+/// The length of the cross-fade, in milliseconds.
+const FADE_MS: u32 = 400;
+
+/// The narrowest it gets, in pixels.
+const MIN_WIDTH: i32 = 48;
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Preview {
+        pub stack: gtk::Stack,
+        /// Two pictures, so that one fades into the other.
+        pub pictures: [gtk::Picture; 2],
+        pub icon: gtk::Image,
+        /// The picture shown now.
+        pub shown: Cell<usize>,
+        /// The file asked for last.
+        pub key: RefCell<Option<ThumbKey>>,
+        /// Its width when nothing tells it.
+        pub natural: Cell<i32>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Preview {
+        const NAME: &'static str = "HarvestPreview";
+        type Type = super::Preview;
+        type ParentType = gtk::Widget;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_accessible_role(gtk::AccessibleRole::Img);
+        }
+    }
+
+    impl ObjectImpl for Preview {
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            obj.add_css_class("card");
+            // The picture takes the rounded corners of the card.
+            obj.set_overflow(gtk::Overflow::Hidden);
+            self.natural.set(480);
+            self.stack
+                .set_transition_type(gtk::StackTransitionType::Crossfade);
+            self.stack.set_transition_duration(FADE_MS);
+            for picture in &self.pictures {
+                picture.set_content_fit(gtk::ContentFit::Cover);
+                picture.set_can_shrink(true);
+                picture.set_accessible_role(gtk::AccessibleRole::Presentation);
+                self.stack.add_child(picture);
+            }
+            self.icon.set_pixel_size(64);
+            self.icon.add_css_class("dimmed");
+            self.icon
+                .set_accessible_role(gtk::AccessibleRole::Presentation);
+            self.stack.add_child(&self.icon);
+            self.stack.set_visible_child(&self.icon);
+            self.icon.set_icon_name(Some("image-x-generic-symbolic"));
+            self.stack.set_parent(&*obj);
+        }
+
+        fn dispose(&self) {
+            self.stack.unparent();
+        }
+    }
+
+    impl WidgetImpl for Preview {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            match orientation {
+                gtk::Orientation::Horizontal => (MIN_WIDTH, self.natural.get(), -1, -1),
+                // 3:2 at the width given, or from the least to the natural
+                // one when none is.
+                _ if for_size < 0 => (MIN_WIDTH * 2 / 3, self.natural.get() * 2 / 3, -1, -1),
+                _ => (for_size * 2 / 3, for_size * 2 / 3, -1, -1),
+            }
+        }
+
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.stack.allocate(width, height, baseline, None);
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Preview(ObjectSubclass<imp::Preview>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Default for Preview {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+impl Preview {
+    /// Its width when the container leaves it free.
+    pub fn set_natural_width(&self, width: i32) {
+        self.imp().natural.set(width);
+        self.queue_resize();
+    }
+
+    /// Shows the thumbnail of `key` from the cache at `cache`, or an icon
+    /// if it has none; `name` is its tooltip and is told to a screen
+    /// reader.
+    pub fn show(&self, cache: &Path, key: ThumbKey, name: &str) {
+        let imp = self.imp();
+        if imp.key.borrow().as_ref() == Some(&key) {
+            return;
+        }
+        self.set_tooltip_text(Some(name));
+        self.update_property(&[gtk::accessible::Property::Description(name)]);
+        let video = scan::kind_of(&key.path) == Some(Kind::Video);
+        let path: PathBuf = thumbs::cache_path(cache, &key);
+        imp.key.replace(Some(key.clone()));
+        let preview = self.downgrade();
+        glib::spawn_future_local(async move {
+            let texture = gio::spawn_blocking(move || {
+                gdk::Texture::from_filename(&path).map_err(|e| e.to_string())
+            })
+            .await
+            .ok()
+            .and_then(Result::ok);
+            let Some(preview) = preview.upgrade() else {
+                return;
+            };
+            if preview.imp().key.borrow().as_ref() != Some(&key) {
+                return;
+            }
+            preview.set_texture(texture.as_ref(), video);
+        });
+    }
+
+    /// Fades to `texture`, or to the icon of a photo or a video.
+    fn set_texture(&self, texture: Option<&gdk::Texture>, video: bool) {
+        let imp = self.imp();
+        match texture {
+            Some(texture) => {
+                let next = 1 - imp.shown.get();
+                imp.pictures[next].set_paintable(Some(texture));
+                imp.stack.set_visible_child(&imp.pictures[next]);
+                imp.shown.set(next);
+            }
+            None => {
+                imp.icon.set_icon_name(Some(if video {
+                    "video-x-generic-symbolic"
+                } else {
+                    "image-x-generic-symbolic"
+                }));
+                imp.stack.set_visible_child(&imp.icon);
+            }
+        }
+    }
+
+    /// Nothing shown, the next file starts afresh.
+    pub fn clear(&self) {
+        let imp = self.imp();
+        imp.key.replace(None);
+        self.set_tooltip_text(None);
+        imp.icon.set_icon_name(Some("image-x-generic-symbolic"));
+        imp.stack.set_visible_child(&imp.icon);
+    }
+
+    /// A thumbnail is shown, not the icon (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn has_picture(&self) -> bool {
+        let imp = self.imp();
+        imp.stack.visible_child().as_ref() != Some(imp.icon.upcast_ref())
+    }
+}

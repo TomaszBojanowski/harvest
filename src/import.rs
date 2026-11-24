@@ -374,17 +374,13 @@ pub enum Event {
     },
     /// The bytes read from the card so far.
     Bytes(u64),
-    /// A file has its verified copy.
+    /// A file has its verified copy; the database has where and its sum.
     Done {
         position: u64,
-        target: String,
-        sha1: String,
-        duplicate: bool,
     },
-    /// A file failed.
+    /// A file failed; the database has why.
     Error {
         position: u64,
-        issue: String,
     },
     Finished {
         import: i64,
@@ -864,7 +860,6 @@ fn second_stage<F: Fs>(
             database.mark_error(record.id, &issue)?;
             report(Event::Error {
                 position: record.position,
-                issue,
             });
             Ok(())
         };
@@ -882,7 +877,6 @@ fn second_stage<F: Fs>(
                     database.note_issue(record.id, &issue)?;
                     report(Event::Error {
                         position: record.position,
-                        issue,
                     });
                     if matches!(error, CopyError::NoSpace) {
                         halt.store(true, Ordering::Relaxed);
@@ -893,9 +887,6 @@ fn second_stage<F: Fs>(
                 database.mark_verified(record.id, &target, &sha1, placed.duplicate, warning)?;
                 report(Event::Done {
                     position: record.position,
-                    target,
-                    sha1,
-                    duplicate: placed.duplicate,
                 });
             }
             Err(error @ (CopyError::Source(_) | CopyError::SourceChanged { .. })) => {
@@ -935,7 +926,6 @@ fn second_stage<F: Fs>(
                                 database.mark_error(record.id, &issue)?;
                                 report(Event::Error {
                                     position: record.position,
-                                    issue,
                                 });
                             }
                             _ => failed(&error)?,
@@ -991,7 +981,6 @@ pub fn run<F: Fs>(
             database.mark_error(record.id, ISSUE_EMPTY)?;
             report(Event::Error {
                 position: record.position,
-                issue: ISSUE_EMPTY.to_owned(),
             });
             continue;
         }

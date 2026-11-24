@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The screen after an import (PLAN.md 5; docs/makiety/README.md, 04): the
-//! result, its numbers and the files with a problem.
+//! The screen after an import (PLAN.md 5; docs/makiety/README.md, 04;
+//! D45): a few of the photos imported, the result, the numbers that are
+//! not zero in one line, and the files with a problem.
 
-use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
+use super::preview::Preview;
+use super::thumbnails;
 use crate::db::{FileRecord, FileState};
 use crate::import::Outcome;
+use crate::thumbs::{self, ThumbKey};
+
+/// The photos of the import shown at most.
+const PHOTOS: usize = 5;
 
 /// What the window knows of a finished import.
 #[derive(Clone, Debug)]
@@ -22,6 +29,8 @@ pub struct SummaryFacts {
     pub details: String,
     /// The name of the source.
     pub source: String,
+    /// The folder the paths of the files are relative to.
+    pub root: PathBuf,
     /// The source is a card, not a folder.
     pub card: bool,
 }
@@ -55,7 +64,7 @@ mod imp {
     #[template(resource = "/me/bojanowski/Harvest/ui/import-summary.ui")]
     pub struct ImportSummary {
         #[template_child]
-        pub icon: TemplateChild<gtk::Image>,
+        pub thumbs: TemplateChild<gtk::Box>,
         #[template_child]
         pub headline: TemplateChild<gtk::Label>,
         #[template_child]
@@ -63,7 +72,7 @@ mod imp {
         #[template_child]
         pub details: TemplateChild<gtk::Label>,
         #[template_child]
-        pub numbers: TemplateChild<adw::WrapBox>,
+        pub numbers_line: TemplateChild<gtk::Label>,
         #[template_child]
         pub errors_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
@@ -80,7 +89,6 @@ mod imp {
         pub done_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub resume_button: TemplateChild<gtk::Button>,
-        pub cells: RefCell<Vec<gtk::Box>>,
     }
 
     #[glib::object_subclass]
@@ -113,17 +121,7 @@ impl ImportSummary {
     pub fn show_facts(&self, facts: &SummaryFacts) {
         let imp = self.imp();
         let outcome = &facts.outcome;
-        let clean = outcome.is_clean();
-        imp.icon.set_icon_name(Some(if clean {
-            "object-select-symbolic"
-        } else {
-            "dialog-warning-symbolic"
-        }));
-        for class in ["success", "warning"] {
-            imp.icon.remove_css_class(class);
-        }
-        imp.icon
-            .add_css_class(if clean { "success" } else { "warning" });
+        self.show_photos(&facts.files, &facts.root);
         imp.headline.set_label(&headline_text(outcome));
         let note = note_text(outcome, &facts.source, facts.card);
         imp.note.set_visible(note.is_some());
@@ -143,56 +141,9 @@ impl ImportSummary {
             imp.done_button.add_css_class("suggested-action");
         }
         imp.details.set_label(&facts.details);
-
-        for cell in imp.cells.take() {
-            imp.numbers.remove(&cell);
-        }
-        let mut cells = Vec::new();
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        let copied = outcome.verified - outcome.duplicates;
-        let warnings = outcome.warnings + outcome.missing.len();
-        let mut numbers = vec![
-            (
-                copied,
-                ngettext("verified", "verified", count(copied)),
-                false,
-            ),
-            (
-                outcome.duplicates,
-                // Translators: files found at the destination, under a number.
-                ngettext(
-                    "already on disk",
-                    "already on disk",
-                    count(outcome.duplicates),
-                ),
-                false,
-            ),
-            (
-                warnings,
-                ngettext("warning", "warnings", count(warnings)),
-                warnings > 0,
-            ),
-            (
-                outcome.errors,
-                ngettext("error", "errors", count(outcome.errors)),
-                outcome.errors > 0,
-            ),
-        ];
-        if outcome.pending > 0 {
-            numbers.push((
-                outcome.pending,
-                // Translators: files an interrupted import did not get to,
-                // under a number.
-                ngettext("left", "left", count(outcome.pending)),
-                true,
-            ));
-        }
-        for (number, caption, marked) in numbers {
-            let cell = number_cell(number, &caption, marked);
-            imp.numbers.append(&cell);
-            cells.push(cell);
-        }
-        imp.cells.replace(cells);
+        let numbers = numbers_text(outcome);
+        imp.numbers_line.set_visible(numbers.is_some());
+        imp.numbers_line.set_label(numbers.as_deref().unwrap_or(""));
 
         let problems = problems(&facts.files, outcome);
         for (group, box_, list) in [
@@ -207,6 +158,40 @@ impl ImportSummary {
                 any = true;
             }
             box_.set_visible(any);
+        }
+    }
+
+    /// Up to [`PHOTOS`] of the files copied, spread over the import, from
+    /// the disk cache of the thumbnails; none read from the card (D45).
+    fn show_photos(&self, files: &[FileRecord], root: &Path) {
+        let imp = self.imp();
+        while let Some(child) = imp.thumbs.first_child() {
+            imp.thumbs.remove(&child);
+        }
+        let cache = thumbnails::cache_root();
+        let cached: Vec<(ThumbKey, &str)> = files
+            .iter()
+            .filter(|f| f.state == FileState::Verified)
+            .map(|f| {
+                let key = ThumbKey {
+                    path: root.join(&f.source_path),
+                    size: f.size,
+                    mtime_ns: i128::from(f.mtime_ns),
+                };
+                (
+                    key,
+                    f.source_path.rsplit('/').next().unwrap_or(&f.source_path),
+                )
+            })
+            .filter(|(key, _)| thumbs::cache_path(&cache, key).is_file())
+            .collect();
+        let picked = spread(&cached, PHOTOS);
+        imp.thumbs.set_visible(!picked.is_empty());
+        for (key, name) in picked {
+            let photo = Preview::default();
+            photo.set_natural_width(104);
+            photo.show(&cache, key, name);
+            imp.thumbs.append(&photo);
         }
     }
 
@@ -242,6 +227,17 @@ impl ImportSummary {
         note.is_visible().then(|| note.label().to_string())
     }
 
+    /// The photos of the import shown and the line of numbers (debug
+    /// builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn photos_and_numbers(&self) -> (usize, Option<String>) {
+        let imp = self.imp();
+        let photos =
+            std::iter::successors(imp.thumbs.first_child(), gtk::Widget::next_sibling).count();
+        let line = &imp.numbers_line;
+        (photos, line.is_visible().then(|| line.label().to_string()))
+    }
+
     /// The headline now (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn headline(&self) -> String {
@@ -271,26 +267,44 @@ fn problem_row(problem: &Problem) -> adw::ActionRow {
     row
 }
 
-fn number_cell(number: usize, caption: &str, marked: bool) -> gtk::Box {
-    let value = gtk::Label::builder()
-        .label(number.to_string())
-        .xalign(0.0)
-        .css_classes(["title-1", "numeric"])
-        .build();
-    let text = gtk::Label::builder()
-        .label(caption)
-        .xalign(0.0)
-        .css_classes(["caption", "dimmed"])
-        .build();
-    if marked {
-        value.add_css_class("warning");
+/// At most `most` of `items`, evenly spread from the first to the last.
+fn spread<T: Clone>(items: &[T], most: usize) -> Vec<T> {
+    if items.len() <= most || most < 2 {
+        return items.iter().take(most).cloned().collect();
     }
-    let cell = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .build();
-    cell.append(&value);
-    cell.append(&text);
-    cell
+    (0..most)
+        .map(|i| items[i * (items.len() - 1) / (most - 1)].clone())
+        .collect()
+}
+
+/// “47 errors · 237 left”: the numbers that are not zero, in one line.
+fn numbers_text(outcome: &Outcome) -> Option<String> {
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let warnings = outcome.warnings + outcome.missing.len();
+    let mut parts = Vec::new();
+    if outcome.duplicates > 0 {
+        // Translators: files found at the destination already.
+        let text = ngettext(
+            "{n} already on disk",
+            "{n} already on disk",
+            count(outcome.duplicates),
+        );
+        parts.push(text.replace("{n}", &outcome.duplicates.to_string()));
+    }
+    if warnings > 0 {
+        let text = ngettext("{n} warning", "{n} warnings", count(warnings));
+        parts.push(text.replace("{n}", &warnings.to_string()));
+    }
+    if outcome.errors > 0 {
+        let text = ngettext("{n} error", "{n} errors", count(outcome.errors));
+        parts.push(text.replace("{n}", &outcome.errors.to_string()));
+    }
+    if outcome.pending > 0 {
+        // Translators: files an interrupted import did not get to.
+        let text = ngettext("{n} left", "{n} left", count(outcome.pending));
+        parts.push(text.replace("{n}", &outcome.pending.to_string()));
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 /// “140 files copied and verified”, or what went wrong: how many of how
@@ -336,9 +350,8 @@ fn headline_text(outcome: &Outcome) -> String {
 }
 
 /// The line under the headline, and whether it warns: why a stopped import
-/// stopped and how it goes on, or how many files could not be copied.
+/// stopped and how it goes on. The line of numbers says the rest.
 fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, bool)> {
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     if outcome.pending > 0 {
         let text = match (outcome.card_gone, card) {
             (true, true) => {
@@ -353,22 +366,6 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
             (false, false) => gettext("The import can be finished now or later."),
         };
         return Some((text.replace("{source}", source), outcome.card_gone));
-    }
-    if outcome.to_try_again > 0 {
-        let text = ngettext(
-            "{n} file could not be read from the card",
-            "{n} files could not be read from the card",
-            count(outcome.to_try_again),
-        );
-        return Some((text.replace("{n}", &outcome.to_try_again.to_string()), true));
-    }
-    if outcome.errors > 0 {
-        let text = ngettext(
-            "{n} file could not be copied",
-            "{n} files could not be copied",
-            count(outcome.errors),
-        );
-        return Some((text.replace("{n}", &outcome.errors.to_string()), true));
     }
     None
 }
@@ -545,10 +542,8 @@ mod tests {
         let mut ended = outcome(263, 0, 0);
         ended.errors = 47;
         assert_eq!(headline_text(&ended), "Copied 263 of 310 Files");
-        assert_eq!(
-            note_text(&ended, "LUMIX", true),
-            Some(("47 files could not be copied".to_owned(), true))
-        );
+        assert_eq!(note_text(&ended, "LUMIX", true), None);
+        assert_eq!(numbers_text(&ended).as_deref(), Some("47 errors"));
         let mut pulled = outcome(26, 0, 284);
         pulled.card_gone = true;
         assert_eq!(headline_text(&pulled), "Import Stopped: 284 Files Left");
@@ -560,6 +555,26 @@ mod tests {
             ))
         );
         assert_eq!(note_text(&outcome(5, 0, 0), "LUMIX", true), None);
+    }
+
+    #[test]
+    fn only_the_numbers_that_are_not_zero_are_said() {
+        assert_eq!(numbers_text(&outcome(310, 0, 0)), None);
+        let mut stopped = outcome(26, 3, 237);
+        stopped.errors = 1;
+        stopped.warnings = 2;
+        assert_eq!(
+            numbers_text(&stopped).as_deref(),
+            Some("3 already on disk · 2 warnings · 1 error · 237 left")
+        );
+    }
+
+    #[test]
+    fn the_photos_are_spread_over_the_import() {
+        let files: Vec<usize> = (0..310).collect();
+        assert_eq!(spread(&files, 5), [0, 77, 154, 231, 309]);
+        assert_eq!(spread(&files[..3], 5), [0, 1, 2]);
+        assert!(spread(&files[..0], 5).is_empty());
     }
 
     fn file(state: FileState, error: Option<&str>) -> FileRecord {
