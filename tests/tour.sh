@@ -325,8 +325,9 @@ fi
 
 # The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
 # the shadow of the window adds 10 px. Three lanes of runs that take about
-# as long: the large card at 360 px; the large card at 1200 px and the runs
-# without a source; the test card.
+# as long: the large card at 360 px and the runs without a source; the
+# large card at 1200 px and the test card at 360 px; the test card at
+# 1200 px and in Polish.
 polish=
 if locale -a | grep -qx 'pl_PL.utf8'; then
     polish=1
@@ -334,12 +335,11 @@ else
     echo "== no Polish locale (pl_PL.UTF-8): the tour runs in English only"
     [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && failed=1
 fi
-lane "large en C.UTF-8 370x650" > "$work/lane-1.out" 2>&1 &
-lane "large en C.UTF-8 1210x800" "none en C.UTF-8 1210x800" \
-    ${polish:+"none pl pl_PL.UTF-8 370x650"} > "$work/lane-2.out" 2>&1 &
-lane "card en C.UTF-8 1210x800" "card en C.UTF-8 370x650" \
-    ${polish:+"card pl pl_PL.UTF-8 1210x800"} ${polish:+"card pl pl_PL.UTF-8 370x650"} \
-    > "$work/lane-3.out" 2>&1 &
+lane "large en C.UTF-8 370x650" "none en C.UTF-8 1210x800" \
+    ${polish:+"none pl pl_PL.UTF-8 370x650"} > "$work/lane-1.out" 2>&1 &
+lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" > "$work/lane-2.out" 2>&1 &
+lane "card en C.UTF-8 1210x800" ${polish:+"card pl pl_PL.UTF-8 1210x800"} \
+    ${polish:+"card pl pl_PL.UTF-8 370x650"} > "$work/lane-3.out" 2>&1 &
 wait
 cat "$work/lane-1.out" "$work/lane-2.out" "$work/lane-3.out"
 ls "$work"/*.failed > /dev/null 2>&1 && failed=1
