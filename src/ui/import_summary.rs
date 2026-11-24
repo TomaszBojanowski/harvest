@@ -370,6 +370,20 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
     None
 }
 
+/// The title of the window over the summary, which says what its headline
+/// says: stopped only when the source is gone or files are left to copy,
+/// finished with errors when only errors are left, even errors to try
+/// again.
+pub fn window_title(outcome: &Outcome) -> String {
+    if outcome.pending > 0 || outcome.card_gone {
+        gettext("Import Stopped")
+    } else if outcome.errors > 0 {
+        gettext("Import Finished With Errors")
+    } else {
+        gettext("Import Finished")
+    }
+}
+
 /// “Finish the Import”, or “Try 47 Files Again” when only the files the
 /// card did not give are left (D43).
 fn resume_label(outcome: &Outcome) -> String {
@@ -541,6 +555,20 @@ mod tests {
                 Some("Input/output error (os error 5)".to_owned())
             )
         );
+    }
+
+    #[test]
+    fn the_title_of_the_window_says_what_the_headline_says() {
+        let mut to_try = outcome(19, 0, 0);
+        to_try.interrupted = true;
+        to_try.errors = 1;
+        to_try.to_try_again = 1;
+        assert_eq!(window_title(&to_try), "Import Finished With Errors");
+        assert_eq!(headline_text(&to_try), "Copied 19 of 20 Files");
+        let stopped = outcome(26, 0, 284);
+        assert_eq!(window_title(&stopped), "Import Stopped");
+        assert!(headline_text(&stopped).starts_with("Import Stopped"));
+        assert_eq!(window_title(&outcome(5, 0, 0)), "Import Finished");
     }
 
     #[test]

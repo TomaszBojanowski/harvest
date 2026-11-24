@@ -1005,6 +1005,10 @@ impl Tour {
             stopped && left > 0,
             &format!("\"Cancel\" leaves {left} files for later: {text}"),
         );
+        self.check(
+            text.starts_with(&self.title()),
+            &format!("the window says what the summary says: {}", self.title()),
+        );
         let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(
             numbers

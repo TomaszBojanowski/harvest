@@ -28,7 +28,7 @@ use crate::import::{
 };
 use crate::pattern::{COUNTER_DIGITS, PatternError};
 use crate::sources::{self, Source};
-use crate::ui::import_summary::SummaryFacts;
+use crate::ui::import_summary::{self, SummaryFacts};
 
 /// An import shown in the window.
 pub struct Job {
@@ -45,8 +45,8 @@ pub struct Job {
     shown: bool,
     /// Still copying.
     running: bool,
-    /// It stopped with files left.
-    stopped: bool,
+    /// The title of the window once it is over, as its summary says.
+    ended: String,
     /// The window closes when it has stopped (D38).
     close_after: bool,
 }
@@ -145,7 +145,7 @@ impl HarvestWindow {
             started: Instant::now(),
             shown: false,
             running: true,
-            stopped: false,
+            ended: String::new(),
             close_after: false,
         }));
         self.update_import_actions();
@@ -289,7 +289,7 @@ impl HarvestWindow {
             };
             job.running = false;
             job.shown = true;
-            job.stopped = outcome.interrupted;
+            job.ended = import_summary::window_title(&outcome);
             job.close_after
         };
         if close {
@@ -503,12 +503,7 @@ impl HarvestWindow {
                 gettext("Importing From {source}").replace("{source}", &job.label),
             )
         } else {
-            let title = if job.stopped {
-                gettext("Import Stopped")
-            } else {
-                gettext("Import Finished")
-            };
-            ("summary", title)
+            ("summary", job.ended.clone())
         };
         imp.source_stack.set_visible_child_name(page);
         imp.window_title.set_title(&title);
