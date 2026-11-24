@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gettextrs::{gettext, ngettext};
+use gettextrs::gettext;
 use gtk::glib;
 
 use super::import_panel::ASSUMED_SPEED;
@@ -498,18 +498,7 @@ impl ImportProgress {
         imp.left_label.set_label(&left_text(left.round() as u64));
         let verified = imp.verified.get();
         imp.verified_label.set_label(&verified.to_string());
-        imp.verified_caption.set_label(&ngettext(
-            "verified",
-            "verified",
-            u32::try_from(verified).unwrap_or(u32::MAX),
-        ));
-        let errors = imp.errors.get();
-        imp.errors_label.set_label(&errors.to_string());
-        imp.errors_caption.set_label(&ngettext(
-            "error",
-            "errors",
-            u32::try_from(errors).unwrap_or(u32::MAX),
-        ));
+        imp.errors_label.set_label(&imp.errors.get().to_string());
     }
 
     /// How long this run has been going.
@@ -541,6 +530,17 @@ impl ImportProgress {
             .into_iter()
             .flat_map(|pair| std::iter::successors(pair.first_child(), gtk::Widget::next_sibling))
             .collect()
+    }
+
+    /// The words under the numbers of verified files and errors (debug
+    /// builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn captions(&self) -> (String, String) {
+        let imp = self.imp();
+        (
+            imp.verified_caption.label().into(),
+            imp.errors_caption.label().into(),
+        )
     }
 
     /// The files verified so far (debug builds, for the tour).

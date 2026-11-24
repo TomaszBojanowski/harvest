@@ -810,6 +810,25 @@ impl Tour {
         pause(SETTLE).await;
     }
 
+    /// The words under the numbers of the screen of progress are the same
+    /// for any number, so that they do not flicker as the files go. The
+    /// next import starts the screen over.
+    fn steady_captions(&self) {
+        let page = self.imp().progress_page.get();
+        page.start(Vec::new(), None);
+        let first = page.captions();
+        let mut steady = !first.0.is_empty() && !first.1.is_empty();
+        for n in 1..=5 {
+            page.file_done(n, "", "", false);
+            page.file_failed(n, "empty");
+            steady &= page.captions() == first;
+        }
+        self.check(
+            steady,
+            &format!("the words under the numbers stay as they are: {first:?}"),
+        );
+    }
+
     /// In a narrow window the button that stops the import is on the screen
     /// without scrolling and the stages go two by two; in a wide one the
     /// button is in the card and the stages in a row. The keyboard focus
@@ -939,6 +958,8 @@ impl Tour {
             &format!("the same import again finds its files: {again}"),
         );
         self.leave_summary().await;
+
+        self.steady_captions();
 
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("counter").await;

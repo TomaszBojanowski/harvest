@@ -157,6 +157,7 @@
                                   <child>
                                     <object class="GtkLabel" id="verified_caption">
                                       <property name="xalign">0</property>
+                                      <property name="label" translatable="yes" context="under a number" comments="Files whose copy matches the card. One form for any number: the number changes as the files go.">verified</property>
                                       <style>
                                         <class name="caption"/>
                                         <class name="dimmed"/>
@@ -180,6 +181,7 @@
                                   <child>
                                     <object class="GtkLabel" id="errors_caption">
                                       <property name="xalign">0</property>
+                                      <property name="label" translatable="yes" context="under a number" comments="Files that failed. One form for any number: the number changes as the files go.">errors</property>
                                       <style>
                                         <class name="caption"/>
                                         <class name="dimmed"/>
