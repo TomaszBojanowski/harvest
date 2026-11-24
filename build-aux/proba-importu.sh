@@ -14,7 +14,11 @@
 # modification and access) is compared with the one taken before, each
 # verified copy with its file on the card, by SHA-1 and time, and the
 # temporary folder is removed. The result is also saved in
-# ~/.cache/harvest/raporty/proba-importu-*.txt.
+# ~/.cache/harvest/raporty/proba-importu-*.txt; after an error the database
+# and the log of the program are kept next to it.
+#
+# The program runs on a session bus of its own, with only the volume
+# monitor of the system and the accessibility bus on it.
 #
 # Usage: build-aux/proba-importu.sh [CARD [LIMIT_GB]]
 set -eu
@@ -77,13 +81,35 @@ case $(gsettings get org.gnome.desktop.interface color-scheme 2> /dev/null) in
     *) scheme=prefer-light ;;
 esac
 # A bus of its own: another Harvest may be running on the one of the session.
-# With a real card it starts the volume monitor of the system on it.
+# With a real card the volume monitor of the system starts on it, and no
+# other service of the session.
 services=
-[ -n "$card" ] && services='  <standard_session_servicedirs/>'
+if [ -n "$card" ]; then
+    mkdir -p "$work/services"
+    cp /usr/share/dbus-1/services/org.gtk.vfs.UDisks2VolumeMonitor.service "$work/services/"
+    services="  <servicedir>$work/services</servicedir>"
+fi
 printf '%s\n' '<busconfig>' '  <type>session</type>' '  <listen>unix:tmpdir=/tmp</listen>' \
     "$services" '  <auth>EXTERNAL</auth>' '  <policy context="default">' \
     '    <allow send_destination="*" eavesdrop="true"/>' '    <allow eavesdrop="true"/>' \
     '    <allow own="*"/>' '  </policy>' '</busconfig>' > "$work/bus.conf"
+
+# The program, with the accessibility bus and its registry, which this bus
+# cannot start by itself.
+cat > "$work/run.sh" << 'RUN'
+#!/bin/sh
+/usr/libexec/at-spi-bus-launcher --launch-immediately &
+launcher=$!
+sleep 0.5
+/usr/libexec/at-spi2-registryd &
+registry=$!
+sleep 0.5
+status=0
+./src/harvest || status=$?
+kill "$registry" "$launcher" 2> /dev/null
+exit "$status"
+RUN
+chmod +x "$work/run.sh"
 
 cat > "$work/porownanie.py" << 'PY'
 import hashlib
@@ -260,8 +286,6 @@ def compare(root, before_file, data, copies, log, report):
     warning = re.compile(r"^\(harvest:\d+\): \S*-?(WARNING|CRITICAL) \*\*: [0-9:.]+: (.*)")
     with open(log, encoding="utf8", errors="replace") as f:
         messages = [m.group(1) + ": " + m.group(2) for m in map(warning.search, f) if m]
-    # The test card runs on a bus without the accessibility service.
-    messages = [m for m in messages if "accessibility bus" not in m]
     say(f"ostrzeżenia programu: {len(messages)}")
     for line in sorted(set(messages))[:5]:
         say(f"  {line[:160]}")
@@ -295,10 +319,10 @@ status=0
     cd build
     set -- env ADW_DEBUG_COLOR_SCHEME="$scheme" ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals \
         GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR="$PWD/data" \
-        HARVEST_LOCALEDIR="$PWD/po" HARVEST_DEBUG_IMPORT_LIMIT="$limit" \
+        HARVEST_LOCALEDIR="$PWD/po" HARVEST_DEBUG_IMPORT_LIMIT="$limit" GIO_USE_VFS=local \
         XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache"
     if [ -n "$card" ]; then
-        exec "$@" dbus-run-session --config-file="$work/bus.conf" -- ./src/harvest
+        exec "$@" dbus-run-session --config-file="$work/bus.conf" -- "$work/run.sh"
     fi
     exec "$@" HARVEST_DEBUG_FOLDERS="$source" \
         unshare --user --map-root-user --mount sh -c '
@@ -306,7 +330,7 @@ status=0
             shift 2
             mount -t tmpfs tmpfs /run/media
             exec unshare --user --map-user="$uid" --map-group="$gid" "$@"' \
-        sh "$(id -u)" "$(id -g)" dbus-run-session --config-file="$work/bus.conf" -- ./src/harvest
+        sh "$(id -u)" "$(id -g)" dbus-run-session --config-file="$work/bus.conf" -- "$work/run.sh"
 ) > "$work/harvest.log" 2>&1 || status=$?
 [ "$status" -eq 0 ] || echo "program zakończył się kodem $status"
 
@@ -318,7 +342,15 @@ compared=0
 python3 -I "$work/porownanie.py" after "$source" "$work/before.json" "$work/data" \
     "$work/import" "$work/harvest.log" "$report" || compared=$?
 if [ "$compared" -ne 0 ] || [ "$status" -ne 0 ]; then
+    # What is needed to tell what happened stays; the copies go.
     cp "$work/harvest.log" "${report%.txt}.log"
     echo "dziennik programu: ${report%.txt}.log"
+    for database in "$work"/data/*/harvest.sqlite3; do
+        [ -f "$database" ] || continue
+        python3 -I -c 'import sqlite3, sys
+sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' \
+            "$database" "${report%.txt}.sqlite3"
+        echo "baza programu: ${report%.txt}.sqlite3"
+    done
     exit 1
 fi
