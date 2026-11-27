@@ -28,7 +28,7 @@ use crate::import::{
 };
 use crate::pattern::{COUNTER_DIGITS, PatternError};
 use crate::sources::{self, Source};
-use crate::ui::import_summary::{self, SummaryFacts};
+use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
 
 /// An import shown in the window.
 pub struct Job {
@@ -644,7 +644,7 @@ fn summary_details(
     destination: &std::path::Path,
     files: &[db::FileRecord],
     started: Instant,
-) -> String {
+) -> SummaryDetails {
     let size: u64 = files.iter().map(|f| f.size).sum();
     let seconds = started.elapsed().as_secs();
     let time = if seconds < 60 {
@@ -656,11 +656,13 @@ fn summary_details(
             .replace("{minutes}", &(seconds / 60).to_string())
             .replace("{seconds}", &(seconds % 60).to_string())
     };
-    format!(
-        "{label} → {} · {} · {time}",
-        sources::display_path(destination, &glib::home_dir()),
-        glib::format_size(size)
-    )
+    SummaryDetails {
+        source: label.to_owned(),
+        destination: destination.to_owned(),
+        shown_destination: sources::display_path(destination, &glib::home_dir()),
+        size: glib::format_size(size).to_string(),
+        time,
+    }
 }
 
 /// Why an import did not start, for people.

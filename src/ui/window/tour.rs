@@ -230,6 +230,26 @@ impl Tour {
         self.imp().window_title.title().to_string()
     }
 
+    /// The title of the window is shown whole, not cut by an ellipsis.
+    fn title_is_whole(&self) -> bool {
+        fn labels(widget: &gtk::Widget, found: &mut Vec<gtk::Label>) {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                found.push(label.clone());
+            }
+            let mut child = widget.first_child();
+            while let Some(c) = child {
+                labels(&c, found);
+                child = c.next_sibling();
+            }
+        }
+        let mut found = Vec::new();
+        labels(self.imp().window_title.upcast_ref(), &mut found);
+        found
+            .iter()
+            .filter(|l| l.is_mapped() && !l.label().is_empty())
+            .all(|l| !l.layout().is_ellipsized())
+    }
+
     fn page(&self) -> String {
         self.imp()
             .source_stack
@@ -862,7 +882,8 @@ impl Tour {
     }
 
     /// The summary shows photos of the five files, made from their copies,
-    /// and they are then in the cache for the grid.
+    /// and they are then in the cache for the grid; the title of the
+    /// window is whole, and the destination one part with its whole path.
     async fn photos_of_the_import(&self) {
         let cache = crate::ui::thumbnails::cache_root();
         let all = until(5_000, || {
@@ -894,6 +915,17 @@ impl Tour {
             cached,
             "the thumbnails made from the copies are in the cache for the grid",
         );
+        self.check(
+            self.title_is_whole(),
+            &format!("the title of the window is whole: {}", self.title()),
+        );
+        let destination = self.imp().summary_page.destination_part();
+        self.check(
+            destination.as_ref().is_some_and(|(full, one_line)| {
+                *one_line && std::path::Path::new(full) == self.window.destination()
+            }),
+            &format!("the destination is one part, the whole path in its tooltip: {destination:?}"),
+        );
     }
 
     /// The screen of progress is a column with the photo being copied, in
@@ -911,6 +943,10 @@ impl Tour {
             .compute_bounds(&page)
             .is_some_and(|b| b.y() >= 0.0 && b.y() + b.height() <= page.height() as f32);
         self.check(on_screen, "\"Cancel\" is on the screen without scrolling");
+        self.check(
+            self.title_is_whole(),
+            &format!("the title of the window is whole: {}", self.title()),
+        );
         let preview = page.preview();
         let ratio = preview
             .compute_bounds(&page)
@@ -1062,6 +1098,10 @@ impl Tour {
         self.check(
             text.starts_with(&self.title()),
             &format!("the window says what the summary says: {}", self.title()),
+        );
+        self.check(
+            self.title_is_whole(),
+            &format!("the title of the window is whole: {}", self.title()),
         );
         let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(

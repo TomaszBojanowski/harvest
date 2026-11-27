@@ -43,13 +43,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel" id="details">
-                        <property name="wrap">True</property>
-                        <property name="wrap-mode">word-char</property>
-                        <property name="justify">center</property>
-                        <style>
-                          <class name="dimmed"/>
-                        </style>
+                      <object class="AdwWrapBox" id="details">
+                        <property name="child-spacing">4</property>
+                        <property name="align">0.5</property>
                       </object>
                     </child>
                     <child>

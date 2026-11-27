@@ -25,8 +25,8 @@ const PHOTOS: usize = 5;
 pub struct SummaryFacts {
     pub outcome: Outcome,
     pub files: Vec<FileRecord>,
-    /// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”.
-    pub details: String,
+    /// Where from and to, how much and how long.
+    pub details: SummaryDetails,
     /// The name of the source.
     pub source: String,
     /// The folder the paths of the files are relative to.
@@ -35,6 +35,17 @@ pub struct SummaryFacts {
     pub destination: PathBuf,
     /// The source is a card, not a folder.
     pub card: bool,
+}
+
+/// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”, in parts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SummaryDetails {
+    pub source: String,
+    pub destination: PathBuf,
+    /// The destination as it is shown, `~` for the home folder.
+    pub shown_destination: String,
+    pub size: String,
+    pub time: String,
 }
 
 /// The lists of files with a problem (D44).
@@ -72,7 +83,7 @@ mod imp {
         #[template_child]
         pub note: TemplateChild<gtk::Label>,
         #[template_child]
-        pub details: TemplateChild<gtk::Label>,
+        pub details: TemplateChild<adw::WrapBox>,
         #[template_child]
         pub numbers_line: TemplateChild<gtk::Label>,
         #[template_child]
@@ -142,8 +153,7 @@ impl ImportSummary {
         } else {
             imp.done_button.add_css_class("suggested-action");
         }
-        imp.details
-            .set_label(&details_line(outcome, &facts.details));
+        self.show_details(outcome, &facts.details);
         let numbers = numbers_text(outcome);
         imp.numbers_line.set_visible(numbers.is_some());
         imp.numbers_line.set_label(numbers.as_deref().unwrap_or(""));
@@ -197,6 +207,29 @@ impl ImportSummary {
         }
     }
 
+    /// The line under the headline: its parts go to the next line whole,
+    /// and the destination, when it is too long for a line, is cut in the
+    /// middle, the whole path in its tooltip.
+    fn show_details(&self, outcome: &Outcome, details: &SummaryDetails) {
+        let imp = self.imp();
+        while let Some(child) = imp.details.first_child() {
+            imp.details.remove(&child);
+        }
+        let (parts, destination) = details_parts(outcome, details);
+        for (index, part) in parts.into_iter().enumerate() {
+            let label = gtk::Label::builder()
+                .label(part)
+                .css_classes(["dimmed"])
+                .build();
+            if index == destination {
+                label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                let full = details.destination.display().to_string();
+                label.set_tooltip_text(Some(&full));
+            }
+            imp.details.append(&label);
+        }
+    }
+
     /// Gives the keyboard focus to what comes next: finishing a stopped
     /// import, or leaving the summary.
     pub fn focus_next(&self) {
@@ -242,6 +275,18 @@ impl ImportSummary {
             .count();
         let line = &imp.numbers_line;
         (photos, line.is_visible().then(|| line.label().to_string()))
+    }
+
+    /// The tooltip of the destination in the line under the headline, and
+    /// whether that part stays on one line (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn destination_part(&self) -> Option<(String, bool)> {
+        std::iter::successors(self.imp().details.first_child(), gtk::Widget::next_sibling)
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .find_map(|label| {
+                let tooltip = label.tooltip_text()?;
+                Some((tooltip.to_string(), label.layout().line_count() == 1))
+            })
     }
 
     /// The headline now (debug builds, for the tour).
@@ -307,14 +352,21 @@ fn went_well(outcome: &Outcome) -> bool {
 }
 
 /// “Copied and verified · LUMIX → ~/Pictures · 511 MB · 29 s” after an
-/// import that went well, otherwise where from and to alone.
-fn details_line(outcome: &Outcome, details: &str) -> String {
+/// import that went well, otherwise from “LUMIX →” on: parts that go to
+/// the next line whole. The one that is the destination comes back as
+/// its index.
+fn details_parts(outcome: &Outcome, details: &SummaryDetails) -> (Vec<String>, usize) {
+    let mut parts = Vec::new();
     if went_well(outcome) {
         // Translators: the start of the line under “60 Files Imported”.
-        format!("{} · {details}", gettext("Copied and verified"))
-    } else {
-        details.to_owned()
+        parts.push(format!("{} ·", gettext("Copied and verified")));
     }
+    parts.push(format!("{} →", details.source));
+    let destination = parts.len();
+    parts.push(format!("{} ·", details.shown_destination));
+    parts.push(format!("{} ·", details.size));
+    parts.push(details.time.clone());
+    (parts, destination)
 }
 
 /// “140 Files Imported”, or what went wrong: how many of how many when
@@ -384,7 +436,8 @@ pub fn window_title(outcome: &Outcome) -> String {
     if outcome.pending > 0 || outcome.card_gone {
         gettext("Import Stopped")
     } else if outcome.errors > 0 {
-        gettext("Import Finished With Errors")
+        // Translators: the title of the window, short enough for a phone.
+        gettext("Finished With Errors")
     } else {
         gettext("Import Finished")
     }
@@ -572,7 +625,7 @@ mod tests {
         to_try.interrupted = true;
         to_try.errors = 1;
         to_try.to_try_again = 1;
-        assert_eq!(window_title(&to_try), "Import Finished With Errors");
+        assert_eq!(window_title(&to_try), "Finished With Errors");
         assert_eq!(headline_text(&to_try), "Copied 19 of 20 Files");
         let stopped = outcome(26, 0, 284);
         assert_eq!(window_title(&stopped), "Import Stopped");
@@ -653,13 +706,29 @@ mod tests {
     fn an_import_that_went_well_says_so_shortly() {
         let well = outcome(60, 0, 0);
         assert_eq!(headline_text(&well), "60 Files Imported");
+        let details = SummaryDetails {
+            source: "LUMIX".to_owned(),
+            destination: PathBuf::from("/home/a/Pictures"),
+            shown_destination: "~/Pictures".to_owned(),
+            size: "511 MB".to_owned(),
+            time: "29 s".to_owned(),
+        };
         assert_eq!(
-            details_line(&well, "LUMIX → ~/Pictures · 511 MB · 29 s"),
-            "Copied and verified · LUMIX → ~/Pictures · 511 MB · 29 s"
+            details_parts(&well, &details),
+            (
+                vec![
+                    "Copied and verified ·".to_owned(),
+                    "LUMIX →".to_owned(),
+                    "~/Pictures ·".to_owned(),
+                    "511 MB ·".to_owned(),
+                    "29 s".to_owned(),
+                ],
+                2
+            )
         );
         let mut errors = outcome(19, 0, 0);
         errors.errors = 1;
-        assert_eq!(details_line(&errors, "LUMIX"), "LUMIX");
+        assert_eq!(details_parts(&errors, &details).0[0], "LUMIX →");
     }
 
     #[test]
