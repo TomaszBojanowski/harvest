@@ -9,9 +9,12 @@
 # Usage: build-aux/check.sh [--quick]. The build folder is build/ in the
 # source tree; it is set up with the development profile when missing.
 # With KADR_DIR set to a clone of Kadr, the code taken from Kadr is checked
-# against it too (build-aux/kadr-drift.py).
+# against it too (build-aux/kadr-drift.py). At the end it says the slowest
+# run of the tour and the load of the system when the checks started: on a
+# busy computer the times of the tour say little.
 set -eu
 cd "$(dirname "$0")/.."
+load=$(cut -d ' ' -f 1-3 /proc/loadavg)
 
 quick=
 case "${1:-}" in
@@ -55,4 +58,16 @@ if [ -n "${KADR_DIR:-}" ]; then
     step "Code taken from Kadr"
     build-aux/kadr-drift.py "$PWD" "$KADR_DIR" || status=1
 fi
+
+step "Time of the tour"
+times=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/pomiary/tour.tsv
+if [ -f "$times" ]; then
+    last=$(tail -n 1 "$times" | cut -f 1)
+    awk -F '\t' -v last="$last" '$1 == last && $4 + 0 > slowest {
+            slowest = $4 + 0
+            run = $3
+        }
+        END { if (run != "") printf "slowest run: %s, %.1f s\n", run, slowest / 1000 }' "$times"
+fi
+echo "load of the system at the start (1, 5, 15 min): $load"
 exit $status

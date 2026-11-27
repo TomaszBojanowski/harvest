@@ -210,6 +210,7 @@ gdb_lost_threads() {
 tour() {
     sources=$1 language=$2 locale=$3 size=$4
     name=$sources-$language-$size
+    started=$(date +%s%N)
     home=$work/$name
     card='' folders='' from=$fixtures/karta keep=
     mode=1 removed='' at='' limit=120
@@ -305,6 +306,7 @@ tour() {
         echo "== $name FAILED:$problems last step of the tour: ${last:-none}"
         : > "$work/$name.failed"
     fi
+    echo "$name $((($(date +%s%N) - started) / 1000000))" >> "$work/times"
 }
 
 # lane RUN...: the runs one after another, each "SOURCES LANGUAGE LOCALE
@@ -322,6 +324,8 @@ if [ -n "${HARVEST_TOUR_STRESS:-}" ]; then
     ls "$work"/*.failed > /dev/null 2>&1 && failed=1
     exit $failed
 fi
+
+load=$(cut -d ' ' -f 1-3 /proc/loadavg)
 
 # The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
 # the shadow of the window adds 10 px. Three lanes of runs that take about
@@ -342,5 +346,13 @@ lane "card en C.UTF-8 1210x800" ${polish:+"card pl pl_PL.UTF-8 1210x800"} \
     ${polish:+"card pl pl_PL.UTF-8 370x650"} > "$work/lane-3.out" 2>&1 &
 wait
 cat "$work/lane-1.out" "$work/lane-2.out" "$work/lane-3.out"
+# The milliseconds of each run, with the load of the system at the start
+# of the tour, for build-aux/check.sh: a busy computer makes it slower.
+times=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/pomiary/tour.tsv
+mkdir -p "$(dirname "$times")"
+when=$(date -Iseconds)
+while read -r scenario ms; do
+    printf '%s\t%s\t%s\t%s\n' "$when" "$load" "$scenario" "$ms"
+done < "$work/times" >> "$times"
 ls "$work"/*.failed > /dev/null 2>&1 && failed=1
 exit $failed
