@@ -249,6 +249,20 @@ impl HarvestWindow {
         let list = &imp.shot_list;
         list.set_factory(Some(&rows::row_factory(&Rc::new(TilePool::new(loader)))));
         list.set_header_factory(Some(&header_factory()));
+        // At its start the list stays there: the list view moves it as it
+        // lays out its rows or makes them again, and it goes back, until
+        // the user scrolls it or a shot is brought into view.
+        let adjustment = imp.list_scroll.vadjustment();
+        adjustment.connect_value_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |adjustment| {
+                if window.imp().at_start.get() && adjustment.value() > adjustment.lower() {
+                    adjustment.set_value(adjustment.lower());
+                }
+            }
+        ));
+        self.leave_start_on_input();
         // The width of the list is the page of its horizontal adjustment.
         list.hadjustment()
             .expect("the scrolled window gives the list its adjustments")
@@ -281,9 +295,9 @@ impl HarvestWindow {
     }
 
     /// Puts `list` into the list view, unless it is there already: setting
-    /// it again would scroll back to the top. The header of the first
-    /// session goes to the top, as after the rows are made again: the list
-    /// view keeps the empty row there, and its padding would show above.
+    /// it again would scroll back to the top. The list goes to its start,
+    /// where the header of the first session shows whether it is laid out
+    /// yet or not, and stays there until it is scrolled.
     /// The thumbnails of the shots not on screen are made meanwhile, in
     /// their order.
     pub(super) fn show_shots(&self, list: &Rc<ShotList>) {
@@ -294,12 +308,50 @@ impl HarvestWindow {
             return;
         }
         view.set_model(Some(list.model()));
-        if !list.shots().is_empty() {
-            self.keep_at_top(list, 0);
-        }
+        imp.at_start.set(true);
+        let adjustment = imp.list_scroll.vadjustment();
+        adjustment.set_value(adjustment.lower());
         if let Some(loader) = imp.thumbnails.get() {
             loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
         }
+    }
+
+    /// The list leaves its start when the user scrolls it, presses on it or
+    /// types in it: by the wheel, the touchpad, the scroll bar, a finger or
+    /// the keyboard.
+    fn leave_start_on_input(&self) {
+        let imp = self.imp();
+        let leave = glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move || window.leave_start()
+        );
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let on_scroll = leave.clone();
+        scroll.connect_scroll(move |_, _, _| {
+            on_scroll();
+            glib::Propagation::Proceed
+        });
+        imp.list_scroll.add_controller(scroll);
+        let press = gtk::GestureClick::new();
+        press.set_button(0);
+        press.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let on_press = leave.clone();
+        press.connect_pressed(move |_, _, _, _| on_press());
+        imp.list_scroll.add_controller(press);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, _, _, _| {
+            leave();
+            glib::Propagation::Proceed
+        });
+        imp.list_scroll.add_controller(keys);
+    }
+
+    /// The list is free to scroll from its start.
+    pub(super) fn leave_start(&self) {
+        self.imp().at_start.set(false);
     }
 
     /// How many tiles fit in a row of the list as wide as it is now.
@@ -475,6 +527,38 @@ fn tiles(root: &gtk::Widget) -> Vec<Tile> {
     found
 }
 
+/// Debug builds: the milliseconds the check box of a header stays
+/// unmapped after the header is bound, for the tour: the header is laid
+/// out, but not on screen yet, as when a frame has not drawn it.
+#[cfg(debug_assertions)]
+static HEADER_DELAY_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Shows the check box of each header bound from now on only after `ms`
+/// milliseconds; 0 at once (debug builds, for the tour).
+#[cfg(debug_assertions)]
+pub(super) fn delay_headers(ms: u32) {
+    HEADER_DELAY_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Keeps `check` unmapped for the delay of [`delay_headers`], laid out as
+/// it is.
+#[cfg(debug_assertions)]
+fn show_late(check: &gtk::CheckButton) {
+    let ms = HEADER_DELAY_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if ms == 0 {
+        return;
+    }
+    check.set_child_visible(false);
+    glib::timeout_add_local_once(
+        std::time::Duration::from_millis(ms.into()),
+        glib::clone!(
+            #[weak]
+            check,
+            move || check.set_child_visible(true)
+        ),
+    );
+}
+
 /// The header of a session: the check box of its shots, its date, then
 /// its hours, its shots and their size, which go under the date when they
 /// do not fit beside it.
@@ -544,6 +628,8 @@ fn header_factory() -> gtk::SignalListItemFactory {
         };
         let target = u32::try_from(data.row.session).unwrap_or(u32::MAX);
         check.set_action_target_value(Some(&target.to_variant()));
+        #[cfg(debug_assertions)]
+        show_late(&check);
         show_mixed(
             &check,
             data.selection.borrow().state_of(session.shots.clone()),

@@ -150,6 +150,7 @@ impl HarvestWindow {
         list.set_focus(Some(shot));
         self.show_focus();
         let imp = self.imp();
+        self.leave_start();
         if let Some(position) = list.position_of(shot) {
             imp.shot_list
                 .scroll_to(position, gtk::ListScrollFlags::NONE, None);

@@ -265,6 +265,7 @@ impl HarvestWindow {
     /// Scrolls the list to `fraction` of its height (debug builds).
     #[cfg(debug_assertions)]
     pub fn scroll_files(&self, fraction: f64) {
+        self.leave_start();
         let adjustment = self.imp().list_scroll.vadjustment();
         let range = adjustment.upper() - adjustment.page_size();
         adjustment.set_value(adjustment.lower() + range * fraction.clamp(0.0, 1.0));

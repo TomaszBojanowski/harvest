@@ -48,7 +48,7 @@ use super::content::tile_content;
 use super::job::slow;
 use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
-use super::shot_list::session_header;
+use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
 use crate::db::{FileRecord, FileState, ImportState};
 use crate::import::Comparison;
@@ -65,6 +65,9 @@ const RAW_BADGE: &str = "RAW+JPG";
 const VIDEO_BADGE: &str = "MP4 · ";
 /// How long a change of the window takes to show: its layout and drawing.
 const SETTLE: u64 = 150;
+/// How much later than the rows the headers show in the test of the
+/// header of the first session, in milliseconds.
+const HEADER_DELAY: u32 = 1_000;
 /// The folders the test of load adds and removes.
 const STRESS_REMOVALS: usize = 50;
 /// The longest wait before a folder is removed, in milliseconds.
@@ -1372,25 +1375,34 @@ impl Tour {
         pause(SETTLE).await;
     }
 
-    /// The header of the first session is at the top of the list, nothing
-    /// of it hidden above and no gap, when the list shows, and when its
-    /// rows are made again for another width of the window, and back.
+    /// The list is at its start, and the header of the first session is
+    /// on screen whole: when the list shows, and when its rows are made
+    /// again for another width of the window, and back. The same when the
+    /// list shows again with its headers on screen only later than the
+    /// rows, as when a frame has not drawn them yet.
     async fn first_header(&self) {
-        let at_top = |when: &str| {
-            let imp = self.imp();
-            let top = session_header(imp.shot_list.upcast_ref(), 0)
-                .and_then(|h| h.compute_bounds(&*imp.shot_list))
-                .map(|b| b.y());
-            self.check(
-                top.is_some_and(|y| (0.0..1.0).contains(&y)),
-                &format!("the header of the first session is at the top {when}: {top:?}"),
-            );
-        };
-        at_top("when the list shows");
+        self.at_start("when the list shows").await;
+        self.rows_again("").await;
+        shot_list::delay_headers(HEADER_DELAY);
+        if let Some(list) = self.window.shown_list() {
+            self.imp().shot_list.set_model(None::<&gtk::SelectionModel>);
+            self.window.show_shots(&list);
+        }
+        self.at_start("when the list shows with its headers late")
+            .await;
+        self.rows_again(", the headers late").await;
+        shot_list::delay_headers(0);
+    }
+
+    /// The rows made again for another width of the window, and back: the
+    /// list stays at its start.
+    async fn rows_again(&self, how: &str) {
         let Some(list) = self.window.shown_list() else {
             return;
         };
-        let (width, height) = (self.window.width(), self.window.height());
+        // The size asked for, with the shadow of the window: its width
+        // without the shadow would make it narrower each time.
+        let (width, height) = self.window.default_size();
         let columns = list.columns();
         // Another number of tiles a row: wider in a narrow window, narrow
         // from a wide one.
@@ -1408,8 +1420,34 @@ impl Tour {
                 made,
                 &format!("{w} px wide, the rows have {} tiles", list.columns()),
             );
-            at_top(&format!("after the rows are made again, {w} px wide"));
+            self.at_start(&format!("after the rows are made again, {w} px wide{how}"))
+                .await;
         }
+    }
+
+    /// The list is at the lower end of its scrolling, and the header of the
+    /// first session, once on screen, is whole on it.
+    async fn at_start(&self, when: &str) {
+        let imp = self.imp();
+        let header = || session_header(imp.shot_list.upcast_ref(), 0);
+        until(5_000, || header().is_some()).await;
+        next_frame(&self.window).await;
+        pause(SETTLE).await;
+        let adjustment = imp.list_scroll.vadjustment();
+        let page = imp.shot_list.height() as f32;
+        let bounds = header()
+            .and_then(|h| h.compute_bounds(&*imp.shot_list))
+            .map(|b| (b.y(), b.y() + b.height()));
+        self.check(
+            adjustment.value() <= adjustment.lower()
+                && bounds.is_some_and(|(top, bottom)| top >= 0.0 && bottom <= page),
+            &format!(
+                "the list is at its start and the header of the first session whole on \
+                 screen {when}: {} of {}, header {bounds:?} of {page}",
+                adjustment.value(),
+                adjustment.lower()
+            ),
+        );
     }
 
     /// Scrolls the list from one end to the other, 0.4 of a page a frame,

@@ -100,6 +100,9 @@ mod imp {
         pub menu_item: RefCell<Option<adw::SidebarItem>>,
         /// The cards mounted at start have been found.
         pub ready: Cell<bool>,
+        /// The list of shots stays at its start, until the user scrolls it
+        /// or a shot is brought into view.
+        pub at_start: Cell<bool>,
         /// The number of the next scan, to tell their events apart.
         pub next_scan: Cell<u64>,
         pub thumbnails: OnceCell<ThumbnailLoader>,
