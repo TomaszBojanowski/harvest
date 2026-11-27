@@ -237,10 +237,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1 (kroki 1–5), w tym zaznaczanie przeciąganiem (D30) i lista z kafelkami tylko dla rzędów na ekranie (D31); godzina jak w GNOME (D32); ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości z przejściem przez okno i testem obciążeniowym (§8); decyzje w `docs/DECYZJE.md`.
-- **W toku:** M2 — kroki 1–6 w kodzie (D33–D45); przed zamknięciem: próba B na prawdziwej karcie z wyjęciem na początku i pod koniec.
-- **Następne:** M3 — widok dziennika i wykrywanie już zaimportowanych.
+- **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie zakończone w całości; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8).
+- **W toku:** M3 — wykrywanie już zaimportowanych i dziennik, najpierw projekt.
 - **Później:** M4–M7.
+- **Niesprawdzone na sprzęcie:** cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
