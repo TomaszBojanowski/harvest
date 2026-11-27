@@ -837,7 +837,7 @@ impl Tour {
         let (first, error) = page.shown_texts();
         let mut steady = error.is_none();
         for n in 1..=5 {
-            page.file_done(n);
+            page.file_done(n, std::path::PathBuf::new());
             steady &= words(&page.shown_texts().0) == words(&first);
         }
         self.check(
@@ -849,6 +849,50 @@ impl Tour {
         self.check(
             error.is_some(),
             &format!("an error shows its line on the screen of progress: {error:?}"),
+        );
+    }
+
+    /// No thumbnail is made before the next import: its photos come from
+    /// the copies (D45).
+    fn forget_thumbnails(&self) {
+        if let Some(loader) = self.imp().thumbnails.get() {
+            loader.prefetch(Vec::new());
+        }
+        let _ = std::fs::remove_dir_all(crate::ui::thumbnails::cache_root());
+    }
+
+    /// The summary shows photos of the five files, made from their copies,
+    /// and they are then in the cache for the grid.
+    async fn photos_of_the_import(&self) {
+        let cache = crate::ui::thumbnails::cache_root();
+        let all = until(5_000, || {
+            self.imp().summary_page.photos_and_numbers().0 == 5
+        })
+        .await;
+        let (photos, _) = self.imp().summary_page.photos_and_numbers();
+        self.check(
+            all,
+            &format!("the summary shows photos of all five files: {photos}"),
+        );
+        let cached = self
+            .window
+            .with_database(|db| {
+                let id = db.latest_import().ok().flatten()?;
+                let root = self.window.shown_source_path()?;
+                Some(db.files(id).ok()?.iter().all(|f| {
+                    let key = crate::thumbs::ThumbKey {
+                        path: root.join(&f.source_path),
+                        size: f.size,
+                        mtime_ns: i128::from(f.mtime_ns),
+                    };
+                    crate::thumbs::cache_path(&cache, &key).is_file()
+                }))
+            })
+            .flatten()
+            .unwrap_or(false);
+        self.check(
+            cached,
+            "the thumbnails made from the copies are in the cache for the grid",
         );
     }
 
@@ -877,7 +921,10 @@ impl Tour {
             &format!("the photo being copied is in 3:2: {ratio:.3}"),
         );
         let shown = until(5_000, || preview.has_picture()).await;
-        self.check(shown, "the photo being copied comes from its thumbnail");
+        self.check(
+            shown,
+            "the photo of a file copied shows, with no thumbnail made before",
+        );
 
         page.focus_stop();
         page.set_stop_in_bar(true);
@@ -916,6 +963,7 @@ impl Tour {
         }
         inner.template_row.set_enable_expansion(true);
         inner.template_author.set_text("Anna");
+        self.forget_thumbnails();
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("date").await;
         self.survey("the screen of progress", &self.import_targets());
@@ -951,11 +999,8 @@ impl Tour {
             "the summary takes the keyboard focus",
         );
         self.survey("the summary", &self.import_targets());
-        let (photos, numbers) = self.imp().summary_page.photos_and_numbers();
-        self.check(
-            photos > 0,
-            &format!("the summary shows photos of the import: {photos}"),
-        );
+        self.photos_of_the_import().await;
+        let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(
             numbers.is_none(),
             &format!("a clean import says no numbers of zero: {numbers:?}"),

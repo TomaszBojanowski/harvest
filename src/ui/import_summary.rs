@@ -15,7 +15,7 @@ use super::preview::Preview;
 use super::thumbnails;
 use crate::db::{FileRecord, FileState};
 use crate::import::Outcome;
-use crate::thumbs::{self, ThumbKey};
+use crate::thumbs::ThumbKey;
 
 /// The photos of the import shown at most.
 const PHOTOS: usize = 5;
@@ -31,6 +31,8 @@ pub struct SummaryFacts {
     pub source: String,
     /// The folder the paths of the files are relative to.
     pub root: PathBuf,
+    /// Where the copies are.
+    pub destination: PathBuf,
     /// The source is a card, not a folder.
     pub card: bool,
 }
@@ -121,7 +123,7 @@ impl ImportSummary {
     pub fn show_facts(&self, facts: &SummaryFacts) {
         let imp = self.imp();
         let outcome = &facts.outcome;
-        self.show_photos(&facts.files, &facts.root);
+        self.show_photos(&facts.files, &facts.root, &facts.destination);
         imp.headline.set_label(&headline_text(outcome));
         let note = note_text(outcome, &facts.source, facts.card);
         imp.note.set_visible(note.is_some());
@@ -162,36 +164,35 @@ impl ImportSummary {
         }
     }
 
-    /// Up to [`PHOTOS`] of the files copied, spread over the import, from
-    /// the disk cache of the thumbnails; none read from the card (D45).
-    fn show_photos(&self, files: &[FileRecord], root: &Path) {
+    /// Up to [`PHOTOS`] of the files copied, spread over the import: their
+    /// thumbnails from the cache, or made from their copies in `destination`
+    /// (D45). None is read from the card.
+    fn show_photos(&self, files: &[FileRecord], root: &Path, destination: &Path) {
         let imp = self.imp();
         while let Some(child) = imp.thumbs.first_child() {
             imp.thumbs.remove(&child);
         }
         let cache = thumbnails::cache_root();
-        let cached: Vec<(ThumbKey, &str)> = files
+        let copied: Vec<&FileRecord> = files
             .iter()
             .filter(|f| f.state == FileState::Verified)
-            .map(|f| {
-                let key = ThumbKey {
-                    path: root.join(&f.source_path),
-                    size: f.size,
-                    mtime_ns: i128::from(f.mtime_ns),
-                };
-                (
-                    key,
-                    f.source_path.rsplit('/').next().unwrap_or(&f.source_path),
-                )
-            })
-            .filter(|(key, _)| thumbs::cache_path(&cache, key).is_file())
             .collect();
-        let picked = spread(&cached, PHOTOS);
+        let picked = spread(&copied, PHOTOS);
         imp.thumbs.set_visible(!picked.is_empty());
-        for (key, name) in picked {
+        for file in picked {
+            let key = ThumbKey {
+                path: root.join(&file.source_path),
+                size: file.size,
+                mtime_ns: i128::from(file.mtime_ns),
+            };
+            let name = file
+                .source_path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&file.source_path);
             let photo = Preview::default();
             photo.set_natural_width(104);
-            photo.show(&cache, key, name);
+            photo.show(&cache, key, destination.join(&file.target_path), name);
             imp.thumbs.append(&photo);
         }
     }
@@ -228,13 +229,17 @@ impl ImportSummary {
         note.is_visible().then(|| note.label().to_string())
     }
 
-    /// The photos of the import shown and the line of numbers (debug
-    /// builds, for the tour).
+    /// The photos of the import with a picture and the line of numbers
+    /// (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn photos_and_numbers(&self) -> (usize, Option<String>) {
         let imp = self.imp();
-        let photos =
-            std::iter::successors(imp.thumbs.first_child(), gtk::Widget::next_sibling).count();
+        let photos = std::iter::successors(imp.thumbs.first_child(), gtk::Widget::next_sibling)
+            .filter(|w| {
+                w.downcast_ref::<Preview>()
+                    .is_some_and(Preview::has_picture)
+            })
+            .count();
         let line = &imp.numbers_line;
         (photos, line.is_visible().then(|| line.label().to_string()))
     }

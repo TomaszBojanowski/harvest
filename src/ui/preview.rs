@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A thumbnail of a file in 3:2 on a `.card`, for the screens of an import
-//! (D45). It comes from the disk cache of the thumbnails only, read on a
-//! worker thread: nothing is read from the card or decoded from it, so the
-//! import is not slowed. A file without a thumbnail in the cache shows an
-//! icon. A new picture comes in with a cross-fade.
+//! (D45). It comes from the disk cache of the thumbnails, or else from the
+//! verified copy of the file on the disk, on a worker thread, and is then
+//! cached for the grid: the card is not read. Until a picture is ready the
+//! one before stays; only before the first there is an icon. A new picture
+//! comes in with a cross-fade.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -14,7 +15,7 @@ use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::scan::{self, Kind};
-use crate::thumbs::{self, ThumbKey};
+use crate::thumbs::{self, ThumbKey, Thumbnail};
 
 /// The length of the cross-fade, in milliseconds.
 const FADE_MS: u32 = 400;
@@ -35,6 +36,10 @@ mod imp {
         pub shown: Cell<usize>,
         /// The file asked for last.
         pub key: RefCell<Option<ThumbKey>>,
+        /// A picture is being made.
+        pub loading: Cell<bool>,
+        /// A picture was shown.
+        pub pictured: Cell<bool>,
         /// Its width when nothing tells it.
         pub natural: Cell<i32>,
     }
@@ -122,10 +127,10 @@ impl Preview {
         self.queue_resize();
     }
 
-    /// Shows the thumbnail of `key` from the cache at `cache`, or an icon
-    /// if it has none; `name` is its tooltip and is told to a screen
-    /// reader.
-    pub fn show(&self, cache: &Path, key: ThumbKey, name: &str) {
+    /// Shows the thumbnail of `key` from the cache at `cache`, or made from
+    /// `copy`, its copy on the disk; `name` is its tooltip and is told to a
+    /// screen reader.
+    pub fn show(&self, cache: &Path, key: ThumbKey, copy: PathBuf, name: &str) {
         let imp = self.imp();
         if imp.key.borrow().as_ref() == Some(&key) {
             return;
@@ -133,36 +138,55 @@ impl Preview {
         self.set_tooltip_text(Some(name));
         self.update_property(&[gtk::accessible::Property::Description(name)]);
         let video = scan::kind_of(&key.path) == Some(Kind::Video);
-        let path: PathBuf = thumbs::cache_path(cache, &key);
+        let cache = cache.to_owned();
         imp.key.replace(Some(key.clone()));
+        imp.loading.set(true);
         let preview = self.downgrade();
         glib::spawn_future_local(async move {
-            let texture = gio::spawn_blocking(move || {
-                gdk::Texture::from_filename(&path).map_err(|e| e.to_string())
-            })
-            .await
-            .ok()
-            .and_then(Result::ok);
+            let made = {
+                let key = key.clone();
+                gio::spawn_blocking(move || thumbs::from_copy(&cache, &key, &copy).ok())
+                    .await
+                    .ok()
+                    .flatten()
+            };
             let Some(preview) = preview.upgrade() else {
                 return;
             };
+            preview.imp().loading.set(false);
             if preview.imp().key.borrow().as_ref() != Some(&key) {
                 return;
             }
-            preview.set_texture(texture.as_ref(), video);
+            preview.set_thumbnail(made, video);
         });
     }
 
-    /// Fades to `texture`, or to the icon of a photo or a video.
-    fn set_texture(&self, texture: Option<&gdk::Texture>, video: bool) {
+    /// A picture is being made (for the screen of progress, which asks for
+    /// the next one only after).
+    pub fn is_loading(&self) -> bool {
+        self.imp().loading.get()
+    }
+
+    /// Fades to `thumbnail`; without one the picture before stays, or the
+    /// icon of a photo or a video shows.
+    fn set_thumbnail(&self, thumbnail: Option<Thumbnail>, video: bool) {
         let imp = self.imp();
-        match texture {
-            Some(texture) => {
+        match thumbnail {
+            Some(thumb) => {
+                let texture = gdk::MemoryTexture::new(
+                    i32::try_from(thumb.width).unwrap_or(i32::MAX),
+                    i32::try_from(thumb.height).unwrap_or(i32::MAX),
+                    gdk::MemoryFormat::R8g8b8,
+                    &glib::Bytes::from_owned(thumb.rgb),
+                    thumb.width as usize * 3,
+                );
                 let next = 1 - imp.shown.get();
-                imp.pictures[next].set_paintable(Some(texture));
+                imp.pictures[next].set_paintable(Some(&texture));
                 imp.stack.set_visible_child(&imp.pictures[next]);
                 imp.shown.set(next);
+                imp.pictured.set(true);
             }
+            None if imp.pictured.get() => {}
             None => {
                 imp.icon.set_icon_name(Some(if video {
                     "video-x-generic-symbolic"
@@ -178,6 +202,7 @@ impl Preview {
     pub fn clear(&self) {
         let imp = self.imp();
         imp.key.replace(None);
+        imp.pictured.set(false);
         self.set_tooltip_text(None);
         imp.icon.set_icon_name(Some("image-x-generic-symbolic"));
         imp.stack.set_visible_child(&imp.icon);

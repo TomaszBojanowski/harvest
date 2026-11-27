@@ -377,6 +377,8 @@ pub enum Event {
     /// A file has its verified copy; the database has where and its sum.
     Done {
         position: u64,
+        /// The copy, on the disk.
+        copy: PathBuf,
     },
     /// A file failed; the database has why.
     Error {
@@ -887,6 +889,7 @@ fn second_stage<F: Fs>(
                 database.mark_verified(record.id, &target, &sha1, placed.duplicate, warning)?;
                 report(Event::Done {
                     position: record.position,
+                    copy: placing.destination.join(&placed.target),
                 });
             }
             Err(error @ (CopyError::Source(_) | CopyError::SourceChanged { .. })) => {

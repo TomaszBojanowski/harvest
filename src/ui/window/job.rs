@@ -37,6 +37,8 @@ pub struct Job {
     label: String,
     /// Its source is a card, not a folder.
     card: bool,
+    /// Where the copies go.
+    destination: PathBuf,
     stop: Arc<AtomicBool>,
     /// The system said its card was removed.
     removed: Arc<AtomicBool>,
@@ -126,12 +128,23 @@ impl HarvestWindow {
             return;
         };
         let card = request.source.kind == "card";
-        let (stop, fs) = self.begin_job(request.source.path.clone(), label, card);
+        let (stop, fs) = self.begin_job(
+            request.source.path.clone(),
+            label,
+            card,
+            request.destination.clone(),
+        );
         self.follow(import::start(fs, request, db::default_path(), stop));
     }
 
     /// Notes a new import of the source at `source`.
-    fn begin_job(&self, source: PathBuf, label: String, card: bool) -> (Arc<AtomicBool>, JobFs) {
+    fn begin_job(
+        &self,
+        source: PathBuf,
+        label: String,
+        card: bool,
+        destination: PathBuf,
+    ) -> (Arc<AtomicBool>, JobFs) {
         #[cfg(debug_assertions)]
         slow::from_env();
         let stop = Arc::new(AtomicBool::new(false));
@@ -140,6 +153,7 @@ impl HarvestWindow {
             source,
             label,
             card,
+            destination,
             stop: stop.clone(),
             removed: removed.clone(),
             started: Instant::now(),
@@ -274,7 +288,7 @@ impl HarvestWindow {
             }
             Event::Stage { position, stage } => imp.progress_page.set_stage(position, stage),
             Event::Bytes(read) => imp.progress_page.set_read(read),
-            Event::Done { position, .. } => imp.progress_page.file_done(position),
+            Event::Done { position, copy } => imp.progress_page.file_done(position, copy),
             Event::Error { position, .. } => imp.progress_page.file_failed(position),
             Event::Finished { import, outcome } => self.import_finished(import, outcome),
         }
@@ -301,13 +315,14 @@ impl HarvestWindow {
             .with_database(|database: &mut Database| database.files(import))
             .and_then(Result::ok)
             .unwrap_or_default();
-        let (details, source, root, card) = {
+        let (details, source, root, destination, card) = {
             let job = imp.job.borrow();
             let job = job.as_ref().expect("the job was there above");
             (
-                summary_details(&job.label, &self.destination(), &files, job.started),
+                summary_details(&job.label, &job.destination, &files, job.started),
                 job.label.clone(),
                 job.source.clone(),
+                job.destination.clone(),
                 job.card,
             )
         };
@@ -317,6 +332,7 @@ impl HarvestWindow {
             details,
             source,
             root,
+            destination,
             card,
         });
         self.update_import_actions();
@@ -421,7 +437,12 @@ impl HarvestWindow {
         if self.import_is_running() {
             return;
         }
-        let (stop, fs) = self.begin_job(source.path.clone(), source.name.clone(), source.is_card());
+        let (stop, fs) = self.begin_job(
+            source.path.clone(),
+            source.name.clone(),
+            source.is_card(),
+            comparison.destination.clone(),
+        );
         self.follow(import::resume(
             fs,
             comparison,

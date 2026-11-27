@@ -49,7 +49,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | Element | Widżet |
 |---|---|
 | Kolumna na środku | `AdwClamp` (maximum-size 480, `valign` center) → `GtkBox` pionowy, treść wyśrodkowana, bez `.card` |
-| Podgląd kopiowanego zdjęcia | `HarvestPreview`: miniatura 3:2 na `.card` (zaokrąglone rogi przez `overflow` hidden), z pamięci podręcznej miniatur, czytana w wątku tła; karta nie jest czytana ani nic z niej nie jest dekodowane. Zmiana najwyżej raz na sekundę, z przenikaniem (`GtkStack`, crossfade 400 ms); film ma swoją pierwszą klatkę, plik bez miniatury ikonę `image-x-generic-symbolic` albo `video-x-generic-symbolic`. Nazwa pliku w podpowiedzi i w opisie dla czytnika |
+| Podgląd ostatnio zweryfikowanego zdjęcia | `HarvestPreview`: miniatura 3:2 na `.card` (zaokrąglone rogi przez `overflow` hidden), z pamięci podręcznej miniatur, a gdy jej tam nie ma, z osadzonego podglądu albo pierwszej klatki zweryfikowanej kopii w katalogu docelowym, w wątku tła, i zapisana do pamięci podręcznej pod kluczem pliku z karty; karta nie jest czytana ponad odczyt importu. Zmiana najwyżej raz na sekundę i jedna naraz, z przenikaniem (`GtkStack`, crossfade 400 ms). Do pierwszego gotowego podglądu ikona `image-x-generic-symbolic` albo `video-x-generic-symbolic`, potem zostaje poprzednie zdjęcie. Nazwa pliku w podpowiedzi i w opisie dla czytnika |
 | „244 z 310” | `GtkLabel` `.title-1 .numeric`; czytnik ekranu słyszy go przy 25, 50 i 75 % (`gtk_accessible_announce`), nie przy każdym pliku |
 | „Importowanie z LUMIX” | `GtkLabel` `.dimmed` |
 | Pasek postępu | `GtkProgressBar` z nazwą „Postęp importu”, wartością tekstową i opisem „3,1 GB z 4,0 GB” dla czytnika; GTK 4.24 nie przekazuje wartości tekstowej do AT-SPI (`Value.Text` jest puste), więc czytnik dostaje ją w opisie |
@@ -62,7 +62,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | Element | Widżet |
 |---|---|
 | Kolumna na środku | `AdwClamp` (maximum-size 560, `valign` center), bez `.card`. Odstępstwo od makiety (D45) |
-| Rząd zdjęć importu | do pięciu `HarvestPreview` (3:2, `.card`) w `GtkBox` homogeneous, równo rozłożonych z całego importu, tylko te z miniaturą w pamięci podręcznej; bez nich rzędu nie ma |
+| Rząd zdjęć importu | do pięciu `HarvestPreview` (3:2, `.card`) w `GtkBox` homogeneous, równo rozłożonych z całego importu; miniatura z pamięci podręcznej albo z kopii, jak na ekranie postępu |
 | Nagłówek „Zaimportowano 140 plików” | `GtkLabel` `.title-1`, wyśrodkowany, przy 1200 px w jednej linii; przy błędach „Skopiowano 263 z 310 plików”, po przerwaniu „Import przerwany: pozostało N plików”, gdy wszystko już było „N plików już na dysku”. Bez ikony. Tytuł okna mówi to samo: „Import zakończony”, „Import zakończony z błędami” albo „Import przerwany” |
 | Podpis „Skopiowane i zweryfikowane · LUMIX → ~/Obrazy · 16,1 GB · 2 min 51 s” | `GtkLabel` `.dimmed`; „Skopiowane i zweryfikowane” tylko po udanym imporcie |
 | Liczby | jedna linia `GtkLabel` tylko z tym, czego nie mówi nagłówek ani listy niżej, czyli „3 już na dysku”, gdy są takie pliki; pozostałe są w nagłówku, błędy i ostrzeżenia w listach. Bez rzędu wielkich cyfr. Odstępstwo od makiety (D45) |

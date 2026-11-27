@@ -1149,7 +1149,7 @@ fn a_run_tells_how_each_file_goes() {
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e, Event::Done { position: p } if *p == position))
+                .any(|e| matches!(e, Event::Done { position: p, .. } if *p == position))
         );
         assert!(!files[position as usize].duplicate);
     }

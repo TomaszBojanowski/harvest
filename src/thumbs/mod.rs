@@ -192,6 +192,24 @@ pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, 
     Ok(into_thumbnail(img))
 }
 
+/// The thumbnail of `key` from the cache, or made from `copy`, a verified
+/// copy of the same file on the disk, and cached under `key`: the file of
+/// `key` (on a card) is not read (D45). A failure leaves no marker, as the
+/// file itself may still give one.
+pub fn from_copy(cache_root: &Path, key: &ThumbKey, copy: &Path) -> Result<Thumbnail, ThumbError> {
+    let cached = cache_path(cache_root, key);
+    if let Ok(data) = fs::read(&cached)
+        && let Ok(img) = image::load_from_memory_with_format(&data, ImageFormat::Jpeg)
+    {
+        return Ok(into_thumbnail(img));
+    }
+    let img = generate(copy)?;
+    if let Err(e) = store(&cached, &img) {
+        eprintln!("harvest: cannot store thumbnail {}: {e}", cached.display());
+    }
+    Ok(into_thumbnail(img))
+}
+
 /// Scaled to fit `THUMB_SIZE` with Lanczos3 (never enlarged, not sharpened)
 /// and rotated according to EXIF.
 fn generate(path: &Path) -> Result<DynamicImage, ThumbError> {
@@ -399,6 +417,25 @@ mod tests {
             )],
         );
         with_mpf_preview(&main, &encode_jpeg(810, 540), Order::Little)
+    }
+
+    #[test]
+    fn a_thumbnail_made_from_a_copy_is_cached_for_the_original() {
+        let dir = TestDir::new();
+        let copy = dir.write("out/P1.JPG", &camera_jpeg(1));
+        // The original is on a card that is not read: it is not even there.
+        let original = ThumbKey {
+            path: dir.path().join("card/DCIM/P1.JPG"),
+            size: fs::metadata(&copy).unwrap().len(),
+            mtime_ns: 7,
+        };
+        let cache = dir.path().join("cache");
+        let thumb = from_copy(&cache, &original, &copy).unwrap();
+        assert_eq!((thumb.width, thumb.height), (512, 341));
+        assert!(cache_path(&cache, &original).is_file());
+        // Once cached, the copy is not needed.
+        fs::remove_file(&copy).unwrap();
+        assert!(from_copy(&cache, &original, &copy).is_ok());
     }
 
     #[test]

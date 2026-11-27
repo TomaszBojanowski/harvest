@@ -146,6 +146,8 @@ mod imp {
         pub root: RefCell<PathBuf>,
         /// The file of the photo shown, and when it came.
         pub shown: Cell<Option<(u64, Instant)>>,
+        /// The file verified last and its copy, whose photo comes next.
+        pub latest: RefCell<Option<(u64, PathBuf)>>,
         /// The files of the plan.
         pub files: RefCell<Vec<FileRecord>>,
         /// The bytes of the files done before this run.
@@ -231,6 +233,7 @@ impl ImportProgress {
         imp.root.replace(root);
         imp.told.set(0);
         imp.shown.set(None);
+        imp.latest.replace(None);
         imp.preview.clear();
         let done = |f: &&FileRecord| !matches!(f.state, FileState::Pending | FileState::Copied);
         imp.bytes_before
@@ -302,9 +305,10 @@ impl ImportProgress {
         self.refresh_soon();
     }
 
-    /// File `position` has its copy, or was found at the destination.
-    pub fn file_done(&self, position: u64) {
+    /// File `position` has its copy at `copy`, or was found there.
+    pub fn file_done(&self, position: u64, copy: PathBuf) {
         let imp = self.imp();
+        imp.latest.replace(Some((position, copy)));
         imp.under_way.borrow_mut().remove(&position);
         imp.verified.set(imp.verified.get() + 1);
         self.refresh_soon();
@@ -362,31 +366,39 @@ impl ImportProgress {
         }
     }
 
-    /// The photo of the oldest file under way, at most once a second, and
-    /// how many files are done.
+    /// The photo of the file verified last, at most once a second and one
+    /// at a time, and how many files are done. It comes from its copy: the
+    /// card is read for the import alone (D45).
     fn show_current(&self) {
         let imp = self.imp();
         let files = imp.files.borrow();
         imp.title
             .set_label(&title_text(imp.verified.get(), files.len()));
-        let current = imp.under_way.borrow().keys().next().copied();
-        let Some(file) = current.and_then(|p| files.iter().find(|f| f.position == p)) else {
+        let Some((position, copy)) = imp.latest.borrow().clone() else {
             return;
         };
-        let due = imp.shown.get().is_none_or(|(position, at)| {
-            position != file.position && at.elapsed() >= PREVIEW_EVERY
-        });
-        if !due || !previews_shown() {
+        let due = imp
+            .shown
+            .get()
+            .is_none_or(|(shown, at)| shown != position && at.elapsed() >= PREVIEW_EVERY);
+        if !due || imp.preview.is_loading() || !previews_shown() {
             return;
         }
-        imp.shown.set(Some((file.position, Instant::now())));
+        let Some(file) = files.iter().find(|f| f.position == position) else {
+            return;
+        };
+        imp.shown.set(Some((position, Instant::now())));
         let key = ThumbKey {
             path: imp.root.borrow().join(&file.source_path),
             size: file.size,
             mtime_ns: i128::from(file.mtime_ns),
         };
-        imp.preview
-            .show(&thumbnails::cache_root(), key, file_name(&file.source_path));
+        imp.preview.show(
+            &thumbnails::cache_root(),
+            key,
+            copy,
+            file_name(&file.source_path),
+        );
     }
 
     fn show_numbers(&self) {
