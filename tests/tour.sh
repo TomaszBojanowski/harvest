@@ -21,12 +21,17 @@
 # tmpfs). The app then runs as the user again, in a user namespace of its
 # own.
 #
-# With gdb the app runs under it: when it crashes, the stack of each of its
-# threads and a core file go to ~/.cache/harvest/raporty/ (the computer may
-# keep no core dumps), and their paths are printed. With debuginfod, a
-# second stack with the symbols of the libraries is made from the core. gdb
-# follows the threads without libthread_db, which loses track of the many
-# short threads of GStreamer, and gets 20 s to end after the tour is done.
+# The app runs without gdb, which takes seconds to read the symbols of its
+# libraries in each run. A run that ends with a signal fails, and is run
+# again under gdb, up to three times, until the app crashes again: the
+# stack of each of its threads and a core file go to
+# ~/.cache/harvest/raporty/ (the computer may keep no core dumps), and
+# their paths are printed. A crash that does not come again leaves no
+# stacks; with HARVEST_TOUR_GDB=1 every run is under gdb from the start
+# (build-aux/obciazenie.sh sets it). With debuginfod, a second stack with
+# the symbols of the libraries is made from the core. gdb follows the
+# threads without libthread_db, which loses track of the many short
+# threads of GStreamer, and gets 20 s to end after the tour is done.
 #
 # With HARVEST_TOUR_STRESS=DATA it runs only the test of load of the tour
 # (build-aux/obciazenie.sh), once: DATA/card is mounted as the card LUMIX,
@@ -163,15 +168,17 @@ done
 wait "$pid"
 WATCH
 reports=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/raporty
-debugger=
+gdb=
 if command -v gdb > /dev/null; then
-    debugger=gdb
+    gdb=gdb
     mkdir -p "$reports"
 fi
 
 # The commands of gdb: the app runs to its end, and gdb exits with its exit
-# status; when a signal stops it, gdb writes the stacks of its threads to
-# TRACE and its core to CORE, and exits with 128 and the signal.
+# status; when a signal stops it, gdb says so, writes its core to CORE,
+# then to TRACE the stack of the thread that got the signal and those of
+# all its threads, and exits with 128 and the signal. gdb can crash itself
+# on the stack of a thread: what comes before is kept.
 gdb_commands() {
     printf '%s\n' \
         'set pagination off' 'set confirm off' 'set width 0' \
@@ -180,13 +187,13 @@ gdb_commands() {
         'set print inferior-events off' 'handle SIGPIPE nostop noprint pass' \
         'run' \
         'if $_isvoid($_exitcode)' \
+        '  echo harvest: the app crashed\n' \
+        "  generate-core-file $2" \
         "  set logging file $1" '  set logging overwrite on' \
         '  set logging redirect on' '  set logging enabled on' \
         '  printf "signal %d, code %d\n", $_siginfo.si_signo, $_siginfo.si_code' \
-        '  info threads' '  thread apply all bt' '  bt full' \
+        '  bt full' '  info threads' '  thread apply all bt' \
         '  set logging enabled off' \
-        "  generate-core-file $2" \
-        '  echo harvest: the app crashed\n' \
         '  quit 128 + $_siginfo.si_signo' \
         'end' \
         'quit $_exitcode'
@@ -202,6 +209,76 @@ gdb_lost_threads() {
         grep -q '^harvest: tour done$' "$1" &&
         ! grep -q '^harvest: the app crashed$' "$1" &&
         ! grep -Eq '^Program (received|terminated with) signal' "$1"
+}
+
+# home_folders: the folders of the home of the run, empty.
+home_folders() {
+    rm -rf "$home"
+    # The default destination, ~/Pictures, is there as in a session.
+    mkdir -p "$home/runtime" "$home/config/gtk-4.0" "$home/data" "$home/cache" "$home/state" \
+        "$home/Pictures"
+    chmod 700 "$home/runtime"
+    # The font of a GNOME session (Adwaita Sans 11) and its buttons of the
+    # window (only "close"): without a session GTK on X11 takes "Sans 10"
+    # and adds the buttons to minimize and maximize.
+    printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
+        'gtk-decoration-layout=:close' > "$home/config/gtk-4.0/settings.ini"
+}
+
+# run_app: runs the app for the run, under gdb when $debugger is set; its
+# exit status in $status and its output in $home/log. False without an X
+# server.
+run_app() {
+    home_folders
+    if ! xvfb_start "$name"; then
+        echo "== $name FAILED: no X server"
+        : > "$work/$name.failed"
+        return 1
+    fi
+    status=0
+    run=$binary
+    if [ -n "$debugger" ]; then
+        stamp=$reports/tour-$name-$(date +%Y%m%d-%H%M%S)
+        gdb_commands "$stamp.txt" "$stamp.core" > "$home/gdb"
+        # Before the app is loaded: no scripts of its libraries, and no
+        # libthread_db: gdb follows the threads as processes of the kernel.
+        printf '%s\n' 'set auto-load off' 'set libthread-db-search-path /nonexistent' \
+            > "$home/gdb-init"
+        run="sh $work/watch.sh $home/log gdb -q -batch -ix $home/gdb-init -x $home/gdb --args $binary"
+    fi
+    env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" \
+        GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 \
+        ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals GSETTINGS_BACKEND=memory \
+        HOME="$home" XDG_RUNTIME_DIR="$home/runtime" XDG_CONFIG_HOME="$home/config" \
+        XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" \
+        XDG_STATE_HOME="$home/state" \
+        LC_ALL="$locale" LANGUAGE="$language" FIXTURES="$fixtures" \
+        HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR="$mode" \
+        HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" \
+        HARVEST_TOUR_FOLDERS="$at" \
+        unshare --user --map-root-user --mount sh -c "$namespace" sh \
+        "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
+        dbus-run-session --config-file="$work/bus.conf" -- \
+        timeout "$limit" $run > "$home/log" 2>&1 || status=$?
+    xvfb_stop "$name"
+}
+
+# crash_stacks: when gdb stopped the app at a signal, prints where the
+# stacks of its threads and its core are; false otherwise.
+crash_stacks() {
+    grep -q '^harvest: the app crashed$' "$home/log" || return 1
+    echo "== $name crashed: the stacks of its threads are in $stamp.txt"
+    if [ -n "${DEBUGINFOD_URLS:-}" ]; then
+        timeout 900 gdb -q -batch -iex 'set debuginfod enabled on' \
+            -ex 'thread apply all bt' "$binary" "$stamp.core" \
+            > "$stamp-symbols.txt" 2>&1 || true
+        echo "== with the symbols of the libraries: $stamp-symbols.txt"
+    fi
+    core=$stamp.core
+    if command -v zstd > /dev/null && zstd -q --rm "$core"; then
+        core=$core.zst
+    fi
+    echo "== its core: $core"
 }
 
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
@@ -234,61 +311,24 @@ tour() {
             limit=900
             ;;
     esac
-    # The default destination, ~/Pictures, is there as in a session.
-    mkdir -p "$home/runtime" "$home/config/gtk-4.0" "$home/data" "$home/cache" "$home/state" \
-        "$home/Pictures"
-    chmod 700 "$home/runtime"
-    # The font of a GNOME session (Adwaita Sans 11) and its buttons of the
-    # window (only "close"): without a session GTK on X11 takes "Sans 10"
-    # and adds the buttons to minimize and maximize.
-    printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
-        'gtk-decoration-layout=:close' > "$home/config/gtk-4.0/settings.ini"
-    if ! xvfb_start "$name"; then
-        echo "== $name FAILED: no X server"
-        : > "$work/$name.failed"
-        return
-    fi
-    status=0
-    run=$binary
-    if [ -n "$debugger" ]; then
-        stamp=$reports/tour-$name-$(date +%Y%m%d-%H%M%S)
-        gdb_commands "$stamp.txt" "$stamp.core" > "$home/gdb"
-        # Before the app is loaded: no scripts of its libraries, and no
-        # libthread_db: gdb follows the threads as processes of the kernel.
-        printf '%s\n' 'set auto-load off' 'set libthread-db-search-path /nonexistent' \
-            > "$home/gdb-init"
-        run="sh $work/watch.sh $home/log gdb -q -batch -ix $home/gdb-init -x $home/gdb --args $binary"
-    fi
-    env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" \
-        GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 \
-        ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals GSETTINGS_BACKEND=memory \
-        HOME="$home" XDG_RUNTIME_DIR="$home/runtime" XDG_CONFIG_HOME="$home/config" \
-        XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" \
-        XDG_STATE_HOME="$home/state" \
-        LC_ALL="$locale" LANGUAGE="$language" FIXTURES="$fixtures" \
-        HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR="$mode" \
-        HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" \
-        HARVEST_TOUR_FOLDERS="$at" \
-        unshare --user --map-root-user --mount sh -c "$namespace" sh \
-        "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
-        dbus-run-session --config-file="$work/bus.conf" -- \
-        timeout "$limit" $run > "$home/log" 2>&1 || status=$?
-    xvfb_stop "$name"
+    debugger=
+    [ "${HARVEST_TOUR_GDB:-}" = 1 ] && debugger=$gdb
+    run_app || return 0
     echo "== $name"
     cat "$home/log"
-    if grep -q '^harvest: the app crashed$' "$home/log"; then
-        echo "== $name crashed: the stacks of its threads are in $stamp.txt"
-        if [ -n "${DEBUGINFOD_URLS:-}" ]; then
-            timeout 900 gdb -q -batch -iex 'set debuginfod enabled on' \
-                -ex 'thread apply all bt' "$binary" "$stamp.core" \
-                > "$stamp-symbols.txt" 2>&1 || true
-            echo "== with the symbols of the libraries: $stamp-symbols.txt"
-        fi
-        core=$stamp.core
-        if command -v zstd > /dev/null && zstd -q --rm "$core"; then
-            core=$core.zst
-        fi
-        echo "== its core: $core"
+    crash_stacks || true
+    if [ "$status" -gt 128 ] && [ -z "$debugger" ] && [ -n "$gdb" ]; then
+        signalled=$status
+        debugger=$gdb
+        for again in 1 2 3; do
+            echo "== $name ended with signal $((signalled - 128)): again under gdb, $again of 3"
+            run_app || break
+            cat "$home/log"
+            crash_stacks && break
+            [ "$again" -lt 3 ] ||
+                echo "== $name did not crash again under gdb: no stacks of the crash"
+        done
+        status=$signalled
     fi
     if [ "$status" -eq 1 ] && [ -n "$debugger" ] && gdb_lost_threads "$home/log"; then
         echo "== $name: gdb lost the threads of the app as it quit, after the tour"
