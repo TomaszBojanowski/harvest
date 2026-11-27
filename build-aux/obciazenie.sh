@@ -17,9 +17,9 @@
 # a card of 40 and 50 folders of 40, on ramfs in a private namespace
 # (tests/tour.sh), so no card or folder of the computer takes part. A run
 # that crashes leaves the stacks of its threads in ~/.cache/harvest/raporty/
-# (tests/tour.sh, every run under gdb), with its log; a variant stops at
-# its first crash, the others still run. At the end, a table: variant,
-# runs, crashes, other failures, time.
+# (tests/tour.sh, with gdb), with its log; a variant stops at its first
+# crash, the others still run. At the end, a table: variant, runs, crashes,
+# other failures, time.
 #
 # Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of "a b c d e"
 # by default, with the debug build of build/.
@@ -94,7 +94,7 @@ for variant in $variants; do
         status=0
         env ${rank:+GST_PLUGIN_FEATURE_RANK=$rank} MALLOC_PERTURB_="$perturb" \
             HARVEST_TOUR_STRESS="$work/$kind" HARVEST_TOUR_STRESS_AS="$as" \
-            HARVEST_TOUR_STRESS_MODE="$stress_mode" HARVEST_TOUR_GDB=1 \
+            HARVEST_TOUR_STRESS_MODE="$stress_mode" \
             GSETTINGS_SCHEMA_DIR="$PWD/build/data" HARVEST_LOCALEDIR="$PWD/build/po" \
             tests/tour.sh "$binary" > "$log" 2>&1 || status=$?
         done_runs=$((done_runs + 1))
