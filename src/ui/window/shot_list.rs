@@ -602,6 +602,11 @@ fn header_factory() -> gtk::SignalListItemFactory {
         line.set_valign(gtk::Align::Center);
         line.append(&title);
         line.append(&detail);
+        let all_imported = gtk::Label::new(Some(&all_imported_text()));
+        all_imported.add_css_class("success");
+        all_imported.set_xalign(0.0);
+        all_imported.set_visible(false);
+        line.append(&all_imported);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         row.set_margin_bottom(6);
         row.set_margin_start(8);
@@ -642,9 +647,15 @@ fn header_factory() -> gtk::SignalListItemFactory {
         let this_year = glib::DateTime::now_local().map_or(0, |now| now.year());
         let title_text = session_title(shots, this_year);
         let detail_text = session_detail(shots);
+        let all_imported = shots.iter().all(Shot::imported);
+        let spoken = if all_imported {
+            format!("{detail_text} · {}", all_imported_text())
+        } else {
+            detail_text.clone()
+        };
         check.update_property(&[gtk::accessible::Property::Label(&session_check_label(
             &title_text,
-            &detail_text,
+            &spoken,
         ))]);
         let Some(line) = check.next_sibling() else {
             return;
@@ -660,6 +671,9 @@ fn header_factory() -> gtk::SignalListItemFactory {
         }
         if let Some(label) = detail.downcast_ref::<gtk::Label>() {
             label.set_label(&detail_text);
+        }
+        if let Some(label) = detail.next_sibling() {
+            label.set_visible(all_imported);
         }
     });
     factory
@@ -758,9 +772,11 @@ fn hours_text(shots: &[Shot]) -> Option<String> {
     }
 }
 
-/// “07:52–11:18 · 96 photos (12 with RAW), 2 videos · 11.2 GB”: the hours,
-/// from the date of a file marked “~” (PLAN.md 4.4), the shots (D29), the
-/// size of their files.
+/// “07:52–11:18 · 96 photos (12 with RAW), 2 videos · 11.2 GB · 3 imported
+/// already”: the hours, from the date of a file marked “~” (PLAN.md 4.4),
+/// the shots (D29), the size of their files, and how many of them were
+/// imported before when some were (D46); when all were, the header says
+/// so on its own.
 fn session_detail(shots: &[Shot]) -> String {
     let mut parts: Vec<String> = hours_text(shots).into_iter().collect();
     parts.push(shots_text(shots));
@@ -770,7 +786,26 @@ fn session_detail(shots: &[Shot]) -> String {
         .map(|f| f.size)
         .sum();
     parts.push(glib::format_size(size).to_string());
+    let imported = shots.iter().filter(|s| s.imported()).count();
+    if imported > 0 && imported < shots.len() {
+        // Translators: in the header of a session, how many of its photos
+        // and videos were imported before.
+        let text = ngettext(
+            "{n} imported already",
+            "{n} imported already",
+            u32::try_from(imported).unwrap_or(u32::MAX),
+        );
+        parts.push(text.replace("{n}", &imported.to_string()));
+    }
     parts.join(" · ")
+}
+
+/// “Imported already”, in the header of a session of shots all imported
+/// before (D46).
+fn all_imported_text() -> String {
+    // Translators: in the header of a session whose photos and videos were
+    // all imported before.
+    gettext("Imported already")
 }
 
 /// “3 sessions”, for the subtitle of the window.
@@ -863,5 +898,32 @@ mod tests {
             session_detail(&shots[..1]),
             "07:52 · 1 photo (1 with RAW) · 3.0\u{a0}MB"
         );
+    }
+
+    /// The header counts the shots imported before when some are; when all
+    /// are, it says so with a label of its own (D46).
+    #[test]
+    fn the_detail_of_a_session_counts_the_shots_imported_already() {
+        let exif = DateSource::Exif;
+        let on_disk = |name: &str, time: &str, on_disk: OnDisk| MediaFile {
+            on_disk,
+            ..file(name, Kind::Photo, time, exif, 1_000_000)
+        };
+        let there = || OnDisk::There(PathBuf::from("/h/Obrazy/a.JPG"));
+        let files = [
+            on_disk("P1.JPG", "2026:10:25 07:52:10", there()),
+            on_disk("P2.JPG", "2026:10:25 07:53:10", there()),
+            on_disk("P3.JPG", "2026:10:25 07:54:10", OnDisk::New),
+        ];
+        let shots = shots::shots(&files);
+        assert_eq!(
+            session_detail(&shots),
+            "07:52–07:54 · 3 photos · 3.0\u{a0}MB · 2 imported already"
+        );
+        assert_eq!(
+            session_detail(&shots[..2]),
+            "07:52–07:53 · 2 photos · 2.0\u{a0}MB"
+        );
+        assert!(shots[..2].iter().all(Shot::imported));
     }
 }

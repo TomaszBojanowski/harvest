@@ -19,13 +19,49 @@ pub struct Shot {
     pub raw: Option<MediaFile>,
 }
 
+/// What the photos on disk say of a shot (D46).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Known {
+    /// None of its files is there.
+    New,
+    /// Each of its files has its copy: the copy of the file the tile shows.
+    Imported(PathBuf),
+    /// It was imported, but no copy of it is in place: where one was.
+    Gone(PathBuf),
+    /// A pair with one file on disk, at `copy`; `raw` when the RAW file is
+    /// the one missing.
+    Missing { copy: PathBuf, raw: bool },
+}
+
 impl Shot {
+    /// What the photos on disk say of it.
+    pub fn known(&self) -> Known {
+        let there = |file: &MediaFile| match &file.on_disk {
+            OnDisk::There(copy) => Some(copy.clone()),
+            _ => None,
+        };
+        let gone = |file: &MediaFile| match &file.on_disk {
+            OnDisk::Gone(copy) => Some(copy.clone()),
+            _ => None,
+        };
+        match (&self.raw, there(&self.main)) {
+            (None, Some(copy)) => Known::Imported(copy),
+            (Some(raw), Some(copy)) if there(raw).is_some() => Known::Imported(copy),
+            (Some(_), Some(copy)) => Known::Missing { copy, raw: true },
+            (Some(raw), None) => match there(raw) {
+                Some(copy) => Known::Missing { copy, raw: false },
+                None => gone(&self.main)
+                    .or_else(|| gone(raw))
+                    .map_or(Known::New, Known::Gone),
+            },
+            (None, None) => gone(&self.main).map_or(Known::New, Known::Gone),
+        }
+    }
+
     /// Imported already: each file of it has its copy on disk (D46). A pair
     /// with only its JPEG on disk is not.
     pub fn imported(&self) -> bool {
-        std::iter::once(&self.main)
-            .chain(self.raw.as_ref())
-            .all(|file| matches!(file.on_disk, OnDisk::There(_)))
+        matches!(self.known(), Known::Imported(_))
     }
 }
 
@@ -128,6 +164,50 @@ mod tests {
         let imported: Vec<bool> = shots(&files).iter().map(Shot::imported).collect();
         // A pair with only its JPEG on disk is not.
         assert_eq!(imported, [true, false, true, false, false]);
+    }
+
+    #[test]
+    fn a_shot_is_new_imported_gone_or_missing_a_file_of_its_pair() {
+        let on_disk = |path: &str, kind, on_disk| MediaFile {
+            on_disk,
+            ..file(path, kind)
+        };
+        let there = |name: &str| OnDisk::There(format!("/h/Obrazy/{name}").into());
+        let gone = |name: &str| OnDisk::Gone(format!("/h/Obrazy/{name}").into());
+        let files = [
+            on_disk("/c/P1.JPG", Kind::Photo, there("a.JPG")),
+            on_disk("/c/P1.RW2", Kind::Raw, there("a.RW2")),
+            on_disk("/c/P2.JPG", Kind::Photo, there("b.JPG")),
+            on_disk("/c/P2.RW2", Kind::Raw, gone("b.RW2")),
+            on_disk("/c/P3.JPG", Kind::Photo, OnDisk::New),
+            on_disk("/c/P3.RW2", Kind::Raw, there("c.RW2")),
+            on_disk("/c/P4.JPG", Kind::Photo, gone("d.JPG")),
+            on_disk("/c/P4.RW2", Kind::Raw, OnDisk::New),
+            on_disk("/c/P7.JPG", Kind::Photo, OnDisk::New),
+            on_disk("/c/P7.RW2", Kind::Raw, gone("f.RW2")),
+            on_disk("/c/P5.MP4", Kind::Video, gone("e.MP4")),
+            on_disk("/c/P6.MP4", Kind::Video, OnDisk::New),
+        ];
+        let known: Vec<Known> = shots(&files).iter().map(Shot::known).collect();
+        let path = |name: &str| PathBuf::from(format!("/h/Obrazy/{name}"));
+        assert_eq!(
+            known,
+            [
+                Known::Imported(path("a.JPG")),
+                Known::Missing {
+                    copy: path("b.JPG"),
+                    raw: true
+                },
+                Known::Missing {
+                    copy: path("c.RW2"),
+                    raw: false
+                },
+                Known::Gone(path("d.JPG")),
+                Known::Gone(path("f.RW2")),
+                Known::Gone(path("e.MP4")),
+                Known::New,
+            ]
+        );
     }
 
     #[test]

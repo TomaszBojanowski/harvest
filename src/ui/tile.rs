@@ -4,8 +4,11 @@
 //! the time it was taken at the bottom left, for a video or a RAW+JPG pair
 //! a label at the top right, and a check box at the bottom right that says
 //! whether the shot is selected; the picture of a shot not selected is
-//! dimmed (docs/makiety/README.md, 01; D20). The whole tile takes the
-//! clicks (D30), the list handles them.
+//! dimmed (docs/makiety/README.md, 01; D20). A shot the photos on disk know
+//! has a mark at the top left, and one imported already is gray while it
+//! is not selected (D46): the tile draws itself through a color matrix,
+//! the drawing of GTK, not a style. The whole tile takes the clicks (D30),
+//! the list handles them.
 //!
 //! For a screen reader a tile is a check box, checked when its shot is
 //! selected, named after its file, its time and its kind; what it draws
@@ -29,7 +32,7 @@ use std::rc::Rc;
 use gettextrs::gettext;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use gtk::{gdk, glib};
+use gtk::{gdk, glib, graphene};
 
 use crate::thumbs::ThumbKey;
 
@@ -44,6 +47,14 @@ pub const MIN_SLOT: i32 = MIN_WIDTH + 2 * MARGIN;
 pub const NATURAL_SLOT: i32 = NATURAL_WIDTH + 2 * MARGIN;
 /// The picture of a shot not selected (D20).
 const DIMMED: f64 = 0.5;
+/// Each channel of a pixel to its luminance (Rec. 709), as the filter
+/// `grayscale(1)` of GTK: a row for each channel taken.
+const GRAY: [f32; 16] = [
+    0.2126, 0.2126, 0.2126, 0.0, //
+    0.7152, 0.7152, 0.7152, 0.0, //
+    0.0722, 0.0722, 0.0722, 0.0, //
+    0.0, 0.0, 0.0, 1.0,
+];
 
 /// Called when the pixel bounds of a tile change.
 type BoundsChanged = Rc<dyn Fn(&Tile)>;
@@ -97,6 +108,9 @@ pub struct TileShown {
     pub accessible: String,
     pub selected: bool,
     pub opacity: String,
+    /// The mark of a shot the photos on disk know.
+    pub marked: bool,
+    pub gray: bool,
 }
 
 /// What a tile shows of its shot.
@@ -114,6 +128,10 @@ pub struct TileContent {
     pub tooltip: String,
     /// “P1034126.JPG, 10:08, photo RAW+JPG”, for a screen reader.
     pub accessible: String,
+    /// The photos on disk know the shot: it has a mark (D46).
+    pub marked: bool,
+    /// Imported already: gray while it is not selected.
+    pub imported: bool,
 }
 
 mod imp {
@@ -128,6 +146,11 @@ mod imp {
         pub badge_box: gtk::Box,
         pub badge: gtk::Label,
         pub check: gtk::CheckButton,
+        pub mark_box: gtk::Box,
+        pub mark: gtk::Image,
+        pub imported: Cell<bool>,
+        /// Drawn in shades of gray.
+        pub gray: Cell<bool>,
         pub shot: Cell<Option<usize>>,
         pub key: RefCell<Option<ThumbKey>>,
         pub has_texture: Cell<bool>,
@@ -175,6 +198,10 @@ mod imp {
                 badge_box: drawn(),
                 badge: drawn(),
                 check: drawn(),
+                mark_box: drawn(),
+                mark: drawn(),
+                imported: Cell::default(),
+                gray: Cell::default(),
                 shot: Cell::default(),
                 key: RefCell::default(),
                 has_texture: Cell::default(),
@@ -251,6 +278,23 @@ mod imp {
             self.badge_box.set_margin_top(6);
             self.overlay.add_overlay(&self.badge_box);
 
+            // The corner the badge, the time and the check box leave free.
+            self.mark
+                .set_icon_name(Some("document-open-recent-symbolic"));
+            self.mark.set_pixel_size(16);
+            self.mark.set_margin_start(4);
+            self.mark.set_margin_end(4);
+            self.mark.set_margin_top(4);
+            self.mark.set_margin_bottom(4);
+            self.mark_box.append(&self.mark);
+            self.mark_box.add_css_class("osd");
+            self.mark_box.set_halign(gtk::Align::Start);
+            self.mark_box.set_valign(gtk::Align::Start);
+            self.mark_box.set_margin_start(6);
+            self.mark_box.set_margin_top(6);
+            self.mark_box.set_visible(false);
+            self.overlay.add_overlay(&self.mark_box);
+
             // It shows the state; the click goes to the whole tile.
             self.check.add_css_class("selection-mode");
             self.check.set_can_target(false);
@@ -294,6 +338,21 @@ mod imp {
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
             self.overlay.allocate(width, height, baseline, None);
             self.obj().update_bounds();
+        }
+
+        /// In shades of gray, a shot imported already and not selected. The
+        /// card under it and the focus ring around it keep their colors.
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            if self.gray.get() {
+                snapshot.push_color_matrix(
+                    &graphene::Matrix::from_float(GRAY),
+                    &graphene::Vec4::zero(),
+                );
+                self.obj().snapshot_child(&self.overlay, snapshot);
+                snapshot.pop();
+            } else {
+                self.parent_snapshot(snapshot);
+            }
         }
 
         fn realize(&self) {
@@ -362,6 +421,9 @@ impl Tile {
         imp.badge_box.set_visible(content.badge.is_some());
         imp.badge
             .set_label(content.badge.as_deref().unwrap_or_default());
+        imp.mark_box.set_visible(content.marked);
+        imp.imported.set(content.imported);
+        self.update_gray();
         self.set_tooltip_text(Some(&content.tooltip));
         self.update_property(&[gtk::accessible::Property::Label(&content.accessible)]);
         #[cfg(debug_assertions)]
@@ -401,6 +463,16 @@ impl Tile {
         if (imp.picture.opacity() - opacity).abs() > f64::EPSILON {
             imp.picture.set_opacity(opacity);
             imp.icon.set_opacity(opacity);
+        }
+        self.update_gray();
+    }
+
+    /// Gray when the shot is imported already and not selected (D46).
+    fn update_gray(&self) {
+        let imp = self.imp();
+        let gray = imp.imported.get() && !imp.check.is_active();
+        if imp.gray.replace(gray) != gray {
+            self.queue_draw();
         }
     }
 
@@ -458,6 +530,8 @@ impl Tile {
             accessible: imp.accessible.borrow().clone(),
             selected: imp.check.is_active(),
             opacity: format!("{:.2} {:.2}", imp.picture.opacity(), imp.icon.opacity()),
+            marked: imp.mark_box.is_visible(),
+            gray: imp.gray.get(),
         }
     }
 

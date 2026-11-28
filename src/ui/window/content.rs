@@ -26,8 +26,8 @@ use super::sidebar::icon_name;
 use crate::db::{self, FileRecord};
 use crate::import;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
-use crate::shots::{self, Shot};
-use crate::sources::Source;
+use crate::shots::{self, Known, Shot};
+use crate::sources::{self, Source};
 use crate::thumbs::ThumbKey;
 use crate::ui::thumbnails::ThumbnailLoader;
 use crate::ui::tile::TileContent;
@@ -338,7 +338,15 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
     }
     tooltip.push('\n');
     tooltip.push_str(&detail_text(main));
-    let accessible = accessible_text(main, shot.raw.is_some());
+    let mut accessible = accessible_text(main, shot.raw.is_some());
+    let known = shot.known();
+    let hint = known_text(&known, &glib::home_dir());
+    if let Some(hint) = &hint {
+        tooltip.push('\n');
+        tooltip.push_str(hint);
+        accessible.push_str(", ");
+        accessible.push_str(hint);
+    }
     TileContent {
         shot: index,
         key: key_of(main),
@@ -348,7 +356,37 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
         badge,
         tooltip,
         accessible,
+        marked: hint.is_some(),
+        imported: matches!(known, Known::Imported(_)),
     }
+}
+
+/// What a tile says of a shot the photos on disk know (D46), with the path
+/// of the copy as people see it; nothing of a new one.
+fn known_text(known: &Known, home: &Path) -> Option<String> {
+    let path = |copy: &Path| sources::display_path(copy, home);
+    let text = match known {
+        Known::New => return None,
+        // Translators: on a photo or video imported before; {path} is
+        // its copy.
+        Known::Imported(copy) => gettext("Imported already: {path}").replace("{path}", &path(copy)),
+        // Translators: on a photo or video imported before whose copy is
+        // no longer there; {path} is where it was.
+        Known::Gone(copy) => {
+            gettext("Imported before, but the copy {path} is gone").replace("{path}", &path(copy))
+        }
+        // Translators: on a RAW+JPEG pair of which only the JPEG is on
+        // disk, at {path}; the import adds the RAW file.
+        Known::Missing { copy, raw: true } => {
+            gettext("RAW missing, only {path} is on disk").replace("{path}", &path(copy))
+        }
+        // Translators: on a RAW+JPEG pair of which only the RAW file is on
+        // disk, at {path}; the import adds the JPEG.
+        Known::Missing { copy, raw: false } => {
+            gettext("JPG missing, only {path} is on disk").replace("{path}", &path(copy))
+        }
+    };
+    Some(text)
 }
 
 /// What a screen reader says of a tile: “P1034126.JPG, 10:08, photo
@@ -582,7 +620,83 @@ fn failure_texts(source: &Source, error: &io::Error) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::duration_text;
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::on_disk::OnDisk;
+
+    /// The hint of a tile is in its tooltip and in what a screen reader
+    /// says of it (D46).
+    #[test]
+    fn a_tile_tells_what_the_photos_on_disk_know_also_to_a_screen_reader() {
+        let home = glib::home_dir();
+        let copy = |name: &str| home.join("Obrazy").join(name);
+        let file = |name: &str, kind, on_disk| MediaFile {
+            path: PathBuf::from(format!("/card/{name}")),
+            name: name.to_owned(),
+            kind,
+            size: 1,
+            mtime_ns: 0,
+            taken: None,
+            camera: None,
+            duration: None,
+            key: None,
+            on_disk,
+        };
+        let files = [
+            file("P1.JPG", Kind::Photo, OnDisk::There(copy("a.JPG"))),
+            file("P1.RW2", Kind::Raw, OnDisk::There(copy("a.RW2"))),
+            file("P2.JPG", Kind::Photo, OnDisk::There(copy("b.JPG"))),
+            file("P2.RW2", Kind::Raw, OnDisk::New),
+            file("P3.MP4", Kind::Video, OnDisk::Gone(copy("c.MP4"))),
+            file("P4.JPG", Kind::Photo, OnDisk::New),
+        ];
+        let shown: Vec<(Option<String>, bool, bool)> = shots::shots(&files)
+            .iter()
+            .enumerate()
+            .map(|(i, shot)| {
+                let content = tile_content(i, shot);
+                let hint = content.marked.then(|| {
+                    let line = content
+                        .tooltip
+                        .lines()
+                        .last()
+                        .unwrap_or_default()
+                        .to_owned();
+                    assert!(
+                        content.accessible.ends_with(&format!(", {line}")),
+                        "{}",
+                        content.accessible
+                    );
+                    line
+                });
+                (hint, content.marked, content.imported)
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (
+                    Some("Imported already: ~/Obrazy/a.JPG".to_owned()),
+                    true,
+                    true
+                ),
+                (
+                    Some("RAW missing, only ~/Obrazy/b.JPG is on disk".to_owned()),
+                    true,
+                    false
+                ),
+                (
+                    Some("Imported before, but the copy ~/Obrazy/c.MP4 is gone".to_owned()),
+                    true,
+                    false
+                ),
+                (None, false, false),
+            ]
+        );
+        let new = tile_content(3, &shots::shots(&files)[3]);
+        assert_eq!(new.accessible, "P4.JPG, photo");
+    }
 
     #[test]
     fn durations_read_like_a_clock() {

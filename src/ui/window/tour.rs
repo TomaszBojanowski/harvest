@@ -745,8 +745,55 @@ impl Tour {
     }
 
     /// After an import its shots are imported already and cleared, at once,
-    /// without a scan of the card (D46).
-    fn marked_after_import(&self) {
+    /// without a scan of the card (D46): each tile has the mark and is gray,
+    /// a screen reader hears the hint of its tooltip, and the header of each
+    /// session says all of it was imported. Selected, a tile has its colors
+    /// again and keeps the mark.
+    async fn marked_after_import(&self) {
+        let list = self.imp().shot_list.upcast_ref::<gtk::Widget>();
+        let tiles = || {
+            find_all::<Tile>(list)
+                .iter()
+                .map(Tile::shown)
+                .collect::<Vec<_>>()
+        };
+        let marked = until(5_000, || {
+            let shown = tiles();
+            shown.len() == SHOTS && shown.iter().all(|t| t.marked && t.gray)
+        })
+        .await;
+        let heard = tiles().iter().all(|t| {
+            let hint = t.tooltip.as_deref().and_then(|t| t.lines().last());
+            hint.is_some_and(|h| t.accessible.ends_with(&format!(", {h}")))
+        });
+        self.check(
+            marked && heard,
+            &format!(
+                "the tiles of the import have the mark, are gray and say the hint: {:?}",
+                tiles()
+                    .iter()
+                    .map(|t| (t.marked, t.gray, t.accessible.clone()))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        let headers = find_all::<adw::WrapBox>(list);
+        let said = headers.iter().all(|h| {
+            find_all::<gtk::Label>(h.upcast_ref())
+                .iter()
+                .any(|l| l.has_css_class("success"))
+        });
+        self.check(
+            !headers.is_empty() && said,
+            "the header of each session says it was imported already",
+        );
+        self.activate("win.select-all");
+        let colored = until(2_000, || tiles().iter().all(|t| t.marked && !t.gray)).await;
+        self.check(
+            colored,
+            "selected, a tile imported already has its colors and the mark",
+        );
+        self.activate("win.select-none");
+        until(2_000, || tiles().iter().all(|t| t.gray)).await;
         let imported: String = self
             .window
             .shown_list()
@@ -1077,7 +1124,7 @@ impl Tour {
         self.check_copies(5);
         self.check_sidecars();
         self.leave_summary().await;
-        self.marked_after_import();
+        self.marked_after_import().await;
         // Imported again: “Select All” takes the shots imported already too.
         self.activate("win.select-all");
         inner.template_row.set_enable_expansion(false);
@@ -1097,7 +1144,7 @@ impl Tour {
             &format!("the numbers do not say again the files on disk: {numbers:?}"),
         );
         self.leave_summary().await;
-        self.marked_after_import();
+        self.marked_after_import().await;
 
         self.steady_title();
 
