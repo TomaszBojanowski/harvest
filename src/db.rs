@@ -977,6 +977,33 @@ mod tests {
         assert_eq!(database.import_state(id + 1).unwrap(), None);
     }
 
+    /// A file imported before is in a new import of the card only as
+    /// planned: what an earlier import read of it, its state, its sum,
+    /// counts for nothing, and the deletion gate waits for the sums of
+    /// this import (PLAN.md 4.8, D37).
+    #[test]
+    fn a_file_imported_before_is_only_planned_in_a_new_import() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let first = database
+            .plan_import(&import(), 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        let earlier = database.files(first).unwrap();
+        database
+            .mark_verified(earlier[0].id, "2026/a.JPG", "aa", false, None)
+            .unwrap();
+
+        let again = database
+            .plan_import(&import(), 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        let files = database.files(again).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].state, FileState::Pending);
+        assert_eq!(files[0].sha1, None);
+        assert!(!files[0].duplicate);
+        assert_eq!(database.files(first).unwrap()[0].state, FileState::Verified);
+    }
+
     #[test]
     fn the_latest_session_names_come_first_once_each() {
         let dir = TestDir::new();
