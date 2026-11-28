@@ -53,8 +53,7 @@ pub fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbE
             continue;
         };
         let copies = database.copies_of(key)?;
-        let there =
-            |copy: &&String| fs::metadata(copy).is_ok_and(|m| m.is_file() && m.len() == file.size);
+        let there = |copy: &&String| in_place(Path::new(copy), file.size);
         file.on_disk = match (copies.iter().find(there), copies.first()) {
             (Some(copy), _) => OnDisk::There(copy.into()),
             (None, Some(copy)) => OnDisk::Gone(copy.into()),
@@ -62,6 +61,11 @@ pub fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbE
         };
     }
     Ok(())
+}
+
+/// The copy at `copy` is in place: a file of `size` bytes.
+pub fn in_place(copy: &Path, size: u64) -> bool {
+    fs::metadata(copy).is_ok_and(|m| m.is_file() && m.len() == size)
 }
 
 /// When a file was modified, in nanoseconds since 1970, as the table of the

@@ -511,12 +511,53 @@ fn problems(files: &[FileRecord], outcome: &Outcome, card: bool) -> Vec<Problem>
             detail: None,
         });
     }
+    found.extend(away_from_pair(files));
     for path in &outcome.missing {
         found.push(Problem {
             group: Group::Errors,
             name: path.clone(),
             // Translators: a verified copy that is not at its place at the end.
             text: gettext("The copy is missing or incomplete"),
+            detail: None,
+        });
+    }
+    found
+}
+
+/// The file of a pair written under another name than the copy of the
+/// other file, which was on disk already: another file had the name next
+/// to that copy (D33, D46). It says where the file went.
+fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
+    let copied = |f: &&FileRecord| {
+        matches!(
+            f.state,
+            FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard
+        )
+    };
+    let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let mut found = Vec::new();
+    for file in files.iter().filter(copied).filter(|f| !f.duplicate) {
+        let Some(on_disk) = files
+            .iter()
+            .filter(copied)
+            .find(|f| f.shot == file.shot && f.id != file.id && f.duplicate)
+        else {
+            continue;
+        };
+        let stem = |path: &str| Path::new(path).with_extension("");
+        if stem(&file.target_path) == stem(&on_disk.target_path) {
+            continue;
+        }
+        // Translators: of a file of a RAW+JPEG pair whose other file was on
+        // disk already; {name} is the name of that other file, {path} where
+        // this one went in the destination folder.
+        let text = gettext("Another file has this name next to {name}; saved as {path}")
+            .replace("{name}", &name(&on_disk.target_path))
+            .replace("{path}", &file.target_path);
+        found.push(Problem {
+            group: Group::Warnings,
+            name: name(&file.source_path),
+            text,
             detail: None,
         });
     }
@@ -788,6 +829,45 @@ mod tests {
                 Group::Errors,
                 Group::Skipped,
             ]
+        );
+    }
+
+    /// The RAW file of a pair whose JPEG was on disk under another name
+    /// went where the pattern says: the summary tells where (D46).
+    #[test]
+    fn a_file_of_a_pair_not_next_to_the_copy_of_the_other_says_where_it_went() {
+        let pair = |id: i64, shot, source: &str, target: &str, duplicate| FileRecord {
+            id,
+            shot,
+            source_path: format!("DCIM/100/{source}"),
+            target_path: target.to_owned(),
+            duplicate,
+            ..file(FileState::Verified, None)
+        };
+        let files = [
+            pair(1, 0, "P1.JPG", "2024/IMG_0001.JPG", true),
+            pair(2, 0, "P1.RW2", "2026/2026-10-25/P1.RW2", false),
+            // Next to its copy, and a pair written whole.
+            pair(3, 1, "P2.JPG", "2024/IMG_0002.JPG", true),
+            pair(4, 1, "P2.RW2", "2024/IMG_0002.RW2", false),
+            pair(5, 2, "P3.JPG", "2026/2026-10-25/P3.JPG", false),
+            pair(6, 2, "P3.RW2", "2026/2026-10-25/P3.RW2", false),
+            // Both written, one with a suffix: nothing was on disk to go to.
+            pair(7, 3, "P4.JPG", "2026/2026-10-25/P4-1.JPG", false),
+            pair(8, 3, "P4.RW2", "2026/2026-10-25/P4.RW2", false),
+        ];
+        let found: Vec<(Group, String, String)> = problems(&files, &Outcome::default(), true)
+            .into_iter()
+            .map(|p| (p.group, p.name, p.text))
+            .collect();
+        assert_eq!(
+            found,
+            [(
+                Group::Warnings,
+                "P1.RW2".to_owned(),
+                "Another file has this name next to IMG_0001.JPG; saved as 2026/2026-10-25/P1.RW2"
+                    .to_owned()
+            )]
         );
     }
 }

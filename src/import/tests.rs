@@ -706,6 +706,156 @@ fn a_shot_known_on_disk_counts_only_by_what_this_import_reads() {
     }
 }
 
+/// A copy of `file` of the card at `copy`, known among the photos on disk
+/// by the key of `file`, of `size` bytes.
+fn known_copy(db: &mut Database, file: &MediaFile, copy: &Path, size: u64) {
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    fs::copy(&file.path, copy).unwrap();
+    db.put_on_disk(&[DiskFile {
+        path: copy.display().to_string(),
+        size,
+        mtime_ns: Some(1),
+        key: file.key.clone(),
+        sha1: None,
+    }])
+    .unwrap();
+}
+
+const TWO_PAIRS: [(&str, usize); 4] = [
+    ("P1.JPG", 200_000),
+    ("P1.RW2", 300_000),
+    ("P2.JPG", 150_000),
+    ("P2.RW2", 250_000),
+];
+
+/// The file of a pair missing from the disk goes next to the copy of the
+/// other, under its base name, and the copy is found there without a write
+/// (D46).
+#[test]
+fn a_pair_with_one_file_on_disk_gets_the_other_next_to_its_copy() {
+    let dir = TestDir::new();
+    let card = card(&dir, &TWO_PAIRS);
+    let destination = dir.path().join("out");
+    let mut db = database(&dir);
+    // Copied once under other names, the JPEG of one and the RAW of the other.
+    let jpeg = destination.join("2024/IMG_0001.JPG");
+    let raw = destination.join("2024/IMG_0002.RW2");
+    known_copy(&mut db, &card.files[0], &jpeg, card.files[0].size);
+    known_copy(&mut db, &card.files[3], &raw, card.files[3].size);
+    let before = (inode(&jpeg), inode(&raw));
+    let request = request(&card, &destination, "{YYYY}/{date}/{name}{ext}");
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(
+        tree(&destination),
+        [
+            "2024/IMG_0001.JPG",
+            "2024/IMG_0001.RW2",
+            "2024/IMG_0002.JPG",
+            "2024/IMG_0002.RW2"
+        ]
+    );
+    let records = db.files(id).unwrap();
+    let duplicates: Vec<bool> = records.iter().map(|r| r.duplicate).collect();
+    assert_eq!(duplicates, [true, false, false, true]);
+    assert_eq!((inode(&jpeg), inode(&raw)), before);
+    for (file, record) in card.files.iter().zip(&records) {
+        assert_eq!(
+            fs::read(destination.join(&record.target_path)).unwrap(),
+            fs::read(&file.path).unwrap()
+        );
+    }
+}
+
+/// Another file under the name next to the copy stays as it is: the RAW
+/// goes where the pattern says, with a suffix of its own when that name is
+/// taken too, and the JPEG stays its copy (D46).
+#[test]
+fn a_name_next_to_the_copy_taken_by_another_file_sends_the_raw_by_the_pattern() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE[..2]);
+    let destination = dir.path().join("out");
+    let mut db = database(&dir);
+    let jpeg = destination.join("2024/IMG_0001.JPG");
+    known_copy(&mut db, &card.files[0], &jpeg, card.files[0].size);
+    let others = ["2024/IMG_0001.RW2", "2026/2026-10-25/P1.RW2"];
+    for other in others {
+        dir.write(&format!("out/{other}"), b"another file");
+    }
+    let request = request(&card, &destination, "{YYYY}/{date}/{name}{ext}");
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(
+        tree(&destination),
+        [
+            "2024/IMG_0001.JPG",
+            "2024/IMG_0001.RW2",
+            "2026/2026-10-25/P1-1.RW2",
+            "2026/2026-10-25/P1.RW2"
+        ]
+    );
+    for other in others {
+        assert_eq!(fs::read(destination.join(other)).unwrap(), b"another file");
+    }
+    let targets: Vec<(String, bool)> = db
+        .files(id)
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.target_path, r.duplicate))
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            ("2024/IMG_0001.JPG".to_owned(), true),
+            ("2026/2026-10-25/P1-1.RW2".to_owned(), false)
+        ]
+    );
+}
+
+/// Of several copies with the key, the one in place under the destination
+/// that comes first by path takes the RAW, whatever order they were found
+/// in (D46).
+#[test]
+fn of_several_copies_the_first_in_place_under_the_destination_is_the_one() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE[..2]);
+    let destination = dir.path().join("out");
+    let mut db = database(&dir);
+    let size = card.files[0].size;
+    let jpeg = &card.files[0];
+    known_copy(&mut db, jpeg, &destination.join("b/IMG_0001.JPG"), size);
+    known_copy(&mut db, jpeg, &destination.join("a/IMG_0001.JPG"), size);
+    // Out of the destination, and one of another size than it was.
+    known_copy(
+        &mut db,
+        jpeg,
+        &dir.path().join("elsewhere/IMG_0001.JPG"),
+        size,
+    );
+    let changed = destination.join("0/IMG_0001.JPG");
+    known_copy(&mut db, jpeg, &changed, size);
+    fs::write(&changed, b"changed since").unwrap();
+    let request = request(&card, &destination, "{YYYY}/{date}/{name}{ext}");
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(
+        tree(&destination),
+        [
+            "0/IMG_0001.JPG",
+            "a/IMG_0001.JPG",
+            "a/IMG_0001.RW2",
+            "b/IMG_0001.JPG"
+        ]
+    );
+    let targets: Vec<String> = db
+        .files(id)
+        .unwrap()
+        .into_iter()
+        .map(|r| r.target_path)
+        .collect();
+    assert_eq!(targets, ["a/IMG_0001.JPG", "a/IMG_0001.RW2"]);
+}
+
 #[test]
 fn the_same_size_and_other_content_reads_the_card_again_and_copies() {
     let dir = TestDir::new();

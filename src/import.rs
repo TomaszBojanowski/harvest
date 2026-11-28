@@ -263,9 +263,71 @@ fn holds_other_file(path: &Path, size: u64) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| !m.is_file() || m.len() != size)
 }
 
+/// A pair with one file on disk (D46): that file goes to its copy and
+/// the other next to it, under the base name of the copy.
+struct Beside {
+    /// The file of the pair on disk.
+    on_disk: usize,
+    /// Its copy, relative to the destination.
+    copy: PathBuf,
+    /// The other file next to the copy, unless another file has that name:
+    /// then it goes where the pattern says.
+    next_to: Option<PathBuf>,
+}
+
+/// Where the files of `shot` go when it is a pair with one file on disk
+/// (D46). Of the copies with its key, in place, the first by path under
+/// the destination is the one; without such a copy both files go where
+/// the pattern says.
+fn beside_copy(
+    database: &Database,
+    request: &Request,
+    pattern: &Pattern,
+    shot: &ShotRequest,
+) -> Result<Option<Beside>, DbError> {
+    let [first, second] = shot.files.as_slice() else {
+        return Ok(None);
+    };
+    let copies = |file: &MediaFile| -> Result<Vec<PathBuf>, DbError> {
+        let Some(key) = &file.key else {
+            return Ok(Vec::new());
+        };
+        Ok(database
+            .copies_of(key)?
+            .into_iter()
+            .map(PathBuf::from)
+            .filter(|copy| on_disk::in_place(copy, file.size))
+            .collect())
+    };
+    let (on_disk, copies, missing) = match (copies(first)?, copies(second)?) {
+        (found, none) if none.is_empty() => (0, found, second),
+        (none, found) if none.is_empty() => (1, found, first),
+        _ => return Ok(None),
+    };
+    let Some(copy) = copies
+        .iter()
+        .find_map(|copy| copy.strip_prefix(&request.destination).ok())
+    else {
+        return Ok(None);
+    };
+    // The extension as the pattern writes it.
+    let planned = planned_path(pattern, request, missing, &shot.session, 0);
+    let next_to = planned
+        .extension()
+        .or_else(|| missing.path.extension())
+        .map(|ext| copy.with_extension(ext))
+        .filter(|path| !holds_other_file(&request.destination.join(path), missing.size));
+    Ok(Some(Beside {
+        on_disk,
+        copy: copy.to_owned(),
+        next_to,
+    }))
+}
+
 /// Writes down the import, with the path of each file and the numbers of
 /// the counter it takes, in one transaction (D35). Both files of a pair
-/// share a number and a suffix.
+/// share a number and a suffix; a pair with one file on disk goes next to
+/// its copy (D46).
 pub fn plan(
     database: &mut Database,
     request: &Request,
@@ -287,12 +349,17 @@ pub fn plan(
         pattern: request.pattern.clone(),
         template: request.template.as_ref().map(Template::stored),
     };
+    let beside = request
+        .shots
+        .iter()
+        .map(|shot| beside_copy(database, request, &checked.pattern, shot))
+        .collect::<Result<Vec<_>, _>>()?;
     database.plan_import(&import, numbers, |first| {
         let mut reserved = Reserved::default();
         let mut files = Vec::new();
         for (shot, request_shot) in request.shots.iter().enumerate() {
             let counter = first + shot as u64;
-            let paths: Vec<PathBuf> = request_shot
+            let mut paths: Vec<PathBuf> = request_shot
                 .files
                 .iter()
                 .map(|file| {
@@ -305,6 +372,12 @@ pub fn plan(
                     )
                 })
                 .collect();
+            if let Some(beside) = &beside[shot] {
+                paths[beside.on_disk].clone_from(&beside.copy);
+                if let Some(next_to) = &beside.next_to {
+                    paths[1 - beside.on_disk].clone_from(next_to);
+                }
+            }
             let sizes: Vec<(PathBuf, u64)> = paths
                 .iter()
                 .cloned()
@@ -312,7 +385,7 @@ pub fn plan(
                 .collect();
             // A suffix keeps its position in the name, so a candidate is
             // told by its folder and extension.
-            let targets = reserved.reserve(&paths, |candidate| {
+            let blocked = |candidate: &Path| {
                 let size = sizes
                     .iter()
                     .find(|(path, _)| {
@@ -321,7 +394,26 @@ pub fn plan(
                     })
                     .map_or(0, |(_, size)| *size);
                 holds_other_file(&request.destination.join(candidate), size)
-            });
+            };
+            let targets = match &beside[shot] {
+                // Each on its own: a suffix for the one would move the copy
+                // of the other.
+                Some(beside) => {
+                    let on_disk = beside.on_disk;
+                    let missing = 1 - on_disk;
+                    let mut targets = vec![PathBuf::new(); 2];
+                    [targets[on_disk]] = reserved
+                        .reserve(&paths[on_disk..=on_disk], |_| false)
+                        .try_into()
+                        .expect("one path");
+                    [targets[missing]] = reserved
+                        .reserve(&paths[missing..=missing], blocked)
+                        .try_into()
+                        .expect("one path");
+                    targets
+                }
+                None => reserved.reserve(&paths, blocked),
+            };
             for (file, target) in request_shot.files.iter().zip(targets) {
                 let relative = file
                     .path
