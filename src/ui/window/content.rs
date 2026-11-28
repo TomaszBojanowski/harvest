@@ -9,6 +9,7 @@
 //! shot, a JPEG and its RAW file together (D14).
 
 use std::io;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,7 +23,8 @@ use super::HarvestWindow;
 use super::clock::{clock_text, seconds_clock_text, tile_clock_text};
 use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
-use crate::db;
+use crate::db::{self, FileRecord};
+use crate::import;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Shot};
 use crate::sources::Source;
@@ -261,6 +263,40 @@ impl HarvestWindow {
                 self.offer_resume();
             }
         }
+    }
+
+    /// The files of the source at `root` that an import verified, at their
+    /// copies under `destination`, count as on disk at once, without a scan
+    /// of the source: their shots imported now are cleared, as a scan would
+    /// leave them (D46). The rest keep their selection; a file that failed
+    /// stays as it was.
+    pub(super) fn mark_imported(&self, root: &Path, destination: &Path, records: &[FileRecord]) {
+        let imp = self.imp();
+        let mut sources = imp.sources.borrow_mut();
+        let Some(Some(Scan::Done { contents, list })) = sources
+            .iter_mut()
+            .find(|e| e.source.path == root)
+            .map(|e| &mut e.scan)
+        else {
+            return;
+        };
+        let noted = import::note_copies(&mut contents.files, root, destination, records);
+        if noted.is_empty() {
+            return;
+        }
+        let marked = ShotList::new(shots::shots(&contents.files), Some(list));
+        {
+            let mut selection = marked.selection_mut();
+            for (index, shot) in marked.shots().iter().enumerate() {
+                let now = std::iter::once(&shot.main)
+                    .chain(shot.raw.as_ref())
+                    .any(|file| noted.contains(&file.path));
+                if now && shot.imported() {
+                    selection.set(index, false);
+                }
+            }
+        }
+        *list = Rc::new(marked);
     }
 
     /// Scrolls the list to `fraction` of its height (debug builds).

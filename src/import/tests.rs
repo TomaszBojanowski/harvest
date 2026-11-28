@@ -706,6 +706,38 @@ fn a_shot_known_on_disk_counts_only_by_what_this_import_reads() {
     }
 }
 
+/// After an import the files it verified are on disk at their copies at
+/// once, without a scan of the card; a file that failed stays new (D46).
+#[test]
+fn the_files_an_import_verified_are_on_disk_at_once_and_one_that_failed_is_not() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    let mut card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{YYYY}/{date}/{name}{ext}");
+    let mut db = database(&dir);
+    let locked = card.files[2].path.clone();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!((outcome.verified, outcome.errors), (3, 1), "{outcome:?}");
+    let records = db.files(id).unwrap();
+    let noted = note_copies(&mut card.files, &card.root, &destination, &records);
+    let on_disk: Vec<OnDisk> = card.files.iter().map(|f| f.on_disk.clone()).collect();
+    let copy = |name: &str| OnDisk::There(destination.join("2026/2026-10-25").join(name));
+    assert_eq!(
+        on_disk,
+        [copy("P1.JPG"), copy("P1.RW2"), OnDisk::New, copy("P3.MP4")]
+    );
+    let mut noted: Vec<PathBuf> = noted.into_iter().collect();
+    noted.sort();
+    let expected: Vec<PathBuf> = [0, 1, 3]
+        .iter()
+        .map(|&i| card.files[i].path.clone())
+        .collect();
+    assert_eq!(noted, expected);
+}
+
 /// A copy of `file` of the card at `copy`, known among the photos on disk
 /// by the key of `file`, of `size` bytes.
 fn known_copy(db: &mut Database, file: &MediaFile, copy: &Path, size: u64) {

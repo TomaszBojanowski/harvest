@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Which shots of a source are selected for import (PLAN.md 4.2): all of
-//! them at first (D22) but those imported already (D46). A click toggles a shot (D23); a drag across shots
-//! gives every shot from the first to the one under the pointer the state
-//! the first one got, in the order of the shots, across rows and sessions,
-//! and the shots outside that range keep the state they had before the
-//! drag (D30). The state lives here, not in the tiles: the rows off screen
-//! have no widgets.
+//! them at first (D22) but those imported already (D46). A click toggles a
+//! shot (D23); a drag across shots gives every shot from the first to the
+//! one under the pointer the state the first one got, in the order of the
+//! shots, across rows and sessions, and the shots outside that range keep
+//! the state they had before the drag (D30). The state lives here, not in
+//! the tiles: the rows off screen have no widgets.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -105,6 +105,13 @@ impl Selection {
         };
         let state = self.selected[anchor];
         self.selected[anchor.min(shot)..=anchor.max(shot)].fill(state);
+    }
+
+    /// Gives `shot` the state `state`.
+    pub fn set(&mut self, shot: usize, state: bool) {
+        if let Some(s) = self.selected.get_mut(shot) {
+            *s = state;
+        }
     }
 
     pub fn set_all(&mut self, state: bool) {

@@ -9,6 +9,7 @@
 //! a time, and at most [`QUEUE`] files wait between the stages. The second
 //! stage alone writes to the database.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -22,10 +23,11 @@ use crate::copy::{self, CopyError, Fs, Part, Source};
 use crate::db::{
     Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport, Unfinished, Verified,
 };
+use crate::on_disk::{self, OnDisk};
 use crate::pattern::{Fields, Pattern, PatternError, Reserved};
 use crate::scan::{self, Kind, MediaFile};
 use crate::sidecar::{self, Template};
-use crate::{on_disk, source_file};
+use crate::source_file;
 use gtk::glib;
 
 /// The least room left on the disk after an import (D36).
@@ -437,6 +439,41 @@ pub fn plan(
         }
         files
     })
+}
+
+/// The files of `files`, in the source at `source`, that the import of
+/// `records` verified are on disk now, at their copies under `destination`,
+/// as a scan would find them (D46); a file that failed stays as it was.
+/// The paths of those files.
+pub fn note_copies(
+    files: &mut [MediaFile],
+    source: &Path,
+    destination: &Path,
+    records: &[FileRecord],
+) -> HashSet<PathBuf> {
+    let copies: HashMap<PathBuf, PathBuf> = records
+        .iter()
+        .filter(|r| {
+            matches!(
+                r.state,
+                FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard
+            )
+        })
+        .map(|r| {
+            (
+                source.join(&r.source_path),
+                destination.join(&r.target_path),
+            )
+        })
+        .collect();
+    let mut noted = HashSet::new();
+    for file in files {
+        if let Some(copy) = copies.get(&file.path) {
+            file.on_disk = OnDisk::There(copy.clone());
+            noted.insert(file.path.clone());
+        }
+    }
+    noted
 }
 
 /// How far a file got, for the window.

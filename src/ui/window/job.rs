@@ -326,6 +326,7 @@ impl HarvestWindow {
                 job.card,
             )
         };
+        self.mark_imported(&root, &destination, &files);
         imp.summary_page.show_facts(&SummaryFacts {
             outcome,
             files,

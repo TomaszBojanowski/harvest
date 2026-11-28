@@ -744,6 +744,28 @@ impl Tour {
         pause(SETTLE).await;
     }
 
+    /// After an import its shots are imported already and cleared, at once,
+    /// without a scan of the card (D46).
+    fn marked_after_import(&self) {
+        let imported: String = self
+            .window
+            .shown_list()
+            .map(|list| {
+                list.shots()
+                    .iter()
+                    .map(|s| if s.imported() { 'i' } else { '.' })
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.check(
+            imported == "i".repeat(SHOTS) && self.selected() == ".".repeat(SHOTS),
+            &format!(
+                "after the import its shots are imported already and cleared: {imported} {}",
+                self.selected()
+            ),
+        );
+    }
+
     /// Every file of the latest import has a copy with its bytes and time.
     fn check_copies(&self, expected: usize) {
         let records = self
@@ -1055,6 +1077,9 @@ impl Tour {
         self.check_copies(5);
         self.check_sidecars();
         self.leave_summary().await;
+        self.marked_after_import();
+        // Imported again: “Select All” takes the shots imported already too.
+        self.activate("win.select-all");
         inner.template_row.set_enable_expansion(false);
         self.recent_names().await;
 
@@ -1072,9 +1097,11 @@ impl Tour {
             &format!("the numbers do not say again the files on disk: {numbers:?}"),
         );
         self.leave_summary().await;
+        self.marked_after_import();
 
         self.steady_title();
 
+        self.activate("win.select-all");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("counter").await;
         let first = until(10_000, || self.imp().progress_page.verified() >= 1).await;

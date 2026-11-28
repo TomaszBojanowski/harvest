@@ -82,9 +82,7 @@ impl ShotList {
         let within = shots_within(sizes, limit);
         let mut selection = self.selection.borrow_mut();
         for shot in within..self.shots.len() {
-            if selection.is_selected(shot) {
-                selection.toggle(shot);
-            }
+            selection.set(shot, false);
         }
     }
 

@@ -312,9 +312,7 @@ impl HarvestWindow {
             return;
         };
         for &shot in shots {
-            if list.selection().is_selected(shot) {
-                list.selection_mut().toggle(shot);
-            }
+            list.selection_mut().set(shot, false);
         }
         self.show_selection();
     }
