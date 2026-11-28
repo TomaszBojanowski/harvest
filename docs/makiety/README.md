@@ -1,6 +1,6 @@
 # Makiety Harvest
 
-Sześć ekranów w jasnym motywie (jeden w ciemnym), 1200×800 px. Pliki `.html` otwierają się w przeglądarce, obok leżą zrzuty `.png`. Makiety są rysunkiem docelowego wyglądu — w kodzie **nie przenosimy z nich żadnego CSS**; każdy element ma odpowiednik w libadwaita (patrz tabela w PLAN.md 5.1). Makieta pokazuje, co ma być na ekranie i w jakim układzie; libadwaita decyduje, jak to wygląda.
+Sześć ekranów w jasnym motywie (jeden w ciemnym), 1200×800 px, i Dziennik (07) przy 1200 i 360 px w obu motywach. Pliki `.html` otwierają się w przeglądarce, obok leżą zrzuty `.png`. Makiety są rysunkiem docelowego wyglądu — w kodzie **nie przenosimy z nich żadnego CSS**; każdy element ma odpowiednik w libadwaita (patrz tabela w PLAN.md 5.1). Makieta pokazuje, co ma być na ekranie i w jakim układzie; libadwaita decyduje, jak to wygląda.
 
 ## 01 — Okno główne (`01-okno-glowne`)
 
@@ -94,6 +94,23 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 
 To samo co 01. W kodzie nic nie trzeba robić: libadwaita przełącza motyw sama (`AdwStyleManager`, `color-scheme = default`). Makieta służy tylko do sprawdzenia, czy pole zaznaczenia i plakietki są czytelne na ciemnym tle — w ciemnym motywie libadwaita sama rozjaśnia kolor akcentu.
 
+## 07 — Dziennik (`07-dziennik`)
+
+Jeden plik dla obu motywów: `07-dziennik.html`, a ciemny po dopisaniu `#ciemny` do adresu (zrzuty `07-dziennik.png` i `07-dziennik-ciemny.png`). Sześć okien: lista importów, szczegóły importu i pusty stan, każde przy 1200 i 360 px. Styl D45: tło okna, bez ramek wokół listy (D50). Teksty bez słów „indeksowanie” i „kolekcja”.
+
+| Element | Widżet |
+|---|---|
+| Strony „lista” i „szczegóły” | `AdwNavigationView` w stronie „Dziennik” `AdwViewStack`; bez własnego paska nagłówka: na stronie szczegółów pasek okna dostaje przycisk „Wstecz” (`go-previous-symbolic`) i tytuł „LUMIX · 25 listopada 2026, 14∶02”; Alt+← i Escape wracają |
+| Linia na górze tylko w trakcie przeglądania: „Przeglądanie zdjęć na dysku: 12 400 z ok. 41 000”; po zakończeniu znika | `GtkBox`: `AdwSpinner` + `GtkLabel` `.dimmed .numeric`; także nad pustym stanem (D49) |
+| Kolumna listy | `AdwClamp` (maximum-size 640) → `GtkListView` z klasą `.navigation-sidebar` (wiersze bez ramki), bez limitu wpisów |
+| Nagłówki miesięcy „Listopad 2026” | nagłówki sekcji `GtkListView` (`header-factory`), `GtkLabel` `.heading` |
+| Wiersz importu | `GtkBox`: `HarvestPreview` 48 × 32 (miniatura pliku z importu, a gdy kopii nie ma, ikona `image-x-generic-symbolic`), dwa `GtkLabel` (tytuł „LUMIX → ~/Obrazy”, podtytuł `.dimmed` „25 listopada, 14∶02 · 307 z 310 plików · 16,1 GB”), `go-next-symbolic` `.dimmed`; Enter i klik otwierają szczegóły |
+| Na końcu wiersza tylko to, co wymaga uwagi | `dialog-warning-symbolic` + `GtkLabel` `.warning` „3 pliki nie zostały skopiowane”; przy przerwanym imporcie z włożoną kartą `GtkButton` `.pill` „Dokończ”. Przy 360 px schodzą pod podtytuł |
+| Szczegóły importu | ten sam widżet co podsumowanie (04, D45): miniatury, nagłówek „Skopiowano 307 z 310 plików”, podpis, linia liczb, listy |
+| Grupy „Nie udało się skopiować”, „Ostrzeżenia”, „Pominięte”, „Porzucone” | `AdwPreferencesGroup` z `GtkListBox` `.boxed-list` jak w 04, z tymi samymi tekstami błędów (np. „Nie udało się odczytać pliku z karty”); „Porzucone” (pliki, których import nie dokończył, np. po zmianie zawartości karty, D40) z ikoną `action-unavailable-symbolic` `.dimmed`, nie jako błąd |
+| „Spróbuj ponownie 2 pliki”, „Otwórz w Plikach” | `GtkButton` `.pill` (pierwszy `.suggested-action`) w `AdwWrapBox`; bez włożonej karty zamiast pierwszego `GtkLabel` `.dimmed` „Włóż kartę LUMIX, żeby spróbować ponownie.” |
+| Pusty stan: „Brak importów”, „Tutaj pojawią się importy.” | `AdwStatusPage` jak dziś, opis bez zmian nazw (dojdą w M6) |
+
 ## Czego na makietach nie ma, a ma być w programie
 
 - Szablon metadanych w panelu importu: `AdwExpanderRow` z przełącznikiem i polami `AdwEntryRow` (autor, prawa autorskie, słowa kluczowe, miejsce, opis z `{session}`), do czasu okna Preferencji.
@@ -101,7 +118,6 @@ To samo co 01. W kodzie nic nie trzeba robić: libadwaita przełącza motyw sama
 - Niedokończony import przy ponownym pokazaniu źródła (D40): `AdwAlertDialog` „Czy dokończyć import z LUMIX?”, a przy innej zawartości „Zawartość karty LUMIX się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Zakończ import”, „Nie teraz”.
 - Sesja „Bez daty” na końcu listy: ujęcia bez żadnego czasu, także bez daty pliku.
 - Pusty stan (brak karty): `AdwStatusPage` z ikoną `media-flash-symbolic`, tytuł „Włóż kartę z aparatu”, opis „Harvest wykryje ją automatycznie. Możesz też wybrać katalog.”, przycisk „Wybierz katalog…”.
-- Dziennik (trzecia zakładka): `GtkListBox` `.boxed-list` z `AdwExpanderRow` na każdy import (tytuł = data i źródło, podtytuł = liczba plików i wynik), w środku lista plików z błędami.
 - Ustawienia: `AdwPreferencesDialog` ze stronami „Ogólne” (katalog, wzorce, presety, próg sesji, licznik), „Immich” (serwer, klucz, album, auto), „Po imporcie” (wysuwanie, usuwanie dopiero po Immichu, szablon .xmp).
 - Skróty: `AdwShortcutsDialog` z `shortcuts-dialog.ui` — Ctrl+I import, Ctrl+A zaznacz wszystko, Ctrl+Shift+A odznacz, Ctrl+E wysuń kartę, Ctrl+Z cofnij zmianę nazw, Ctrl+, ustawienia; na liście ujęć strzałki, Home/End, PgUp/PgDn, Spacja (ujęcie), Shift+Spacja (zakres od ostatnio przełączonego), Ctrl+Spacja (sesja).
 - Okno „O programie”: `AdwAboutDialog` z `other-apps-title` „Inne programy autora” → Kadr; pozostałe programy dojdą, gdy dostaną identyfikator AppStream.

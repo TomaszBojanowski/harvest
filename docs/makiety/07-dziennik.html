@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harvest — dziennik</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+:root{--bg:#fafafa;--fg:#1e1e1e;--dim:#77767b;--line:rgba(0,0,0,.08);--btn:rgba(0,0,0,.08);--card:#fff;--cardline:rgba(0,0,0,.12);--hover:rgba(0,0,0,.05);--accent:#3584e4;--warn:#9c6e03;--page:#e8e8e8;--label:#77767b;--stroke:#1e1e1e;--seg:#fff}
+html.dark{--bg:#222226;--fg:#fff;--dim:#9a9a9e;--line:rgba(255,255,255,.08);--btn:rgba(255,255,255,.1);--card:#36363a;--cardline:rgba(255,255,255,.1);--hover:rgba(255,255,255,.06);--accent:#3584e4;--warn:#f8e45c;--page:#151517;--label:#9a9a9e;--stroke:#fff;--seg:#5a5a5f}
+html,body{background:var(--page);margin:0}
+body{font-family:Inter,"Adwaita Sans","Cantarell",system-ui,sans-serif;color:var(--fg);padding:24px;box-sizing:border-box}
+.sheet{display:grid;grid-template-columns:1200px 360px;gap:20px 24px;align-items:start;width:max-content}
+.cap{font-size:12px;color:var(--label);margin:0 0 6px 2px}
+.win{background:var(--bg);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--cardline);box-shadow:0 2px 12px rgba(0,0,0,.12);box-sizing:border-box}
+.w1200{width:1200px;height:800px}.w360{width:360px;height:640px}
+.hb{height:47px;flex:none;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;gap:8px;position:relative}
+.hb .title{position:absolute;left:50%;transform:translateX(-50%);font-weight:700;font-size:14px;white-space:nowrap}
+.hb .end{margin-left:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:7px;border:0;background:var(--btn);font:inherit;font-size:14px;font-weight:600;color:var(--fg)}
+.btn.icon{width:34px;padding:0}
+.btn.flat{background:transparent}
+.btn.pill{border-radius:999px;height:40px;padding:0 24px}
+.btn.small{height:28px;padding:0 12px;font-size:13px;border-radius:999px}
+.btn.suggested{background:var(--accent);color:#fff}
+.btn.close{width:24px;height:24px;border-radius:50%;background:var(--btn)}
+.switch{display:flex;background:var(--btn);border-radius:9px;padding:3px}
+.switch span{padding:0 14px;height:30px;display:flex;align-items:center;font-size:14px;font-weight:700;border-radius:6px;color:var(--fg)}
+.switch span.on{background:var(--seg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.col{width:100%;box-sizing:border-box;padding:0 12px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);padding:14px 10px 4px}
+.month{font-size:15px;font-weight:700;padding:18px 10px 6px}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:8px}
+.row.hl{background:var(--hover)}
+.row .t{font-size:15px;font-weight:500}
+.row .s{font-size:13px;color:var(--dim);margin-top:2px}
+.row .txt{flex:1;min-width:0}
+.row .warn{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--warn);white-space:nowrap}
+.thumb{flex:none;width:48px;height:32px;border-radius:6px;border:1px solid var(--cardline);box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:var(--card)}
+.g1{background:linear-gradient(135deg,#6a8caf,#c9a86a 60%,#3d5a40)}
+.g2{background:linear-gradient(160deg,#89b4d8,#e4e0c8 55%,#7a8f5a)}
+.g3{background:linear-gradient(120deg,#2f4858,#86bbd8 50%,#f6ae2d)}
+.g4{background:linear-gradient(150deg,#d8c3a5,#8e8d8a 60%,#e98074)}
+.g5{background:linear-gradient(140deg,#355c7d,#6c5b7b 50%,#c06c84)}
+.big{border-radius:10px;border:1px solid var(--cardline)}
+.sum{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.sum h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
+.sum .sub{font-size:14px;color:var(--dim)}
+.grp{width:100%;text-align:left}
+.grp h3{margin:0 0 8px 2px;font-size:14px;font-weight:700}
+.list{background:var(--card);border:1px solid var(--cardline);border-radius:12px;overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}
+.li:first-child{border-top:0}
+.li .s{font-size:12px;color:var(--dim);margin-top:2px}
+.bar360{height:56px;flex:none;display:flex;border-top:1px solid var(--line)}
+.bar360 div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:700;margin:4px;border-radius:8px}
+.bar360 div.on{background:var(--btn)}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px;gap:10px}
+.empty h2{margin:12px 0 0;font-size:26px;font-weight:800}
+.empty p{margin:0;font-size:14px}
+svg{flex:none}
+</style>
+<script>if (location.hash === "#ciemny") document.documentElement.classList.add("dark");</script>
+</head>
+<body>
+<!-- Ikony (symboliczne Adwaita, narysowane w przybliżeniu) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="menu" viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="close" viewBox="0 0 16 16"><path d="M5 5l6 6M11 5l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="back" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="next" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="warn" viewBox="0 0 16 16"><path d="M8 1.8L15 14H1z" fill="currentColor"/><path d="M8 6v4" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="12" r="1" fill="var(--bg)"/></symbol>
+  <symbol id="clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 7.2L8 9.2l2.6-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="card" viewBox="0 0 16 16"><path d="M4 1.5h6l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 3.5v2.5M8.5 3.5v2.5M10.5 4.5v1.5" stroke="currentColor" stroke-width="1.2"/></symbol>
+  <symbol id="pencil" viewBox="0 0 16 16"><path d="M3 13l1-3.5 7-7 2.5 2.5-7 7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 11.5l3-3.5 2.5 2.5 1.5-1.5 2 2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="unavailable" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 12l8-8" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="spinner" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="sheet">
+
+<!-- 1. Lista importów, 1200 px: przeglądanie w toku -->
+<div>
+  <p class="cap">Lista importów · 1200 px · przeglądanie zdjęć na dysku w toku</p>
+  <div class="win w1200">
+    <div class="hb">
+      <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16"><use href="#menu"/></svg></button>
+      <div class="switch"><span>Import</span><span>Zmień nazwy</span><span class="on">Dziennik</span></div>
+      <span class="title">Harvest</span>
+      <button class="btn close end" aria-label="Zamknij"><svg width="14" height="14"><use href="#close"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="col" style="max-width:664px">
+        <div class="status"><svg width="16" height="16"><use href="#spinner"/></svg>Przeglądanie zdjęć na dysku: 12&#8239;400 z ok. 41&#8239;000</div>
+        <div class="month">Listopad 2026</div>
+        <div class="row hl">
+          <div class="thumb g1"></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy</div><div class="s">25 listopada, 14∶02 · 307 z 310 plików · 16,1 GB</div></div>
+          <span class="warn"><svg width="16" height="16"><use href="#warn"/></svg>3 pliki nie zostały skopiowane</span>
+          <svg width="16" height="16" style="color:var(--dim)"><use href="#next"/></svg>
+        </div>
+        <div class="row">
+          <div class="thumb g2"></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy</div><div class="s">22 listopada, 09∶41 · 96 plików · 4,2 GB</div></div>
+          <svg width="16" height="16" style="color:var(--dim)"><use href="#next"/></svg>
+        </div>
+        <div class="row">
+          <div class="thumb g3"></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy/Pireneje</div><div class="s">18 listopada, 21∶15 · przerwany: 140 z 212 plików</div></div>
+          <button class="btn small">Dokończ</button>
+          <svg width="16" height="16" style="color:var(--dim)"><use href="#next"/></svg>
+        </div>
+        <div class="month">Październik 2026</div>
+        <div class="row">
+          <div class="thumb g4"></div>
+          <div class="txt"><div class="t">Katalog „zdjęcia” → ~/Obrazy</div><div class="s">30 października, 18∶03 · 24 pliki · 512 MB</div></div>
+          <svg width="16" height="16" style="color:var(--dim)"><use href="#next"/></svg>
+        </div>
+        <div class="row">
+          <div class="thumb"><svg width="16" height="16" style="color:var(--dim)"><use href="#image"/></svg></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy</div><div class="s">12 października, 07∶50 · 210 plików · 11,8 GB</div></div>
+          <svg width="16" height="16" style="color:var(--dim)"><use href="#next"/></svg>
+        </div>
+        <div class="row">
+          <div class="thumb g5"></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy</div><div class="s">3 października, 16∶27 · 58 plików · 3,3 GB</div></div>
+          <svg width="16" height="16" style="color:var(--dim)"><use href="#next"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. Lista importów, 360 px: przeglądanie skończone -->
+<div>
+  <p class="cap">Lista · 360 px · przeglądanie skończone</p>
+  <div class="win w360">
+    <div class="hb">
+      <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16"><use href="#menu"/></svg></button>
+      <span class="title">Harvest</span>
+      <button class="btn close end" aria-label="Zamknij"><svg width="14" height="14"><use href="#close"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="col">
+        <div class="month">Listopad 2026</div>
+        <div class="row hl" style="align-items:flex-start">
+          <div class="thumb g1" style="margin-top:2px"></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy</div><div class="s">25 listopada, 14∶02 · 307 z 310 plików · 16,1 GB</div>
+            <div class="warn" style="margin-top:4px;white-space:normal"><svg width="16" height="16"><use href="#warn"/></svg>3 pliki nie zostały skopiowane</div></div>
+        </div>
+        <div class="row" style="align-items:flex-start">
+          <div class="thumb g2" style="margin-top:2px"></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy</div><div class="s">22 listopada, 09∶41 · 96 plików · 4,2 GB</div></div>
+        </div>
+        <div class="row" style="align-items:flex-start">
+          <div class="thumb g3" style="margin-top:2px"></div>
+          <div class="txt"><div class="t">LUMIX → ~/Obrazy/Pireneje</div><div class="s">18 listopada, 21∶15 · przerwany: 140 z 212 plików</div>
+            <button class="btn small" style="margin-top:6px">Dokończ</button></div>
+        </div>
+        <div class="month">Październik 2026</div>
+        <div class="row" style="align-items:flex-start">
+          <div class="thumb g4" style="margin-top:2px"></div>
+          <div class="txt"><div class="t">Katalog „zdjęcia” → ~/Obrazy</div><div class="s">30 października, 18∶03 · 24 pliki · 512 MB</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="bar360">
+      <div><svg width="16" height="16"><use href="#card"/></svg>Import</div>
+      <div><svg width="16" height="16"><use href="#pencil"/></svg>Zmień nazwy</div>
+      <div class="on"><svg width="16" height="16"><use href="#clock"/></svg>Dziennik</div>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Szczegóły importu, 1200 px: karta włożona -->
+<div>
+  <p class="cap">Szczegóły importu · 1200 px · karta włożona</p>
+  <div class="win w1200">
+    <div class="hb">
+      <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16"><use href="#menu"/></svg></button>
+      <button class="btn flat icon" aria-label="Wstecz"><svg width="16" height="16"><use href="#back"/></svg></button>
+      <div class="switch"><span>Import</span><span>Zmień nazwy</span><span class="on">Dziennik</span></div>
+      <span class="title">LUMIX · 25 listopada 2026, 14∶02</span>
+      <button class="btn close end" aria-label="Zamknij"><svg width="14" height="14"><use href="#close"/></svg></button>
+    </div>
+    <div class="body" style="justify-content:center">
+      <div class="col" style="max-width:584px;display:flex;flex-direction:column;gap:18px;align-items:center">
+        <div style="display:flex;gap:6px">
+          <div class="big g1" style="width:104px;height:70px"></div><div class="big g2" style="width:104px;height:70px"></div><div class="big g3" style="width:104px;height:70px"></div><div class="big g4" style="width:104px;height:70px"></div><div class="big g5" style="width:104px;height:70px"></div>
+        </div>
+        <div class="sum">
+          <h1>Skopiowano 307 z 310 plików</h1>
+          <div class="sub">LUMIX → ~/Obrazy · 16,1 GB · 3 min 2 s</div>
+          <div style="font-size:14px">5 już na dysku</div>
+        </div>
+        <div class="grp">
+          <h3>Nie udało się skopiować</h3>
+          <div class="list">
+            <div class="li"><svg width="16" height="16" style="color:var(--warn)"><use href="#warn"/></svg><div><div>P1000412.RW2</div><div class="s">Nie udało się odczytać pliku z karty</div></div></div>
+            <div class="li"><svg width="16" height="16" style="color:var(--warn)"><use href="#warn"/></svg><div><div>P1000413.JPG</div><div class="s">Nie udało się odczytać pliku z karty</div></div></div>
+          </div>
+        </div>
+        <div class="grp">
+          <h3>Porzucone</h3>
+          <div class="list">
+            <div class="li"><svg width="16" height="16" style="color:var(--dim)"><use href="#unavailable"/></svg><div><div>P1000301.JPG</div><div class="s">Zawartość karty się zmieniła; import zakończono bez tego pliku</div></div></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px">
+          <button class="btn pill suggested">Spróbuj ponownie 2 pliki</button>
+          <button class="btn pill">Otwórz w Plikach</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. Szczegóły importu, 360 px: karty nie ma -->
+<div>
+  <p class="cap">Szczegóły · 360 px · karty nie ma</p>
+  <div class="win w360">
+    <div class="hb">
+      <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16"><use href="#menu"/></svg></button>
+      <button class="btn flat icon" aria-label="Wstecz"><svg width="16" height="16"><use href="#back"/></svg></button>
+      <span class="title" style="left:auto;transform:none;position:static;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center">LUMIX · 25 listopada 2026</span>
+      <button class="btn close" aria-label="Zamknij"><svg width="14" height="14"><use href="#close"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="col" style="display:flex;flex-direction:column;gap:14px;align-items:center;padding-top:14px">
+        <div style="display:flex;gap:6px">
+          <div class="big g1" style="width:56px;height:38px"></div><div class="big g2" style="width:56px;height:38px"></div><div class="big g3" style="width:56px;height:38px"></div><div class="big g4" style="width:56px;height:38px"></div><div class="big g5" style="width:56px;height:38px"></div>
+        </div>
+        <div class="sum">
+          <h1 style="font-size:22px">Skopiowano 307 z 310 plików</h1>
+          <div class="sub">LUMIX → ~/Obrazy · 16,1 GB · 3 min 2 s</div>
+          <div style="font-size:14px">5 już na dysku</div>
+          <div class="sub">Włóż kartę LUMIX, żeby spróbować ponownie.</div>
+        </div>
+        <div class="grp">
+          <h3>Nie udało się skopiować</h3>
+          <div class="list">
+            <div class="li"><svg width="16" height="16" style="color:var(--warn)"><use href="#warn"/></svg><div><div>P1000412.RW2</div><div class="s">Nie udało się odczytać pliku z karty</div></div></div>
+            <div class="li"><svg width="16" height="16" style="color:var(--warn)"><use href="#warn"/></svg><div><div>P1000413.JPG</div><div class="s">Nie udało się odczytać pliku z karty</div></div></div>
+          </div>
+        </div>
+        <div class="grp">
+          <h3>Porzucone</h3>
+          <div class="list">
+            <div class="li"><svg width="16" height="16" style="color:var(--dim)"><use href="#unavailable"/></svg><div><div>P1000301.JPG</div><div class="s">Zawartość karty się zmieniła; import zakończono bez tego pliku</div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bar360">
+      <div><svg width="16" height="16"><use href="#card"/></svg>Import</div>
+      <div><svg width="16" height="16"><use href="#pencil"/></svg>Zmień nazwy</div>
+      <div class="on"><svg width="16" height="16"><use href="#clock"/></svg>Dziennik</div>
+    </div>
+  </div>
+</div>
+
+<!-- 5. Pusty stan, 1200 px -->
+<div>
+  <p class="cap">Pusty stan · 1200 px · przeglądanie w toku</p>
+  <div class="win w1200">
+    <div class="hb">
+      <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16"><use href="#menu"/></svg></button>
+      <div class="switch"><span>Import</span><span>Zmień nazwy</span><span class="on">Dziennik</span></div>
+      <span class="title">Harvest</span>
+      <button class="btn close end" aria-label="Zamknij"><svg width="14" height="14"><use href="#close"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="col" style="max-width:664px"><div class="status"><svg width="16" height="16"><use href="#spinner"/></svg>Przeglądanie zdjęć na dysku: 1&#8239;850 z ok. 3&#8239;100</div></div>
+      <div class="empty" style="margin-top:-40px">
+        <svg width="120" height="120" style="color:var(--dim)"><use href="#clock"/></svg>
+        <h2>Brak importów</h2>
+        <p>Tutaj pojawią się importy.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 6. Pusty stan, 360 px -->
+<div>
+  <p class="cap">Pusty stan · 360 px</p>
+  <div class="win w360">
+    <div class="hb">
+      <button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16"><use href="#menu"/></svg></button>
+      <span class="title">Harvest</span>
+      <button class="btn close end" aria-label="Zamknij"><svg width="14" height="14"><use href="#close"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="empty" style="margin-top:-30px">
+        <svg width="120" height="120" style="color:var(--dim)"><use href="#clock"/></svg>
+        <h2>Brak importów</h2>
+        <p>Tutaj pojawią się importy.</p>
+      </div>
+    </div>
+    <div class="bar360">
+      <div><svg width="16" height="16"><use href="#card"/></svg>Import</div>
+      <div><svg width="16" height="16"><use href="#pencil"/></svg>Zmień nazwy</div>
+      <div class="on"><svg width="16" height="16"><use href="#clock"/></svg>Dziennik</div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>
