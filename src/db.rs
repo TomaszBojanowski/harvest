@@ -252,6 +252,35 @@ pub struct FileRecord {
     pub session: Option<String>,
 }
 
+/// A verified copy, as [`Database::mark_verified`] notes it.
+#[derive(Clone, Copy, Debug)]
+pub struct Verified<'a> {
+    /// Relative to the destination.
+    pub target_path: &'a str,
+    /// The copy on disk.
+    pub copy: &'a Path,
+    /// When the copy was modified, if that could be read.
+    pub mtime_ns: Option<i64>,
+    pub sha1: &'a str,
+    /// It was there before and both were read in this import (D37).
+    pub duplicate: bool,
+    /// What is not right with a good copy.
+    pub warning: Option<&'a str>,
+}
+
+/// A photo or video on disk, with the key of its shot (D46).
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiskFile {
+    pub path: String,
+    pub size: u64,
+    /// `None` when its header is still to be read.
+    pub mtime_ns: Option<i64>,
+    pub key: Option<String>,
+    /// Known from an import.
+    pub sha1: Option<String>,
+}
+
 /// An import left with files to copy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unfinished {
@@ -468,24 +497,55 @@ impl Database {
         )
     }
 
-    /// The copy of a file read back as `sha1` and is at `target_path`;
-    /// `duplicate` when it was there before and both were read in this
-    /// import (D37). `warning` is what is not right with a good copy.
-    pub fn mark_verified(
-        &self,
-        file: i64,
-        target_path: &str,
-        sha1: &str,
-        duplicate: bool,
-        warning: Option<&str>,
-    ) -> Result<(), DbError> {
+    /// The copy of a file read back and is in its place. It joins the
+    /// photos on disk with the key of the file, in the same transaction.
+    pub fn mark_verified(&self, file: i64, verified: &Verified<'_>) -> Result<(), DbError> {
+        let transaction = self.connection.unchecked_transaction()?;
         self.change(
             file,
             "UPDATE files SET state = 'verified', target_path = ?2, sha1 = ?3,
                 duplicate = ?4, error = ?5
              WHERE id = ?1 AND state IN ('pending', 'copied')",
-            params![file, target_path, sha1, duplicate, warning],
-        )
+            params![
+                file,
+                verified.target_path,
+                verified.sha1,
+                verified.duplicate,
+                verified.warning
+            ],
+        )?;
+        transaction.execute(
+            "INSERT INTO on_disk (path, size, mtime_ns, key, sha1)
+             SELECT ?2, size, ?3, key, ?4 FROM files WHERE id = ?1
+             ON CONFLICT (path) DO UPDATE SET size = excluded.size,
+                mtime_ns = excluded.mtime_ns, key = excluded.key, sha1 = excluded.sha1",
+            params![
+                file,
+                verified.copy.to_string_lossy(),
+                verified.mtime_ns,
+                verified.sha1
+            ],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// The photos and videos on disk, by path.
+    #[cfg(test)]
+    pub fn photos_on_disk(&self) -> Result<Vec<DiskFile>, DbError> {
+        let mut query = self
+            .connection
+            .prepare("SELECT path, size, mtime_ns, key, sha1 FROM on_disk ORDER BY path")?;
+        let rows = query.query_map([], |row| {
+            Ok(DiskFile {
+                path: row.get(0)?,
+                size: row.get::<_, i64>(1)?.cast_unsigned(),
+                mtime_ns: row.get(2)?,
+                key: row.get(3)?,
+                sha1: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// A file not finished yet goes to another name, noted before it takes
@@ -718,6 +778,22 @@ mod tests {
             destination: "/home/u/Obrazy".to_owned(),
             pattern: "{date}/{counter}{ext}".to_owned(),
             template: None,
+        }
+    }
+
+    fn verified<'a>(
+        target_path: &'a str,
+        sha1: &'a str,
+        duplicate: bool,
+        warning: Option<&'a str>,
+    ) -> Verified<'a> {
+        Verified {
+            target_path,
+            copy: Path::new(target_path),
+            mtime_ns: Some(7),
+            sha1,
+            duplicate,
+            warning,
         }
     }
 
@@ -1049,10 +1125,13 @@ mod tests {
             Err(DbError::WrongState { .. })
         ));
         database
-            .mark_verified(files[0].id, "2026/a-1.JPG", "aa", false, None)
+            .mark_verified(files[0].id, &verified("2026/a-1.JPG", "aa", false, None))
             .unwrap();
         database
-            .mark_verified(files[1].id, "2026/a-1.RW2", "cc", true, Some("time"))
+            .mark_verified(
+                files[1].id,
+                &verified("2026/a-1.RW2", "cc", true, Some("time")),
+            )
             .unwrap();
         database.mark_error(files[2].id, "EIO").unwrap();
         // A verified file does not turn into an error.
@@ -1091,7 +1170,7 @@ mod tests {
             .unwrap();
         let earlier = database.files(first).unwrap();
         database
-            .mark_verified(earlier[0].id, "2026/a.JPG", "aa", false, None)
+            .mark_verified(earlier[0].id, &verified("2026/a.JPG", "aa", false, None))
             .unwrap();
 
         let again = database

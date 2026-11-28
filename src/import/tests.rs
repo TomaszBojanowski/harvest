@@ -17,6 +17,7 @@ use sha1::{Digest, Sha1};
 use super::*;
 use crate::copy::{CHUNK, RealFs};
 use crate::dates::LocalTime;
+use crate::db::DiskFile;
 use crate::on_disk;
 use crate::scan::{DateSource, Taken};
 use crate::testutil::TestDir;
@@ -607,6 +608,53 @@ fn importing_a_card_again_writes_nothing_at_all() {
             .iter()
             .all(|f| f.duplicate && f.sha1.is_some())
     );
+}
+
+#[test]
+fn every_copy_joins_the_photos_on_disk_with_its_key_and_sum() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{YYYY}/{date}/{name}{ext}");
+    let mut db = database(&dir);
+    let stop = AtomicBool::new(false);
+    let (first, _) = import(&RealFs, &mut db, &request, &stop);
+    let expected = |db: &Database, id| -> Vec<DiskFile> {
+        let mut rows: Vec<DiskFile> = card
+            .files
+            .iter()
+            .zip(db.files(id).unwrap())
+            .map(|(file, record)| {
+                let copy = destination.join(&record.target_path);
+                DiskFile {
+                    path: copy.display().to_string(),
+                    size: file.size,
+                    mtime_ns: on_disk::mtime_ns(&fs::metadata(&copy).unwrap()),
+                    key: file.key.clone(),
+                    sha1: record.sha1,
+                }
+            })
+            .collect();
+        rows.sort_by(|a, b| a.path.cmp(&b.path));
+        rows
+    };
+    let photos = db.photos_on_disk().unwrap();
+    assert_eq!(photos, expected(&db, first));
+    assert!(
+        photos
+            .iter()
+            .all(|p| p.mtime_ns.is_some() && p.sha1.is_some())
+    );
+    assert_eq!(
+        photos.iter().filter(|p| p.key.is_some()).count(),
+        3,
+        "{photos:?}"
+    );
+
+    // Found there again, once each.
+    let (again, outcome) = import(&RealFs, &mut db, &request, &stop);
+    assert_eq!(outcome.duplicates, 4);
+    assert_eq!(db.photos_on_disk().unwrap(), expected(&db, again));
 }
 
 #[test]

@@ -8,8 +8,19 @@
 //! The key is a judgement, not a proof: a file known by its key never
 //! counts for the deletion gate, only the sums read in an import do (D47).
 
+use std::fs::Metadata;
+use std::os::unix::fs::MetadataExt;
+
 use crate::dates::LocalTime;
 use crate::scan::Kind;
+
+/// When a file was modified, in nanoseconds since 1970, as the table of the
+/// photos on disk keeps it.
+pub fn mtime_ns(meta: &Metadata) -> Option<i64> {
+    meta.mtime()
+        .checked_mul(1_000_000_000)?
+        .checked_add(meta.mtime_nsec())
+}
 
 /// The key of the shot of a file: its kind and size, and the time it has
 /// of its own — EXIF `DateTimeOriginal` with its fraction and the camera

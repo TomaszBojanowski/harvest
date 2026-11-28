@@ -20,12 +20,12 @@ use std::time::{Duration, Instant};
 
 use crate::copy::{self, CopyError, Fs, Part, Source};
 use crate::db::{
-    Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport, Unfinished,
+    Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport, Unfinished, Verified,
 };
 use crate::pattern::{Fields, Pattern, PatternError, Reserved};
 use crate::scan::{self, Kind, MediaFile};
 use crate::sidecar::{self, Template};
-use crate::source_file;
+use crate::{on_disk, source_file};
 use gtk::glib;
 
 /// The least room left on the disk after an import (D36).
@@ -886,11 +886,24 @@ fn second_stage<F: Fs>(
                     }
                     continue;
                 }
-                let warning = (!placed.time_kept).then_some(ISSUE_TIME);
-                database.mark_verified(record.id, &target, &sha1, placed.duplicate, warning)?;
+                let copy = placing.destination.join(&placed.target);
+                database.mark_verified(
+                    record.id,
+                    &Verified {
+                        target_path: &target,
+                        copy: &copy,
+                        mtime_ns: fs::metadata(&copy)
+                            .ok()
+                            .as_ref()
+                            .and_then(on_disk::mtime_ns),
+                        sha1: &sha1,
+                        duplicate: placed.duplicate,
+                        warning: (!placed.time_kept).then_some(ISSUE_TIME),
+                    },
+                )?;
                 report(Event::Done {
                     position: record.position,
-                    copy: placing.destination.join(&placed.target),
+                    copy,
                 });
             }
             Err(error @ (CopyError::Source(_) | CopyError::SourceChanged { .. })) => {
