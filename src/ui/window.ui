@@ -171,6 +171,7 @@
                                     <property name="menu-model">select_all_menu</property>
                                     <property name="direction">up</property>
                                     <property name="dropdown-tooltip" translatable="yes">Selection Options</property>
+                                    <!-- A split button of an action bar is flat without it. -->
                                     <style>
                                       <class name="raised"/>
                                     </style>

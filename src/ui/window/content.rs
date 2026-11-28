@@ -371,7 +371,7 @@ fn known_text(known: &Known, home: &Path) -> Option<String> {
         // its copy.
         Known::Imported(copy) => gettext("Imported already: {path}").replace("{path}", &path(copy)),
         // Translators: on a photo or video imported before whose copy is
-        // no longer there; {path} is where it was.
+        // not at its place; {path} is where it was.
         Known::Gone(copy) => {
             gettext("Imported before, but the copy {path} is gone").replace("{path}", &path(copy))
         }

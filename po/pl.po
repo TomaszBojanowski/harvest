@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-28 13:28+0100\n"
+"POT-Creation-Date: 2026-11-28 13:33+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -141,7 +141,7 @@ msgstr "Inne programy autora"
 msgid "Close"
 msgstr "Zamknij"
 
-#: src/ui/import-panel.ui:49 src/ui/window.ui:256
+#: src/ui/import-panel.ui:49 src/ui/window.ui:253
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
@@ -1265,55 +1265,55 @@ msgstr "Zaznacz wszystko"
 msgid "Selection Options"
 msgstr "Opcje zaznaczania"
 
-#: src/ui/window.ui:184
+#: src/ui/window.ui:181
 msgid "Select None"
 msgstr "Odznacz wszystko"
 
-#: src/ui/window.ui:198 src/ui/window.ui:207
+#: src/ui/window.ui:195 src/ui/window.ui:204
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:225
+#: src/ui/window.ui:222
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:238
+#: src/ui/window.ui:235
 msgid "Cards and Cameras"
 msgstr "Karty i aparaty"
 
-#: src/ui/window.ui:241
+#: src/ui/window.ui:238
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:250
+#: src/ui/window.ui:247
 msgid "Folders"
 msgstr "Katalogi"
 
-#: src/ui/window.ui:286
+#: src/ui/window.ui:283
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę z aparatu"
 
-#: src/ui/window.ui:287
+#: src/ui/window.ui:284
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:290
+#: src/ui/window.ui:287
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
-#: src/ui/window.ui:374
+#: src/ui/window.ui:371
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
-#: src/ui/window.ui:398
+#: src/ui/window.ui:395
 msgid "Rename"
 msgstr "Zmień nazwy"
 
-#: src/ui/window.ui:403
+#: src/ui/window.ui:400
 msgid "Rename Files"
 msgstr "Zmiana nazw plików"
 
-#: src/ui/window.ui:404
+#: src/ui/window.ui:401
 msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
@@ -1321,14 +1321,14 @@ msgstr ""
 "Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
-#: src/ui/window.ui:412
+#: src/ui/window.ui:409
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:417
+#: src/ui/window.ui:414
 msgid "No Imports Yet"
 msgstr "Brak importów"
 
-#: src/ui/window.ui:418
+#: src/ui/window.ui:415
 msgid "Imports and renamed files will appear here."
 msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

@@ -25,8 +25,9 @@ LOADED_BY_ADWAITA = {"shortcuts-dialog.ui"}
 TOOLKIT_CLASSES = {
     "accent", "boxed-list", "caption", "card", "destructive-action", "devel",
     "dimmed", "error", "flat", "heading", "monospace", "navigation-sidebar",
-    "numeric", "osd", "pill", "selection-mode", "success", "suggested-action",
-    "title-1", "title-2", "title-3", "title-4", "toolbar", "warning",
+    "numeric", "osd", "pill", "raised", "selection-mode", "success",
+    "suggested-action", "title-1", "title-2", "title-3", "title-4", "toolbar",
+    "warning",
 }
 
 SET_IN_CODE = [
