@@ -61,7 +61,7 @@ Dwa mechanizmy, oba w wersji 1:
 - **Para RAW+JPG** (JPG i RW2 o tej samej nazwie bazowej w tym samym katalogu) to w siatce jeden kafelek z plakietką „RAW+JPG”, z miniaturą z JPG. Sam RAW ma miniaturę z osadzonego podglądu JPEG (exiv2), a gdy go brak — ikonę zastępczą. Import i zmiana nazw traktują parę razem.
 - **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (90 min; ustawienie razem z oknem Preferencji, D21). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba ujęć (D29).
 - Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30), domyślnie wszystko zaznaczone (D22).
-- **Pliki już zaimportowane wyszarzone i domyślnie odznaczone** (z etykietą „już zaimportowane”); można je mimo to zaznaczyć.
+- **Ujęcia już zaimportowane** rozpoznane po kluczu (4.7, D46): szara miniatura z ikoną w lewym górnym rogu, domyślnie odznaczone; pole wyboru zostaje, a zaznaczone ręcznie wraca do koloru i zachowuje ikonę. Klucz trafia, a kopii nie ma na miejscu: ujęcie zaznaczone, z podpowiedzią. Para RAW+JPG, z której na dysku jest tylko JPG: zaznaczona z podpowiedzią „brakuje RAW”; import dogrywa RAW, a JPG wychodzi jako duplikat, bez zapisu. Liczba już zaimportowanych jest w nagłówku sesji, nie w pasku. „Zaznacz wszystko” zaznacza też już zaimportowane, „Zaznacz tylko nowe” wraca do stanu po skanie (D48).
 - Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
 
 ### 4.3. Nazwa sesji
@@ -112,16 +112,19 @@ Oraz:
 ### 4.7. Dziennik importów i duplikaty
 - Tabela importów: data, źródło (etykieta i UUID woluminu), liczba plików, wynik.
 - Tabela plików: ścieżka na karcie, ścieżka docelowa, rozmiar, SHA-1, data zdjęcia, stan (`pending` / `copied` / `verified` / `uploaded` / `deleted_from_card` / `error`), komunikat błędu.
-- **Szybkie rozpoznanie duplikatu przy skanie karty** bez czytania całych plików: klucz (rozmiar, data z EXIF z ułamkiem sekundy, model aparatu). Pewność daje suma przy kopiowaniu.
+- Tabela zdjęć na dysku: ścieżka, rozmiar, czas modyfikacji, rodzaj, klucz ujęcia, SHA-1 (gdy znana z importu).
+- **Szybkie rozpoznanie już zaimportowanych przy skanie karty** bez czytania całych plików, po kluczu ujęcia w tabeli zdjęć na dysku (D46): zdjęcie — rodzaj, rozmiar, EXIF `DateTimeOriginal` z ułamkiem sekundy, model aparatu; film — rodzaj, rozmiar, czas `mvhd` w UTC. Plik z datą tylko z czasu modyfikacji nie ma klucza i nie jest rozpoznawany. To ocena po kluczu, bez porównania treści; pewność daje suma przy kopiowaniu (D33).
 - Duplikat rozpoznawany po treści, nie po nazwie (licznik plików w Lumixie się zeruje).
-- **Jednorazowe zaindeksowanie istniejącej kolekcji** `~/Obrazy` (w tle, z postępem), żeby rozpoznawać zdjęcia zgrane wcześniej innymi programami.
-- Widok dziennika w aplikacji: lista importów, szczegóły, błędy.
+- **Przeglądanie zdjęć na dysku** w tle przy każdym starcie (D49), żeby rozpoznawać zdjęcia zgrane wcześniej innymi programami: katalog Obrazy i każdy katalog docelowy z dziennika; tylko nagłówki plików, z `O_NOATIME`, bez zapisu w przeglądanych katalogach; potem tylko pliki nowe i zmienione; pauza w trakcie importu i w trybie oszczędzania energii.
+- Widok Dziennik (D50): lista importów bez limitu, szczegóły w układzie podsumowania z błędami, ostrzeżeniami, pominiętymi i porzuconymi, „Spróbuj ponownie”, stan przeglądania zdjęć na dysku.
 
 ### 4.8. Usuwanie z karty — bramka
 Przycisk **„Usuń z karty”** jest aktywny tylko, gdy jednocześnie:
 - wszystkie pliki do usunięcia mają zweryfikowaną kopię (stan `verified` lub dalszy); duplikat w miejscu docelowym liczy się tylko wtedy, gdy obie sumy policzono w tym imporcie z faktycznego odczytu (karta i istniejący plik), nigdy z samej bazy (D37),
 - import zakończył się bez żadnego ostrzeżenia ani błędu; różnica między planem a kartą przy wznowieniu zamyka bramkę dla całego zadania (D40),
 - jeśli w ustawieniach włączono „usuwaj dopiero po wysłaniu do Immicha” — pliki mają stan `uploaded`.
+
+Rozpoznanie „już zaimportowane” przy skanie (4.7) jest oceną po kluczu, bez porównania treści: takie pliki nigdy nie liczą się do bramki. Liczy się wyłącznie zgodność sum z odczytu w tym imporcie (D37, D47).
 
 Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. W dymku podpowiedź, że karta najlepiej formatować w aparacie.
 Gdy bramka jest zamknięta, przycisk pokazuje powód (np. „2 pliki nie przeszły weryfikacji”).
@@ -186,15 +189,15 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 ## 5. Interfejs (szkic)
 
-- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” i „Odznacz wszystko” (D30), przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
+- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” z menu „Zaznacz tylko nowe” (D48), „Odznacz wszystko” (D30), przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
 - **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd ostatnio zweryfikowanego zdjęcia, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
 - **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, jedną linią liczby, których nie mówi nagłówek ani listy, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
 - **Ustawienia**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
 - **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
-- **Dziennik**: lista importów i zmian nazw, szczegóły.
+- **Dziennik** (D50): lista importów (od M6 także zmian nazw), szczegóły importu, stan przeglądania zdjęć na dysku w trakcie.
 
-Makiety (6 ekranów, jasny i ciemny motyw) leżą w `docs/makiety/` (pliki `.html` i `.png`; mapowanie elementów na widżety libadwaita i odstępstwa w `docs/makiety/README.md`). Przed każdym krokiem interfejsu makiety są czytane i oglądane.
+Makiety (7 ekranów, jasny i ciemny motyw) leżą w `docs/makiety/` (pliki `.html` i `.png`; mapowanie elementów na widżety libadwaita i odstępstwa w `docs/makiety/README.md`). Przed każdym krokiem interfejsu makiety są czytane i oglądane.
 
 ### 5.1. Spójność wizualna i nowe widżety libadwaita
 
@@ -224,7 +227,7 @@ Widżety z najnowszych wydań, które mają być użyte (zamiast składania z Gt
 | „Cofnij” po zmianie nazw i po imporcie | `AdwToast` z akcją | 1.0 |
 | Stany plików w tabeli (zweryfikowany/ostrzeżenie/błąd) → klasy CSS | `AdwCssClassBinding` | 1.10 |
 | Skróty klawiszowe | `AdwShortcutsDialog` ładowany automatycznie z `shortcuts-dialog.ui` | 1.8 |
-| Przycisk w liście („Zmień katalog…”, „Zaindeksuj kolekcję”) | `AdwButtonRow` | 1.6 |
+| Przycisk w liście („Zmień katalog…”) | `AdwButtonRow` | 1.6 |
 | Okno „O programie” | `AdwAboutDialog` (z `other-apps-title` → Kadr; pozostałe programy, gdy dostaną identyfikator AppStream) | 1.5 / 1.10 |
 | Ujęcia w sesjach | `GtkListView` z nagłówkami sesji (`header-factory`); wiersz to rząd kafelków przeliczany przy zmianie szerokości; recykling widżetów (1000 zdjęć bez zacięć); kafelek: `.card` → `GtkOverlay` → `GtkPicture` + nakładki, pole wyboru `.selection-mode` w rogu (D17, D20) | GTK 4.12 |
 
@@ -238,7 +241,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie zakończone w całości; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8).
-- **W toku:** M3 — wykrywanie już zaimportowanych i dziennik, najpierw projekt.
+- **W toku:** M3 — projekt, wygląd już zaimportowanych i makieta Dziennika (07) przyjęte (D46–D50); kod według kroków M3.
 - **Później:** M4–M7.
 - **Niesprawdzone na sprzęcie:** cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB.
 
@@ -263,11 +266,17 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 ### M3 — dziennik i duplikaty
 Na tabelach z M2 (D34):
-1. Szybkie rozpoznawanie duplikatów przy skanie, wyszarzenie w podglądzie, odróżnione od przygaszenia odznaczonych ujęć (D20).
-2. Indeksowanie istniejącej kolekcji `~/Obrazy` w tle.
-3. Widok dziennika.
+1. Schemat 6: tabela zdjęć na dysku z kluczem ujęcia, migracja plików zweryfikowanych w M2.
+2. Import dopisuje swoje pliki do tej tabeli przy weryfikacji.
+3. Rozpoznanie przy skanie i zaznaczenie domyślne, „Zaznacz tylko nowe” (D46, D48).
+4. Wygląd już zaimportowanych w siatce i nagłówku sesji, odróżniony od przygaszenia odznaczonych ujęć (D20).
+5. Przeglądanie zdjęć na dysku w tle (D49); w teście obciążeniowym wariant ze zmianami plików w trakcie przeglądania.
+6. Widok Dziennik według makiety 07 (D50).
+7. „Spróbuj ponownie” i „Dokończ” z Dziennika.
 
-**Test:** ponowne włożenie tej samej karty — wszystko wyszarzone; zdjęcia zgrane wcześniej digiKamem też rozpoznane. Przegląd wyglądu wg 5.1.
+**Test:** ponowne włożenie tej samej karty — wszystko oznaczone jako już zaimportowane i odznaczone; zdjęcia zgrane wcześniej digiKamem też rozpoznane; bramka usuwania liczy tylko pliki z sumami z tego importu (D47). Przegląd wyglądu wg 5.1.
+
+Sprawa otwarta: przełącznik „importuj RAW” dla par, z których na dysku jest tylko JPG (domyślnie RAW jest dogrywany, D46) — przy oknie Preferencji.
 
 ### M4 — Immich
 1. Ustawienia serwera, klucz w keyringu, test połączenia.
