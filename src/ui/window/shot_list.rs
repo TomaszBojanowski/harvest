@@ -8,10 +8,7 @@
 //!
 //! The list is flattened from one list of rows a session, which makes each
 //! session a section of the list view, with its header: the check box of
-//! the session, its date, its hours, its shots and their size. Before them
-//! comes an empty section, of one empty row with no header: a list view
-//! keeps a row at its top when it is laid out again, and a header above
-//! that row would go out of sight, so the row there is the empty one.
+//! the session, its date, its hours, its shots and their size.
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::ops::Range;
@@ -21,7 +18,7 @@ use std::time::Instant;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 
 use super::HarvestWindow;
 use super::clock::clock_text;
@@ -52,8 +49,6 @@ pub struct ShotList {
 
 /// An item of the list: a row of shots, with what its header needs.
 pub(super) struct RowItem {
-    /// The empty row at the top of the list.
-    pub(super) spacer: bool,
     pub(super) shots: Rc<[Shot]>,
     pub(super) sessions: Rc<[Session]>,
     pub(super) selection: Rc<RefCell<Selection>>,
@@ -108,23 +103,7 @@ impl ShotList {
         };
         let selection = Rc::new(RefCell::new(selection));
         let focus: Rc<Cell<Option<usize>>> = Rc::default();
-        // It stays when the rows are made again, so that the list view
-        // keeps it at its top.
-        let spacer = gio::ListStore::new::<glib::BoxedAnyObject>();
-        spacer.append(&glib::BoxedAnyObject::new(RowItem {
-            spacer: true,
-            shots: shots.clone(),
-            sessions: sessions.clone(),
-            selection: selection.clone(),
-            focus: focus.clone(),
-            row: Row {
-                session: 0,
-                shots: 0..0,
-            },
-            columns: 0,
-        }));
         let sections = gio::ListStore::new::<gio::ListStore>();
-        sections.append(&spacer);
         let flat = gtk::FlattenListModel::new(Some(sections.clone()));
         Self {
             shots,
@@ -200,7 +179,6 @@ impl ShotList {
         let mut items: Vec<Vec<glib::BoxedAnyObject>> = vec![Vec::new(); self.sessions.len()];
         for row in &rows {
             items[row.session].push(glib::BoxedAnyObject::new(RowItem {
-                spacer: false,
                 shots: self.shots.clone(),
                 sessions: self.sessions.clone(),
                 selection: self.selection.clone(),
@@ -217,9 +195,7 @@ impl ShotList {
                 store
             })
             .collect();
-        // The empty section stays first.
-        self.sections
-            .splice(1, self.sections.n_items() - 1, &stores);
+        self.sections.splice(0, self.sections.n_items(), &stores);
         glib::g_debug!(
             "harvest",
             "{} shots in {} rows of {columns} in {:.2} ms",
@@ -231,10 +207,9 @@ impl ShotList {
         true
     }
 
-    /// The position in the list of the row of the shot `shot`, after the
-    /// empty one.
+    /// The position in the list of the row of the shot `shot`.
     pub fn position_of(&self, shot: usize) -> Option<u32> {
-        sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row + 1).ok())
+        sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row).ok())
     }
 
     /// The shot whose tile shows `file`.
@@ -251,13 +226,19 @@ impl HarvestWindow {
         list.set_header_factory(Some(&header_factory()));
         // At its start the list stays there: the list view moves it as it
         // lays out its rows or makes them again, and it goes back, until
-        // the user scrolls it or a shot is brought into view.
+        // the user scrolls it or a shot is brought into view. Back at its
+        // start, with nothing holding it, it stays there again.
         let adjustment = imp.list_scroll.vadjustment();
         adjustment.connect_value_changed(glib::clone!(
             #[weak(rename_to = window)]
             self,
             move |adjustment| {
-                if window.imp().at_start.get() && adjustment.value() > adjustment.lower() {
+                let imp = window.imp();
+                if adjustment.value() <= adjustment.lower() {
+                    if !imp.list_held.get() {
+                        imp.at_start.set(true);
+                    }
+                } else if imp.at_start.get() {
                     adjustment.set_value(adjustment.lower());
                 }
             }
@@ -316,9 +297,10 @@ impl HarvestWindow {
         }
     }
 
-    /// The list leaves its start when the user scrolls it, presses on it or
-    /// types in it: by the wheel, the touchpad, the scroll bar, a finger or
-    /// the keyboard.
+    /// The list leaves its start when the user scrolls it down, presses on
+    /// it or types in it: by the wheel, the touchpad, the scroll bar, a
+    /// finger or the keyboard. Let go of at its start, by a button or a
+    /// finger, it is at its start again.
     fn leave_start_on_input(&self) {
         let imp = self.imp();
         let leave = glib::clone!(
@@ -329,16 +311,46 @@ impl HarvestWindow {
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
         let on_scroll = leave.clone();
-        scroll.connect_scroll(move |_, _, _| {
-            on_scroll();
+        scroll.connect_scroll(move |_, _, dy| {
+            // Up at the start the list does not move.
+            if dy > 0.0 {
+                on_scroll();
+            }
             glib::Propagation::Proceed
         });
         imp.list_scroll.add_controller(scroll);
-        let press = gtk::GestureClick::new();
-        press.set_button(0);
+        // Every press and release, those another gesture takes too: the
+        // scroll bar is dragged with the button down.
+        let press = gtk::EventControllerLegacy::new();
         press.set_propagation_phase(gtk::PropagationPhase::Capture);
         let on_press = leave.clone();
-        press.connect_pressed(move |_, _, _, _| on_press());
+        press.connect_event(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, event| {
+                let imp = window.imp();
+                match event.event_type() {
+                    gdk::EventType::ButtonPress | gdk::EventType::TouchBegin => {
+                        imp.list_held.set(true);
+                        on_press();
+                    }
+                    gdk::EventType::ButtonRelease
+                    | gdk::EventType::TouchEnd
+                    | gdk::EventType::TouchCancel
+                    | gdk::EventType::GrabBroken => {
+                        imp.list_held.set(false);
+                        let adjustment = imp.list_scroll.vadjustment();
+                        if adjustment.value() <= adjustment.lower() {
+                            imp.at_start.set(true);
+                        }
+                    }
+                    _ => {}
+                }
+                glib::Propagation::Proceed
+            }
+        ));
         imp.list_scroll.add_controller(press);
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -474,7 +486,7 @@ pub(super) fn session_header(root: &gtk::Widget, session: usize) -> Option<gtk::
     let target = u32::try_from(session).ok()?;
     let mut child = root.first_child();
     while let Some(widget) = child {
-        // A hidden header (the empty one) may keep an old target.
+        // A header out of use, unmapped, may keep an old target.
         if let Some(check) = widget.downcast_ref::<gtk::CheckButton>()
             && check.is_mapped()
             && check.action_target_value().and_then(|v| v.get::<u32>()) == Some(target)
@@ -568,8 +580,7 @@ fn header_factory() -> gtk::SignalListItemFactory {
         let Some(header) = item.downcast_ref::<gtk::ListHeader>() else {
             return;
         };
-        // Its target, the number of the session, comes with each session;
-        // the empty header keeps the first one, never shown.
+        // Its target, the number of the session, comes with each session.
         let check = gtk::CheckButton::new();
         check.set_action_target_value(Some(&0u32.to_variant()));
         check.set_action_name(Some("win.toggle-session"));
@@ -593,7 +604,6 @@ fn header_factory() -> gtk::SignalListItemFactory {
         line.append(&title);
         line.append(&detail);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        row.set_margin_top(18);
         row.set_margin_bottom(6);
         row.set_margin_start(8);
         row.set_margin_end(12);
@@ -609,21 +619,17 @@ fn header_factory() -> gtk::SignalListItemFactory {
             return;
         };
         let data = object.borrow::<RowItem>();
-        if let Some(child) = header.child() {
-            child.set_visible(!data.spacer);
-        }
-        if data.spacer {
+        let Some(child) = header.child() else {
             return;
-        }
+        };
+        // Above the first session only the padding of the header, as on
+        // the mockup.
+        child.set_margin_top(if data.row.session == 0 { 0 } else { 18 });
         let Some(session) = data.sessions.get(data.row.session) else {
             return;
         };
         let shots = &data.shots[session.shots.clone()];
-        let Some(check) = header
-            .child()
-            .and_then(|c| c.first_child())
-            .and_downcast::<gtk::CheckButton>()
-        else {
+        let Some(check) = child.first_child().and_downcast::<gtk::CheckButton>() else {
             return;
         };
         let target = u32::try_from(data.row.session).unwrap_or(u32::MAX);

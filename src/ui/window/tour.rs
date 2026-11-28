@@ -68,6 +68,9 @@ const SETTLE: u64 = 150;
 /// How much later than the rows the headers show in the test of the
 /// header of the first session, in milliseconds.
 const HEADER_DELAY: u32 = 1_000;
+/// The most room above the header of the first session at the start of
+/// the list: 16 px of the page and 6 of the header on the mockup.
+const FIRST_GAP: f32 = 22.0;
 /// The folders the test of load adds and removes.
 const STRESS_REMOVALS: usize = 50;
 /// The longest wait before a folder is removed, in milliseconds.
@@ -1379,7 +1382,8 @@ impl Tour {
     /// on screen whole: when the list shows, and when its rows are made
     /// again for another width of the window, and back. The same when the
     /// list shows again with its headers on screen only later than the
-    /// rows, as when a frame has not drawn them yet.
+    /// rows, as when a frame has not drawn them yet, and when the user has
+    /// scrolled it down and back up, for another width and height.
     async fn first_header(&self) {
         self.at_start("when the list shows").await;
         self.rows_again("").await;
@@ -1392,6 +1396,20 @@ impl Tour {
             .await;
         self.rows_again(", the headers late").await;
         shot_list::delay_headers(0);
+        // Scrolled down by the user and back up.
+        self.window.leave_start();
+        let adjustment = self.imp().list_scroll.vadjustment();
+        adjustment.set_value(adjustment.lower() + adjustment.page_size() / 2.0);
+        adjustment.set_value(adjustment.lower());
+        self.at_start("back at its start").await;
+        self.rows_again(", back at its start").await;
+        let (width, height) = self.window.default_size();
+        for h in [height + 120, height] {
+            self.window.set_default_size(width, h);
+            next_frame(&self.window).await;
+            self.at_start(&format!("back at its start, {h} px high"))
+                .await;
+        }
     }
 
     /// The rows made again for another width of the window, and back: the
@@ -1426,7 +1444,8 @@ impl Tour {
     }
 
     /// The list is at the lower end of its scrolling, and the header of the
-    /// first session, once on screen, is whole on it.
+    /// first session, once on screen, is whole on it, no lower than on the
+    /// mockup.
     async fn at_start(&self, when: &str) {
         let imp = self.imp();
         let header = || session_header(imp.shot_list.upcast_ref(), 0);
@@ -1448,13 +1467,25 @@ impl Tour {
                 adjustment.lower()
             ),
         );
+        // The box of the header, inside its padding.
+        let gap = header()
+            .and_then(|h| h.first_child())
+            .and_then(|b| b.compute_bounds(&*imp.shot_list))
+            .map(|b| b.y());
+        self.check(
+            gap.is_some_and(|gap| gap <= FIRST_GAP),
+            &format!(
+                "at most {FIRST_GAP} px above the header of the first session {when}: {gap:?}"
+            ),
+        );
     }
 
     /// Scrolls the list from one end to the other, 0.4 of a page a frame,
-    /// and looks at each frame.
+    /// as the wheel would, and looks at each frame.
     async fn scroll_through(&self, down: bool, seen: &mut Seen) {
         let adjustment = self.imp().list_scroll.vadjustment();
         let top = adjustment.upper() - adjustment.page_size();
+        self.window.leave_start();
         adjustment.set_value(if down { 0.0 } else { top });
         next_frame(&self.window).await;
         loop {
@@ -1466,6 +1497,7 @@ impl Tour {
                 break;
             }
             let middle = self.middle_row((before - target) as f32);
+            self.window.leave_start();
             adjustment.set_value(target);
             next_frame(&self.window).await;
             seen.frames += 1;

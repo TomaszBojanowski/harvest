@@ -101,8 +101,10 @@ mod imp {
         /// The cards mounted at start have been found.
         pub ready: Cell<bool>,
         /// The list of shots stays at its start, until the user scrolls it
-        /// or a shot is brought into view.
+        /// or a shot is brought into view, and again once it is back there.
         pub at_start: Cell<bool>,
+        /// A button or a finger is down on the list of shots.
+        pub list_held: Cell<bool>,
         /// The number of the next scan, to tell their events apart.
         pub next_scan: Cell<u64>,
         pub thumbnails: OnceCell<ThumbnailLoader>,
