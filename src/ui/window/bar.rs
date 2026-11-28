@@ -135,6 +135,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::on_disk::OnDisk;
     use crate::scan::{Kind, MediaFile};
     use crate::shots;
 
@@ -149,6 +150,7 @@ mod tests {
             camera: None,
             duration: None,
             key: None,
+            on_disk: OnDisk::New,
         }
     }
 

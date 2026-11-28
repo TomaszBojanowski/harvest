@@ -22,6 +22,7 @@ use super::HarvestWindow;
 use super::clock::{clock_text, seconds_clock_text, tile_clock_text};
 use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
+use crate::db;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Shot};
 use crate::sources::Source;
@@ -188,7 +189,7 @@ impl HarvestWindow {
         imp.next_scan.set(id + 1);
         let stop = Arc::new(AtomicBool::new(false));
         let root = imp.sources.borrow()[index].source.scan_root();
-        let events = scan::start(root, stop.clone());
+        let events = scan::start(root, Some(db::default_path()), stop.clone());
         imp.sources.borrow_mut()[index].scan = Some(Scan::Running {
             id,
             _stop: Stop(stop),

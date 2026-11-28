@@ -16,7 +16,7 @@
 //! pass cut short goes on where it stopped the next time.
 
 use std::collections::HashSet;
-use std::fs::Metadata;
+use std::fs::{self, Metadata};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,7 +29,40 @@ use gtk::glib;
 use crate::dates::LocalTime;
 use crate::db::{Database, DbError, DiskFile};
 use crate::metadata;
-use crate::scan::{self, Head, Kind};
+use crate::scan::{self, Head, Kind, MediaFile};
+
+/// What the photos on disk say of a file of a source (D46).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum OnDisk {
+    /// It has no key, or no photo on disk has its key: a new file.
+    #[default]
+    New,
+    /// A photo on disk has its key and its size: this one.
+    There(PathBuf),
+    /// Its key is known, but no file of its size is at the path of the
+    /// copy.
+    Gone(PathBuf),
+}
+
+/// What the photos on disk in `database` say of each of `files`, by key;
+/// a copy is only looked at with `stat`. A file in a folder chosen as a
+/// source that is itself among the photos on disk is its own copy.
+pub fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbError> {
+    for file in files {
+        let Some(key) = &file.key else {
+            continue;
+        };
+        let copies = database.copies_of(key)?;
+        let there =
+            |copy: &&String| fs::metadata(copy).is_ok_and(|m| m.is_file() && m.len() == file.size);
+        file.on_disk = match (copies.iter().find(there), copies.first()) {
+            (Some(copy), _) => OnDisk::There(copy.into()),
+            (None, Some(copy)) => OnDisk::Gone(copy.into()),
+            (None, None) => OnDisk::New,
+        };
+    }
+    Ok(())
+}
 
 /// When a file was modified, in nanoseconds since 1970, as the table of the
 /// photos on disk keeps it.
@@ -589,6 +622,45 @@ mod tests {
         fs::rename(&root, dir.path().join("elsewhere")).unwrap();
         assert_eq!(pass(&mut database, &root), Tally::default());
         assert_eq!(database.photos_on_disk().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_file_of_a_source_is_told_by_its_key_and_the_size_of_its_copy() {
+        if !exiv2() {
+            return;
+        }
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let copies = photos(&dir, "Obrazy/2026");
+        let mut database = database(&dir);
+        pass(&mut database, &root);
+        // One copy gone, one of another size now, one left as it was.
+        fs::remove_file(copies.join("P1000002.RW2")).unwrap();
+        let mut longer = fs::read(copies.join("P1000003.MP4")).unwrap();
+        longer.push(0);
+        fs::write(copies.join("P1000003.MP4"), longer).unwrap();
+
+        let card = photos(&dir, "card");
+        let events = scan::start(card.clone(), None, Arc::new(AtomicBool::new(false)));
+        let mut files = loop {
+            if let scan::Event::Finished(contents) = events.recv_blocking().unwrap() {
+                break contents.unwrap().files;
+            }
+        };
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        recognize(&database, &mut files).unwrap();
+        let copy = |name: &str| copies.join(name);
+        assert_eq!(
+            files.iter().map(|f| f.on_disk.clone()).collect::<Vec<_>>(),
+            [
+                OnDisk::There(copy("P1000001.JPG")),
+                OnDisk::There(copy("P1000002.JPG")),
+                OnDisk::Gone(copy("P1000002.RW2")),
+                OnDisk::Gone(copy("P1000003.MP4")),
+                // No time of its own, no key.
+                OnDisk::New,
+            ]
+        );
     }
 
     #[test]

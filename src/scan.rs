@@ -21,7 +21,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use gtk::glib;
 
 use crate::dates::LocalTime;
-use crate::{metadata, mp4, on_disk, source_file};
+use crate::on_disk::{self, OnDisk};
+use crate::{db, metadata, mp4, source_file};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -64,6 +65,8 @@ pub struct MediaFile {
     pub duration: Option<f64>,
     /// The key of its shot (D46).
     pub key: Option<String>,
+    /// What the photos on disk say of it.
+    pub on_disk: OnDisk,
 }
 
 #[derive(Debug, Default)]
@@ -89,20 +92,25 @@ const MAX_DEPTH: usize = 32;
 /// How often progress is reported.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
-/// Scans `root` and the folders in it on a new thread. Setting `stop`
-/// ends the scan without a [`Event::Finished`].
-pub fn start(root: PathBuf, stop: Arc<AtomicBool>) -> async_channel::Receiver<Event> {
+/// Scans `root` and the folders in it on a new thread, each file told by
+/// the photos on disk of `database` when there is one (D46). Setting
+/// `stop` ends the scan without a [`Event::Finished`].
+pub fn start(
+    root: PathBuf,
+    database: Option<PathBuf>,
+    stop: Arc<AtomicBool>,
+) -> async_channel::Receiver<Event> {
     let (tx, rx) = async_channel::unbounded();
     let spawned = thread::Builder::new()
         .name("scan".into())
-        .spawn(move || run(&root, &stop, &tx));
+        .spawn(move || run(&root, database.as_deref(), &stop, &tx));
     if let Err(e) = spawned {
         glib::g_warning!("harvest", "cannot start a scan: {e}");
     }
     rx
 }
 
-fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
+fn run(root: &Path, database: Option<&Path>, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
     let started = Instant::now();
     let listing = match list(root, stop) {
         Ok(listing) => listing,
@@ -143,6 +151,7 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
             mtime_ns: found.modified.map_or(0, nanos_since_epoch),
             taken,
             key,
+            on_disk: OnDisk::New,
         });
         if reported.elapsed() >= PROGRESS_EVERY {
             reported = Instant::now();
@@ -151,6 +160,12 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
                 return;
             }
         }
+    }
+    if let Some(database) = database
+        && let Err(e) =
+            db::Database::open(database).and_then(|db| on_disk::recognize(&db, &mut files))
+    {
+        glib::g_warning!("harvest", "cannot tell the shots imported already: {e}");
     }
     files.sort_by(|a, b| by_time(a, b).then_with(|| a.path.cmp(&b.path)));
     glib::g_debug!(
@@ -394,7 +409,7 @@ mod tests {
 
     fn scan(root: &Path) -> io::Result<Contents> {
         let (tx, rx) = async_channel::unbounded();
-        run(root, &AtomicBool::new(false), &tx);
+        run(root, None, &AtomicBool::new(false), &tx);
         drop(tx);
         let mut finished = None;
         while let Ok(event) = rx.recv_blocking() {
@@ -553,7 +568,7 @@ mod tests {
         let dir = TestDir::new("scan-stop");
         dir.file("a.jpg", b"");
         let (tx, rx) = async_channel::unbounded();
-        run(&dir.0, &AtomicBool::new(true), &tx);
+        run(&dir.0, None, &AtomicBool::new(true), &tx);
         drop(tx);
         while let Ok(event) = rx.recv_blocking() {
             assert!(!matches!(event, Event::Finished(_)));

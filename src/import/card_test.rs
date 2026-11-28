@@ -23,7 +23,7 @@ fn a_whole_pass_over_a_card() {
     let work = PathBuf::from(std::env::var("HARVEST_CARD_WORK").unwrap());
     crate::metadata::init().unwrap();
 
-    let events = scan::start(root.join("DCIM"), Arc::new(AtomicBool::new(false)));
+    let events = scan::start(root.join("DCIM"), None, Arc::new(AtomicBool::new(false)));
     let contents = loop {
         match events.recv_blocking().unwrap() {
             Event::Finished(result) => break result.unwrap(),
@@ -132,7 +132,7 @@ fn a_card_pulled_out_and_put_back() {
     let work = PathBuf::from(std::env::var("HARVEST_CARD_WORK").unwrap());
     let device = std::env::var("HARVEST_CARD_DEVICE").unwrap();
     crate::metadata::init().unwrap();
-    let events = scan::start(root.join("DCIM"), Arc::new(AtomicBool::new(false)));
+    let events = scan::start(root.join("DCIM"), None, Arc::new(AtomicBool::new(false)));
     let contents = loop {
         if let Event::Finished(result) = events.recv_blocking().unwrap() {
             break result.unwrap();

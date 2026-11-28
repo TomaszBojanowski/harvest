@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Which shots of a source are selected for import (PLAN.md 4.2): all of
-//! them at first (D22). A click toggles a shot (D23); a drag across shots
+//! them at first (D22) but those imported already (D46). A click toggles a shot (D23); a drag across shots
 //! gives every shot from the first to the one under the pointer the state
 //! the first one got, in the order of the shots, across rows and sessions,
 //! and the shots outside that range keep the state they had before the
@@ -41,30 +41,35 @@ struct Drag {
 }
 
 impl Selection {
-    /// `n` shots, all selected (D22).
-    pub fn all(n: usize) -> Self {
+    /// Shots selected as `selected` says.
+    pub fn new(selected: Vec<bool>) -> Self {
         Self {
-            selected: vec![true; n],
+            selected,
             drag: None,
             anchor: None,
         }
     }
 
-    /// The shots of `paths` after a refresh: as they were in `old`, of
-    /// `old_paths`; a new shot is selected.
+    /// `n` shots, all selected.
+    #[cfg(test)]
+    pub fn all(n: usize) -> Self {
+        Self::new(vec![true; n])
+    }
+
+    /// The shots of `shots`, each a path and whether it is selected at
+    /// first, after a refresh: as they were in `old`, of `old_paths`; a new
+    /// shot as it is at first.
     pub fn carried<'a>(
-        paths: impl Iterator<Item = &'a Path>,
+        shots: impl Iterator<Item = (&'a Path, bool)>,
         old_paths: impl Iterator<Item = &'a Path>,
         old: &Self,
     ) -> Self {
         let before: HashMap<&Path, bool> = old_paths.zip(old.selected.iter().copied()).collect();
-        Self {
-            selected: paths
-                .map(|path| before.get(path).copied().unwrap_or(true))
+        Self::new(
+            shots
+                .map(|(path, at_first)| before.get(path).copied().unwrap_or(at_first))
                 .collect(),
-            drag: None,
-            anchor: None,
-        }
+        )
     }
 
     pub fn len(&self) -> usize {
@@ -307,15 +312,17 @@ mod tests {
     }
 
     #[test]
-    fn a_refresh_keeps_the_state_by_path_and_selects_new_shots() {
+    fn a_refresh_keeps_the_state_by_path_and_a_new_shot_is_as_at_first() {
         let old_paths: Vec<PathBuf> = ["a", "b", "c"].iter().map(PathBuf::from).collect();
         let old = with("x.x");
-        let paths: Vec<PathBuf> = ["b", "c", "d"].iter().map(PathBuf::from).collect();
+        let paths: Vec<PathBuf> = ["b", "c", "d", "e"].iter().map(PathBuf::from).collect();
+        // "c" is imported meanwhile, "e" imported already.
+        let at_first = [true, false, true, false];
         let s = Selection::carried(
-            paths.iter().map(PathBuf::as_path),
+            paths.iter().map(PathBuf::as_path).zip(at_first),
             old_paths.iter().map(PathBuf::as_path),
             &old,
         );
-        assert_eq!(shown(&s), ".xx");
+        assert_eq!(shown(&s), ".xx.");
     }
 }

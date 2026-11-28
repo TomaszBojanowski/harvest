@@ -530,6 +530,15 @@ impl Database {
         Ok(())
     }
 
+    /// The paths of the photos and videos on disk with the key `key`.
+    pub fn copies_of(&self, key: &str) -> Result<Vec<String>, DbError> {
+        let mut query = self
+            .connection
+            .prepare_cached("SELECT path FROM on_disk WHERE key = ?1 ORDER BY path")?;
+        let rows = query.query_map([key], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// Every destination of an import.
     pub fn destinations(&self) -> Result<Vec<String>, DbError> {
         let mut query = self

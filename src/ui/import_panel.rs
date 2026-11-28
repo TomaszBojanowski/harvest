@@ -740,6 +740,7 @@ mod tests {
 
     use super::*;
     use crate::dates::LocalTime;
+    use crate::on_disk::OnDisk;
     use crate::scan::{DateSource, Taken};
 
     fn file() -> MediaFile {
@@ -756,6 +757,7 @@ mod tests {
             camera: Some("DC-S5M2".to_owned()),
             duration: None,
             key: None,
+            on_disk: OnDisk::New,
         }
     }
 

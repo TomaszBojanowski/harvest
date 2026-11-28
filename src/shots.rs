@@ -8,6 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use crate::on_disk::OnDisk;
 use crate::scan::{Kind, MediaFile};
 
 #[derive(Clone, Debug)]
@@ -16,6 +17,16 @@ pub struct Shot {
     pub main: MediaFile,
     /// The RAW file of a pair.
     pub raw: Option<MediaFile>,
+}
+
+impl Shot {
+    /// Imported already: each file of it has its copy on disk (D46). A pair
+    /// with only its JPEG on disk is not.
+    pub fn imported(&self) -> bool {
+        std::iter::once(&self.main)
+            .chain(self.raw.as_ref())
+            .all(|file| matches!(file.on_disk, OnDisk::There(_)))
+    }
 }
 
 /// Its folder and its name without the extension, in lower case.
@@ -86,6 +97,7 @@ mod tests {
             camera: None,
             duration: None,
             key: None,
+            on_disk: OnDisk::New,
         }
     }
 
@@ -94,6 +106,28 @@ mod tests {
             .iter()
             .map(|s| (s.main.name.clone(), s.raw.as_ref().map(|r| r.name.clone())))
             .collect()
+    }
+
+    #[test]
+    fn a_shot_is_imported_when_each_of_its_files_is_on_disk() {
+        let on_disk = |path: &str, kind, on_disk| MediaFile {
+            on_disk,
+            ..file(path, kind)
+        };
+        let there = || OnDisk::There("/h/Obrazy/a".into());
+        let gone = || OnDisk::Gone("/h/Obrazy/a".into());
+        let files = [
+            on_disk("/c/P1.JPG", Kind::Photo, there()),
+            on_disk("/c/P1.RW2", Kind::Raw, there()),
+            on_disk("/c/P2.JPG", Kind::Photo, there()),
+            on_disk("/c/P2.RW2", Kind::Raw, OnDisk::New),
+            on_disk("/c/P3.JPG", Kind::Photo, there()),
+            on_disk("/c/P4.MP4", Kind::Video, gone()),
+            on_disk("/c/P5.MP4", Kind::Video, OnDisk::New),
+        ];
+        let imported: Vec<bool> = shots(&files).iter().map(Shot::imported).collect();
+        // A pair with only its JPEG on disk is not.
+        assert_eq!(imported, [true, false, true, false, false]);
     }
 
     #[test]

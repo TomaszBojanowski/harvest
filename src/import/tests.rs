@@ -18,7 +18,7 @@ use super::*;
 use crate::copy::{CHUNK, RealFs};
 use crate::dates::LocalTime;
 use crate::db::DiskFile;
-use crate::on_disk;
+use crate::on_disk::{self, OnDisk};
 use crate::scan::{DateSource, Taken};
 use crate::testutil::TestDir;
 
@@ -72,6 +72,7 @@ fn card(dir: &TestDir, files: &[(&str, usize)]) -> Card {
             size: *size as u64,
             mtime_ns: i128::from(mtime),
             key: on_disk::key(kind, *size as u64, Some(&time), Some("DC-S5M2"), None),
+            on_disk: OnDisk::New,
             taken: Some(Taken {
                 time,
                 source: DateSource::Exif,
@@ -655,6 +656,54 @@ fn every_copy_joins_the_photos_on_disk_with_its_key_and_sum() {
     let (again, outcome) = import(&RealFs, &mut db, &request, &stop);
     assert_eq!(outcome.duplicates, 4);
     assert_eq!(db.photos_on_disk().unwrap(), expected(&db, again));
+}
+
+/// A shot known among the photos on disk by its key counts only by what
+/// this import reads of it (D47).
+#[test]
+fn a_shot_known_on_disk_counts_only_by_what_this_import_reads() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    let mut card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let pattern = "{YYYY}/{date}/{name}{ext}";
+    let mut db = database(&dir);
+    let stop = AtomicBool::new(false);
+    import(
+        &RealFs,
+        &mut db,
+        &request(&card, &destination, pattern),
+        &stop,
+    );
+    on_disk::recognize(&db, &mut card.files).unwrap();
+    let known: Vec<bool> = card
+        .files
+        .iter()
+        .map(|f| matches!(f.on_disk, OnDisk::There(_)))
+        .collect();
+    // The video of this card has no time of its own.
+    assert_eq!(known, [true, true, true, false]);
+
+    let locked = card.files[2].path.clone();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let (id, outcome) = import(
+        &RealFs,
+        &mut db,
+        &request(&card, &destination, pattern),
+        &stop,
+    );
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!((outcome.verified, outcome.errors), (3, 1), "{outcome:?}");
+    let files = db.files(id).unwrap();
+    assert_eq!(
+        (files[2].state, files[2].sha1.as_deref(), files[2].duplicate),
+        (FileState::Error, None, false)
+    );
+    for (i, file) in files.iter().enumerate() {
+        if i != 2 {
+            assert!(file.duplicate && file.sha1.is_some(), "{file:?}");
+        }
+    }
 }
 
 #[test]
@@ -1631,6 +1680,7 @@ fn files_to_measure(root: &Path, limit: u64) -> Vec<MediaFile> {
             camera: None,
             duration: None,
             key: None,
+            on_disk: OnDisk::New,
         });
     }
     files

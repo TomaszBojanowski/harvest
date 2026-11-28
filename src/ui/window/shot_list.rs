@@ -88,18 +88,19 @@ impl ShotList {
         }
     }
 
-    /// The shots of a source, all selected; after a refresh, as they were
-    /// in `previous` (by their paths).
+    /// The shots of a source, selected unless imported already (D46);
+    /// after a refresh, as they were in `previous` (by their paths).
     pub fn new(shots: Vec<Shot>, previous: Option<&Self>) -> Self {
         let shots: Rc<[Shot]> = shots.into();
         let sessions: Rc<[Session]> = sessions::sessions(&shots).into();
+        let at_first = shots.iter().map(|s| (s.main.path.as_path(), !s.imported()));
         let selection = match previous {
             Some(old) => Selection::carried(
-                shots.iter().map(|s| s.main.path.as_path()),
+                at_first,
                 old.shots.iter().map(|s| s.main.path.as_path()),
                 &old.selection.borrow(),
             ),
-            None => Selection::all(shots.len()),
+            None => Selection::new(at_first.map(|(_, selected)| selected).collect()),
         };
         let selection = Rc::new(RefCell::new(selection));
         let focus: Rc<Cell<Option<usize>>> = Rc::default();
@@ -789,6 +790,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::on_disk::OnDisk;
 
     #[cfg(debug_assertions)]
     #[test]
@@ -815,6 +817,7 @@ mod tests {
             camera: None,
             duration: None,
             key: None,
+            on_disk: OnDisk::New,
         }
     }
 

@@ -149,6 +149,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+    use crate::on_disk::OnDisk;
     use crate::scan::{DateSource, Kind, MediaFile, Taken};
     use crate::shots;
 
@@ -166,6 +167,7 @@ mod tests {
             camera: None,
             duration: None,
             key: None,
+            on_disk: OnDisk::New,
         }
     }
 
