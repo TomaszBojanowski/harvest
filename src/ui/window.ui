@@ -37,8 +37,21 @@
         <attribute name="action">win.select-all</attribute>
       </item>
       <item>
+        <attribute name="label" translatable="yes">Select _Only New</attribute>
+        <attribute name="action">win.select-new</attribute>
+      </item>
+      <item>
         <attribute name="label" translatable="yes">Select _None</attribute>
         <attribute name="action">win.select-none</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- The menu of "Select All" in a wide window (D48). -->
+  <menu id="select_all_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Select _Only New</attribute>
+        <attribute name="action">win.select-new</attribute>
       </item>
     </section>
   </menu>
@@ -152,13 +165,15 @@
                                 <property name="halign">end</property>
                                 <property name="spacing">6</property>
                                 <child>
-                                  <object class="GtkButton">
+                                  <object class="AdwSplitButton">
                                     <property name="action-name">win.select-all</property>
-                                    <property name="child">
-                                      <object class="GtkLabel">
-                                        <property name="label" translatable="yes">Select All</property>
-                                      </object>
-                                    </property>
+                                    <property name="label" translatable="yes">Select All</property>
+                                    <property name="menu-model">select_all_menu</property>
+                                    <property name="direction">up</property>
+                                    <property name="dropdown-tooltip" translatable="yes">Selection Options</property>
+                                    <style>
+                                      <class name="raised"/>
+                                    </style>
                                   </object>
                                 </child>
                                 <child>
@@ -173,7 +188,7 @@
                                 </child>
                               </object>
                             </child>
-                            <!-- In a narrow window: one button with the same two actions. -->
+                            <!-- In a narrow window: one button with the same actions. -->
                             <child>
                               <object class="GtkMenuButton" id="selection_menu_button">
                                 <property name="visible">False</property>

@@ -146,6 +146,9 @@ mod imp {
             klass.install_action("win.select-none", None, |window, _, _| {
                 window.select_all(false);
             });
+            klass.install_action("win.select-new", None, |window, _, _| {
+                window.select_new();
+            });
             klass.install_action("win.import", None, |window, _, _| {
                 window.open_import();
             });

@@ -325,6 +325,21 @@ impl HarvestWindow {
         }
     }
 
+    /// “Select Only New”: the selection a scan leaves, the shots imported
+    /// already cleared (D48).
+    pub(super) fn select_new(&self) {
+        if let Some(list) = self.shown_list() {
+            self.drag_cancel();
+            {
+                let mut selection = list.selection_mut();
+                for (index, shot) in list.shots().iter().enumerate() {
+                    selection.set(index, !shot.imported());
+                }
+            }
+            self.show_selection();
+        }
+    }
+
     /// The check box of session `session`: all its shots, or none when all
     /// are selected.
     pub(super) fn toggle_session(&self, session: usize) {

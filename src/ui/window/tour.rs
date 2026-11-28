@@ -106,7 +106,9 @@ enum Target {
     /// “Select All” and “Select None” in the bar of a wide window.
     SelectAll,
     SelectNone,
-    /// The menu with the same two in the bar of a narrow window.
+    /// The menu of “Select All” with “Select Only New”.
+    SelectAllMenu,
+    /// The menu with the same three in the bar of a narrow window.
     SelectionMenu,
     /// The button of the bar that opens the import panel.
     Import,
@@ -484,7 +486,7 @@ impl Tour {
             self.check(
                 menu.icon_name().as_deref() == Some("edit-select-all-symbolic")
                     && matches!(name.as_deref(), Some("Selection" | "Zaznaczenie"))
-                    && actions == ["win.select-all", "win.select-none"],
+                    && actions == ["win.select-all", "win.select-new", "win.select-none"],
                 &format!(
                     "the menu of the bar: icon {:?}, tooltip {name:?}, actions {actions:?}",
                     menu.icon_name()
@@ -508,13 +510,21 @@ impl Tour {
             );
         }
         for target in [Target::SelectAll, Target::SelectNone] {
-            if let Some(shown) = button(target.clone()).and_downcast::<gtk::Button>() {
-                let label = shown.child().and_downcast::<gtk::Label>();
+            if let Some(shown) = button(target.clone()) {
+                let labels = find_all::<gtk::Label>(&shown);
                 self.check(
-                    label.is_some_and(|l| !l.wraps()),
+                    !labels.is_empty() && labels.iter().all(|l| !l.wraps()),
                     &format!("the label of {target:?} does not wrap"),
                 );
             }
+        }
+        // In a wide window “Select All” has the menu with “Select Only New”.
+        if let Some(split) = button(Target::SelectAll).and_downcast::<adw::SplitButton>() {
+            let actions = split.menu_model().map(|m| menu_actions(&m));
+            self.check(
+                actions.as_deref() == Some(&["win.select-new".to_owned()][..]),
+                &format!("the menu of \"Select All\" has \"Select Only New\": {actions:?}"),
+            );
         }
         // The items of the menu run the same actions as the wide buttons.
         let run = |target: Target, action: &str| match button(target) {
@@ -792,8 +802,18 @@ impl Tour {
             colored,
             "selected, a tile imported already has its colors and the mark",
         );
-        self.activate("win.select-none");
-        until(2_000, || tiles().iter().all(|t| t.gray)).await;
+        self.activate("win.select-new");
+        let only_new = until(2_000, || {
+            self.selected() == ".".repeat(SHOTS) && tiles().iter().all(|t| t.gray)
+        })
+        .await;
+        self.check(
+            only_new && Some(self.window.bar_label()) == self.window.expected_bar_label(),
+            &format!(
+                "\"Select Only New\" clears the shots imported already: {}",
+                self.selected()
+            ),
+        );
         let imported: String = self
             .window
             .shown_list()
@@ -1796,6 +1816,8 @@ impl Tour {
         if let Some(menu) = widget.parent().and_downcast::<gtk::MenuButton>() {
             return if menu.is_primary() {
                 Some(Target::MainMenu)
+            } else if menu.parent().is_some_and(|p| p.is::<adw::SplitButton>()) {
+                Some(Target::SelectAllMenu)
             } else {
                 menu.is_ancestor(&*imp.selection_bar)
                     .then_some(Target::SelectionMenu)
@@ -1851,6 +1873,7 @@ impl Tour {
                 targets.push(Target::SelectionMenu);
             } else {
                 targets.push(Target::SelectAll);
+                targets.push(Target::SelectAllMenu);
                 targets.push(Target::SelectNone);
             }
             targets.push(Target::Import);

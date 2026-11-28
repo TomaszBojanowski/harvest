@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-28 13:19+0100\n"
+"POT-Creation-Date: 2026-11-28 13:28+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -141,7 +141,7 @@ msgstr "Inne programy autora"
 msgid "Close"
 msgstr "Zamknij"
 
-#: src/ui/import-panel.ui:49 src/ui/window.ui:241
+#: src/ui/import-panel.ui:49 src/ui/window.ui:256
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
@@ -1241,71 +1241,79 @@ msgstr "_Usuń z listy"
 msgid "Select _All"
 msgstr "Zaznacz _wszystko"
 
-#: src/ui/window.ui:40
+#: src/ui/window.ui:40 src/ui/window.ui:53
+msgid "Select _Only New"
+msgstr "Zaznacz tylko _nowe"
+
+#: src/ui/window.ui:44
 msgid "Select _None"
 msgstr "_Odznacz wszystko"
 
-#: src/ui/window.ui:98
+#: src/ui/window.ui:111
 msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
-#: src/ui/window.ui:108
+#: src/ui/window.ui:121
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:159
+#: src/ui/window.ui:170
 msgid "Select All"
 msgstr "Zaznacz wszystko"
 
-#: src/ui/window.ui:169
+#: src/ui/window.ui:173
+msgid "Selection Options"
+msgstr "Opcje zaznaczania"
+
+#: src/ui/window.ui:184
 msgid "Select None"
 msgstr "Odznacz wszystko"
 
-#: src/ui/window.ui:183 src/ui/window.ui:192
+#: src/ui/window.ui:198 src/ui/window.ui:207
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:210
+#: src/ui/window.ui:225
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:223
+#: src/ui/window.ui:238
 msgid "Cards and Cameras"
 msgstr "Karty i aparaty"
 
-#: src/ui/window.ui:226
+#: src/ui/window.ui:241
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:235
+#: src/ui/window.ui:250
 msgid "Folders"
 msgstr "Katalogi"
 
-#: src/ui/window.ui:271
+#: src/ui/window.ui:286
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę z aparatu"
 
-#: src/ui/window.ui:272
+#: src/ui/window.ui:287
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:275
+#: src/ui/window.ui:290
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
-#: src/ui/window.ui:359
+#: src/ui/window.ui:374
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
-#: src/ui/window.ui:383
+#: src/ui/window.ui:398
 msgid "Rename"
 msgstr "Zmień nazwy"
 
-#: src/ui/window.ui:388
+#: src/ui/window.ui:403
 msgid "Rename Files"
 msgstr "Zmiana nazw plików"
 
-#: src/ui/window.ui:389
+#: src/ui/window.ui:404
 msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
@@ -1313,14 +1321,14 @@ msgstr ""
 "Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
-#: src/ui/window.ui:397
+#: src/ui/window.ui:412
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:402
+#: src/ui/window.ui:417
 msgid "No Imports Yet"
 msgstr "Brak importów"
 
-#: src/ui/window.ui:403
+#: src/ui/window.ui:418
 msgid "Imports and renamed files will appear here."
 msgstr "Tutaj pojawią się importy i pliki o zmienionych nazwach."

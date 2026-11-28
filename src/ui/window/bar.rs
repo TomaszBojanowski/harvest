@@ -2,8 +2,8 @@
 
 //! The bar at the bottom of the window (PLAN.md 5; docs/makiety/README.md,
 //! 01): how many files are selected, their size and the free space on the
-//! disk of the destination folder, with “Select All” and “Select None”
-//! (D30). It counts files, not shots (D29): a RAW+JPG pair is two. It shows
+//! disk of the destination folder, with “Select All”, whose menu has
+//! “Select Only New” (D48), and “Select None” (D30). It counts files, not shots (D29): a RAW+JPG pair is two. It shows
 //! on the Import view while the shots of a source are shown, and follows
 //! the selection as it changes.
 //!
