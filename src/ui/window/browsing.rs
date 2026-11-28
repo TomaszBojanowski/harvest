@@ -2,7 +2,7 @@
 
 //! The photos on disk looked through in the background while the window
 //! is open (D49), waiting during an import and while the system saves
-//! power.
+//! power; once they are, the sources scanned are recognized again (D46).
 
 use std::sync::Arc;
 
@@ -45,16 +45,46 @@ impl HarvestWindow {
             let pause = pause.clone();
             move |power| pause.set(Reason::PowerSaver, power.is_power_saver_enabled())
         });
-        on_disk::start(
+        let pictures = glib::user_special_dir(glib::UserDirectory::Pictures);
+        self.recognize_after(on_disk::start(
             db::default_path(),
-            glib::user_special_dir(glib::UserDirectory::Pictures),
+            pictures.into_iter().collect(),
             pause.clone(),
-        );
+        ));
         imp.browsing.replace(Some(Browsing {
             pause,
             power,
             power_changed: Some(power_changed),
         }));
+    }
+
+    /// Once the photos on disk are looked through, the sources scanned are
+    /// recognized again; then `over` tells it on.
+    fn recognize_after(&self, over: async_channel::Receiver<()>) -> async_channel::Receiver<()> {
+        let (done, told) = async_channel::bounded(1);
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            if over.recv().await.is_ok()
+                && let Some(window) = window.upgrade()
+            {
+                window.recognize_again();
+            }
+            let _ = done.send(()).await;
+        });
+        told
+    }
+
+    /// Looks through `folders` and the destinations of the imports again,
+    /// then recognizes the sources again; the channel tells when the pass
+    /// is over (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn look_through_again(
+        &self,
+        folders: Vec<std::path::PathBuf>,
+    ) -> async_channel::Receiver<()> {
+        let pause = Arc::new(Pause::default());
+        pause.set(Reason::Import, self.import_is_running());
+        self.recognize_after(on_disk::start(db::default_path(), folders, pause))
     }
 
     /// Looking through the photos on disk waits while an import runs.

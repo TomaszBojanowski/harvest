@@ -205,6 +205,7 @@ impl Tour {
             self.scrolling().await;
         } else if self.card.is_some() || self.folder.is_some() {
             self.files().await;
+            self.recognized_again().await;
             self.selection().await;
             self.import_panel().await;
             self.importing().await;
@@ -318,6 +319,104 @@ impl Tour {
             texts.iter().filter(|t| t.starts_with('~')).count() == 1,
             "one tile has the time of its file (~)",
         );
+    }
+
+    /// Photos of the source copied to the pictures folder are found when the
+    /// photos on disk are looked through again, and the shots recognized
+    /// again (D46): marked always; selected as at first while nothing in the
+    /// selection was changed, otherwise as they were. The copies go away
+    /// again, and with them the marks.
+    async fn recognized_again(&self) {
+        let Some(list) = self.window.shown_list() else {
+            self.check(false, "the shots are shown");
+            return;
+        };
+        let pictures = glib::home_dir().join("Pictures");
+        // Photos and videos with a key and no RAW file.
+        let alone: Vec<usize> = list
+            .shots()
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.main.key.is_some() && s.raw.is_none())
+            .map(|(i, _)| i)
+            .collect();
+        let [first, second, ..] = alone[..] else {
+            self.check(false, &format!("two shots with a key alone: {alone:?}"));
+            return;
+        };
+        let copy = |shot: usize| {
+            let file = &list.shots()[shot].main.path;
+            let copy = pictures.join(file.file_name().unwrap_or_default());
+            std::fs::copy(file, &copy).map(|_| copy)
+        };
+        let imported = || -> String {
+            self.window
+                .shown_list()
+                .map(|l| {
+                    l.shots()
+                        .iter()
+                        .map(|s| if s.imported() { 'i' } else { '.' })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let with = |marks: &[usize], mark: char, other: char| -> String {
+            (0..SHOTS)
+                .map(|i| if marks.contains(&i) { mark } else { other })
+                .collect()
+        };
+        let pass = || self.window.look_through_again(vec![pictures.clone()]);
+
+        let Ok(first_copy) = copy(first) else {
+            self.check(false, "a photo is copied to the pictures folder");
+            return;
+        };
+        let _ = pass().recv().await;
+        let found = until(5_000, || imported() == with(&[first], 'i', '.')).await;
+        self.check(
+            found && self.selected() == with(&[first], '.', 'x'),
+            &format!(
+                "found on disk, a shot is imported and cleared: {} {}",
+                imported(),
+                self.selected()
+            ),
+        );
+
+        // A change of the selection elsewhere: the second shot stays selected
+        // once it is found on disk.
+        let Some(other) = (0..SHOTS).find(|i| ![first, second].contains(i)) else {
+            return;
+        };
+        self.click_tile(other).await;
+        let changed = self.selected();
+        let Ok(second_copy) = copy(second) else {
+            self.check(false, "a second photo is copied to the pictures folder");
+            return;
+        };
+        let _ = pass().recv().await;
+        let found = until(5_000, || imported() == with(&[first, second], 'i', '.')).await;
+        self.check(
+            found && self.selected() == changed,
+            &format!(
+                "after a change of the selection a shot found on disk is only marked: {} {}",
+                imported(),
+                self.selected()
+            ),
+        );
+
+        let removed = std::fs::remove_file(&first_copy).and(std::fs::remove_file(&second_copy));
+        let _ = pass().recv().await;
+        let gone = until(5_000, || imported() == ".".repeat(SHOTS)).await;
+        self.check(
+            removed.is_ok() && gone && self.selected() == changed,
+            &format!(
+                "copies gone from the disk take the marks with them: {} {}",
+                imported(),
+                self.selected()
+            ),
+        );
+        self.activate("win.select-all");
+        pause(SETTLE).await;
     }
 
     /// The tiles on screen, in the order of their shots.

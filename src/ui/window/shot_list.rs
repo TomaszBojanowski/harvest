@@ -90,7 +90,6 @@ impl ShotList {
     /// after a refresh, as they were in `previous` (by their paths).
     pub fn new(shots: Vec<Shot>, previous: Option<&Self>) -> Self {
         let shots: Rc<[Shot]> = shots.into();
-        let sessions: Rc<[Session]> = sessions::sessions(&shots).into();
         let at_first = shots.iter().map(|s| (s.main.path.as_path(), !s.imported()));
         let selection = match previous {
             Some(old) => Selection::carried(
@@ -100,6 +99,26 @@ impl ShotList {
             ),
             None => Selection::new(at_first.map(|(_, selected)| selected).collect()),
         };
+        Self::with_selection(shots, selection)
+    }
+
+    /// The shots of `old` recognized again after the photos on disk were
+    /// looked through (D46): selected as at first unless the user changed
+    /// the selection of `old`.
+    pub fn again(shots: Vec<Shot>, old: &Self) -> Self {
+        let shots: Rc<[Shot]> = shots.into();
+        let selection = Selection::again(
+            shots.iter().map(|s| (s.main.path.as_path(), !s.imported())),
+            old.shots.iter().map(|s| s.main.path.as_path()),
+            &old.selection.borrow(),
+        );
+        let list = Self::with_selection(shots, selection);
+        list.focus.set(old.focus.get());
+        list
+    }
+
+    fn with_selection(shots: Rc<[Shot]>, selection: Selection) -> Self {
+        let sessions: Rc<[Session]> = sessions::sessions(&shots).into();
         let selection = Rc::new(RefCell::new(selection));
         let focus: Rc<Cell<Option<usize>>> = Rc::default();
         let sections = gio::ListStore::new::<gio::ListStore>();
@@ -430,6 +449,25 @@ impl HarvestWindow {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
             .map(|(y, _, path)| (y, path))
+    }
+
+    /// Puts `new`, the shots of `old` made again, into the list view in place
+    /// of `old`, when it shows: the shot at the top and the focus stay.
+    pub(super) fn show_again(&self, old: &ShotList, new: &Rc<ShotList>) {
+        let imp = self.imp();
+        if imp.shot_list.model().as_ref() != Some(old.model().upcast_ref()) {
+            return;
+        }
+        let top = self.top_shot(old);
+        let focused = self.focused_shot();
+        self.show_shots(new);
+        if let Some(shot) = top {
+            imp.at_start.set(false);
+            self.keep_at_top(new, shot);
+        }
+        if let Some(shot) = focused {
+            self.focus_shot(shot);
+        }
     }
 
     /// Scrolls the row of `shot` to the top of the list: into view first,

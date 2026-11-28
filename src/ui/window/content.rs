@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
-use gtk::glib;
+use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::clock::{clock_text, seconds_clock_text, tile_clock_text};
@@ -25,6 +25,7 @@ use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
 use crate::db::{self, FileRecord};
 use crate::import;
+use crate::on_disk;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Known, Shot};
 use crate::sources::{self, Source};
@@ -297,6 +298,86 @@ impl HarvestWindow {
             }
         }
         *list = Rc::new(marked);
+    }
+
+    /// The photos on disk have been looked through: the files of each source
+    /// scanned are recognized again, on another thread (D46). Not during an
+    /// import.
+    pub(super) fn recognize_again(&self) {
+        if self.import_is_running() {
+            return;
+        }
+        let (lists, files): (Vec<Rc<ShotList>>, Vec<Vec<MediaFile>>) = self
+            .imp()
+            .sources
+            .borrow()
+            .iter()
+            .filter_map(|e| match &e.scan {
+                Some(Scan::Done { contents, list }) => Some((list.clone(), contents.files.clone())),
+                _ => None,
+            })
+            .unzip();
+        if lists.is_empty() {
+            return;
+        }
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            let recognized = gio::spawn_blocking(move || {
+                let database = db::Database::open(&db::default_path())?;
+                files
+                    .into_iter()
+                    .map(|mut files| {
+                        on_disk::recognize(&database, &mut files)?;
+                        Ok(files)
+                    })
+                    .collect::<Result<Vec<_>, db::DbError>>()
+            })
+            .await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            match recognized {
+                Ok(Ok(files)) => window.recognized_again(&lists, files),
+                Ok(Err(e)) => glib::g_warning!("harvest", "cannot tell the shots imported: {e}"),
+                Err(_) => glib::g_warning!("harvest", "cannot tell the shots imported"),
+            }
+        });
+    }
+
+    /// Each list of `lists` still shown for its source gets the files
+    /// recognized again: their marks always, the selection at first only
+    /// while the user changed nothing in it (D46). An import started
+    /// meanwhile leaves them as they are.
+    fn recognized_again(&self, lists: &[Rc<ShotList>], files: Vec<Vec<MediaFile>>) {
+        if self.import_is_running() {
+            return;
+        }
+        let shown = self.shown_list();
+        for (old, files) in lists.iter().zip(files) {
+            let is_shown = shown.as_ref().is_some_and(|s| Rc::ptr_eq(s, old));
+            // A drag goes on with the selection as it is now.
+            if is_shown {
+                self.drag_end();
+            }
+            let new = {
+                let mut sources = self.imp().sources.borrow_mut();
+                let Some(Some(Scan::Done { contents, list })) = sources
+                    .iter_mut()
+                    .map(|e| &mut e.scan)
+                    .find(|scan| matches!(scan, Some(Scan::Done { list, .. }) if Rc::ptr_eq(list, old)))
+                else {
+                    continue;
+                };
+                contents.files = files;
+                let new = Rc::new(ShotList::again(shots::shots(&contents.files), old));
+                *list = new.clone();
+                new
+            };
+            if is_shown {
+                self.show_again(old, &new);
+            }
+        }
+        self.update_content();
     }
 
     /// Scrolls the list to `fraction` of its height (debug builds).

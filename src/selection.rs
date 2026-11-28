@@ -26,6 +26,9 @@ pub struct Selection {
     drag: Option<Drag>,
     /// The shot toggled last, where a range with Shift starts.
     anchor: Option<usize>,
+    /// Changed since the shots were shown, by a click, a key, a drag or a
+    /// button: recognizing the shots again leaves it as it is (D46).
+    changed: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -36,6 +39,8 @@ struct Drag {
     state: bool,
     /// The shots as they were before the drag.
     before: Vec<bool>,
+    /// Whether the selection was changed before the drag.
+    changed_before: bool,
     /// The shot the range reaches.
     end: usize,
 }
@@ -47,6 +52,7 @@ impl Selection {
             selected,
             drag: None,
             anchor: None,
+            changed: false,
         }
     }
 
@@ -65,11 +71,35 @@ impl Selection {
         old: &Self,
     ) -> Self {
         let before: HashMap<&Path, bool> = old_paths.zip(old.selected.iter().copied()).collect();
-        Self::new(
-            shots
-                .map(|(path, at_first)| before.get(path).copied().unwrap_or(at_first))
-                .collect(),
-        )
+        Self {
+            changed: old.changed,
+            ..Self::new(
+                shots
+                    .map(|(path, at_first)| before.get(path).copied().unwrap_or(at_first))
+                    .collect(),
+            )
+        }
+    }
+
+    /// The shots of `shots`, each a path and whether it is selected at
+    /// first, recognized again after the photos on disk were looked
+    /// through (D46): as they are at first while nothing was changed in
+    /// `old`, of `old_paths`; otherwise as they were.
+    pub fn again<'a>(
+        shots: impl Iterator<Item = (&'a Path, bool)>,
+        old_paths: impl Iterator<Item = &'a Path>,
+        old: &Self,
+    ) -> Self {
+        if old.changed {
+            Self::carried(shots, old_paths, old)
+        } else {
+            Self::new(shots.map(|(_, at_first)| at_first).collect())
+        }
+    }
+
+    /// Changed since the shots were shown.
+    pub fn changed(&self) -> bool {
+        self.changed
     }
 
     pub fn len(&self) -> usize {
@@ -90,6 +120,7 @@ impl Selection {
         if let Some(s) = self.selected.get_mut(shot) {
             *s = !*s;
             self.anchor = Some(shot);
+            self.changed = true;
         }
     }
 
@@ -105,17 +136,20 @@ impl Selection {
         };
         let state = self.selected[anchor];
         self.selected[anchor.min(shot)..=anchor.max(shot)].fill(state);
+        self.changed = true;
     }
 
     /// Gives `shot` the state `state`.
     pub fn set(&mut self, shot: usize, state: bool) {
         if let Some(s) = self.selected.get_mut(shot) {
             *s = state;
+            self.changed = true;
         }
     }
 
     pub fn set_all(&mut self, state: bool) {
         self.selected.fill(state);
+        self.changed = true;
     }
 
     /// The state of the shots of `range` together.
@@ -134,6 +168,7 @@ impl Selection {
         let state = self.state_of(range.clone()) != Mixed::All;
         let end = range.end.min(self.len());
         self.selected[range.start.min(end)..end].fill(state);
+        self.changed = true;
     }
 
     /// A press on `shot`: it toggles, and a drag may follow.
@@ -149,8 +184,10 @@ impl Selection {
             start: shot,
             state,
             before,
+            changed_before: self.changed,
             end: shot,
         });
+        self.changed = true;
     }
 
     /// The pointer is over `shot`: the range from the first shot to it
@@ -184,6 +221,7 @@ impl Selection {
     pub fn cancel_drag(&mut self) {
         if let Some(drag) = self.drag.take() {
             self.selected = drag.before;
+            self.changed = drag.changed_before;
         }
     }
 
@@ -331,5 +369,59 @@ mod tests {
             &old,
         );
         assert_eq!(shown(&s), ".xx.");
+    }
+
+    /// Recognized again (D46), shots the user changed nothing in get their
+    /// selection at first again: here “b” and “c” are imported already now.
+    #[test]
+    fn shots_recognized_again_are_as_at_first_while_nothing_was_changed() {
+        let paths: Vec<PathBuf> = ["a", "b", "c", "d"].iter().map(PathBuf::from).collect();
+        let at_first = [true, false, false, true];
+        let again = |old: &Selection| {
+            shown(&Selection::again(
+                paths.iter().map(PathBuf::as_path).zip(at_first),
+                paths.iter().map(PathBuf::as_path),
+                old,
+            ))
+        };
+        let untouched = Selection::new(vec![true; 4]);
+        assert!(!untouched.changed());
+        assert_eq!(again(&untouched), "x..x");
+        // A drag cancelled with Esc changed nothing.
+        let mut cancelled = Selection::new(vec![true; 4]);
+        cancelled.begin_drag(0);
+        cancelled.drag_to(2);
+        cancelled.cancel_drag();
+        assert_eq!(again(&cancelled), "x..x");
+    }
+
+    /// Once the user changed the selection, recognizing the shots again
+    /// leaves it as it is (D46), and it stays changed.
+    #[test]
+    fn shots_recognized_again_keep_a_selection_the_user_changed() {
+        let paths: Vec<PathBuf> = ["a", "b", "c", "d"].iter().map(PathBuf::from).collect();
+        let at_first = [true, false, false, true];
+        let changes: [fn(&mut Selection); 5] = [
+            |s| s.toggle(3),
+            |s| s.set_all(true),
+            |s| s.toggle_range(0..2),
+            |s| {
+                s.begin_drag(3);
+                s.end_drag();
+            },
+            |s| s.set(2, true),
+        ];
+        for change in changes {
+            let mut old = Selection::new(vec![true; 4]);
+            change(&mut old);
+            let expected = shown(&old);
+            let again = Selection::again(
+                paths.iter().map(PathBuf::as_path).zip(at_first),
+                paths.iter().map(PathBuf::as_path),
+                &old,
+            );
+            assert_eq!(shown(&again), expected);
+            assert!(again.changed());
+        }
     }
 }

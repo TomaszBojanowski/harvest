@@ -156,11 +156,16 @@ pub struct Tally {
     pub gone: usize,
 }
 
-/// Looks through the photos and videos in `pictures` and in every
+/// Looks through the photos and videos in `folders` and in every
 /// destination of an import on a thread of its own, and brings the table
 /// of the photos on disk in `database` up to date. `pause` makes it wait
-/// or stop.
-pub fn start(database: PathBuf, pictures: Option<PathBuf>, pause: Arc<Pause>) {
+/// or stop. The channel tells when it is over.
+pub fn start(
+    database: PathBuf,
+    folders: Vec<PathBuf>,
+    pause: Arc<Pause>,
+) -> async_channel::Receiver<()> {
+    let (over, receiver) = async_channel::bounded(1);
     let spawned = thread::Builder::new()
         .name("on-disk".into())
         .spawn(move || {
@@ -171,7 +176,7 @@ pub fn start(database: PathBuf, pictures: Option<PathBuf>, pause: Arc<Pause>) {
                     .into_iter()
                     .map(PathBuf::from)
                     .collect();
-                roots.extend(pictures);
+                roots.extend(folders);
                 look_through(&mut database, &outermost(roots), &pause, &|_| {})
             });
             match result {
@@ -192,10 +197,13 @@ pub fn start(database: PathBuf, pictures: Option<PathBuf>, pause: Arc<Pause>) {
                     glib::g_warning!("harvest", "cannot look through the photos on disk: {e}")
                 }
             }
+            // The window may be gone.
+            let _ = over.send_blocking(());
         });
     if let Err(e) = spawned {
         glib::g_warning!("harvest", "cannot look through the photos on disk: {e}");
     }
+    receiver
 }
 
 /// `roots` without those inside another one.
