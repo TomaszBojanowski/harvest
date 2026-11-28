@@ -33,6 +33,18 @@ pub fn open(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// Drops the file at `path` from the page cache: looking through the photos
+/// on disk reads the headers of many files once, and what is in use stays.
+#[allow(unsafe_code, reason = "posix_fadvise has no safe wrapper in std")]
+pub fn forget(path: &Path) {
+    if let Ok(file) = crate::source_file::open(path) {
+        // SAFETY: a valid descriptor; the advice changes no data.
+        unsafe {
+            libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
+        }
+    }
+}
+
 /// The metadata segments of the JPEG in `file` between `start` and `end`,
 /// as a JPEG of their own. `None` when there is no JPEG there, or no EXIF
 /// was found in it: Exiv2 then reads the whole file, in case its segments

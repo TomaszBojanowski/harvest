@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod bar;
+mod browsing;
 mod clock;
 mod content;
 #[cfg(debug_assertions)]
@@ -113,6 +114,8 @@ mod imp {
         /// A drag of the mouse across the tiles.
         pub dragging: RefCell<Option<selecting::Dragging>>,
         pub watcher: RefCell<Option<volumes::Watcher>>,
+        /// The photos on disk being looked through (D49).
+        pub browsing: RefCell<Option<browsing::Browsing>>,
     }
 
     #[glib::object_subclass]

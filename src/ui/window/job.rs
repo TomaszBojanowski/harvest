@@ -498,6 +498,7 @@ impl HarvestWindow {
 
     fn update_import_actions(&self) {
         let running = self.import_is_running();
+        self.pause_browsing_for_import(running);
         self.action_set_enabled("win.stop-import", running);
         let summary = !running && self.imp().job.borrow().is_some();
         self.action_set_enabled("win.close-summary", summary);

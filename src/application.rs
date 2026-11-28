@@ -36,6 +36,7 @@ pub fn run() -> glib::ExitCode {
         #[cfg(debug_assertions)]
         debug::prepare(&window);
         window.present();
+        window.look_through_photos_on_disk();
         #[cfg(debug_assertions)]
         debug::screenshot(app, &window);
     });

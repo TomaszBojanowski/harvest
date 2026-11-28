@@ -130,24 +130,12 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
         if stop.load(Ordering::Relaxed) {
             return;
         }
-        let header = (found.kind == Kind::Video)
-            .then(|| movie_header(&found.path))
-            .flatten();
-        let details = match found.kind {
-            Kind::Photo | Kind::Raw => metadata::photo_details(&found.path),
-            Kind::Video => metadata::PhotoDetails::default(),
-        };
-        let key = on_disk::key(
-            found.kind,
-            found.size,
-            details.time.as_ref(),
-            details.camera.as_deref(),
-            header.as_ref().and_then(|h| h.created),
-        );
-        let taken = time_of(&found, details.time, header.as_ref(), &zone);
+        let head = Head::read(&found.path, found.kind);
+        let key = head.key(found.kind, found.size);
+        let taken = time_of(&found, head.exif, head.movie.as_ref(), &zone);
         files.push(MediaFile {
-            camera: details.camera,
-            duration: header.and_then(|h| h.duration),
+            camera: head.camera,
+            duration: head.movie.and_then(|h| h.duration),
             name: display_name(&found.path, root),
             path: found.path,
             kind: found.kind,
@@ -181,6 +169,41 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
     })));
 }
 
+/// What a file says of itself in its header.
+pub struct Head {
+    /// EXIF `DateTimeOriginal` of a photo, with `SubSecTimeOriginal`.
+    pub exif: Option<LocalTime>,
+    pub camera: Option<String>,
+    pub movie: Option<mp4::MovieHeader>,
+}
+
+impl Head {
+    /// Reads only the header of the file at `path`, of `kind`.
+    pub fn read(path: &Path, kind: Kind) -> Self {
+        let movie = (kind == Kind::Video).then(|| movie_header(path)).flatten();
+        let details = match kind {
+            Kind::Photo | Kind::Raw => metadata::photo_details(path),
+            Kind::Video => metadata::PhotoDetails::default(),
+        };
+        Self {
+            exif: details.time,
+            camera: details.camera,
+            movie,
+        }
+    }
+
+    /// The key of the shot of a file of `kind` and `size` (D46).
+    pub fn key(&self, kind: Kind, size: u64) -> Option<String> {
+        on_disk::key(
+            kind,
+            size,
+            self.exif.as_ref(),
+            self.camera.as_deref(),
+            self.movie.as_ref().and_then(|h| h.created),
+        )
+    }
+}
+
 fn by_time(a: &MediaFile, b: &MediaFile) -> std::cmp::Ordering {
     match (&a.taken, &b.taken) {
         (Some(a), Some(b)) => a.time.cmp(&b.time),
@@ -206,25 +229,27 @@ pub fn kind_of(path: &Path) -> Option<Kind> {
     }
 }
 
+/// A photo or video found in a folder.
 #[derive(Debug)]
-struct Found {
-    path: PathBuf,
-    kind: Kind,
-    size: u64,
-    modified: Option<SystemTime>,
+pub struct Found {
+    pub path: PathBuf,
+    pub kind: Kind,
+    pub size: u64,
+    pub modified: Option<SystemTime>,
 }
 
 #[derive(Debug, Default)]
-struct Listing {
-    media: Vec<Found>,
-    others: Vec<PathBuf>,
-    unreadable: Vec<(PathBuf, String)>,
+pub struct Listing {
+    pub media: Vec<Found>,
+    pub others: Vec<PathBuf>,
+    /// Folders and files that cannot be read, with the reason.
+    pub unreadable: Vec<(PathBuf, String)>,
 }
 
 /// The files in `root` and the folders in it. Hidden files and folders
 /// (`.fseventsd`, `._P1000001.JPG` from macOS) are left out; links to
 /// files count as the files, links to folders are not followed.
-fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
+pub fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
     let mut listing = Listing::default();
     let entries = source_file::read_dir(root)?;
     let mut folders = vec![(root.to_path_buf(), 0, Some(entries))];
@@ -322,7 +347,7 @@ fn movie_header(path: &Path) -> Option<mp4::MovieHeader> {
     mp4::movie_header(&mut file).ok()?
 }
 
-fn nanos_since_epoch(time: SystemTime) -> i128 {
+pub fn nanos_since_epoch(time: SystemTime) -> i128 {
     match time.duration_since(UNIX_EPOCH) {
         Ok(d) => d.as_nanos() as i128,
         Err(e) => -(e.duration().as_nanos() as i128),

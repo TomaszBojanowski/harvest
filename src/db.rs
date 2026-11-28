@@ -10,6 +10,7 @@
 //! version of the program is left alone. Commits are synchronous: a state
 //! or a reserved number that was committed survives a power cut.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -269,7 +270,6 @@ pub struct Verified<'a> {
 }
 
 /// A photo or video on disk, with the key of its shot (D46).
-#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiskFile {
     pub path: String,
@@ -528,6 +528,79 @@ impl Database {
         )?;
         transaction.commit()?;
         Ok(())
+    }
+
+    /// Every destination of an import.
+    pub fn destinations(&self) -> Result<Vec<String>, DbError> {
+        let mut query = self
+            .connection
+            .prepare("SELECT DISTINCT destination FROM imports ORDER BY destination")?;
+        let rows = query.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The size and the time of modification of the photos and videos on
+    /// disk under the folder `root`, by path.
+    pub fn photos_under(&self, root: &str) -> Result<HashMap<String, (u64, Option<i64>)>, DbError> {
+        let from = format!("{}/", root.trim_end_matches('/'));
+        // Right after every path that starts with `from`: '0' follows '/'.
+        let to = format!("{}0", &from[..from.len() - 1]);
+        let mut query = self
+            .connection
+            .prepare("SELECT path, size, mtime_ns FROM on_disk WHERE path >= ?1 AND path < ?2")?;
+        let rows = query.query_map([from, to], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                (row.get::<_, i64>(1)?.cast_unsigned(), row.get(2)?),
+            ))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Writes down photos and videos on disk as their headers were read, in
+    /// one transaction. A sum known from an import stays while the file has
+    /// the size and the time of modification it had then.
+    pub fn put_on_disk(&mut self, files: &[DiskFile]) -> Result<(), DbError> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let transaction = self.connection.transaction()?;
+        {
+            let mut put = transaction.prepare(
+                "INSERT INTO on_disk (path, size, mtime_ns, key) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (path) DO UPDATE SET size = excluded.size,
+                    mtime_ns = excluded.mtime_ns, key = excluded.key,
+                    sha1 = CASE WHEN on_disk.size = excluded.size
+                        AND (on_disk.mtime_ns IS NULL OR on_disk.mtime_ns = excluded.mtime_ns)
+                        THEN on_disk.sha1 END",
+            )?;
+            for file in files {
+                put.execute(params![
+                    file.path,
+                    stored(file.size)?,
+                    file.mtime_ns,
+                    file.key
+                ])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Takes away the photos and videos gone from the disk, each unless
+    /// its time of modification changed meanwhile; says how many went.
+    pub fn remove_from_disk(&mut self, gone: &[(String, Option<i64>)]) -> Result<usize, DbError> {
+        let transaction = self.connection.transaction()?;
+        let mut removed = 0;
+        {
+            let mut remove =
+                transaction.prepare("DELETE FROM on_disk WHERE path = ?1 AND mtime_ns IS ?2")?;
+            for (path, mtime_ns) in gone {
+                removed += remove.execute(params![path, mtime_ns])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(removed)
     }
 
     /// The photos and videos on disk, by path.

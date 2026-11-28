@@ -7,12 +7,29 @@
 //!
 //! The key is a judgement, not a proof: a file known by its key never
 //! counts for the deletion gate, only the sums read in an import do (D47).
+//!
+//! The photos on disk are looked through at every start, on a thread of
+//! their own (D49): the pictures folder and every destination of an import.
+//! Only the header of a file is read, as on a card (`source_file`: without
+//! a change of its time of access), and nothing is written there; a file
+//! of the size and time of modification it had is not read again, so a
+//! pass cut short goes on where it stopped the next time.
 
+use std::collections::HashSet;
 use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread;
+use std::time::Instant;
+
+use gtk::glib;
 
 use crate::dates::LocalTime;
-use crate::scan::Kind;
+use crate::db::{Database, DbError, DiskFile};
+use crate::metadata;
+use crate::scan::{self, Head, Kind};
 
 /// When a file was modified, in nanoseconds since 1970, as the table of the
 /// photos on disk keeps it.
@@ -47,9 +64,574 @@ pub fn key(
     }
 }
 
+/// Why looking through the photos on disk waits (D49).
+#[derive(Clone, Copy, Debug)]
+pub enum Reason {
+    /// An import reads and writes the same disks.
+    Import,
+    /// The system saves power.
+    PowerSaver,
+}
+
+/// Tells the thread looking through the photos on disk to wait or to stop.
+#[derive(Debug, Default)]
+pub struct Pause {
+    stopped: AtomicBool,
+    /// Whether each [`Reason`] holds.
+    reasons: Mutex<[bool; 2]>,
+    changed: Condvar,
+}
+
+impl Pause {
+    pub fn set(&self, reason: Reason, holds: bool) {
+        let mut reasons = self.reasons.lock().unwrap_or_else(PoisonError::into_inner);
+        reasons[reason as usize] = holds;
+        self.changed.notify_all();
+    }
+
+    pub fn stop(&self) {
+        let _reasons = self.reasons.lock().unwrap_or_else(PoisonError::into_inner);
+        self.stopped.store(true, Ordering::Relaxed);
+        self.changed.notify_all();
+    }
+
+    /// Waits while a reason holds; `false` once stopped.
+    fn go_on(&self) -> bool {
+        let mut reasons = self.reasons.lock().unwrap_or_else(PoisonError::into_inner);
+        while !self.stopped.load(Ordering::Relaxed) && reasons.contains(&true) {
+            reasons = self
+                .changed
+                .wait(reasons)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        !self.stopped.load(Ordering::Relaxed)
+    }
+}
+
+/// What a pass over the photos on disk did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// Photos and videos found.
+    pub found: usize,
+    /// Of those, the new and changed ones, whose headers were read.
+    pub read: usize,
+    /// Those gone from the disk.
+    pub gone: usize,
+}
+
+/// Looks through the photos and videos in `pictures` and in every
+/// destination of an import on a thread of its own, and brings the table
+/// of the photos on disk in `database` up to date. `pause` makes it wait
+/// or stop.
+pub fn start(database: PathBuf, pictures: Option<PathBuf>, pause: Arc<Pause>) {
+    let spawned = thread::Builder::new()
+        .name("on-disk".into())
+        .spawn(move || {
+            let started = Instant::now();
+            let result = Database::open(&database).and_then(|mut database| {
+                let mut roots: Vec<PathBuf> = database
+                    .destinations()?
+                    .into_iter()
+                    .map(PathBuf::from)
+                    .collect();
+                roots.extend(pictures);
+                look_through(&mut database, &outermost(roots), &pause, &|_| {})
+            });
+            match result {
+                Ok(tally) => glib::g_debug!(
+                    "harvest",
+                    "looked through the photos on disk in {:.1} s: {} found, {} read, {} gone{}",
+                    started.elapsed().as_secs_f64(),
+                    tally.found,
+                    tally.read,
+                    tally.gone,
+                    if pause.stopped.load(Ordering::Relaxed) {
+                        ", stopped"
+                    } else {
+                        ""
+                    }
+                ),
+                Err(e) => {
+                    glib::g_warning!("harvest", "cannot look through the photos on disk: {e}")
+                }
+            }
+        });
+    if let Err(e) = spawned {
+        glib::g_warning!("harvest", "cannot look through the photos on disk: {e}");
+    }
+}
+
+/// `roots` without those inside another one.
+fn outermost(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
+    roots.sort();
+    let mut kept: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        if !kept.iter().any(|k| root.starts_with(k)) {
+            kept.push(root);
+        }
+    }
+    kept
+}
+
+/// Brings the photos on disk under `roots` up to date; `before_read` is
+/// told of each file whose header is read. A file gone from the disk is
+/// taken away only after a whole pass of its root, and not when it was in
+/// a folder that could not be read.
+fn look_through(
+    database: &mut Database,
+    roots: &[PathBuf],
+    pause: &Pause,
+    before_read: &dyn Fn(&Path),
+) -> Result<Tally, DbError> {
+    let mut tally = Tally::default();
+    for root in roots {
+        let Some(root_text) = root.to_str() else {
+            continue;
+        };
+        if !pause.go_on() {
+            break;
+        }
+        let known = database.photos_under(root_text)?;
+        let listing = match scan::list(root, &pause.stopped) {
+            Ok(listing) => listing,
+            Err(e) => {
+                glib::g_debug!("harvest", "cannot look through {}: {e}", root.display());
+                continue;
+            }
+        };
+        let mut seen = HashSet::new();
+        let mut batch: Vec<DiskFile> = Vec::new();
+        let mut folder: Option<PathBuf> = None;
+        for found in &listing.media {
+            // The database keeps paths as text.
+            let Some(path) = found.path.to_str() else {
+                continue;
+            };
+            tally.found += 1;
+            seen.insert(path);
+            let mtime_ns = found
+                .modified
+                .and_then(|time| i64::try_from(scan::nanos_since_epoch(time)).ok());
+            if mtime_ns.is_some() && known.get(path) == Some(&(found.size, mtime_ns)) {
+                continue;
+            }
+            // A folder at a time.
+            if found.path.parent() != folder.as_deref() {
+                database.put_on_disk(&batch)?;
+                batch.clear();
+                folder = found.path.parent().map(Path::to_owned);
+            }
+            if !pause.go_on() {
+                break;
+            }
+            before_read(&found.path);
+            let head = Head::read(&found.path, found.kind);
+            metadata::head::forget(&found.path);
+            batch.push(DiskFile {
+                path: path.to_owned(),
+                size: found.size,
+                mtime_ns,
+                key: head.key(found.kind, found.size),
+                sha1: None,
+            });
+            tally.read += 1;
+        }
+        database.put_on_disk(&batch)?;
+        if pause.stopped.load(Ordering::Relaxed) {
+            break;
+        }
+        let gone: Vec<(String, Option<i64>)> = known
+            .into_iter()
+            .filter(|(path, _)| {
+                !seen.contains(path.as_str())
+                    && !listing
+                        .unreadable
+                        .iter()
+                        .any(|(unreadable, _)| Path::new(path).starts_with(unreadable))
+            })
+            .map(|(path, (_, mtime_ns))| (path, mtime_ns))
+            .collect();
+        tally.gone += database.remove_from_disk(&gone)?;
+    }
+    Ok(tally)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::fs::{self, File, FileTimes};
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::time::{Duration, SystemTime};
+
     use super::*;
+    use crate::db::{NewFile, NewImport, Verified};
+    use crate::testutil::TestDir;
+
+    const CARD: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/karta/DCIM/100TEST"
+    );
+
+    /// The test card copied to `folder` of `dir`: three photos, a RAW and a
+    /// video, the last photo without EXIF.
+    fn photos(dir: &TestDir, folder: &str) -> PathBuf {
+        let to = dir.path().join(folder);
+        fs::create_dir_all(&to).unwrap();
+        for entry in fs::read_dir(CARD).unwrap() {
+            let entry = entry.unwrap();
+            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+        to
+    }
+
+    fn database(dir: &TestDir) -> Database {
+        Database::open(&dir.path().join("db/harvest.sqlite3")).unwrap()
+    }
+
+    fn pass(database: &mut Database, root: &Path) -> Tally {
+        look_through(database, &[root.to_owned()], &Pause::default(), &|_| {}).unwrap()
+    }
+
+    /// The photos on disk, by their paths under `root`.
+    fn keys(database: &Database, root: &Path) -> Vec<(String, Option<String>)> {
+        database
+            .photos_on_disk()
+            .unwrap()
+            .into_iter()
+            .map(|f| {
+                let path = Path::new(&f.path).strip_prefix(root).unwrap();
+                (path.display().to_string(), f.key)
+            })
+            .collect()
+    }
+
+    /// `folder` and every file and folder under it.
+    fn tree(folder: &Path) -> Vec<PathBuf> {
+        let mut found = vec![folder.to_owned()];
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                found.extend(tree(&path));
+            } else {
+                found.push(path);
+            }
+        }
+        found
+    }
+
+    /// An old time of access for each of `paths`: a read would make it new.
+    fn make_access_old(paths: &[PathBuf]) {
+        let now = SystemTime::now();
+        let old = FileTimes::new()
+            .set_accessed(now - Duration::from_secs(5 * 86_400))
+            .set_modified(now - Duration::from_secs(86_400));
+        for path in paths {
+            File::open(path).unwrap().set_times(old).unwrap();
+        }
+    }
+
+    /// Each of `paths`: the bytes of a file, the size, mode and three
+    /// times, read by the test itself without touching the time of access.
+    fn state(paths: &[PathBuf]) -> Vec<String> {
+        paths
+            .iter()
+            .map(|path| {
+                let m = fs::metadata(path).unwrap();
+                let mut bytes = Vec::new();
+                if m.is_file() {
+                    File::options()
+                        .read(true)
+                        .custom_flags(libc::O_NOATIME)
+                        .open(path)
+                        .unwrap()
+                        .read_to_end(&mut bytes)
+                        .unwrap();
+                }
+                format!(
+                    "{} {bytes:?} {} {:o} m{}.{} a{}.{} c{}.{}",
+                    path.display(),
+                    m.size(),
+                    m.mode(),
+                    m.mtime(),
+                    m.mtime_nsec(),
+                    m.atime(),
+                    m.atime_nsec(),
+                    m.ctime(),
+                    m.ctime_nsec()
+                )
+            })
+            .collect()
+    }
+
+    fn exiv2() -> bool {
+        match metadata::init() {
+            Ok(()) => true,
+            Err(e) => {
+                crate::test_env::skip("the photos on disk", &e.to_string());
+                false
+            }
+        }
+    }
+
+    #[test]
+    fn looking_through_leaves_every_file_and_folder_as_it_was() {
+        if !exiv2() {
+            return;
+        }
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        photos(&dir, "Obrazy/2026/10");
+        dir.write("Obrazy/notes.txt", b"x");
+        dir.write("Obrazy/.thumbnails/P1.JPG", b"x");
+        let paths = tree(&root);
+        make_access_old(&paths);
+        let before = state(&paths);
+        let mut database = database(&dir);
+        let tally = pass(&mut database, &root);
+        assert_eq!(state(&paths), before);
+        assert_eq!(
+            tally,
+            Tally {
+                found: 5,
+                read: 5,
+                gone: 0
+            }
+        );
+        let keys = keys(&database, &root);
+        let kinds: Vec<(&str, Option<&str>)> = keys
+            .iter()
+            .map(|(path, key)| {
+                (
+                    path.as_str(),
+                    key.as_deref().and_then(|k| k.split(' ').next()),
+                )
+            })
+            .collect();
+        // The last photo has only the time of the file.
+        assert_eq!(
+            kinds,
+            [
+                ("2026/10/P1000001.JPG", Some("photo")),
+                ("2026/10/P1000002.JPG", Some("photo")),
+                ("2026/10/P1000002.RW2", Some("raw")),
+                ("2026/10/P1000003.MP4", Some("video")),
+                ("2026/10/P1000004.JPG", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pass_cut_short_goes_on_where_it_stopped() {
+        if !exiv2() {
+            return;
+        }
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        photos(&dir, "Obrazy/a");
+        photos(&dir, "Obrazy/b");
+        let mut database = database(&dir);
+        let pause = Pause::default();
+        let read = Cell::new(0);
+        let tally = look_through(&mut database, std::slice::from_ref(&root), &pause, &|_| {
+            read.set(read.get() + 1);
+            if read.get() == 7 {
+                pause.stop();
+            }
+        })
+        .unwrap();
+        assert_eq!(tally.read, 7);
+        assert_eq!(database.photos_on_disk().unwrap().len(), 7);
+        assert_eq!(
+            pass(&mut database, &root),
+            Tally {
+                found: 10,
+                read: 3,
+                gone: 0
+            }
+        );
+        assert_eq!(database.photos_on_disk().unwrap().len(), 10);
+    }
+
+    #[test]
+    fn a_changed_file_is_read_again_and_one_gone_is_taken_away() {
+        if !exiv2() {
+            return;
+        }
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let a = photos(&dir, "Obrazy/a");
+        let mut database = database(&dir);
+        pass(&mut database, &root);
+        let first = keys(&database, &root);
+        assert_eq!(
+            pass(&mut database, &root),
+            Tally {
+                found: 5,
+                read: 0,
+                gone: 0
+            }
+        );
+
+        let mut changed = fs::read(a.join("P1000001.JPG")).unwrap();
+        changed.push(0);
+        fs::write(a.join("P1000001.JPG"), &changed).unwrap();
+        fs::remove_file(a.join("P1000004.JPG")).unwrap();
+        fs::create_dir(root.join("b")).unwrap();
+        fs::rename(a.join("P1000003.MP4"), root.join("b/P1000003.MP4")).unwrap();
+        assert_eq!(
+            pass(&mut database, &root),
+            Tally {
+                found: 4,
+                read: 2,
+                gone: 2
+            }
+        );
+        let size = changed.len();
+        let photo = first[0].1.as_deref().unwrap();
+        let (_, rest) = photo.split_once(' ').unwrap();
+        let (_, time) = rest.split_once(' ').unwrap();
+        assert_eq!(
+            keys(&database, &root),
+            [
+                (
+                    "a/P1000001.JPG".to_owned(),
+                    Some(format!("photo {size} {time}"))
+                ),
+                first[1].clone(),
+                first[2].clone(),
+                ("b/P1000003.MP4".to_owned(), first[3].1.clone()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sum_from_an_import_stays_while_the_file_does() {
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let copy = dir.write("Obrazy/P1.JPG", &[7; 1000]);
+        let mut database = database(&dir);
+        let import = NewImport {
+            started_at: 1,
+            source_kind: "card",
+            source_label: "LUMIX".to_owned(),
+            source_uuid: None,
+            source_path: "/m/LUMIX".to_owned(),
+            destination: root.display().to_string(),
+            pattern: "{name}{ext}".to_owned(),
+            template: None,
+        };
+        let id = database
+            .plan_import(&import, 0, |_| {
+                vec![NewFile {
+                    shot: 0,
+                    source_path: "P1.JPG".to_owned(),
+                    size: 1000,
+                    mtime_ns: 0,
+                    taken: None,
+                    camera: None,
+                    key: None,
+                    target_path: "P1.JPG".to_owned(),
+                    session: None,
+                }]
+            })
+            .unwrap();
+        let file = database.files(id).unwrap()[0].id;
+        let noted = |database: &Database| {
+            database
+                .mark_verified(
+                    file,
+                    &Verified {
+                        target_path: "P1.JPG",
+                        copy: &copy,
+                        mtime_ns: mtime_ns(&fs::metadata(&copy).unwrap()),
+                        sha1: "aa",
+                        duplicate: false,
+                        warning: None,
+                    },
+                )
+                .unwrap();
+        };
+        noted(&database);
+        let sum = |database: &Database| database.photos_on_disk().unwrap()[0].sha1.clone();
+        pass(&mut database, &root);
+        assert_eq!(sum(&database).as_deref(), Some("aa"));
+
+        // The same size, another time of modification.
+        File::options()
+            .write(true)
+            .open(&copy)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(60))
+            .unwrap();
+        assert_eq!(pass(&mut database, &root).read, 1);
+        assert_eq!(sum(&database), None);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_keeps_its_photos() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        dir.write("Obrazy/a/P1.JPG", b"x");
+        dir.write("Obrazy/b/P2.JPG", b"y");
+        let mut database = database(&dir);
+        pass(&mut database, &root);
+        let locked = root.join("b");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let tally = pass(&mut database, &root);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        // Root reads anything.
+        assert_eq!(tally.gone, 0);
+        assert_eq!(database.photos_on_disk().unwrap().len(), 2);
+
+        // A folder gone, as a disk not mounted, takes nothing away.
+        fs::rename(&root, dir.path().join("elsewhere")).unwrap();
+        assert_eq!(pass(&mut database, &root), Tally::default());
+        assert_eq!(database.photos_on_disk().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_folder_inside_another_is_looked_through_once() {
+        let roots = [
+            "/h/Obrazy/Hel",
+            "/h/Obrazy",
+            "/mnt/nas",
+            "/h/Obrazy2",
+            "/h/Obrazy",
+        ];
+        assert_eq!(
+            outermost(roots.iter().map(PathBuf::from).collect()),
+            ["/h/Obrazy", "/h/Obrazy2", "/mnt/nas"].map(PathBuf::from)
+        );
+    }
+
+    #[test]
+    fn a_pause_holds_the_pass_until_it_is_lifted_or_stopped() {
+        let pause = Arc::new(Pause::default());
+        let wait = || {
+            let pause = pause.clone();
+            thread::spawn(move || pause.go_on())
+        };
+        let a_while = || thread::sleep(Duration::from_millis(50));
+        pause.set(Reason::Import, true);
+        let waiting = wait();
+        a_while();
+        assert!(!waiting.is_finished());
+        pause.set(Reason::PowerSaver, true);
+        pause.set(Reason::Import, false);
+        a_while();
+        assert!(!waiting.is_finished());
+        pause.set(Reason::PowerSaver, false);
+        assert!(waiting.join().unwrap());
+
+        pause.set(Reason::Import, true);
+        let waiting = wait();
+        a_while();
+        pause.stop();
+        assert!(!waiting.join().unwrap());
+        assert!(!pause.go_on());
+    }
 
     #[test]
     fn a_key_has_the_kind_the_size_and_the_own_time_of_a_file() {
