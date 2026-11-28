@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -94,6 +95,9 @@ const SPEED_IMPORTS: i64 = 5;
 
 /// How long a writer waits for another one.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Held while a connection is set up and the schema brought up to date.
+static OPENING: Mutex<()> = Mutex::new(());
 
 #[derive(Debug)]
 pub enum DbError {
@@ -302,6 +306,10 @@ impl Database {
         }
         let mut connection = Connection::open(path)?;
         connection.busy_timeout(BUSY_TIMEOUT)?;
+        // At the first start the window, a scan and looking through the
+        // photos on disk open the new database at once: one at a time it
+        // turns to WAL and gets its schema once.
+        let _one = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
         // WAL lets the window read while an import writes.
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "FULL")?;
@@ -840,6 +848,34 @@ mod tests {
         connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap()
+    }
+
+    /// At the first start several threads open the new database at once:
+    /// each of them opens it, and its schema is made once.
+    #[test]
+    fn a_new_database_opened_by_several_threads_at_once_is_made_once() {
+        let dir = TestDir::new();
+        for round in 0..20 {
+            let path = dir.path().join(format!("{round}/harvest.sqlite3"));
+            let start = std::sync::Barrier::new(4);
+            let opened: Vec<Result<(), String>> = std::thread::scope(|scope| {
+                let threads: Vec<_> = (0..4)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            start.wait();
+                            Database::open(&path).map(drop).map_err(|e| e.to_string())
+                        })
+                    })
+                    .collect();
+                threads.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            assert!(
+                opened.iter().all(Result::is_ok),
+                "round {round}: {opened:?}"
+            );
+            let connection = Connection::open(&path).unwrap();
+            assert_eq!(user_version(&connection), MIGRATIONS.len() as i64);
+        }
     }
 
     fn tables(connection: &Connection) -> Vec<String> {
