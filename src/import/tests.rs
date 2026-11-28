@@ -17,6 +17,7 @@ use sha1::{Digest, Sha1};
 use super::*;
 use crate::copy::{CHUNK, RealFs};
 use crate::dates::LocalTime;
+use crate::on_disk;
 use crate::scan::{DateSource, Taken};
 use crate::testutil::TestDir;
 
@@ -62,14 +63,16 @@ fn card(dir: &TestDir, files: &[(&str, usize)]) -> Card {
         } else {
             Kind::Photo
         };
+        let time = LocalTime::from_exif("2026:10:25 09:05:12", None).unwrap();
         listed.push(MediaFile {
             path,
             name: format!("100/{name}"),
             kind,
             size: *size as u64,
             mtime_ns: i128::from(mtime),
+            key: on_disk::key(kind, *size as u64, Some(&time), Some("DC-S5M2"), None),
             taken: Some(Taken {
-                time: LocalTime::from_exif("2026:10:25 09:05:12", None).unwrap(),
+                time,
                 source: DateSource::Exif,
             }),
             camera: Some("DC-S5M2".to_owned()),
@@ -1579,6 +1582,7 @@ fn files_to_measure(root: &Path, limit: u64) -> Vec<MediaFile> {
             taken: None,
             camera: None,
             duration: None,
+            key: None,
         });
     }
     files

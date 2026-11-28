@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use gtk::glib;
 
 use crate::dates::LocalTime;
-use crate::{metadata, mp4, source_file};
+use crate::{metadata, mp4, on_disk, source_file};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -62,6 +62,8 @@ pub struct MediaFile {
     pub camera: Option<String>,
     /// Of a video, in seconds.
     pub duration: Option<f64>,
+    /// The key of its shot (D46).
+    pub key: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -135,6 +137,13 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
             Kind::Photo | Kind::Raw => metadata::photo_details(&found.path),
             Kind::Video => metadata::PhotoDetails::default(),
         };
+        let key = on_disk::key(
+            found.kind,
+            found.size,
+            details.time.as_ref(),
+            details.camera.as_deref(),
+            header.as_ref().and_then(|h| h.created),
+        );
         let taken = time_of(&found, details.time, header.as_ref(), &zone);
         files.push(MediaFile {
             camera: details.camera,
@@ -145,6 +154,7 @@ fn run(root: &Path, stop: &AtomicBool, tx: &async_channel::Sender<Event>) {
             size: found.size,
             mtime_ns: found.modified.map_or(0, nanos_since_epoch),
             taken,
+            key,
         });
         if reported.elapsed() >= PROGRESS_EVERY {
             reported = Instant::now();
@@ -431,6 +441,19 @@ mod tests {
         assert_eq!(
             contents.files[3].taken.as_ref().map(|t| t.source),
             Some(DateSource::Modified)
+        );
+        // The time of the file itself gives no key.
+        let keys: Vec<_> = contents.files.iter().map(|f| f.key.as_deref()).collect();
+        let size = exif("2026:10:07 20:03:04", Some("832")).len();
+        let later = exif("2026:10:07 20:03:05", Some("1")).len();
+        assert_eq!(
+            keys,
+            [
+                Some(format!("photo {size} 2026-10-07 20:03:04.832 ").as_str()),
+                Some(format!("raw {size} 2026-10-07 20:03:04.832 ").as_str()),
+                Some(format!("photo {later} 2026-10-07 20:03:05.1 ").as_str()),
+                None
+            ]
         );
         assert_eq!(contents.others, [dir.0.join("103_PANA/notes.txt")]);
         assert!(contents.unreadable.is_empty());

@@ -755,6 +755,7 @@ mod tests {
             }),
             camera: Some("DC-S5M2".to_owned()),
             duration: None,
+            key: None,
         }
     }
 

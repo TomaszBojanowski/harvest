@@ -814,6 +814,7 @@ mod tests {
             }),
             camera: None,
             duration: None,
+            key: None,
         }
     }
 

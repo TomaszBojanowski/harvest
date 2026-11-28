@@ -148,6 +148,7 @@ mod tests {
             taken: None,
             camera: None,
             duration: None,
+            key: None,
         }
     }
 

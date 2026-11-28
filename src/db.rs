@@ -2,7 +2,8 @@
 
 //! The database of imports (PLAN.md 4.7, D34): what each import was to do
 //! and how far each of its files got, so that an import can be resumed and
-//! the log can be shown, and the continuous counter (D35).
+//! the log can be shown; the continuous counter (D35); and the photos and
+//! videos on disk with the keys of their shots (D46).
 //!
 //! The schema grows through [`MIGRATIONS`]: `PRAGMA user_version` says how
 //! many have run, each runs in a transaction, and a database from a newer
@@ -18,7 +19,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 5] = [
+const MIGRATIONS: [&str; 6] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -64,6 +65,24 @@ const MIGRATIONS: [&str; 5] = [
     "ALTER TABLE files ADD COLUMN source_changed INTEGER NOT NULL DEFAULT 0;",
     "ALTER TABLE files ADD COLUMN session TEXT;
     ALTER TABLE imports ADD COLUMN template TEXT;",
+    // A file with no time of modification has its header still to be read;
+    // the copies of earlier imports get theirs so.
+    "ALTER TABLE files ADD COLUMN key TEXT;
+    CREATE TABLE on_disk (
+        path TEXT PRIMARY KEY,
+        size INTEGER NOT NULL,
+        mtime_ns INTEGER,
+        key TEXT,
+        sha1 TEXT
+    ) WITHOUT ROWID;
+    CREATE INDEX on_disk_by_key ON on_disk (key);
+    INSERT OR REPLACE INTO on_disk (path, size, sha1)
+        SELECT rtrim(imports.destination, '/') || '/' || files.target_path,
+            files.size, files.sha1
+        FROM files JOIN imports ON imports.id = files.import_id
+        WHERE files.state IN ('verified', 'uploaded', 'deleted_from_card')
+        ORDER BY files.id;
+    DROP INDEX files_by_shot;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -206,6 +225,8 @@ pub struct NewFile {
     pub mtime_ns: i64,
     pub taken: Option<String>,
     pub camera: Option<String>,
+    /// The key of its shot (D46).
+    pub key: Option<String>,
     /// Relative to the destination.
     pub target_path: String,
     /// The name of its session, if it has one.
@@ -310,8 +331,8 @@ impl Database {
         {
             let mut insert = transaction.prepare(
                 "INSERT INTO files (import_id, position, shot, source_path, size, mtime_ns,
-                    taken, camera, target_path, session, state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending')",
+                    taken, camera, key, target_path, session, state)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'pending')",
             )?;
             for (position, file) in files(first.cast_unsigned()).iter().enumerate() {
                 insert.execute(params![
@@ -323,6 +344,7 @@ impl Database {
                     file.mtime_ns,
                     file.taken,
                     file.camera,
+                    file.key,
                     file.target_path,
                     file.session,
                 ])?;
@@ -707,6 +729,7 @@ mod tests {
             mtime_ns: 1_790_000_000_000_000_001,
             taken: Some("2026-10-25 09:05:12".to_owned()),
             camera: Some("DC-S5M2".to_owned()),
+            key: Some(format!("photo 1000 2026-10-25 09:05:12 DC-S5M2 {name}")),
             target_path: format!("2026/{name}"),
             session: None,
         }
@@ -718,7 +741,10 @@ mod tests {
         let database = Database::open(&dir.path().join("a/b/harvest.sqlite3")).unwrap();
         let connection = &database.connection;
         assert_eq!(user_version(connection), MIGRATIONS.len() as i64);
-        assert_eq!(tables(connection), ["counter", "files", "imports"]);
+        assert_eq!(
+            tables(connection),
+            ["counter", "files", "imports", "on_disk"]
+        );
         assert_eq!(database.next_number().unwrap(), 1);
         let mode: String = connection
             .pragma_query_value(None, "journal_mode", |row| row.get(0))
@@ -759,6 +785,81 @@ mod tests {
         drop(database);
         let database = Database::open(&path).unwrap();
         assert_eq!(database.next_number().unwrap(), 1);
+    }
+
+    /// The table of the photos on disk, a line a row, by path.
+    fn photos_on_disk(connection: &Connection) -> Vec<String> {
+        let mut query = connection
+            .prepare("SELECT path, size, mtime_ns, key, sha1 FROM on_disk ORDER BY path")
+            .unwrap();
+        let rows = query
+            .query_map([], |row| {
+                Ok(format!(
+                    "{} {} {:?} {:?} {:?}",
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?
+                ))
+            })
+            .unwrap();
+        rows.map(Result::unwrap).collect()
+    }
+
+    #[test]
+    fn a_database_of_version_5_moves_its_copies_to_the_photos_on_disk() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        {
+            let mut connection = Connection::open(&path).unwrap();
+            migrate(&mut connection, &MIGRATIONS[..5]).unwrap();
+            connection
+                .execute_batch(
+                    "INSERT INTO imports (id, started_at, source_kind, source_label,
+                        source_path, destination, pattern, state)
+                     VALUES (1, 1, 'card', 'LUMIX', '/m/LUMIX', '/home/u/Obrazy/', 'p', 'finished'),
+                        (2, 2, 'card', 'LUMIX', '/m/LUMIX', '/home/u/Obrazy', 'p', 'finished');
+                     INSERT INTO files (import_id, position, shot, source_path, size, mtime_ns,
+                        taken, camera, target_path, sha1, state, duplicate)
+                     VALUES (1, 0, 0, 'a.JPG', 10, 5, '2026-10-25 09:05:12', 'DC-S5M2',
+                            '2026/a.JPG', 'aa', 'verified', 0),
+                        (1, 1, 1, 'b.JPG', 20, 5, NULL, NULL, '2026/b.JPG', 'bb',
+                            'deleted_from_card', 0),
+                        (1, 2, 2, 'c.JPG', 30, 5, NULL, NULL, '2026/c.JPG', NULL, 'error', 0),
+                        (1, 3, 3, 'd.JPG', 40, 5, NULL, NULL, '2026/d.JPG', 'dd', 'copied', 0),
+                        (2, 0, 0, 'a.JPG', 11, 5, NULL, NULL, '2026/a.JPG', 'a2', 'verified', 1),
+                        (2, 1, 1, 'e.MP4', 50, 5, NULL, NULL, '2026/e.MP4', 'ee', 'uploaded', 0);",
+                )
+                .unwrap();
+        }
+        let database = Database::open(&path).unwrap();
+        // The latest import of a path wins; the header of each is still to
+        // be read.
+        assert_eq!(
+            photos_on_disk(&database.connection),
+            [
+                "/home/u/Obrazy/2026/a.JPG 11 None None Some(\"a2\")",
+                "/home/u/Obrazy/2026/b.JPG 20 None None Some(\"bb\")",
+                "/home/u/Obrazy/2026/e.MP4 50 None None Some(\"ee\")",
+            ]
+        );
+        let mut query = database
+            .connection
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'index'
+                 AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            )
+            .unwrap();
+        let indexes: Vec<String> = query
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            indexes,
+            ["files_by_sha1", "files_of_import", "on_disk_by_key"]
+        );
     }
 
     #[test]

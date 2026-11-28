@@ -337,6 +337,7 @@ pub fn plan(
                         as i64,
                     taken: file.taken.as_ref().map(|t| t.time.iso()),
                     camera: file.camera.clone(),
+                    key: file.key.clone(),
                     target_path: target.to_string_lossy().into_owned(),
                     session: Some(request_shot.session.clone()).filter(|s| !s.is_empty()),
                 });
