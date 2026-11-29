@@ -2586,6 +2586,8 @@ impl Tour {
             let set = settings.set_string("destination-folder", &destination.to_string_lossy());
             self.check(set.is_ok(), "the destination of the import is set");
             slow::DELAY_MS.store(random.below(6), Ordering::Relaxed);
+            // The import before cleared the shots.
+            self.activate("win.select-all");
             self.activate("win.start-import");
             let started = until(10_000, || self.window.import_is_running()).await;
             self.check(started, &format!("import {n} starts"));
