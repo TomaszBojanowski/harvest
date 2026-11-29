@@ -1498,7 +1498,7 @@ impl Tour {
             ),
         );
         slow::DELAY_MS.store(0, Ordering::Relaxed);
-        until(15_000, || self.page() == "summary").await;
+        until(15_000, || !self.window.import_is_running()).await;
         let states = self.import_states();
         self.check(
             states.starts_with(&[Interrupted, Finished]),

@@ -334,10 +334,10 @@ fi
 load=$(cut -d ' ' -f 1-3 /proc/loadavg)
 
 # The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
-# the shadow of the window adds 10 px. Three lanes of runs that take about
+# the shadow of the window adds 10 px. Four lanes of runs that take about
 # as long: the large card at 360 px and the runs without a source; the
 # large card at 1200 px and the test card at 360 px; the test card at
-# 1200 px and in Polish.
+# 1200 px; the test card at 360 px in Polish.
 polish=
 if locale -a | grep -qx 'pl_PL.utf8'; then
     polish=1
@@ -349,9 +349,10 @@ lane "large en C.UTF-8 370x650" "none en C.UTF-8 1210x800" \
     ${polish:+"none pl pl_PL.UTF-8 370x650"} > "$work/lane-1.out" 2>&1 &
 lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" > "$work/lane-2.out" 2>&1 &
 lane "card en C.UTF-8 1210x800" ${polish:+"card pl pl_PL.UTF-8 1210x800"} \
-    ${polish:+"card pl pl_PL.UTF-8 370x650"} > "$work/lane-3.out" 2>&1 &
+    > "$work/lane-3.out" 2>&1 &
+lane ${polish:+"card pl pl_PL.UTF-8 370x650"} > "$work/lane-4.out" 2>&1 &
 wait
-cat "$work/lane-1.out" "$work/lane-2.out" "$work/lane-3.out"
+cat "$work/lane-1.out" "$work/lane-2.out" "$work/lane-3.out" "$work/lane-4.out"
 # The milliseconds of each run, with the load of the system at the start
 # of the tour, for build-aux/check.sh: a busy computer makes it slower.
 times=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/pomiary/tour.tsv
