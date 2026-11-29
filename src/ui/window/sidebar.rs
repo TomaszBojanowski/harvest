@@ -298,7 +298,30 @@ impl HarvestWindow {
         entry.source.name = mount.name().to_string();
         entry.item.set_title(Some(&entry.source.name));
         drop(list);
+        self.refresh_journal();
         self.update_content();
+    }
+
+    /// Shows the source of the import of the window, on the Import view.
+    pub(super) fn show_job_source(&self) {
+        let Some((path, card)) = self.job_source() else {
+            return;
+        };
+        let listed = self
+            .imp()
+            .sources
+            .borrow()
+            .iter()
+            .find(|e| e.source.path == path)
+            .map(|e| e.item.clone());
+        let item = match listed {
+            Some(item) => item,
+            // Not remembered: the user did not choose it.
+            None if !card => self.add_source(Source::folder(path)),
+            None => return,
+        };
+        self.imp().view_stack.set_visible_child_name("import");
+        self.show_item(Some(&item));
     }
 
     /// Selects `item` and shows its source; `None` shows the empty state.
@@ -307,6 +330,8 @@ impl HarvestWindow {
         imp.current.replace(item.cloned());
         imp.sidebar
             .set_selected(item.map_or(gtk::INVALID_LIST_POSITION, |i| i.index()));
+        // The Log offers to go on where the source is there (D51).
+        self.refresh_journal();
         self.update_content();
     }
 

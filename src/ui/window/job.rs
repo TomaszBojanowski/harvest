@@ -51,6 +51,17 @@ pub struct Job {
     ended: String,
     /// The window closes when it has stopped (D38).
     close_after: bool,
+    /// Gone on with from the Log: its source is shown once it runs.
+    from_log: bool,
+}
+
+/// What the user asked for before an import is compared with its source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Asked {
+    /// Nothing: the program offers to finish it.
+    No,
+    ToFinish,
+    ToTryAgain,
 }
 
 /// How an import of the window reads and writes: as the system does, told
@@ -63,6 +74,9 @@ impl Fs for JobFs {
     #[cfg(debug_assertions)]
     fn read_source(&self, source: &mut std::fs::File, buffer: &mut [u8]) -> std::io::Result<usize> {
         slow::wait();
+        if slow::fails() {
+            return Err(std::io::Error::from_raw_os_error(libc::EIO));
+        }
         RealFs.read_source(source, buffer)
     }
 
@@ -80,6 +94,15 @@ pub(super) mod slow {
 
     /// Milliseconds to wait at each read of a card.
     pub static DELAY_MS: AtomicU64 = AtomicU64::new(0);
+    /// The next reads of a card that fail, as many as a test asks for.
+    pub static FAILING: AtomicU64 = AtomicU64::new(0);
+
+    pub fn fails() -> bool {
+        // One thread reads a card.
+        let left = FAILING.load(Ordering::Relaxed);
+        FAILING.store(left.saturating_sub(1), Ordering::Relaxed);
+        left > 0
+    }
 
     pub fn wait() {
         let delay = DELAY_MS.load(Ordering::Relaxed);
@@ -161,9 +184,17 @@ impl HarvestWindow {
             running: true,
             ended: String::new(),
             close_after: false,
+            from_log: self.imp().view_stack.visible_child_name().as_deref() == Some("log"),
         }));
         self.update_import_actions();
         (stop, JobFs { removed })
+    }
+
+    /// The folder the import of the window is from, and whether that is
+    /// a card.
+    pub(super) fn job_source(&self) -> Option<(PathBuf, bool)> {
+        let job = self.imp().job.borrow();
+        job.as_ref().map(|job| (job.source.clone(), job.card))
     }
 
     /// The card at `path` was removed: the import of it, if one runs, is
@@ -275,8 +306,12 @@ impl HarvestWindow {
                     .unwrap_or_default();
                 imp.progress_page
                     .start(files, self.earlier_speed(), &source, root);
-                if let Some(job) = imp.job.borrow_mut().as_mut() {
+                let from_log = imp.job.borrow_mut().as_mut().is_some_and(|job| {
                     job.shown = true;
+                    std::mem::take(&mut job.from_log)
+                });
+                if from_log {
+                    self.show_job_source();
                 }
                 self.close_import();
                 // Its thumbnails wait: the card reads one file at a time.
@@ -338,7 +373,7 @@ impl HarvestWindow {
         });
         self.update_import_actions();
         self.read_destination_space();
-        self.show_journal();
+        self.refresh_journal();
         self.update_content();
         if imp.source_stack.visible_child_name().as_deref() == Some("summary") {
             imp.summary_page.focus_next();
@@ -373,7 +408,7 @@ impl HarvestWindow {
         if self.imp().resume_later.borrow().contains(&unfinished.id) {
             return;
         }
-        self.compare_and_go_on(unfinished, source, false);
+        self.compare_and_go_on(unfinished, source, Asked::No);
     }
 
     fn unfinished_of(&self, source: &Source) -> Option<Unfinished> {
@@ -402,7 +437,9 @@ impl HarvestWindow {
         });
         let found = source.and_then(|s| Some((self.unfinished_of(&s)?, s)));
         match found {
-            Some((unfinished, source)) => self.compare_and_go_on(unfinished, source, true),
+            Some((unfinished, source)) => {
+                self.compare_and_go_on(unfinished, source, Asked::ToFinish);
+            }
             None if card => self.toast(&gettext("Insert the card to finish the import")),
             None => self.toast(&gettext(
                 "The folder is not available. When it is back, the import can be finished.",
@@ -411,21 +448,29 @@ impl HarvestWindow {
     }
 
     /// Compares the plan with the source on another thread, then asks. An
-    /// import the user asked to finish goes on at once if nothing changed.
-    fn compare_and_go_on(&self, unfinished: Unfinished, source: Source, asked: bool) {
+    /// import the user asked to finish goes on at once if nothing changed,
+    /// one to try again in any case: what changed is left out (D51).
+    pub(super) fn compare_and_go_on(&self, unfinished: Unfinished, source: Source, asked: Asked) {
         let root = source.path.clone();
         let window = self.downgrade();
         glib::spawn_future_local(async move {
             let compared = gio::spawn_blocking(move || {
                 let database = Database::open(&db::default_path())?;
-                import::compare_with_source(&RealFs, &database, &unfinished, &root)
+                if asked == Asked::ToTryAgain {
+                    import::compare_to_try_again(&RealFs, &database, &unfinished, &root)
+                } else {
+                    import::compare_with_source(&RealFs, &database, &unfinished, &root)
+                }
             })
             .await;
             let Some(window) = window.upgrade() else {
                 return;
             };
             match compared {
-                Ok(Ok(comparison)) if asked && comparison.changed.is_empty() => {
+                Ok(Ok(comparison))
+                    if asked == Asked::ToTryAgain
+                        || (asked == Asked::ToFinish && comparison.changed.is_empty()) =>
+                {
                     window.go_on(comparison, &source, Resume::Finish);
                 }
                 Ok(Ok(comparison)) => window.ask_about_resume(comparison, source),
@@ -500,6 +545,9 @@ impl HarvestWindow {
 
     fn update_import_actions(&self) {
         let running = self.import_is_running();
+        // One import at a time (D51).
+        self.action_set_enabled("win.finish-import", !running);
+        self.action_set_enabled("win.try-import-again", !running);
         self.pause_browsing_for_import(running);
         if !running && self.imp().recognize_later.take() {
             self.recognize_again();

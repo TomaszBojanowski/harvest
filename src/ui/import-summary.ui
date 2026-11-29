@@ -147,6 +147,18 @@
                         </style>
                       </object>
                     </child>
+                    <!-- In the Log only. -->
+                    <child>
+                      <object class="GtkButton" id="open_button">
+                        <property name="visible">False</property>
+                        <property name="label" translatable="yes">_Open in Files</property>
+                        <property name="use-underline">True</property>
+                        <property name="action-name">win.open-destination</property>
+                        <style>
+                          <class name="pill"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

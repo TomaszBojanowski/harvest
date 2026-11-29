@@ -262,10 +262,12 @@ pub struct FileRecord {
 pub struct ImportListing {
     pub id: i64,
     pub started_at: i64,
-    pub finished_at: Option<i64>,
+    /// The seconds it took, when it went on to its end without a break.
+    pub took: Option<u64>,
     /// From a card, not a folder.
     pub card: bool,
     pub source_label: String,
+    pub source_uuid: Option<String>,
     pub source_path: String,
     pub destination: String,
     pub state: ImportState,
@@ -274,6 +276,8 @@ pub struct ImportListing {
     pub copied: u64,
     /// Not copied: failed, left out or left when the import was ended.
     pub failed: u64,
+    /// Of those, the ones to try again: not empty, left out or left (D51).
+    pub to_try_again: u64,
     /// Of all its files.
     pub size: u64,
     /// The first file copied, for a thumbnail.
@@ -436,11 +440,15 @@ impl Database {
     /// Every import, the latest first, with the numbers of its files.
     pub fn imports(&self) -> Result<Vec<ImportListing>, DbError> {
         let mut query = self.connection.prepare(
-            "SELECT i.id, i.started_at, i.finished_at, i.source_kind, i.source_label,
+            "SELECT i.id, i.started_at,
+                CASE WHEN i.read_ms IS NOT NULL THEN max(i.finished_at - i.started_at, 0) END,
+                i.source_kind, i.source_label,
                 i.source_path, i.destination, i.state, count(f.id),
                 coalesce(sum(f.state IN ('verified', 'uploaded', 'deleted_from_card')), 0),
                 coalesce(sum(f.state = 'error'), 0),
-                coalesce(sum(f.size), 0)
+                coalesce(sum(f.size), 0), i.source_uuid,
+                coalesce(sum(f.state = 'error' AND coalesce(f.error, '')
+                    NOT IN ('empty', 'source_changed', 'abandoned')), 0)
              FROM imports i LEFT JOIN files f ON f.import_id = i.id
              GROUP BY i.id ORDER BY i.started_at DESC, i.id DESC",
         )?;
@@ -456,7 +464,7 @@ impl Database {
             Ok(ImportListing {
                 id: row.get(0)?,
                 started_at: row.get(1)?,
-                finished_at: row.get(2)?,
+                took: row.get::<_, Option<i64>>(2)?.map(i64::cast_unsigned),
                 card: row.get::<_, String>(3)? == "card",
                 source_label: row.get(4)?,
                 source_path: row.get(5)?,
@@ -466,6 +474,8 @@ impl Database {
                 copied: row.get::<_, i64>(9)?.cast_unsigned(),
                 failed: row.get::<_, i64>(10)?.cast_unsigned(),
                 size: row.get::<_, i64>(11)?.cast_unsigned(),
+                source_uuid: row.get(12)?,
+                to_try_again: row.get::<_, i64>(13)?.cast_unsigned(),
                 photo: None,
             })
         })?;
@@ -508,6 +518,16 @@ impl Database {
         self.connection.execute(
             "UPDATE imports SET read_bytes = ?2, read_ms = ?3 WHERE id = ?1",
             params![import, stored(bytes)?, stored(ms)?],
+        )?;
+        Ok(())
+    }
+
+    /// An import tried again has a break: it does not say any more how fast
+    /// its card is, nor how long it took.
+    pub fn forget_speed(&self, import: i64) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE imports SET read_bytes = NULL, read_ms = NULL WHERE id = ?1",
+            [import],
         )?;
         Ok(())
     }
@@ -770,6 +790,24 @@ impl Database {
         )?;
         let names = query.query_map([limit as i64], |row| row.get(0))?;
         Ok(names.collect::<Result<_, _>>()?)
+    }
+
+    /// Import `id`, to go on with it.
+    pub fn import_to_go_on(&self, id: i64) -> Result<Option<Unfinished>, DbError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT id, source_label, destination FROM imports WHERE id = ?1",
+                [id],
+                |row| {
+                    Ok(Unfinished {
+                        id: row.get(0)?,
+                        label: row.get(1)?,
+                        destination: row.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
     }
 
     /// The latest import of this source with files left: a card by its
@@ -1337,7 +1375,12 @@ mod tests {
                 (first, true, ImportState::Finished, 4, 2, 2, 4000),
             ]
         );
-        assert_eq!(listed[1].finished_at, Some(1_790_000_100));
+        assert_eq!(listed[1].source_uuid.as_deref(), Some("1234-ABCD"));
+        assert_eq!(listed[1].to_try_again, 1);
+        // Not known to have gone on without a break.
+        assert_eq!(listed[1].took, None);
+        database.set_speed(first, 2000, 99_000).unwrap();
+        assert_eq!(database.imports().unwrap()[1].took, Some(100));
         assert_eq!(
             listed[1].photo.as_ref().map(|p| p.target_path.as_str()),
             Some("2026/b.JPG")

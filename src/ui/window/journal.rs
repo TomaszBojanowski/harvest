@@ -16,15 +16,23 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::clock::clock_text;
-use super::job::duration_text;
+use super::job::{Asked, duration_text};
 use crate::dates::LocalTime;
 use crate::db::{ImportListing, ImportState};
 use crate::import;
-use crate::sources;
+use crate::sources::{self, Source};
 use crate::thumbs::ThumbKey;
-use crate::ui::import_summary::{SummaryDetails, SummaryFacts};
+use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
 use crate::ui::thumbnails;
+
+/// A row of the list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JournalRow {
+    import: ImportListing,
+    /// It stopped and its source is there: it can be finished.
+    finish: bool,
+}
 
 /// The name of the widget of a row of the list (debug builds look for it).
 pub(super) const ROW_NAME: &str = "journal-row";
@@ -68,7 +76,6 @@ impl HarvestWindow {
                 self,
                 move |_| window.update_content()
             ));
-        imp.journal_summary.set_in_log();
         self.show_journal();
     }
 
@@ -95,20 +102,24 @@ impl HarvestWindow {
                 }
             }
         }
-        if *imp.journal_imports.borrow() == imports {
+        let rows: Vec<JournalRow> = imports
+            .into_iter()
+            .map(|import| JournalRow {
+                finish: import.state == ImportState::Interrupted
+                    && self.source_of(&import).is_some(),
+                import,
+            })
+            .collect();
+        if *imp.journal_rows.borrow() == rows {
             return;
         }
-        imp.journal_imports.replace(imports.clone());
+        imp.journal_rows.replace(rows.clone());
         imp.journal_stack
-            .set_visible_child_name(if imports.is_empty() {
-                "empty"
-            } else {
-                "imports"
-            });
+            .set_visible_child_name(if rows.is_empty() { "empty" } else { "imports" });
         let months = gio::ListStore::new::<gio::ListStore>();
         let mut current: Option<(String, gio::ListStore)> = None;
-        for import in imports {
-            let month = month_text(import.started_at);
+        for row in rows {
+            let month = month_text(row.import.started_at);
             if current.as_ref().is_none_or(|(m, _)| *m != month) {
                 if let Some((_, store)) = current.take() {
                     months.append(&store);
@@ -116,7 +127,7 @@ impl HarvestWindow {
                 current = Some((month, gio::ListStore::new::<glib::BoxedAnyObject>()));
             }
             if let Some((_, store)) = &current {
-                store.append(&glib::BoxedAnyObject::new(import));
+                store.append(&glib::BoxedAnyObject::new(row));
             }
         }
         if let Some((_, store)) = current {
@@ -135,12 +146,40 @@ impl HarvestWindow {
             .model()
             .and_then(|m| m.item(position))
             .and_downcast::<glib::BoxedAnyObject>()
-            .map(|o| o.borrow::<ImportListing>().clone())
+            .map(|o| o.borrow::<JournalRow>().import.clone())
             // The one running shows its own screen on its source.
             .filter(|import| import.state != ImportState::Running)
         else {
             return;
         };
+        if self.show_details(import)
+            && imp.journal_view.visible_page_tag().as_deref() != Some("details")
+        {
+            imp.journal_view.push_by_tag("details");
+        }
+    }
+
+    /// Reads the imports again, and the import whose details are shown.
+    pub(super) fn refresh_journal(&self) {
+        let shown = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
+        let Some(shown) = shown else {
+            self.show_journal();
+            return;
+        };
+        if let Some(import) = self.listed_import(shown) {
+            self.show_details(import);
+        }
+    }
+
+    fn listed_import(&self, id: i64) -> Option<ImportListing> {
+        let imports = self.with_database(|database| database.imports())?;
+        imports.ok()?.into_iter().find(|import| import.id == id)
+    }
+
+    /// Fills the page of details with `import`; false when it cannot be
+    /// read.
+    fn show_details(&self, import: ImportListing) -> bool {
+        let imp = self.imp();
         let destination = PathBuf::from(&import.destination);
         let read = self.with_database(|database| {
             let files = database.files(import.id)?;
@@ -151,11 +190,15 @@ impl HarvestWindow {
             Some(Ok(read)) => read,
             Some(Err(e)) => {
                 glib::g_warning!("harvest", "cannot read the import: {e}");
-                return;
+                return false;
             }
-            None => return,
+            None => return false,
         };
-        outcome.interrupted = import.state == ImportState::Interrupted;
+        let stopped = matches!(
+            import.state,
+            ImportState::Interrupted | ImportState::Running
+        );
+        outcome.interrupted = stopped;
         // Copies moved since are no failure of the import.
         outcome.missing.clear();
         let size: u64 = files.iter().map(|f| f.size).sum();
@@ -164,29 +207,102 @@ impl HarvestWindow {
             destination: destination.clone(),
             shown_destination: sources::display_path(&destination, &glib::home_dir()),
             size: glib::format_size(size).to_string(),
-            time: import
-                .finished_at
-                .map(|end| duration_text((end - import.started_at).max(0).cast_unsigned())),
+            time: import.took.map(duration_text),
         };
-        imp.journal_summary.show_facts(&SummaryFacts {
-            outcome,
-            files,
-            details,
-            source: import.source_label.clone(),
-            root: PathBuf::from(&import.source_path),
-            destination,
-            card: import.card,
+        let try_again = (import.to_try_again > 0 && !stopped).then_some(import.to_try_again);
+        let go_on = (stopped || try_again.is_some()).then(|| GoOn {
+            import: import.id,
+            try_again,
+            absent: self
+                .source_of(&import)
+                .is_none()
+                .then(|| absent_text(&import, try_again.is_some())),
         });
+        imp.journal_summary.show_in_log(
+            &SummaryFacts {
+                outcome,
+                files,
+                details,
+                source: import.source_label.clone(),
+                root: PathBuf::from(&import.source_path),
+                destination,
+                card: import.card,
+            },
+            go_on.as_ref(),
+        );
         // What a screen reader calls the page.
         if let Some(page) = imp.journal_view.find_page("details") {
             page.set_title(&details_title(&import, true));
         }
         imp.journal_shown.replace(Some(import));
-        if imp.journal_view.visible_page_tag().as_deref() == Some("details") {
-            self.update_content();
-        } else {
-            imp.journal_view.push_by_tag("details");
+        true
+    }
+
+    /// The source `import` is from, when it is there: its card in the
+    /// reader, or its folder (D51).
+    fn source_of(&self, import: &ImportListing) -> Option<Source> {
+        if !import.card {
+            let path = PathBuf::from(&import.source_path);
+            return path.is_dir().then(|| Source::folder(path));
         }
+        let sources = self.imp().sources.borrow();
+        sources
+            .iter()
+            .map(|entry| &entry.source)
+            .find(|s| s.is_card() && is_its_card(import, s.uuid().as_deref(), &s.name))
+            .cloned()
+    }
+
+    /// “Finish” or “Try 2 Files Again” of an import of the Log: compared
+    /// with its source where that is now, it goes on there (D51).
+    pub(super) fn go_on_from_log(&self, import: i64, try_again: bool) {
+        if self.import_is_running() {
+            return;
+        }
+        let source = self
+            .listed_import(import)
+            .and_then(|import| self.source_of(&import));
+        let to_go_on = self
+            .with_database(|database| database.import_to_go_on(import))
+            .and_then(Result::ok)
+            .flatten();
+        match (source, to_go_on) {
+            (Some(source), Some(to_go_on)) => {
+                let asked = if try_again {
+                    Asked::ToTryAgain
+                } else {
+                    Asked::ToFinish
+                };
+                self.compare_and_go_on(to_go_on, source, asked);
+            }
+            // Gone since: the Log says so.
+            _ => self.refresh_journal(),
+        }
+    }
+
+    /// “Open in Files” on the details of an import: where its copies went.
+    pub(super) fn open_destination(&self) {
+        let destination = self
+            .imp()
+            .journal_shown
+            .borrow()
+            .as_ref()
+            .map(|import| PathBuf::from(&import.destination));
+        let Some(folder) = destination else {
+            return;
+        };
+        if !folder.is_dir() {
+            let path = sources::display_path(&folder, &glib::home_dir());
+            // Translators: the folder the copies of an import went to.
+            self.toast(&gettext("Folder {path} is not there").replace("{path}", &path));
+            return;
+        }
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
+        launcher.launch(Some(self), gio::Cancellable::NONE, |result| {
+            if let Err(e) = result {
+                glib::g_message!("harvest", "cannot open the folder: {e}");
+            }
+        });
     }
 
     /// “Back” in the header bar, and Escape, on the details of an import.
@@ -242,7 +358,7 @@ impl HarvestWindow {
             .map(|model| {
                 (0..model.n_items())
                     .filter_map(|i| model.item(i).and_downcast::<glib::BoxedAnyObject>())
-                    .map(|o| title_text(&o.borrow::<ImportListing>()))
+                    .map(|o| title_text(&o.borrow::<JournalRow>().import))
                     .collect()
             })
             .unwrap_or_default();
@@ -339,6 +455,24 @@ fn subtitle_parts(import: &ImportListing) -> Vec<String> {
     parts
 }
 
+/// The card with this UUID and label is the one `import` is from.
+fn is_its_card(import: &ImportListing, uuid: Option<&str>, label: &str) -> bool {
+    import.card && import.source_uuid.as_deref() == uuid && import.source_label == label
+}
+
+/// What stands instead of “Finish” or “Try 2 Files Again” while the source
+/// of `import` is not there.
+fn absent_text(import: &ImportListing, try_again: bool) -> String {
+    let text = match (import.card, try_again) {
+        // Translators: on a stopped import; {source} is the name of its card.
+        (true, false) => gettext("Insert card {source} to finish the import."),
+        // Translators: on an import with files that could not be copied.
+        (true, true) => gettext("Insert card {source} to try again."),
+        (false, _) => gettext("Folder “{source}” is not available."),
+    };
+    text.replace("{source}", &import.source_label)
+}
+
 /// “3 files were not copied”, when some were not.
 fn failed_text(import: &ImportListing) -> Option<String> {
     (import.failed > 0).then(|| {
@@ -417,7 +551,7 @@ fn month_factory() -> gtk::SignalListItemFactory {
         ) else {
             return;
         };
-        label.set_label(&month_text(object.borrow::<ImportListing>().started_at));
+        label.set_label(&month_text(object.borrow::<JournalRow>().import.started_at));
     });
     factory
 }
@@ -425,72 +559,87 @@ fn month_factory() -> gtk::SignalListItemFactory {
 /// A row: the thumbnail of a file of the import, where from and to, when,
 /// its files and their size, what needs a look, and the arrow to the
 /// details.
+fn row_widget() -> gtk::Grid {
+    let photo = Preview::default();
+    photo.set_natural_width(48);
+    photo.set_valign(gtk::Align::Center);
+    let title = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    let failed = gtk::Label::builder()
+        .xalign(0.0)
+        .css_classes(["warning"])
+        .build();
+    let warning = gtk::Image::from_icon_name("dialog-warning-symbolic");
+    warning.add_css_class("warning");
+    let attention = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    attention.append(&warning);
+    attention.append(&failed);
+    let subtitle = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .css_classes(["dimmed"])
+        .build();
+    let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    names.append(&title);
+    names.append(&subtitle);
+    names.append(&attention);
+    let finish = gtk::Button::builder()
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::Start)
+        .use_underline(true)
+        .css_classes(["pill"])
+        .build();
+    // Its target, the number of the import, comes with each row.
+    finish.set_action_target_value(Some(&0i64.to_variant()));
+    finish.set_action_name(Some("win.finish-import"));
+    // “Finish” is at the end of the row, or under the subtitle when both
+    // do not fit.
+    let texts = adw::WrapBox::new();
+    texts.set_hexpand(true);
+    texts.set_valign(gtk::Align::Center);
+    texts.set_child_spacing(12);
+    texts.set_line_spacing(2);
+    texts.set_justify(adw::JustifyMode::Spread);
+    texts.set_justify_last_line(true);
+    texts.append(&names);
+    texts.append(&finish);
+    // A grid: in a box the thumbnail, 3:2 at its width, and the wrapping
+    // subtitle make GTK measure the row higher at its least than at its
+    // natural size.
+    let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+    arrow.add_css_class("dimmed");
+    let row = gtk::Grid::new();
+    row.set_column_spacing(12);
+    row.set_widget_name(ROW_NAME);
+    row.set_margin_top(6);
+    row.set_margin_bottom(6);
+    row.set_margin_start(6);
+    row.set_margin_end(6);
+    row.attach(&photo, 0, 0, 1, 1);
+    row.attach(&texts, 1, 0, 1, 1);
+    row.attach(&arrow, 2, 0, 1, 1);
+    // The row says it all to a screen reader, but the button.
+    for part in [
+        photo.upcast_ref::<gtk::Widget>(),
+        names.upcast_ref(),
+        arrow.upcast_ref(),
+    ] {
+        part.set_accessible_role(gtk::AccessibleRole::Presentation);
+    }
+    row
+}
+
+/// The rows of the list, each shown as its import is now.
 fn row_factory() -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let photo = Preview::default();
-        photo.set_natural_width(48);
-        photo.set_valign(gtk::Align::Center);
-        let title = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        let failed = gtk::Label::builder()
-            .xalign(0.0)
-            .css_classes(["warning"])
-            .build();
-        let warning = gtk::Image::from_icon_name("dialog-warning-symbolic");
-        warning.add_css_class("warning");
-        let attention = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        attention.append(&warning);
-        attention.append(&failed);
-        let subtitle = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .css_classes(["dimmed"])
-            .build();
-        let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        names.append(&title);
-        names.append(&subtitle);
-        // What needs a look is at the end of the row, or under the subtitle
-        // when both do not fit.
-        let texts = adw::WrapBox::new();
-        texts.set_hexpand(true);
-        texts.set_valign(gtk::Align::Center);
-        texts.set_child_spacing(12);
-        texts.set_line_spacing(2);
-        texts.set_justify(adw::JustifyMode::Spread);
-        texts.set_justify_last_line(true);
-        texts.append(&names);
-        texts.append(&attention);
-        // A grid: in a box the thumbnail, 3:2 at its width, and the wrapping
-        // subtitle make GTK measure the row higher at its least than at its
-        // natural size.
-        let arrow = gtk::Image::from_icon_name("go-next-symbolic");
-        arrow.add_css_class("dimmed");
-        let row = gtk::Grid::new();
-        row.set_column_spacing(12);
-        row.set_widget_name(ROW_NAME);
-        row.set_margin_top(6);
-        row.set_margin_bottom(6);
-        row.set_margin_start(6);
-        row.set_margin_end(6);
-        row.attach(&photo, 0, 0, 1, 1);
-        row.attach(&texts, 1, 0, 1, 1);
-        row.attach(&arrow, 2, 0, 1, 1);
-        // The row says it all to a screen reader.
-        for part in [
-            photo.upcast_ref::<gtk::Widget>(),
-            texts.upcast_ref(),
-            arrow.upcast_ref(),
-        ] {
-            part.set_accessible_role(gtk::AccessibleRole::Presentation);
-        }
-        item.set_child(Some(&row));
+        item.set_child(Some(&row_widget()));
     });
     factory.connect_bind(|_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
@@ -502,28 +651,35 @@ fn row_factory() -> gtk::SignalListItemFactory {
         ) else {
             return;
         };
-        let import = object.borrow::<ImportListing>();
+        let shown = object.borrow::<JournalRow>();
+        let import = &shown.import;
         let Some(photo) = row.first_child().and_downcast::<Preview>() else {
             return;
         };
         let Some(texts) = photo.next_sibling() else {
             return;
         };
-        let title = texts
-            .first_child()
-            .and_then(|names| names.first_child())
-            .and_downcast::<gtk::Label>();
+        let (Some(names), Some(finish)) = (
+            texts.first_child(),
+            texts.last_child().and_downcast::<gtk::Button>(),
+        ) else {
+            return;
+        };
+        finish.set_visible(shown.finish);
+        finish.set_label(&go_on_label(None));
+        finish.set_action_target_value(Some(&import.id.to_variant()));
+        let title = names.first_child().and_downcast::<gtk::Label>();
         let subtitle = title
             .as_ref()
             .and_then(|t| t.next_sibling())
             .and_downcast::<gtk::Label>();
-        let Some(attention) = texts.last_child() else {
+        let Some(attention) = names.last_child() else {
             return;
         };
         let (title_text, parts, failed) = (
-            title_text(&import),
-            subtitle_parts(&import),
-            failed_text(&import),
+            title_text(import),
+            subtitle_parts(import),
+            failed_text(import),
         );
         if let Some(label) = title {
             label.set_label(&title_text);
@@ -586,15 +742,17 @@ mod tests {
         ImportListing {
             id: 1,
             started_at: 1_790_000_000,
-            finished_at: None,
+            took: None,
             card: true,
             source_label: "LUMIX".to_owned(),
+            source_uuid: Some("1234-ABCD".to_owned()),
             source_path: "/run/media/u/LUMIX".to_owned(),
             destination: "/mnt/photos".to_owned(),
             state,
             files,
             copied,
             failed,
+            to_try_again: failed,
             size: 16_100_000_000,
             photo: None,
         }
@@ -626,6 +784,43 @@ mod tests {
             row(ImportState::Interrupted, 212, 140, 0),
             ("stopped: 140 of 212 files".to_owned(), None)
         );
+    }
+
+    /// A card is told by its UUID and its label: another one of the same
+    /// name does not count (D51).
+    #[test]
+    fn another_card_of_the_same_label_is_not_that_of_the_import() {
+        let import = listing(ImportState::Interrupted, 8, 1, 0);
+        assert!(is_its_card(&import, Some("1234-ABCD"), "LUMIX"));
+        assert!(!is_its_card(&import, Some("5678-EF01"), "LUMIX"));
+        assert!(!is_its_card(&import, None, "LUMIX"));
+        assert!(!is_its_card(&import, Some("1234-ABCD"), "EOS"));
+        let folder = ImportListing {
+            card: false,
+            ..import
+        };
+        assert!(!is_its_card(&folder, Some("1234-ABCD"), "LUMIX"));
+    }
+
+    #[test]
+    fn without_its_source_an_import_says_what_it_waits_for() {
+        let card = listing(ImportState::Interrupted, 8, 1, 2);
+        assert_eq!(
+            absent_text(&card, false),
+            "Insert card LUMIX to finish the import."
+        );
+        assert_eq!(absent_text(&card, true), "Insert card LUMIX to try again.");
+        let folder = ImportListing {
+            card: false,
+            source_label: "holidays".to_owned(),
+            ..card
+        };
+        for try_again in [false, true] {
+            assert_eq!(
+                absent_text(&folder, try_again),
+                "Folder “holidays” is not available."
+            );
+        }
     }
 
     #[test]

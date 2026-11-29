@@ -143,6 +143,12 @@ enum Target {
     JournalRow,
     /// “Back” in the header bar on the details of an import in the Log.
     JournalBack,
+    /// “Finish” in the row of a stopped import.
+    JournalFinish,
+    /// “Finish” or “Try 1 File Again” on the details of an import.
+    JournalGoOn,
+    /// “Open in Files” there.
+    JournalOpen,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -221,6 +227,7 @@ impl Tour {
             self.selection().await;
             self.import_panel().await;
             self.importing().await;
+            self.go_on_from_log().await;
             self.keyboard().await;
             self.menu().await;
             self.sources().await;
@@ -1394,6 +1401,181 @@ impl Tour {
             .set_active_name(Some("date"));
     }
 
+    /// “Finish” in the rows of the Log on screen, the latest first.
+    fn finish_buttons(&self) -> Vec<gtk::Button> {
+        find_all::<gtk::Button>(self.imp().journal_list.upcast_ref())
+    }
+
+    /// The states of the imports, the latest first.
+    fn import_states(&self) -> Vec<ImportState> {
+        self.window
+            .with_database(|db| db.imports())
+            .and_then(Result::ok)
+            .unwrap_or_default()
+            .iter()
+            .map(|import| import.state)
+            .collect()
+    }
+
+    /// An import into new files, stopped after its first.
+    async fn stop_an_import(&self) {
+        self.activate("win.select-all");
+        slow::DELAY_MS.store(150, Ordering::Relaxed);
+        self.start_import("counter").await;
+        until(10_000, || self.imp().progress_page.verified() >= 1).await;
+        self.imp().progress_page.stop_button().activate();
+        until(10_000, || self.page() == "summary").await;
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        self.leave_summary().await;
+    }
+
+    async fn back_to_the_list(&self) {
+        let view = &self.imp().journal_view;
+        self.activate("win.journal-back");
+        until(2_000, || {
+            view.visible_page_tag().as_deref() == Some("imports")
+        })
+        .await;
+        pause(SETTLE).await;
+    }
+
+    /// Opens the details of the latest import in the Log, and waits for
+    /// them.
+    async fn open_latest(&self) {
+        let imp = self.imp();
+        self.window.show_view("log");
+        if imp.journal_view.visible_page_tag().as_deref() == Some("details") {
+            self.back_to_the_list().await;
+        }
+        let _ = imp
+            .journal_list
+            .activate_action("list.activate-item", Some(&0u32.to_variant()));
+        until(2_000, || {
+            imp.journal_view.visible_page_tag().as_deref() == Some("details")
+        })
+        .await;
+        pause(SETTLE).await;
+    }
+
+    /// Going on with imports from the Log (D51): “Finish” of the older of
+    /// two stopped imports goes to its source and finishes that one; during
+    /// an import the buttons are off. The other is finished from its
+    /// details.
+    async fn go_on_from_log(&self) {
+        use ImportState::{Finished, Interrupted};
+        let imp = self.imp();
+        self.stop_an_import().await;
+        self.stop_an_import().await;
+        self.window.show_view("log");
+        let two = until(2_000, || self.finish_buttons().len() == 2).await;
+        self.check(two, "both stopped imports can be finished in the Log");
+        pause(SETTLE).await;
+        self.survey("the Log with stopped imports", &self.current_targets());
+        slow::DELAY_MS.store(400, Ordering::Relaxed);
+        if let Some(older) = self.finish_buttons().get(1) {
+            older.activate();
+        }
+        let there = until(5_000, || {
+            self.window.import_is_running()
+                && imp.view_stack.visible_child_name().as_deref() == Some("import")
+                && self.page() == "progress"
+        })
+        .await;
+        self.check(
+            there,
+            "\"Finish\" in the Log goes to the import on its source",
+        );
+        self.open_latest().await;
+        let off = !imp.journal_summary.resume_button().is_sensitive()
+            && imp.journal_summary.resume_button().is_visible();
+        self.back_to_the_list().await;
+        let buttons = self.finish_buttons();
+        self.check(
+            off && buttons.len() == 1 && buttons.iter().all(|b| !b.is_sensitive()),
+            &format!(
+                "during an import the buttons of the Log are off: {off} {}",
+                buttons.len()
+            ),
+        );
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        until(15_000, || self.page() == "summary").await;
+        let states = self.import_states();
+        self.check(
+            states.starts_with(&[Interrupted, Finished]),
+            &format!(
+                "\"Finish\" finishes that import only: {:?}",
+                states.first_chunk::<2>()
+            ),
+        );
+        self.window.show_view("import");
+        self.leave_summary().await;
+
+        self.open_latest().await;
+        self.survey("the details of a stopped import", &self.current_targets());
+        let button = imp.journal_summary.resume_button();
+        self.check(
+            button.is_visible() && button.is_sensitive(),
+            "a stopped import can be finished on its details",
+        );
+        button.activate();
+        let finished = until(15_000, || {
+            self.page() == "summary" && self.import_states().first() == Some(&Finished)
+        })
+        .await;
+        self.check(finished, "\"Finish\" on the details finishes the import");
+        self.check_copies(5);
+        self.leave_summary().await;
+        self.try_again_from_log().await;
+    }
+
+    /// A file that cannot be read, nor when the import is finished, is
+    /// tried again from the Log (D51).
+    async fn try_again_from_log(&self) {
+        let imp = self.imp();
+        self.activate("win.select-all");
+        slow::FAILING.store(1, Ordering::Relaxed);
+        self.start_import("date").await;
+        until(10_000, || self.page() == "summary").await;
+        slow::FAILING.store(1, Ordering::Relaxed);
+        imp.summary_page.resume_button().activate();
+        until(10_000, || {
+            self.page() == "summary" && !imp.summary_page.resume_button().is_visible()
+        })
+        .await;
+        self.leave_summary().await;
+        self.open_latest().await;
+        self.survey(
+            "the details of an import with an error",
+            &self.current_targets(),
+        );
+        let button = imp.journal_summary.resume_button();
+        let label = button.label().unwrap_or_default();
+        let offered = button.is_visible() && label.contains('1');
+        button.activate();
+        let copied = until(15_000, || {
+            self.page() == "summary"
+                && self
+                    .window
+                    .with_database(|db| db.imports())
+                    .and_then(Result::ok)
+                    .is_some_and(|i| i.first().is_some_and(|i| i.failed == 0 && i.copied == 5))
+        })
+        .await;
+        self.check(
+            offered && copied,
+            &format!("a file that could not be read is tried again from the Log: {label}"),
+        );
+        self.check(
+            !button.is_visible(),
+            "with nothing left to try again the details offer nothing",
+        );
+        self.leave_summary().await;
+        self.window.show_view("log");
+        self.back_to_the_list().await;
+        self.window.show_view("import");
+        pause(SETTLE).await;
+    }
+
     /// The question about a card with other files: what it offers, and
     /// that “Not Now” leaves everything as it is.
     async fn resume_question(&self) {
@@ -1415,6 +1597,7 @@ impl Tour {
             total: 141,
             left: 118,
             changed: (0..23).collect(),
+            try_again: false,
         };
         self.window.ask_about_resume(comparison, source);
         let shown = until(2_000, || self.window.visible_dialog().is_some()).await;
@@ -2010,6 +2193,14 @@ impl Tour {
             "win.stop-import" => Some(Target::StopImport),
             "win.close-summary" => Some(Target::CloseSummary),
             "win.resume-import" => Some(Target::ResumeImport),
+            "win.finish-import" | "win.try-import-again" => {
+                Some(if widget.is_ancestor(&*imp.journal_list) {
+                    Target::JournalFinish
+                } else {
+                    Target::JournalGoOn
+                })
+            }
+            "win.open-destination" => Some(Target::JournalOpen),
             "win.choose-destination" => Some(Target::ChangeDestination),
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
@@ -2716,8 +2907,15 @@ impl Tour {
                 let (rows, shown) = self.window.journal_rows();
                 if shown.is_some() {
                     targets.push(Target::JournalBack);
+                    targets.push(Target::JournalOpen);
+                    if imp.journal_summary.resume_button().is_visible() {
+                        targets.push(Target::JournalGoOn);
+                    }
                 } else if !rows.is_empty() {
                     targets.push(Target::JournalRow);
+                    if !self.finish_buttons().is_empty() {
+                        targets.push(Target::JournalFinish);
+                    }
                 }
                 targets
             }

@@ -2080,3 +2080,165 @@ fn an_empty_sidecar_in_the_way_is_named_and_the_file_waits() {
     assert!(resumed.is_clean(), "{resumed:?}");
     assert!(fs::read_to_string(&empty).unwrap().contains("Anna"));
 }
+
+/// The card in `dir` with a file it cannot give, imported to its end: the
+/// read failed, and again when the import was finished.
+fn finished_with_an_error(dir: &TestDir, db: &mut Database) -> (Card, Request, i64) {
+    use std::os::unix::fs::PermissionsExt;
+    let card = card(
+        dir,
+        &[
+            ("P1.JPG", 2000),
+            ("P2.JPG", 3000),
+            ("P3.JPG", 4000),
+            ("P4.JPG", 0),
+        ],
+    );
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    fs::set_permissions(&card.files[1].path, fs::Permissions::from_mode(0o000)).unwrap();
+    let (id, first) = import(&RealFs, db, &request, &AtomicBool::new(false));
+    assert!(first.interrupted, "{first:?}");
+    let unfinished = db.import_to_go_on(id).unwrap().unwrap();
+    let comparison = compare_with_source(&RealFs, db, &unfinished, &card.root).unwrap();
+    let second = go_on(db, &comparison, &card.root, Resume::Finish);
+    assert!(!second.interrupted, "{second:?}");
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Finished));
+    (card, request, id)
+}
+
+fn try_again(db: &Database, id: i64, card: &Card) -> Outcome {
+    let import = db.import_to_go_on(id).unwrap().unwrap();
+    let comparison = compare_to_try_again(&RealFs, db, &import, &card.root).unwrap();
+    go_on(db, &comparison, &card.root, Resume::Finish)
+}
+
+fn issues(db: &Database, id: i64) -> Vec<String> {
+    db.files(id)
+        .unwrap()
+        .into_iter()
+        .map(|f| f.error.unwrap_or_default())
+        .collect()
+}
+
+/// An import stopped earlier than another of the same card is finished by
+/// its own plan, and the later one stays as it is (D51).
+#[test]
+fn an_older_stopped_import_is_finished_and_the_later_one_is_left() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (older, first) = stopped_import(&dir, &mut db, &card);
+    let mut later = older.clone();
+    later.destination = dir.path().join("later");
+    let stop = AtomicBool::new(false);
+    let (second, _) = import(&StopsAfterFirst(&stop), &mut db, &later, &stop);
+    let (later_files, later_copies) = (db.files(second).unwrap(), tree(&later.destination));
+
+    let unfinished = db.import_to_go_on(first.id).unwrap().unwrap();
+    assert_eq!(unfinished, first);
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(tree(&older.destination).len(), 8);
+    assert_eq!(db.files(second).unwrap(), later_files);
+    assert_eq!(tree(&later.destination), later_copies);
+    assert_eq!(
+        db.import_state(second).unwrap(),
+        Some(ImportState::Interrupted)
+    );
+}
+
+/// Tried again and failing once more, a file stays an error of its
+/// finished import, which can be tried again; read at last, it is copied
+/// in the same import (D51). A file of 0 bytes is not tried.
+#[test]
+fn a_file_tried_again_in_vain_stays_an_error_and_can_be_tried_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    let mut db = database(&dir);
+    let (card, request, id) = finished_with_an_error(&dir, &mut db);
+    assert!(issues(&db, id)[1].starts_with(ISSUE_UNREADABLE));
+    let finished = db.import_to_go_on(id).unwrap().unwrap();
+    let comparison = compare_to_try_again(&RealFs, &db, &finished, &card.root).unwrap();
+    assert_eq!((comparison.left, comparison.changed.len()), (1, 0));
+    for earlier in [None, Some("mismatch"), Some("no_space")] {
+        if let Some(earlier) = earlier {
+            db.settle(db.files(id).unwrap()[1].id, earlier).unwrap();
+        }
+        let outcome = try_again(&db, id, &card);
+        assert_eq!(
+            (outcome.verified, outcome.errors, outcome.interrupted),
+            (2, 2, false),
+            "{outcome:?}"
+        );
+        assert!(issues(&db, id)[1].starts_with(ISSUE_UNREADABLE));
+        assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Finished));
+    }
+    fs::set_permissions(&card.files[1].path, fs::Permissions::from_mode(0o644)).unwrap();
+    let outcome = try_again(&db, id, &card);
+    assert_eq!((outcome.verified, outcome.errors), (3, 1), "{outcome:?}");
+    assert_eq!(issues(&db, id), ["", "", "", ISSUE_EMPTY]);
+    assert_eq!(tree(&request.destination), ["P1.JPG", "P2.JPG", "P3.JPG"]);
+    assert_eq!(db.imports().unwrap().len(), 1);
+}
+
+/// A file changed on the card since is left out, not copied; those left
+/// out or left by an ended import are not tried again (D40, D51).
+#[test]
+fn a_changed_file_is_left_out_when_the_import_is_tried_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    let mut db = database(&dir);
+    let (card, request, id) = finished_with_an_error(&dir, &mut db);
+    fs::set_permissions(&card.files[1].path, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(&card.files[1].path, b"another photo").unwrap();
+    let outcome = try_again(&db, id, &card);
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.source_changed),
+        (2, 2, 1),
+        "{outcome:?}"
+    );
+    assert_eq!(issues(&db, id), ["", ISSUE_CHANGED, "", ISSUE_EMPTY]);
+    assert_eq!(tree(&request.destination), ["P1.JPG", "P3.JPG"]);
+
+    let file = db.files(id).unwrap()[1].id;
+    for left in [ISSUE_CHANGED, ISSUE_ABANDONED, ISSUE_EMPTY] {
+        db.settle(file, left).unwrap();
+        let import = db.import_to_go_on(id).unwrap().unwrap();
+        let comparison = compare_to_try_again(&RealFs, &db, &import, &card.root).unwrap();
+        assert_eq!(
+            (comparison.left, comparison.changed.len()),
+            (0, 0),
+            "{left}"
+        );
+    }
+}
+
+/// An import tried again has a break: it tells no speed and no time.
+#[test]
+fn an_import_tried_again_tells_no_time() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 2000), ("P2.JPG", 3000)]);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, _) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(db.imports().unwrap()[0].took.is_some());
+    try_again(&db, id, &card);
+    assert_eq!(db.import_speed(id).unwrap(), None);
+    assert_eq!(db.imports().unwrap()[0].took, None);
+}
+
+/// Stopped while it is tried again and then ended, a file that failed
+/// before keeps its reason.
+#[test]
+fn a_file_tried_again_and_left_keeps_its_reason() {
+    let dir = TestDir::new();
+    let mut db = database(&dir);
+    let (card, _, id) = finished_with_an_error(&dir, &mut db);
+    let import = db.import_to_go_on(id).unwrap().unwrap();
+    let comparison = compare_to_try_again(&RealFs, &db, &import, &card.root).unwrap();
+    db.settle(db.files(id).unwrap()[1].id, "mismatch").unwrap();
+    go_on(&db, &comparison, &card.root, Resume::End);
+    assert_eq!(issues(&db, id)[1], "mismatch");
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Finished));
+}

@@ -137,8 +137,8 @@ mod imp {
         /// How many photos on disk of about how many were looked through,
         /// while they are.
         pub browsing_progress: Cell<Option<(usize, usize)>>,
-        /// The imports the Log lists.
-        pub journal_imports: RefCell<Vec<crate::db::ImportListing>>,
+        /// The rows the Log lists.
+        pub journal_rows: RefCell<Vec<journal::JournalRow>>,
         /// The import whose details the Log shows.
         pub journal_shown: RefCell<Option<crate::db::ImportListing>>,
     }
@@ -198,6 +198,23 @@ mod imp {
             klass.install_action("win.journal-back", None, |window, _, _| {
                 window.journal_back();
             });
+            klass.install_action("win.open-destination", None, |window, _, _| {
+                window.open_destination();
+            });
+            // Going on with an import of the Log, with its number.
+            for (action, try_again) in
+                [("win.finish-import", false), ("win.try-import-again", true)]
+            {
+                klass.install_action(
+                    action,
+                    Some(glib::VariantTy::INT64),
+                    move |window, _, import| {
+                        if let Some(import) = import.and_then(|i| i.get::<i64>()) {
+                            window.go_on_from_log(import, try_again);
+                        }
+                    },
+                );
+            }
             // The check box of a session, with the number of the session.
             klass.install_action(
                 "win.toggle-session",

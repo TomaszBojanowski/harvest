@@ -37,6 +37,17 @@ pub struct SummaryFacts {
     pub card: bool,
 }
 
+/// How an import can be gone on with from its details in the Log (D51).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GoOn {
+    pub import: i64,
+    /// Files that could not be copied to try again; none to finish one
+    /// that stopped.
+    pub try_again: Option<u64>,
+    /// Its source is not there: what stands instead of the button.
+    pub absent: Option<String>,
+}
+
 /// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”, in parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SummaryDetails {
@@ -110,7 +121,9 @@ mod imp {
         pub done_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub resume_button: TemplateChild<gtk::Button>,
-        /// In the Log, which has no buttons to leave or finish it.
+        #[template_child]
+        pub open_button: TemplateChild<gtk::Button>,
+        /// The details of an import in the Log.
         pub in_log: std::cell::Cell<bool>,
     }
 
@@ -141,10 +154,39 @@ glib::wrapper! {
 }
 
 impl ImportSummary {
-    /// The details of an import in the Log: without “Done” and “Finish the
-    /// Import”, which belong to the screen after an import.
-    pub fn set_in_log(&self) {
-        self.imp().in_log.set(true);
+    /// Shows an import in the Log: without “Done” and how a stopped one goes
+    /// on, with “Open in Files” and, when there is something to go on with,
+    /// “Finish” or “Try 2 Files Again”, or why not now (D51).
+    pub fn show_in_log(&self, facts: &SummaryFacts, go_on: Option<&GoOn>) {
+        let imp = self.imp();
+        imp.in_log.set(true);
+        self.show_facts(facts);
+        let absent = go_on.and_then(|go_on| go_on.absent.as_deref());
+        imp.note.set_visible(absent.is_some());
+        imp.note.set_label(absent.unwrap_or_default());
+        imp.note.add_css_class("dimmed");
+        imp.open_button.set_visible(true);
+        let go_on = go_on.filter(|_| absent.is_none());
+        imp.resume_button.set_visible(go_on.is_some());
+        if let Some(go_on) = go_on {
+            imp.resume_button.set_label(&go_on_label(go_on.try_again));
+            // The target first: the action it has meanwhile takes none.
+            imp.resume_button.set_action_name(None);
+            imp.resume_button
+                .set_action_target_value(Some(&go_on.import.to_variant()));
+            imp.resume_button
+                .set_action_name(Some(if go_on.try_again.is_some() {
+                    "win.try-import-again"
+                } else {
+                    "win.finish-import"
+                }));
+        }
+    }
+
+    /// The button that opens the copies (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn open_button(&self) -> gtk::Button {
+        self.imp().open_button.clone()
     }
 
     pub fn show_facts(&self, facts: &SummaryFacts) {
@@ -474,12 +516,22 @@ fn resume_label(outcome: &Outcome) -> String {
     if outcome.pending > 0 || outcome.to_try_again == 0 {
         return gettext("_Finish the Import");
     }
+    try_again_label(outcome.to_try_again as u64)
+}
+
+/// “Finish”, or “Try 2 Files Again”, of an import in the Log.
+pub fn go_on_label(try_again: Option<u64>) -> String {
+    // Translators: the button of a stopped import in the Log.
+    try_again.map_or_else(|| gettext("_Finish"), try_again_label)
+}
+
+fn try_again_label(files: u64) -> String {
     ngettext(
         "_Try {n} File Again",
         "_Try {n} Files Again",
-        u32::try_from(outcome.to_try_again).unwrap_or(u32::MAX),
+        u32::try_from(files).unwrap_or(u32::MAX),
     )
-    .replace("{n}", &outcome.to_try_again.to_string())
+    .replace("{n}", &files.to_string())
 }
 
 /// The list of a file with `issue`.

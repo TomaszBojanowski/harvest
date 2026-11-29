@@ -67,6 +67,26 @@ fn to_try_again(record: &FileRecord) -> bool {
             .is_some_and(|e| e.starts_with(ISSUE_READ))
 }
 
+/// What a file left to be copied failed with before; a sidecar to be
+/// written is no failure of it.
+fn earlier_failure(record: &FileRecord) -> Option<&str> {
+    record
+        .error
+        .as_deref()
+        .filter(|e| !e.starts_with("sidecar"))
+}
+
+/// The file is among those that could not be copied, which the Log tries
+/// again: not empty, left out as the card changed or left when the import
+/// was ended (D51).
+fn failed(record: &FileRecord) -> bool {
+    record.state == FileState::Error
+        && !matches!(
+            record.error.as_deref(),
+            Some(ISSUE_EMPTY | ISSUE_CHANGED | ISSUE_ABANDONED)
+        )
+}
+
 /// The error for good of a file that failed to be read again.
 fn unreadable(issue: &str) -> String {
     format!(
@@ -1061,11 +1081,8 @@ fn second_stage<F: Fs>(
                     Card::There => {
                         glib::g_message!("harvest", "{source}: {error}; the card is there");
                         read_errors.push(record.id);
-                        // Tried once more by a resume, and failed again.
-                        let again = record
-                            .error
-                            .as_deref()
-                            .is_some_and(|e| e.starts_with(ISSUE_READ));
+                        // Tried once more, and failed again.
+                        let again = earlier_failure(record).is_some();
                         match &error {
                             CopyError::Source(_) if again => {
                                 let issue = unreadable(&issue_of(&error));
@@ -1320,6 +1337,8 @@ pub struct Comparison {
     pub left: usize,
     /// The files of the plan gone or different on the card.
     pub changed: Vec<i64>,
+    /// The files that could not be copied are tried again (D51).
+    pub try_again: bool,
 }
 
 /// Compares each file of the plan with the card: its path, size and time.
@@ -1331,12 +1350,33 @@ pub fn compare_with_source<F: Fs>(
     unfinished: &Unfinished,
     root: &Path,
 ) -> Result<Comparison, DbError> {
+    compare(fs, database, unfinished, root, false)
+}
+
+/// As [`compare_with_source`], to try again every file of a finished import
+/// that could not be copied (D51).
+pub fn compare_to_try_again<F: Fs>(
+    fs: &F,
+    database: &Database,
+    import: &Unfinished,
+    root: &Path,
+) -> Result<Comparison, DbError> {
+    compare(fs, database, import, root, true)
+}
+
+fn compare<F: Fs>(
+    fs: &F,
+    database: &Database,
+    unfinished: &Unfinished,
+    root: &Path,
+    try_again: bool,
+) -> Result<Comparison, DbError> {
     let records = database.files(unfinished.id)?;
     let mut buffer = vec![0; copy::CHUNK];
     let mut changed = Vec::new();
     let mut left = 0;
     for record in &records {
-        let again = to_try_again(record);
+        let again = to_try_again(record) || (try_again && failed(record));
         if record.state == FileState::Error && !again {
             continue;
         }
@@ -1364,6 +1404,7 @@ pub fn compare_with_source<F: Fs>(
         total: records.len(),
         left,
         changed,
+        try_again,
     })
 }
 
@@ -1373,9 +1414,14 @@ pub fn compare_with_source<F: Fs>(
 /// break left of its `.part` files goes.
 fn apply_comparison(database: &Database, comparison: &Comparison) -> Result<(), DbError> {
     database.reopen_copied(comparison.import)?;
+    if comparison.try_again {
+        database.forget_speed(comparison.import)?;
+    }
+    // Cut off by a crash it is found again as one to finish.
+    database.set_import_state(comparison.import, ImportState::Running, unix_now())?;
     let records = database.files(comparison.import)?;
     for record in &records {
-        let again = to_try_again(record);
+        let again = to_try_again(record) || (comparison.try_again && failed(record));
         if comparison.changed.contains(&record.id) {
             database.mark_source_changed(record.id)?;
             if record.state == FileState::Pending {
@@ -1466,12 +1512,11 @@ fn end_import(database: &Database, import: i64, destination: &Path) -> Result<Ou
         if record.state == FileState::Pending {
             // A copy without its sidecar is not a file left uncopied, and a
             // file the card did not give stays one.
-            let issue = if issue.starts_with("sidecar") {
-                issue.to_owned()
-            } else if issue.starts_with(ISSUE_READ) {
-                unreadable(issue)
-            } else {
-                ISSUE_ABANDONED.to_owned()
+            let issue = match earlier_failure(&record) {
+                Some(issue) if issue.starts_with(ISSUE_READ) => unreadable(issue),
+                Some(issue) => issue.to_owned(),
+                None if issue.is_empty() => ISSUE_ABANDONED.to_owned(),
+                None => issue.to_owned(),
             };
             database.mark_error(record.id, &issue)?;
         } else if to_try_again(&record) {
