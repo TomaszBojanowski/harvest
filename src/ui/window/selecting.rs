@@ -330,12 +330,8 @@ impl HarvestWindow {
     pub(super) fn select_new(&self) {
         if let Some(list) = self.shown_list() {
             self.drag_cancel();
-            {
-                let mut selection = list.selection_mut();
-                for (index, shot) in list.shots().iter().enumerate() {
-                    selection.set(index, !shot.imported());
-                }
-            }
+            list.selection_mut()
+                .set_each(list.shots().iter().map(|shot| !shot.imported()));
             self.show_selection();
         }
     }

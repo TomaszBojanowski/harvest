@@ -303,10 +303,11 @@ impl HarvestWindow {
     }
 
     /// The photos on disk have been looked through: the files of each source
-    /// scanned are recognized again, on another thread (D46). Not during an
-    /// import.
+    /// scanned are recognized again, on another thread (D46). During an
+    /// import that waits for its end.
     pub(super) fn recognize_again(&self) {
         if self.import_is_running() {
+            self.imp().recognize_later.set(true);
             return;
         }
         let (lists, files): (Vec<Rc<ShotList>>, Vec<Vec<MediaFile>>) = self
@@ -349,9 +350,10 @@ impl HarvestWindow {
     /// Each list of `lists` still shown for its source gets the files
     /// recognized again: their marks always, the selection at first only
     /// while the user changed nothing in it (D46). An import started
-    /// meanwhile leaves them as they are.
+    /// meanwhile leaves them as they are until it ends.
     fn recognized_again(&self, lists: &[Rc<ShotList>], files: Vec<Vec<MediaFile>>) {
         if self.import_is_running() {
+            self.imp().recognize_later.set(true);
             return;
         }
         let shown = self.shown_list();

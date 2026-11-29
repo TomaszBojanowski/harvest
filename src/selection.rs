@@ -139,12 +139,20 @@ impl Selection {
         self.changed = true;
     }
 
-    /// Gives `shot` the state `state`.
+    /// Gives `shot` the state `state`, without the user: it does not count
+    /// as a change.
     pub fn set(&mut self, shot: usize, state: bool) {
         if let Some(s) = self.selected.get_mut(shot) {
             *s = state;
-            self.changed = true;
         }
+    }
+
+    /// Gives each shot its state of `states`.
+    pub fn set_each(&mut self, states: impl Iterator<Item = bool>) {
+        for (selected, state) in self.selected.iter_mut().zip(states) {
+            *selected = state;
+        }
+        self.changed = true;
     }
 
     pub fn set_all(&mut self, state: bool) {
@@ -393,6 +401,10 @@ mod tests {
         cancelled.drag_to(2);
         cancelled.cancel_drag();
         assert_eq!(again(&cancelled), "x..x");
+        // Nor did the program, clearing the shots of an import.
+        let mut imported = Selection::new(vec![true; 4]);
+        imported.set(3, false);
+        assert_eq!(again(&imported), "x..x");
     }
 
     /// Once the user changed the selection, recognizing the shots again
@@ -401,7 +413,7 @@ mod tests {
     fn shots_recognized_again_keep_a_selection_the_user_changed() {
         let paths: Vec<PathBuf> = ["a", "b", "c", "d"].iter().map(PathBuf::from).collect();
         let at_first = [true, false, false, true];
-        let changes: [fn(&mut Selection); 5] = [
+        let changes: [fn(&mut Selection); 6] = [
             |s| s.toggle(3),
             |s| s.set_all(true),
             |s| s.toggle_range(0..2),
@@ -409,7 +421,8 @@ mod tests {
                 s.begin_drag(3);
                 s.end_drag();
             },
-            |s| s.set(2, true),
+            |s| s.set_each([true, false, true, true].into_iter()),
+            |s| s.extend_to(2),
         ];
         for change in changes {
             let mut old = Selection::new(vec![true; 4]);

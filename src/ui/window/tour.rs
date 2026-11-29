@@ -53,7 +53,7 @@ use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
 use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
-use crate::db::{FileRecord, FileState, ImportState};
+use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -427,6 +427,57 @@ impl Tour {
                 self.selected()
             ),
         );
+
+        // Ended during an import, it is applied after it: here of the first
+        // shot alone, with the second found on disk meanwhile.
+        self.activate("win.select-none");
+        self.click_tile(first).await;
+        let key = list.shots()[second].main.key.clone();
+        let Ok(second_copy) = copy(second) else {
+            return;
+        };
+        slow::DELAY_MS.store(150, Ordering::Relaxed);
+        self.start_import("date").await;
+        let found = std::fs::metadata(&second_copy).is_ok_and(|meta| {
+            self.window
+                .with_database(|db| {
+                    db.put_on_disk(&[DiskFile {
+                        path: second_copy.display().to_string(),
+                        size: meta.len(),
+                        mtime_ns: crate::on_disk::mtime_ns(&meta),
+                        key,
+                        sha1: None,
+                    }])
+                })
+                .is_some_and(|put| put.is_ok())
+        });
+        self.window.recognize_again();
+        pause(100).await;
+        let waits = self.window.import_is_running() && imported() == ".".repeat(SHOTS);
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        until(15_000, || self.page() == "summary").await;
+        self.leave_summary().await;
+        let applied = until(5_000, || imported() == with(&[first, second], 'i', '.')).await;
+        self.check(
+            found && waits && applied && self.selected() == ".".repeat(SHOTS),
+            &format!(
+                "recognizing that ended during an import is applied after it: {waits} {} {}",
+                imported(),
+                self.selected()
+            ),
+        );
+        let copied = self
+            .window
+            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok())
+            .flatten()
+            .unwrap_or_default();
+        for file in &copied {
+            let _ = std::fs::remove_file(self.window.destination().join(&file.target_path));
+        }
+        let _ = std::fs::remove_file(&second_copy);
+        let _ = pass().recv().await;
+        let gone = until(5_000, || imported() == ".".repeat(SHOTS)).await;
+        self.check(gone, "the copies of that import are gone again");
         self.activate("win.select-all");
         pause(SETTLE).await;
     }

@@ -131,6 +131,9 @@ mod imp {
         pub watcher: RefCell<Option<volumes::Watcher>>,
         /// The photos on disk being looked through (D49).
         pub browsing: RefCell<Option<browsing::Browsing>>,
+        /// The photos on disk were looked through during an import: the
+        /// sources are recognized again after it.
+        pub recognize_later: Cell<bool>,
         /// How many photos on disk of about how many were looked through,
         /// while they are.
         pub browsing_progress: Cell<Option<(usize, usize)>>,
