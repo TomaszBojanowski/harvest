@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harvest — zmiana nazw</title>
+<style>
+:root{--bg:#fafafa;--fg:#1e1e1e;--dim:#77767b;--line:rgba(0,0,0,.08);--btn:rgba(0,0,0,.08);--card:#fff;--cardline:rgba(0,0,0,.12);--hover:rgba(0,0,0,.05);--accent:#3584e4;--warn:#9c6e03;--page:#e8e8e8;--label:#77767b;--stroke:#1e1e1e;--seg:#fff}
+html.dark{--bg:#222226;--fg:#fff;--dim:#9a9a9e;--line:rgba(255,255,255,.08);--btn:rgba(255,255,255,.1);--card:#36363a;--cardline:rgba(255,255,255,.1);--hover:rgba(255,255,255,.06);--accent:#3584e4;--warn:#f8e45c;--page:#151517;--label:#9a9a9e;--stroke:#fff;--seg:#5a5a5f}
+html,body{background:var(--page);margin:0}
+body{font-family:Inter,"Adwaita Sans","Cantarell",system-ui,sans-serif;color:var(--fg);padding:24px;box-sizing:border-box}
+.sheet{display:grid;grid-template-columns:1200px 360px;gap:20px 24px;align-items:start;width:max-content}
+.cap{font-size:12px;color:var(--label);margin:0 0 6px 2px}
+.win{background:var(--bg);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--cardline);box-shadow:0 2px 12px rgba(0,0,0,.12);box-sizing:border-box}
+.w1200{width:1200px;height:800px}.w360{width:360px;height:640px}
+.hb{height:47px;flex:none;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;gap:8px;position:relative}
+.hb .title{position:absolute;left:50%;transform:translateX(-50%);font-weight:700;font-size:14px;white-space:nowrap}
+.hb .end{margin-left:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:7px;border:0;background:var(--btn);font:inherit;font-size:14px;font-weight:600;color:var(--fg)}
+.btn.icon{width:34px;padding:0}
+.btn.flat{background:transparent}
+.btn.pill{border-radius:999px;height:40px;padding:0 24px}
+.btn.small{height:28px;padding:0 12px;font-size:13px;border-radius:999px}
+.btn.suggested{background:var(--accent);color:#fff}
+.btn.close{width:24px;height:24px;border-radius:50%;background:var(--btn)}
+.switch{display:flex;background:var(--btn);border-radius:9px;padding:3px}
+.switch span{padding:0 14px;height:30px;display:flex;align-items:center;font-size:14px;font-weight:700;border-radius:6px;color:var(--fg)}
+.switch span.on{background:var(--seg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.col{width:100%;box-sizing:border-box;padding:0 12px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);padding:14px 10px 4px}
+.month{font-size:15px;font-weight:700;padding:18px 10px 6px}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:8px}
+.row.hl{background:var(--hover)}
+.row .t{font-size:15px;font-weight:500}
+.row .s{font-size:13px;color:var(--dim);margin-top:2px}
+.row .txt{flex:1;min-width:0}
+.row .warn{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--warn);white-space:nowrap}
+.thumb{flex:none;width:48px;height:32px;border-radius:6px;border:1px solid var(--cardline);box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:var(--card)}
+.g1{background:linear-gradient(135deg,#6a8caf,#c9a86a 60%,#3d5a40)}
+.g2{background:linear-gradient(160deg,#89b4d8,#e4e0c8 55%,#7a8f5a)}
+.g3{background:linear-gradient(120deg,#2f4858,#86bbd8 50%,#f6ae2d)}
+.g4{background:linear-gradient(150deg,#d8c3a5,#8e8d8a 60%,#e98074)}
+.g5{background:linear-gradient(140deg,#355c7d,#6c5b7b 50%,#c06c84)}
+.big{border-radius:10px;border:1px solid var(--cardline)}
+.sum{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.sum h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
+.sum .sub{font-size:14px;color:var(--dim)}
+.grp{width:100%;text-align:left}
+.grp h3{margin:0 0 8px 2px;font-size:14px;font-weight:700}
+.list{background:var(--card);border:1px solid var(--cardline);border-radius:12px;overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}
+.li:first-child{border-top:0}
+.li .s{font-size:12px;color:var(--dim);margin-top:2px}
+.bar360{height:56px;flex:none;display:flex;border-top:1px solid var(--line)}
+.bar360 div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:700;margin:4px;border-radius:8px}
+.bar360 div.on{background:var(--btn)}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px;gap:10px}
+.empty h2{margin:12px 0 0;font-size:26px;font-weight:800}
+.empty p{margin:0;font-size:14px}
+svg{flex:none}
+
+:root{--ok:#1b8553;--err:#c01c28;--shade:rgba(0,0,0,.32);--field:#fff}
+html.dark{--ok:#78e9ab;--err:#ff938c;--shade:rgba(0,0,0,.5);--field:#36363a}
+.ok{color:var(--ok)}.err{color:var(--err)}.dim{color:var(--dim)}.w{color:var(--warn)}
+.li .x{flex:1;min-width:0}
+.li .end{margin-left:auto;display:flex;align-items:center;gap:8px}
+.mono{font-family:"Adwaita Mono","Source Code Pro",monospace;font-size:13px}
+.sw{width:46px;height:26px;border-radius:13px;background:var(--btn);position:relative;flex:none}
+.sw::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw.on{background:var(--accent)}.sw.on::after{left:23px}.sw.off{opacity:.5}
+.spin{display:flex;align-items:center;gap:10px;font-size:14px}
+.spin b{width:26px;height:26px;border-radius:50%;background:var(--btn);display:flex;align-items:center;justify-content:center;font-weight:600}
+.bar{height:8px;border-radius:4px;background:var(--btn);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.shade{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.over{position:absolute;inset:0;background:var(--shade);display:flex;align-items:center;justify-content:center}
+.dlg{background:var(--bg);border-radius:15px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 4px 24px rgba(0,0,0,.3)}
+.tabs{display:flex;gap:4px;justify-content:center;padding:4px 8px;flex-wrap:nowrap}
+.tabs span{padding:7px 12px;border-radius:8px;font-size:13px;font-weight:700;white-space:nowrap}.tabs span.on{background:var(--btn)}
+.alert{background:var(--bg);border-radius:15px;padding:24px;text-align:center;display:flex;flex-direction:column;gap:12px}
+.alert h2{margin:0;font-size:20px;font-weight:800}.alert p{margin:0;font-size:14px;line-height:1.45}
+.two{display:flex;gap:12px}.two .btn{flex:1}
+.btn.destructive{background:rgba(192,28,40,.15);color:var(--err)}
+.btn.off{opacity:.5}
+.toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:#3a3a3e;color:#fff;border-radius:999px;padding:9px 10px 9px 20px;font-size:14px;font-weight:600;display:flex;gap:14px;align-items:center;white-space:nowrap}
+.tg{display:flex;gap:2px;background:var(--btn);border-radius:9px;padding:3px;flex-wrap:wrap}
+.tg span{padding:5px 10px;font-size:13px;font-weight:700;border-radius:6px}.tg span.on{background:var(--seg)}
+table{border-collapse:collapse;width:100%;font-size:13px}th{font-size:12px;color:var(--dim);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}td b{font-weight:700}
+.abar{flex:none;display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid var(--line);font-size:14px}
+.note{font-size:12px;color:var(--dim);margin:6px 2px 0}
+.gap>*+*{margin-top:18px}
+</style>
+<script>if (location.hash === "#ciemny") document.documentElement.classList.add("dark");</script>
+</head>
+<body>
+<!-- Ikony (symboliczne Adwaita, narysowane w przybliżeniu) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="menu" viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="close" viewBox="0 0 16 16"><path d="M5 5l6 6M11 5l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="back" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="next" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="warn" viewBox="0 0 16 16"><path d="M8 1.8L15 14H1z" fill="currentColor"/><path d="M8 6v4" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="12" r="1" fill="var(--bg)"/></symbol>
+  <symbol id="clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 7.2L8 9.2l2.6-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="card" viewBox="0 0 16 16"><path d="M4 1.5h6l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 3.5v2.5M8.5 3.5v2.5M10.5 4.5v1.5" stroke="currentColor" stroke-width="1.2"/></symbol>
+  <symbol id="pencil" viewBox="0 0 16 16"><path d="M3 13l1-3.5 7-7 2.5 2.5-7 7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 11.5l3-3.5 2.5 2.5 1.5-1.5 2 2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="unavailable" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 12l8-8" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="spinner" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="ok" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="eject" viewBox="0 0 16 16"><path d="M8 3l5 6H3z" fill="currentColor"/><path d="M3 12.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="folder" viewBox="0 0 16 16"><path d="M2 4h4l1.5 1.5H14V13H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="upload" viewBox="0 0 16 16"><path d="M8 11V3M4.8 6L8 2.8 11.2 6M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="undo" viewBox="0 0 16 16"><path d="M5.5 3L2.5 6l3 3M3 6h6a4 4 0 0 1 0 8H6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="eye" viewBox="0 0 16 16"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="currentColor"/></symbol>
+  <symbol id="gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-dasharray="2.4 1.5"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+</svg>
+
+<div class="sheet">
+<div>
+  <p class="cap">Podgląd z konfliktami · 1200 px · niezatwierdzona</p>
+  <div class="win w1200"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><div class="switch"><span class="">Import</span><span class="on">Zmień nazwy</span><span class="">Dziennik</span></div><span class="title">Zmień nazwy</span><span class="end" style="display:flex;gap:6px"><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div style="flex:1;min-height:0;display:flex"><div style="width:380px;flex:none;border-right:1px solid var(--line);padding:14px;overflow:hidden" class="gap"><div class="grp"><h3>Pliki</h3><div class="list"><div class="li"><div class="x "><div>~/Obrazy/2024/Rower — Kaszuby</div><div class="s">312 plików, 298 zdjęć</div></div><div class="end"><button class="btn small">Zmień…</button></div></div><div class="li"><div class="x "><div>Z podkatalogami</div></div><div class="end"><span class="sw on "></span></div></div><div class="li"><div class="x "><div>Typy</div></div><div class="end"><div class="tg"><span>Zdjęcia</span><span>Filmy</span><span class="on">Wszystko</span></div></div></div></div><div class="note">Pominięto 14 innych plików.</div></div><div class="grp"><h3>Wzorzec nazwy</h3><div class="list"><div class="li"><div class="tg"><span class="on">Data i godzina</span><span>Data, sesja, licznik</span><span>Do pokazu slajdów</span><span>Oryginalna</span><span>Własny…</span></div></div><div class="li"><div class="x"><div class="s" style="margin:0">Wzorzec</div><div class="mono">{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}</div></div></div><div class="li"><div class="x "><div>Uporządkuj też katalogi</div></div><div class="end"><span class="sw  "></span></div></div><div class="li"><div class="x "><div>Więcej opcji</div><div class="s">Licznik, znajdź i zamień</div></div><div class="end"><svg width="16" height="16" class="dim"><use href="#next"/></svg></div></div></div><div class="note">Przykład: 2024-08-17_073012.jpg · lista tokenów</div></div></div><div style="flex:1;overflow:hidden"><table><tr><th></th><th></th><th>Obecna nazwa</th><th>Nowa nazwa</th><th>Data wykonania</th><th>Uwagi</th></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g1"></div></td><td>P1021394.JPG</td><td><b>2024-08-17_073012<b></b>.jpg</b></td><td class="dim">17 sie 2024, 07∶30∶12</td><td class="dim">+ RW2, xmp</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g2"></div></td><td>P1021395.JPG</td><td><b>2024-08-17_073012-1.jpg</b></td><td class="dim">17 sie 2024, 07∶30∶12</td><td class="dim">-1</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g3"></div></td><td>IMG_2041.HEIC</td><td><b>2024-08-17_073344.heic</b></td><td class="dim">17 sie 2024, 07∶33∶44</td><td class=""></td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g4"></div></td><td>skan.jpg</td><td><b>2024-09-02_120100.jpg</b></td><td class="dim">~2 wrz 2024, 12∶01∶00</td><td class="w">data z pliku</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g5"></div></td><td>P1021401.JPG</td><td><b>2024-08-17_081500.jpg</b></td><td class="dim">17 sie 2024, 08∶15∶00</td><td class="err">Plik o tej nazwie już jest</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g1"></div></td><td>stare.png</td><td><b>—</b></td><td class="dim">bez daty</td><td class="err">Bez daty</td></tr></table></div></div><div class="abar"><svg width="16" height="16" class="err"><use href="#warn"/></svg><span>2 pliki nie mogą dostać nowej nazwy</span><span class="dim" style="margin-left:auto">312 plików · zawartość plików nietknięta</span><button class="btn pill suggested off">Zmień nazwy 310 plików</button></div></div></div>
+</div>
+<div>
+  <p class="cap">Podgląd z konfliktami · 360 px · niezatwierdzona</p>
+  <div class="win w360"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><span class="title" style="max-width:210px;overflow:hidden;text-overflow:ellipsis">Rower — Kaszuby</span><span class="end" style="display:flex;gap:6px"><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div class="body" style="align-items:stretch"><div class="row"><div class="thumb g1"></div><div class="txt"><div class="s" style="margin:0">P1021394.JPG</div><div class="t">2024-08-17_073012<b></b>.jpg</div><div class="s dim">+ RW2, xmp</div></div><svg width="14" height="14" class="dim"><use href="#ok"/></svg></div><div class="row"><div class="thumb g2"></div><div class="txt"><div class="s" style="margin:0">P1021395.JPG</div><div class="t">2024-08-17_073012-1.jpg</div><div class="s dim">-1</div></div><svg width="14" height="14" class="dim"><use href="#ok"/></svg></div><div class="row"><div class="thumb g3"></div><div class="txt"><div class="s" style="margin:0">IMG_2041.HEIC</div><div class="t">2024-08-17_073344.heic</div></div><svg width="14" height="14" class="dim"><use href="#ok"/></svg></div><div class="row"><div class="thumb g4"></div><div class="txt"><div class="s" style="margin:0">skan.jpg</div><div class="t">2024-09-02_120100.jpg</div><div class="s w">data z pliku</div></div><svg width="14" height="14" class="dim"><use href="#ok"/></svg></div><div class="row"><div class="thumb g5"></div><div class="txt"><div class="s" style="margin:0">P1021401.JPG</div><div class="t">2024-08-17_081500.jpg</div><div class="s err">Plik o tej nazwie już jest</div></div><svg width="14" height="14" class="dim"><use href="#ok"/></svg></div><div class="row"><div class="thumb g1"></div><div class="txt"><div class="s" style="margin:0">stare.png</div><div class="t">—</div><div class="s err">Bez daty</div></div><svg width="14" height="14" class="dim"><use href="#ok"/></svg></div></div><div class="abar"><button class="btn flat icon"><svg width="16" height="16" class=""><use href="#gear"/></svg></button><span style="font-size:13px">2 konflikty</span><span style="margin-left:auto"><button class="btn pill suggested off">Zmień nazwy…</button></span></div><div class="bar360"><div class=""><svg width="16" height="16" class=""><use href="#card"/></svg>Import</div><div class="on"><svg width="16" height="16" class=""><use href="#pencil"/></svg>Zmień nazwy</div><div class=""><svg width="16" height="16" class=""><use href="#clock"/></svg>Dziennik</div></div></div></div>
+</div>
+<div>
+  <p class="cap">Więcej opcji · 1200 px · niezatwierdzona</p>
+  <div class="win w1200"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><div class="switch"><span class="">Import</span><span class="on">Zmień nazwy</span><span class="">Dziennik</span></div><span class="title">Zmień nazwy</span><span class="end" style="display:flex;gap:6px"><button class="btn flat"><svg width="16" height="16" class=""><use href="#undo"/></svg>Cofnij ostatnią zmianę</button><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div style="flex:1;min-height:0;display:flex"><div style="width:380px;flex:none;border-right:1px solid var(--line);padding:14px;overflow:hidden" class="gap"><div style="display:flex;align-items:center;gap:8px;font-weight:700"><svg width="16" height="16" class=""><use href="#back"/></svg>Więcej opcji</div><div class="grp"><h3>Licznik</h3><div class="list"><div class="li"><div class="tg"><span>Ciągły</span><span class="on">W katalogu</span><span>W dniu</span></div></div><div class="li"><div class="x "><div>Początek</div></div><div class="end"><span class="spin">1<b>−</b><b>+</b></span></div></div><div class="li"><div class="x "><div>Krok</div></div><div class="end"><span class="spin">1<b>−</b><b>+</b></span></div></div><div class="li"><div class="x "><div>Liczba cyfr</div></div><div class="end"><span class="spin">4<b>−</b><b>+</b></span></div></div></div></div><div class="grp"><h3>Znajdź i zamień</h3><div class="list"><div class="li"><div class="x"><div class="s" style="margin:0">Znajdź</div><div class="mono">IMG_</div></div></div><div class="li"><div class="x"><div class="s" style="margin:0">Zamień na</div><div class="mono"></div></div></div><div class="li"><div class="x "><div>Wyrażenie regularne</div></div><div class="end"><span class="sw  "></span></div></div></div></div><div class="grp"><h3>Katalogi</h3><div class="list"><div class="li"><div class="x "><div>Usuń puste katalogi</div><div class="s">Tylko te, które opróżniła zmiana nazw</div></div><div class="end"><span class="sw  "></span></div></div></div></div></div><div style="flex:1;overflow:hidden"><table><tr><th></th><th></th><th>Obecna nazwa</th><th>Nowa nazwa</th><th>Data wykonania</th><th>Uwagi</th></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g1"></div></td><td>P1021394.JPG</td><td><b>2024-08-17_073012<b></b>.jpg</b></td><td class="dim">17 sie 2024, 07∶30∶12</td><td class="dim">+ RW2, xmp</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g2"></div></td><td>P1021395.JPG</td><td><b>2024-08-17_073012-1.jpg</b></td><td class="dim">17 sie 2024, 07∶30∶12</td><td class="dim">-1</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g3"></div></td><td>IMG_2041.HEIC</td><td><b>2024-08-17_073344.heic</b></td><td class="dim">17 sie 2024, 07∶33∶44</td><td class=""></td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g4"></div></td><td>skan.jpg</td><td><b>2024-09-02_120100.jpg</b></td><td class="dim">~2 wrz 2024, 12∶01∶00</td><td class="w">data z pliku</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g5"></div></td><td>P1021401.JPG</td><td><b>2024-08-17_081500.jpg</b></td><td class="dim">17 sie 2024, 08∶15∶00</td><td class="err">Plik o tej nazwie już jest</td></tr><tr><td><svg width="14" height="14" class="dim"><use href="#ok"/></svg></td><td><div class="thumb g1"></div></td><td>stare.png</td><td><b>—</b></td><td class="dim">bez daty</td><td class="err">Bez daty</td></tr></table></div></div><div class="abar"><span class="dim" style="margin-left:auto">312 plików · zawartość plików nietknięta</span><button class="btn pill suggested">Zmień nazwy 312 plików</button></div></div></div>
+</div>
+<div>
+  <p class="cap">Panel wzorca · 360 px · niezatwierdzona</p>
+  <div class="win w360"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><span class="title" style="max-width:210px;overflow:hidden;text-overflow:ellipsis">Rower — Kaszuby</span><span class="end" style="display:flex;gap:6px"><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div class="body"></div><div class="bar360"><div class=""><svg width="16" height="16" class=""><use href="#card"/></svg>Import</div><div class="on"><svg width="16" height="16" class=""><use href="#pencil"/></svg>Zmień nazwy</div><div class=""><svg width="16" height="16" class=""><use href="#clock"/></svg>Dziennik</div></div><div class="over"><div style="position:absolute;left:0;right:0;bottom:0;height:520px;background:var(--bg);border-radius:15px 15px 0 0;padding:14px" class="gap"><div style="width:60px;height:5px;border-radius:3px;background:var(--btn);margin:0 auto"></div><div class="grp"><h3>Wzorzec nazwy</h3><div class="list"><div class="li"><div class="tg"><span class="on">Data i godzina</span><span>Data, sesja, licznik</span><span>Do pokazu slajdów</span><span>Oryginalna</span><span>Własny…</span></div></div><div class="li"><div class="x"><div class="s" style="margin:0">Wzorzec</div><div class="mono">{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}</div></div></div><div class="li"><div class="x "><div>Uporządkuj też katalogi</div></div><div class="end"><span class="sw  "></span></div></div><div class="li"><div class="x "><div>Więcej opcji</div><div class="s">Licznik, znajdź i zamień</div></div><div class="end"><svg width="16" height="16" class="dim"><use href="#next"/></svg></div></div></div><div class="note">Przykład: 2024-08-17_073012.jpg</div></div></div></div></div></div>
+</div>
+<div>
+  <p class="cap">Dziennik ze zmianą nazw · 1200 px · niezatwierdzona</p>
+  <div class="win w1200"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><div class="switch"><span class="">Import</span><span class="">Zmień nazwy</span><span class="on">Dziennik</span></div><span class="title">Harvest</span><span class="end" style="display:flex;gap:6px"><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div class="body" style=""><div class="col gap" style="max-width:664px;padding-top:0px;padding-bottom:12px"><div class="month">Listopad 2026</div><div class="row hl"><div class="thumb"><svg width="16" height="16" class=""><use href="#pencil"/></svg></div><div class="txt"><div class="t">Zmiana nazw w ~/Obrazy/2024</div><div class="s">30 listopada, 18∶03 · 312 plików</div></div><svg width="16" height="16" class="dim"><use href="#next"/></svg></div><div class="row"><div class="thumb g1"></div><div class="txt"><div class="t">LUMIX → ~/Obrazy</div><div class="s">25 listopada, 14∶02 · 140 plików · 16,1 GB</div></div><svg width="16" height="16" class="dim"><use href="#next"/></svg></div></div></div><div class="toast">Zmieniono nazwy 312 plików <button class="btn small">Cofnij</button></div></div></div>
+</div>
+<div>
+  <p class="cap">Szczegóły zmiany nazw · 360 px · niezatwierdzona</p>
+  <div class="win w360"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Wstecz"><svg width="16" height="16" class=""><use href="#back"/></svg></button><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><span class="title" style="max-width:210px;overflow:hidden;text-overflow:ellipsis">30 listopada 2026</span><span class="end" style="display:flex;gap:6px"><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div class="body" style=""><div class="col gap" style="max-width:360px;padding-top:18px;padding-bottom:12px"><div class="sum"><h1 style="font-size:22px">Zmieniono nazwy 312 plików</h1><div class="sub">~/Obrazy/2024 · 30 listopada, 18∶03</div></div><div class="grp"><div class="list"><div class="li"><div class="x "><div>2024-08-17_073012.jpg</div><div class="s">P1021394.JPG</div></div></div><div class="li"><div class="x "><div>2024-08-17_073012-1.jpg</div><div class="s">P1021395.JPG</div></div></div><div class="li"><div class="x "><div>2024-08-17_073344.heic</div><div class="s">IMG_2041.HEIC</div></div></div></div></div><div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><button class="btn pill"><svg width="16" height="16" class=""><use href="#undo"/></svg>Cofnij zmianę nazw</button><button class="btn pill">Otwórz w Plikach</button></div></div></div><div class="bar360"><div class=""><svg width="16" height="16" class=""><use href="#card"/></svg>Import</div><div class=""><svg width="16" height="16" class=""><use href="#pencil"/></svg>Zmień nazwy</div><div class="on"><svg width="16" height="16" class=""><use href="#clock"/></svg>Dziennik</div></div></div></div>
+</div>
+<div>
+  <p class="cap">Pusty stan · 1200 px · niezatwierdzona</p>
+  <div class="win w1200"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><div class="switch"><span class="">Import</span><span class="on">Zmień nazwy</span><span class="">Dziennik</span></div><span class="title">Harvest</span><span class="end" style="display:flex;gap:6px"><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div class="empty"><svg width="96" height="96" class="dim"><use href="#pencil"/></svg><h2>Zmień nazwy plików</h2><p>Wybierz katalog albo upuść tu pliki. Ich zawartość się nie zmieni.</p><button class="btn pill suggested">Wybierz katalog…</button></div></div></div>
+</div>
+<div>
+  <p class="cap">Pusty stan · 360 px · niezatwierdzona</p>
+  <div class="win w360"><div class="shade"><div class="hb"><button class="btn flat icon" aria-label="Menu główne"><svg width="16" height="16" class=""><use href="#menu"/></svg></button><span class="title" style="max-width:210px;overflow:hidden;text-overflow:ellipsis">Harvest</span><span class="end" style="display:flex;gap:6px"><button class="btn close" aria-label="Zamknij"><svg width="14" height="14" class=""><use href="#close"/></svg></button></span></div><div class="empty"><svg width="96" height="96" class="dim"><use href="#pencil"/></svg><h2>Zmień nazwy plików</h2><p>Wybierz katalog albo upuść tu pliki. Ich zawartość się nie zmieni.</p><button class="btn pill suggested">Wybierz katalog…</button></div><div class="bar360"><div class=""><svg width="16" height="16" class=""><use href="#card"/></svg>Import</div><div class="on"><svg width="16" height="16" class=""><use href="#pencil"/></svg>Zmień nazwy</div><div class=""><svg width="16" height="16" class=""><use href="#clock"/></svg>Dziennik</div></div></div></div>
+</div>
+
+</div>
+</body>
+</html>

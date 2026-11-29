@@ -112,6 +112,10 @@ Jeden plik dla obu motywów: `07-dziennik.html`, a ciemny po dopisaniu `#ciemny`
 | „Spróbuj ponownie 2 pliki” (w szczegółach importu przerwanego „Dokończ”), „Otwórz w Plikach” (D51) | `GtkButton` `.pill` (pierwszy `.suggested-action`) w `AdwWrapBox`; w trakcie importu pierwszy nieaktywny; bez źródła zamiast niego, pod liczbami, `GtkLabel` `.dimmed` „Włóż kartę LUMIX, żeby spróbować ponownie.”, „Włóż kartę LUMIX, żeby dokończyć import.” albo „Katalog „zdjęcia” jest niedostępny.” |
 | Pusty stan: „Brak importów”, „Tutaj pojawią się importy.” | `AdwStatusPage` jak dziś, opis bez zmian nazw (dojdą w M6) |
 
+## 08–11 — projekty niezatwierdzone
+
+`08-immich` (M4), `09-karta` (M5), `10-zmien-nazwy` (M6, uzupełnia 05), `11-preferencje`: po osiem okien, 1200 i 360 px, ciemny motyw po dopisaniu `#ciemny` do adresu. Do czasu decyzji autora nic z nich nie wynika; tabele widżetów powstaną po przyjęciu.
+
 ## Czego na makietach nie ma, a ma być w programie
 
 - Szablon metadanych w panelu importu: `AdwExpanderRow` z przełącznikiem i polami `AdwEntryRow` (autor, prawa autorskie, słowa kluczowe, miejsce, opis z `{session}`), do czasu okna Preferencji.
