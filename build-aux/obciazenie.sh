@@ -4,7 +4,7 @@
 # A test of load, run on demand and not by `meson test`: a folder is
 # removed from the list while the thumbnail threads make the thumbnails of
 # its files, 50 times in a run (`stress` in src/ui/window/tour.rs), in
-# four variants, each run with another MALLOC_PERTURB_:
+# six variants, each run with another MALLOC_PERTURB_:
 #   a) videos, decoded as GStreamer chooses (vah264dec with VA-API);
 #   b) videos, decoded in software (vah264dec ranked NONE);
 #   c) JPEG photos instead of videos;
@@ -12,7 +12,12 @@
 #      the card and each folder with the files of the test card;
 #   e) an import of a large card (240 files) stopped and resumed at random
 #      moments until it is done, four times a run, into a folder in memory,
-#      after which every copy is compared with the card.
+#      after which every copy is compared with the card;
+#   f) looking through the photos on disk (D49) while the files of 25
+#      folders are removed, copied, renamed and made longer at random and
+#      the large card is imported meanwhile, three times a run; each time
+#      a quiet pass then leaves the photos on disk as the files are, with
+#      the sums of the copies, and the card recognized.
 # The files are copies of the test card of tests/fixtures: in a), b) and c)
 # a card of 40 and 50 folders of 40, on ramfs in a private namespace
 # (tests/tour.sh), so no card or folder of the computer takes part. A run
@@ -21,12 +26,12 @@
 # crash, the others still run. At the end, a table: variant, runs, crashes,
 # other failures, time.
 #
-# Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of "a b c d e"
+# Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of "a b c d e f"
 # by default, with the debug build of build/.
 set -eu
 cd "$(dirname "$0")/.."
 runs=${1:-20}
-variants=${2:-a b c d e}
+variants=${2:-a b c d e f}
 binary=$PWD/build/src/harvest
 if ! [ -x "$binary" ]; then
     echo "no $binary: build it with ninja -C build"
@@ -70,9 +75,19 @@ for i in $(seq 100 339); do
     head -c 100000 /dev/urandom >> "$file"
 done
 
+# The large card, and 25 folders of photos and videos on disk.
+mkdir -p "$work/disk/folders"
+ln -s ../large/card "$work/disk/card"
+for f in $(seq 10 29); do
+    cp -R "$work/jpeg/folders/z10" "$work/disk/folders/z$f"
+done
+for f in $(seq 30 34); do
+    cp -R "$work/video/folders/z10" "$work/disk/folders/z$f"
+done
+
 table=
 for variant in $variants; do
-    kind=video rank= as="en C.UTF-8 1210x800" stress_mode=stress
+    kind=video rank= as="en C.UTF-8 1210x800" stress_mode=stress delay=0
     case $variant in
         b) rank=vah264dec:NONE ;;
         c) kind=jpeg ;;
@@ -83,6 +98,12 @@ for variant in $variants; do
         e)
             kind=large
             stress_mode=stress-import
+            ;;
+        f)
+            kind=disk
+            stress_mode=stress-disk
+            # A pass of a thousand files takes 2 s, not a blink.
+            delay=2
             ;;
     esac
     done_runs=0 crashes=0 others=0
@@ -95,6 +116,7 @@ for variant in $variants; do
         env ${rank:+GST_PLUGIN_FEATURE_RANK=$rank} MALLOC_PERTURB_="$perturb" \
             HARVEST_TOUR_STRESS="$work/$kind" HARVEST_TOUR_STRESS_AS="$as" \
             HARVEST_TOUR_STRESS_MODE="$stress_mode" \
+            HARVEST_DEBUG_BROWSE_DELAY="$delay" \
             GSETTINGS_SCHEMA_DIR="$PWD/build/data" HARVEST_LOCALEDIR="$PWD/build/po" \
             tests/tour.sh "$binary" > "$log" 2>&1 || status=$?
         done_runs=$((done_runs + 1))

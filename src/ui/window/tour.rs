@@ -34,6 +34,9 @@
 //! its shots show, while the thumbnail threads work on them. With
 //! `stress-import` it imports the large card instead, stopping and resuming
 //! at random moments until each import is done, and compares the copies.
+//! With `stress-disk` it looks through ROOT while the files in it change at
+//! random and the card is imported, then compares the photos on disk with
+//! the files.
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -77,6 +80,10 @@ const STRESS_REMOVALS: usize = 50;
 const STRESS_WAIT: u64 = 300;
 /// The imports of the large card in a run of the test of load.
 const STRESS_IMPORTS: usize = 4;
+/// The passes over changing files in a run of the test of load.
+const STRESS_PASSES: u64 = 3;
+/// The longest wait between two changes of the files, in milliseconds.
+const STRESS_CHANGE: u64 = 8;
 /// The most stops and resumes an import of it may take.
 const STRESS_STOPS: usize = 200;
 
@@ -173,6 +180,7 @@ impl HarvestWindow {
             match mode.as_str() {
                 "stress" => tour.stress().await,
                 "stress-import" => tour.stress_import().await,
+                "stress-disk" => tour.stress_disk().await,
                 _ => tour.run().await,
             }
         });
@@ -2356,6 +2364,144 @@ impl Tour {
         self.finish();
     }
 
+    /// The photos on disk under load: in each round a pass over
+    /// `HARVEST_TOUR_FOLDERS` while its files are removed, copied, renamed
+    /// and made longer at random, and the card is imported; the pass waits
+    /// for the import (D49). A quiet pass then leaves the photos on disk as
+    /// the files are, the copies of the imports with their sums, and every
+    /// shot of the card recognized (D46).
+    async fn stress_disk(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        self.check(mapped, "the window is shown");
+        let shown = until(60_000, || self.page() == "files").await;
+        self.check(shown, "the large card is shown");
+        let (Some(root), Some(folder)) = (
+            self.window.shown_source_path(),
+            var("HARVEST_TOUR_FOLDERS").map(std::path::PathBuf::from),
+        ) else {
+            self.check(false, "the card and the folder are there");
+            self.finish();
+            return;
+        };
+        let settings = self.window.settings().clone();
+        // Not in the folder: ramfs tells no free space.
+        let base = self.window.destination();
+        let mut random = Random::new();
+        for n in 0..STRESS_PASSES {
+            let destination = base.join(format!("import-{n}"));
+            let set = settings.set_string("destination-folder", &destination.to_string_lossy());
+            self.check(set.is_ok(), "the destination of the import is set");
+            self.activate("win.select-all");
+            slow::DELAY_MS.store(5, Ordering::Relaxed);
+            let mut files: Vec<std::path::PathBuf> = media_under(&folder).into_keys().collect();
+            // All are to be read again.
+            let longer = files.iter().all(|file| make_longer(file).is_ok());
+            self.check(
+                longer,
+                &format!("{} files changed before pass {n}", files.len()),
+            );
+            let told = self.window.look_through_again(vec![folder.clone()]);
+            let progress = || self.window.imp().browsing_progress.get();
+            let reading = until(10_000, || progress().is_some_and(|(done, _)| done > 0)).await;
+            self.check(reading, &format!("pass {n} reads the files"));
+            self.activate("win.start-import");
+            let started = until(10_000, || self.window.import_is_running()).await;
+            self.check(
+                started && progress().is_some(),
+                &format!("import {n} starts during the pass"),
+            );
+            pause(100).await;
+            let before = progress();
+
+            let (mut changes, mut over, mut waited) = (0, false, true);
+            let deadline = std::time::Instant::now() + Duration::from_secs(120);
+            while (!over || self.window.import_is_running()) && std::time::Instant::now() < deadline
+            {
+                if change_a_file(&mut files, &mut random, changes) {
+                    changes += 1;
+                }
+                if self.window.import_is_running() {
+                    waited &= progress() == before && !over;
+                }
+                pause(random.below(STRESS_CHANGE)).await;
+                over |= told.try_recv().is_ok();
+            }
+            slow::DELAY_MS.store(0, Ordering::Relaxed);
+            self.check(
+                over && changes > 100,
+                &format!("pass {n} ends, {changes} changes of the files under way"),
+            );
+            self.check(waited, &format!("pass {n} waits while the import runs"));
+            let summary = until(60_000, || self.page() == "summary").await;
+            self.check(
+                summary && self.all_copies_right(&root, &destination),
+                &format!("import {n}: every copy is right and nothing is left"),
+            );
+            self.activate("win.close-summary");
+            let back = until(5_000, || self.page() == "files").await;
+            self.check(back, &format!("import {n}: back to the shots"));
+
+            let quiet = self.window.look_through_again(vec![folder.clone()]);
+            let _ = quiet.recv().await;
+            self.check(
+                self.disk_is_as_the_files_are(&[&folder, &base]),
+                &format!("after a quiet pass {n} the photos on disk are the files"),
+            );
+            let recognized = until(10_000, || {
+                self.window
+                    .shown_list()
+                    .is_some_and(|l| l.shots().iter().all(crate::shots::Shot::imported))
+            })
+            .await;
+            self.check(
+                recognized,
+                &format!("after pass {n} every shot of the card is imported already"),
+            );
+            eprintln!("harvest: tour: stress: {} passes done", n + 1);
+        }
+        pause(SETTLE).await;
+        self.finish();
+    }
+
+    /// The photos on disk are the files under `folders`, with their sizes
+    /// and times; the copies of the imports have their sums.
+    fn disk_is_as_the_files_are(&self, folders: &[&std::path::Path]) -> bool {
+        let rows = self
+            .window
+            .with_database(|db| db.photos_on_disk())
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let files: std::collections::BTreeMap<_, _> =
+            folders.iter().flat_map(|f| media_under(f)).collect();
+        let listed: std::collections::BTreeMap<_, _> = rows
+            .iter()
+            .map(|r| (std::path::PathBuf::from(&r.path), (r.size, r.mtime_ns)))
+            .collect();
+        for (path, what) in &listed {
+            if files.get(path) != Some(what) {
+                eprintln!(
+                    "harvest: tour: stress: {} is {what:?} in the table",
+                    path.display()
+                );
+            }
+        }
+        for path in files.keys().filter(|p| !listed.contains_key(*p)) {
+            eprintln!(
+                "harvest: tour: stress: {} is not in the table",
+                path.display()
+            );
+        }
+        let copies = rows.iter().filter(|r| r.path.contains("/import-"));
+        let without: Vec<&str> = copies
+            .filter(|r| r.sha1.is_none())
+            .map(|r| r.path.as_str())
+            .collect();
+        for path in &without {
+            eprintln!("harvest: tour: stress: {path} has no sum");
+        }
+        listed == files && without.is_empty()
+    }
+
     /// The main menu opens with its items; "Refresh" reads the folder
     /// shown again, the others open their dialogs.
     async fn menu(&self) {
@@ -2629,6 +2775,68 @@ impl Tour {
             app.quit();
         }
     }
+}
+
+/// The photos and videos under `folder`, with their sizes and times, as
+/// the photos on disk have them.
+fn media_under(
+    folder: &std::path::Path,
+) -> std::collections::BTreeMap<std::path::PathBuf, (u64, Option<i64>)> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => folders.push(path),
+                Ok(meta)
+                    if crate::scan::kind_of(&path).is_some()
+                        && !entry.file_name().to_string_lossy().starts_with('.') =>
+                {
+                    found.insert(path, (meta.len(), crate::on_disk::mtime_ns(&meta)));
+                }
+                _ => {}
+            }
+        }
+    }
+    found
+}
+
+/// Changes one of `files` at random: removes it, copies it to a new name,
+/// renames it or makes it longer. False when that failed.
+fn change_a_file(files: &mut Vec<std::path::PathBuf>, random: &mut Random, n: u32) -> bool {
+    if files.is_empty() {
+        return false;
+    }
+    let index = usize::try_from(random.below(files.len() as u64)).unwrap_or(0);
+    let file = files[index].clone();
+    let other = file
+        .with_file_name(format!("changed-{n}"))
+        .with_extension(file.extension().unwrap_or_default());
+    let changed = match random.below(4) {
+        0 => {
+            files.swap_remove(index);
+            std::fs::remove_file(&file)
+        }
+        1 => {
+            files.push(other.clone());
+            std::fs::copy(&file, &other).map(|_| ())
+        }
+        2 => {
+            files[index].clone_from(&other);
+            std::fs::rename(&file, &other)
+        }
+        _ => make_longer(&file),
+    };
+    changed.is_ok()
+}
+
+fn make_longer(file: &std::path::Path) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(file)?
+        .write_all(b"longer")
 }
 
 /// Numbers that look random enough for the waits of the test of load

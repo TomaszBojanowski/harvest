@@ -33,10 +33,16 @@ impl Drop for Browsing {
 impl HarvestWindow {
     /// Starts looking through the photos on disk, once.
     pub fn look_through_photos_on_disk(&self) {
-        let imp = self.imp();
-        if imp.browsing.borrow().is_some() {
+        if self.imp().browsing.borrow().is_some() {
             return;
         }
+        let pictures = glib::user_special_dir(glib::UserDirectory::Pictures);
+        self.browse(pictures.into_iter().collect());
+    }
+
+    /// Looks through `folders` and the destinations of the imports; the
+    /// channel tells when the pass is over.
+    fn browse(&self, folders: Vec<std::path::PathBuf>) -> async_channel::Receiver<()> {
         let pause = Arc::new(Pause::default());
         let power = gio::PowerProfileMonitor::get_default();
         pause.set(Reason::PowerSaver, power.is_power_saver_enabled());
@@ -45,17 +51,14 @@ impl HarvestWindow {
             let pause = pause.clone();
             move |power| pause.set(Reason::PowerSaver, power.is_power_saver_enabled())
         });
-        let pictures = glib::user_special_dir(glib::UserDirectory::Pictures);
-        self.recognize_after(on_disk::start(
-            db::default_path(),
-            pictures.into_iter().collect(),
-            pause.clone(),
-        ));
-        imp.browsing.replace(Some(Browsing {
+        let events = on_disk::start(db::default_path(), folders, pause.clone());
+        // One before has ended, or stops here.
+        self.imp().browsing.replace(Some(Browsing {
             pause,
             power,
             power_changed: Some(power_changed),
         }));
+        self.recognize_after(events)
     }
 
     /// The Log shows how far looking through the photos on disk got; once
@@ -98,9 +101,7 @@ impl HarvestWindow {
         &self,
         folders: Vec<std::path::PathBuf>,
     ) -> async_channel::Receiver<()> {
-        let pause = Arc::new(Pause::default());
-        pause.set(Reason::Import, self.import_is_running());
-        self.recognize_after(on_disk::start(db::default_path(), folders, pause))
+        self.browse(folders)
     }
 
     /// Looking through the photos on disk waits while an import runs.

@@ -686,8 +686,8 @@ impl Database {
         Ok(removed)
     }
 
-    /// The photos and videos on disk, by path.
-    #[cfg(test)]
+    /// The photos and videos on disk, by path (for the tests and the tour).
+    #[cfg(any(test, debug_assertions))]
     pub fn photos_on_disk(&self) -> Result<Vec<DiskFile>, DbError> {
         let mut query = self
             .connection
