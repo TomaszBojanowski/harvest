@@ -116,7 +116,7 @@ Oraz:
 - **Szybkie rozpoznanie już zaimportowanych przy skanie karty** bez czytania całych plików, po kluczu ujęcia w tabeli zdjęć na dysku (D46): zdjęcie — rodzaj, rozmiar, EXIF `DateTimeOriginal` z ułamkiem sekundy, model aparatu; film — rodzaj, rozmiar, czas `mvhd` w UTC. Plik z datą tylko z czasu modyfikacji nie ma klucza i nie jest rozpoznawany. To ocena po kluczu, bez porównania treści; pewność daje suma przy kopiowaniu (D33).
 - Duplikat rozpoznawany po treści, nie po nazwie (licznik plików w Lumixie się zeruje).
 - **Przeglądanie zdjęć na dysku** w tle przy każdym starcie (D49), żeby rozpoznawać zdjęcia zgrane wcześniej innymi programami: katalog Obrazy i każdy katalog docelowy z dziennika; tylko nagłówki plików, z `O_NOATIME`, bez zapisu w przeglądanych katalogach; potem tylko pliki nowe i zmienione; pauza w trakcie importu i w trybie oszczędzania energii.
-- Widok Dziennik (D50): lista importów bez limitu, szczegóły w układzie podsumowania z błędami, ostrzeżeniami, pominiętymi i porzuconymi, „Spróbuj ponownie”, stan przeglądania zdjęć na dysku.
+- Widok Dziennik (D50): lista importów bez limitu, szczegóły w układzie podsumowania z błędami, ostrzeżeniami, pominiętymi i porzuconymi, stan przeglądania zdjęć na dysku. „Dokończ” dokańcza dokładnie ten przerwany import, „Spróbuj ponownie N plików” ponawia pliki, których nie udało się skopiować, z wynikiem w tym samym imporcie; oba po porównaniu z kartą jak przy wznowieniu, tylko gdy źródło jest dostępne i nie trwa inny import. „Otwórz w Plikach” otwiera katalog docelowy (D51).
 
 ### 4.8. Usuwanie z karty — bramka
 Przycisk **„Usuń z karty”** jest aktywny tylko, gdy jednocześnie:
@@ -272,7 +272,7 @@ Na tabelach z M2 (D34):
 4. Wygląd już zaimportowanych w siatce i nagłówku sesji, odróżniony od przygaszenia odznaczonych ujęć (D20).
 5. Przeglądanie zdjęć na dysku w tle (D49); w teście obciążeniowym wariant ze zmianami plików w trakcie przeglądania.
 6. Widok Dziennik według makiety 07 (D50).
-7. „Spróbuj ponownie” i „Dokończ” z Dziennika.
+7. „Dokończ”, „Spróbuj ponownie” i „Otwórz w Plikach” z Dziennika (D51).
 
 **Test:** ponowne włożenie tej samej karty — wszystko oznaczone jako już zaimportowane i odznaczone; zdjęcia zgrane wcześniej digiKamem też rozpoznane; bramka usuwania liczy tylko pliki z sumami z tego importu (D47). Przegląd wyglądu wg 5.1.
 
