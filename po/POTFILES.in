@@ -16,6 +16,7 @@ src/ui/window/clock.rs
 src/ui/window/content.rs
 src/ui/window/import.rs
 src/ui/window/job.rs
+src/ui/window/journal.rs
 src/ui/window/shot_list.rs
 src/ui/window/sidebar.rs
 src/ui/window.ui

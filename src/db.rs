@@ -257,6 +257,29 @@ pub struct FileRecord {
     pub session: Option<String>,
 }
 
+/// An import as the Journal lists it (D50).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportListing {
+    pub id: i64,
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+    /// From a card, not a folder.
+    pub card: bool,
+    pub source_label: String,
+    pub source_path: String,
+    pub destination: String,
+    pub state: ImportState,
+    pub files: u64,
+    /// Copied and verified, or found there already.
+    pub copied: u64,
+    /// Not copied: failed, left out or left when the import was ended.
+    pub failed: u64,
+    /// Of all its files.
+    pub size: u64,
+    /// The first file copied, for a thumbnail.
+    pub photo: Option<FileRecord>,
+}
+
 /// A verified copy, as [`Database::mark_verified`] notes it.
 #[derive(Clone, Copy, Debug)]
 pub struct Verified<'a> {
@@ -408,6 +431,49 @@ impl Database {
         )?;
         let rows = query.query_map([import], file_record)?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Every import, the latest first, with the numbers of its files.
+    pub fn imports(&self) -> Result<Vec<ImportListing>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT i.id, i.started_at, i.finished_at, i.source_kind, i.source_label,
+                i.source_path, i.destination, i.state, count(f.id),
+                coalesce(sum(f.state IN ('verified', 'uploaded', 'deleted_from_card')), 0),
+                coalesce(sum(f.state = 'error'), 0),
+                coalesce(sum(f.size), 0)
+             FROM imports i LEFT JOIN files f ON f.import_id = i.id
+             GROUP BY i.id ORDER BY i.started_at DESC, i.id DESC",
+        )?;
+        let mut first = self.connection.prepare(
+            "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
+                state, duplicate, error, source_changed, session
+             FROM files WHERE import_id = ?1
+                AND state IN ('verified', 'uploaded', 'deleted_from_card')
+             ORDER BY position LIMIT 1",
+        )?;
+        let rows = query.query_map([], |row| {
+            let state: String = row.get(7)?;
+            Ok(ImportListing {
+                id: row.get(0)?,
+                started_at: row.get(1)?,
+                finished_at: row.get(2)?,
+                card: row.get::<_, String>(3)? == "card",
+                source_label: row.get(4)?,
+                source_path: row.get(5)?,
+                destination: row.get(6)?,
+                state: ImportState::parse(&state).unwrap_or(ImportState::Failed),
+                files: row.get::<_, i64>(8)?.cast_unsigned(),
+                copied: row.get::<_, i64>(9)?.cast_unsigned(),
+                failed: row.get::<_, i64>(10)?.cast_unsigned(),
+                size: row.get::<_, i64>(11)?.cast_unsigned(),
+                photo: None,
+            })
+        })?;
+        let mut imports = rows.collect::<Result<Vec<_>, _>>()?;
+        for import in &mut imports {
+            import.photo = first.query_row([import.id], file_record).optional()?;
+        }
+        Ok(imports)
     }
 
     pub fn import_state(&self, import: i64) -> Result<Option<ImportState>, DbError> {
@@ -1219,6 +1285,64 @@ mod tests {
             .set_import_state(id, ImportState::Finished, 2)
             .unwrap();
         assert_eq!(database.recent_speed(None).unwrap(), None);
+    }
+
+    /// The Journal lists the imports, the latest first, with the files
+    /// copied and those not, and the first copied for its thumbnail (D50).
+    #[test]
+    fn the_imports_are_listed_the_latest_first_with_their_numbers() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let first = database
+            .plan_import(&import(), 0, |_| {
+                vec![
+                    file(0, "a.JPG"),
+                    file(1, "b.JPG"),
+                    file(2, "c.JPG"),
+                    file(3, "d.JPG"),
+                ]
+            })
+            .unwrap();
+        let files = database.files(first).unwrap();
+        database.mark_error(files[0].id, "source: EIO").unwrap();
+        database
+            .mark_verified(files[1].id, &verified("2026/b.JPG", "bb", false, None))
+            .unwrap();
+        database
+            .mark_verified(files[2].id, &verified("2026/c.JPG", "cc", true, None))
+            .unwrap();
+        database.mark_error(files[3].id, "abandoned").unwrap();
+        database
+            .set_import_state(first, ImportState::Finished, 1_790_000_100)
+            .unwrap();
+        let later = NewImport {
+            started_at: 1_790_000_500,
+            source_kind: "folder",
+            source_label: "zdjęcia".to_owned(),
+            ..import()
+        };
+        let second = database
+            .plan_import(&later, 0, |_| vec![file(0, "e.JPG")])
+            .unwrap();
+
+        let listed = database.imports().unwrap();
+        let numbers: Vec<_> = listed
+            .iter()
+            .map(|i| (i.id, i.card, i.state, i.files, i.copied, i.failed, i.size))
+            .collect();
+        assert_eq!(
+            numbers,
+            [
+                (second, false, ImportState::Running, 1, 0, 0, 1000),
+                (first, true, ImportState::Finished, 4, 2, 2, 4000),
+            ]
+        );
+        assert_eq!(listed[1].finished_at, Some(1_790_000_100));
+        assert_eq!(
+            listed[1].photo.as_ref().map(|p| p.target_path.as_str()),
+            Some("2026/b.JPG")
+        );
+        assert!(listed[0].photo.is_none());
     }
 
     #[test]

@@ -12,7 +12,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use crate::db;
-use crate::on_disk::{self, Pause, Reason};
+use crate::on_disk::{self, Event, Pause, Reason};
 
 /// Looking through the photos on disk; dropped, it stops.
 pub struct Browsing {
@@ -58,16 +58,32 @@ impl HarvestWindow {
         }));
     }
 
-    /// Once the photos on disk are looked through, the sources scanned are
-    /// recognized again; then `over` tells it on.
-    fn recognize_after(&self, over: async_channel::Receiver<()>) -> async_channel::Receiver<()> {
+    /// The Log shows how far looking through the photos on disk got; once
+    /// it is over, the sources scanned are recognized again, and the channel
+    /// tells it on.
+    fn recognize_after(
+        &self,
+        events: async_channel::Receiver<Event>,
+    ) -> async_channel::Receiver<()> {
         let (done, told) = async_channel::bounded(1);
         let window = self.downgrade();
         glib::spawn_future_local(async move {
-            if over.recv().await.is_ok()
-                && let Some(window) = window.upgrade()
-            {
-                window.recognize_again();
+            while let Ok(event) = events.recv().await {
+                let Some(window) = window.upgrade() else {
+                    break;
+                };
+                match event {
+                    Event::Progress { done, estimate } => {
+                        window.imp().browsing_progress.set(Some((done, estimate)));
+                        window.show_browsing();
+                    }
+                    Event::Over => {
+                        window.imp().browsing_progress.set(None);
+                        window.show_browsing();
+                        window.recognize_again();
+                        break;
+                    }
+                }
             }
             let _ = done.send(()).await;
         });

@@ -107,6 +107,20 @@
                   </object>
                 </child>
                 <child>
+                  <object class="AdwPreferencesGroup" id="abandoned_group">
+                    <property name="title" translatable="yes">Abandoned</property>
+                    <property name="visible">False</property>
+                    <child>
+                      <object class="GtkListBox" id="abandoned_list">
+                        <property name="selection-mode">none</property>
+                        <style>
+                          <class name="boxed-list"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
                   <object class="AdwWrapBox">
                     <property name="halign">center</property>
                     <property name="child-spacing">12</property>

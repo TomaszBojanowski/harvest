@@ -8,6 +8,7 @@ mod content;
 mod frames;
 mod import;
 mod job;
+mod journal;
 mod keyboard;
 mod rows;
 mod selecting;
@@ -85,6 +86,20 @@ mod imp {
         pub progress_page: TemplateChild<ImportProgress>,
         #[template_child]
         pub summary_page: TemplateChild<ImportSummary>,
+        #[template_child]
+        pub journal_view: TemplateChild<adw::NavigationView>,
+        #[template_child]
+        pub browsing_line: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub browsing_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub journal_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub journal_list: TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub journal_summary: TemplateChild<ImportSummary>,
+        #[template_child]
+        pub journal_back: TemplateChild<gtk::Button>,
         pub import_panel: OnceCell<ImportPanel>,
         /// The import shown in the window.
         pub job: RefCell<Option<job::Job>>,
@@ -116,6 +131,13 @@ mod imp {
         pub watcher: RefCell<Option<volumes::Watcher>>,
         /// The photos on disk being looked through (D49).
         pub browsing: RefCell<Option<browsing::Browsing>>,
+        /// How many photos on disk of about how many were looked through,
+        /// while they are.
+        pub browsing_progress: Cell<Option<(usize, usize)>>,
+        /// The imports the Log lists.
+        pub journal_imports: RefCell<Vec<crate::db::ImportListing>>,
+        /// The import whose details the Log shows.
+        pub journal_shown: RefCell<Option<crate::db::ImportListing>>,
     }
 
     #[glib::object_subclass]
@@ -170,6 +192,9 @@ mod imp {
             klass.install_action("win.resume-import", None, |window, _, _| {
                 window.resume_shown();
             });
+            klass.install_action("win.journal-back", None, |window, _, _| {
+                window.journal_back();
+            });
             // The check box of a session, with the number of the session.
             klass.install_action(
                 "win.toggle-session",
@@ -210,6 +235,7 @@ mod imp {
             obj.setup_import();
             obj.setup_bar();
             obj.setup_sources();
+            obj.setup_journal();
             #[cfg(debug_assertions)]
             obj.setup_frames();
         }
@@ -243,11 +269,15 @@ impl HarvestWindow {
         glib::Object::builder().property("application", app).build()
     }
 
-    /// Opens a view: `import`, `rename` or `log` (debug builds).
+    /// Opens a view: `import`, `rename` or `log`, or `log-details` for the
+    /// details of the latest import (debug builds).
     #[cfg(debug_assertions)]
     pub fn show_view(&self, name: &str) {
         let stack = &self.imp().view_stack;
-        if stack.child_by_name(name).is_some() {
+        if name == "log-details" {
+            stack.set_visible_child_name("log");
+            self.open_import_at(0);
+        } else if stack.child_by_name(name).is_some() {
             stack.set_visible_child_name(name);
         } else {
             glib::g_warning!("harvest", "no view named {name}");

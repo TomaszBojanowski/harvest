@@ -132,6 +132,10 @@ enum Target {
     CloseSummary,
     /// “Finish the Import” on the summary of a stopped import.
     ResumeImport,
+    /// An import in the list of the Log.
+    JournalRow,
+    /// “Back” in the header bar on the details of an import in the Log.
+    JournalBack,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -1912,6 +1916,12 @@ impl Tour {
         if widget.is::<Tile>() {
             return Some(Target::Tile);
         }
+        if widget.widget_name() == super::journal::ROW_NAME {
+            return Some(Target::JournalRow);
+        }
+        if widget == imp.journal_back.upcast_ref::<gtk::Widget>() {
+            return Some(Target::JournalBack);
+        }
         if let Some(menu) = widget.parent().and_downcast::<gtk::MenuButton>() {
             return if menu.is_primary() {
                 Some(Target::MainMenu)
@@ -2494,15 +2504,103 @@ impl Tour {
                 );
             }
             self.survey(&format!("the {title} view"), &self.current_targets());
+            if stack.visible_child_name().as_deref() == Some("log") {
+                self.journal().await;
+            }
         }
     }
 
     fn current_targets(&self) -> Vec<Target> {
-        if self.imp().view_stack.visible_child_name().as_deref() == Some("import") {
-            self.import_targets()
-        } else {
-            self.header_targets()
+        let imp = self.imp();
+        match imp.view_stack.visible_child_name().as_deref() {
+            Some("import") => self.import_targets(),
+            Some("log") => {
+                let mut targets = self.header_targets();
+                let (rows, shown) = self.window.journal_rows();
+                if shown.is_some() {
+                    targets.push(Target::JournalBack);
+                } else if !rows.is_empty() {
+                    targets.push(Target::JournalRow);
+                }
+                targets
+            }
+            _ => self.header_targets(),
         }
+    }
+
+    /// The Log (D50): the imports of the tour, the latest first, under the
+    /// header of their month; a row opens the details of its import in the
+    /// layout of the summary, with its title and “Back” in the header bar;
+    /// Escape goes back, as “Back” does. Without imports, the empty state.
+    async fn journal(&self) {
+        let imp = self.imp();
+        let imports = self
+            .window
+            .with_database(|db| db.imports().map(|i| i.len()).unwrap_or(0))
+            .unwrap_or(0);
+        let (rows, _) = self.window.journal_rows();
+        let page = imp.journal_stack.visible_child_name();
+        if imports == 0 {
+            self.check(
+                page.as_deref() == Some("empty") && rows.is_empty(),
+                "the Log without imports shows its empty state",
+            );
+            return;
+        }
+        self.check(
+            page.as_deref() == Some("imports") && rows.len() == imports,
+            &format!("the Log lists the {imports} imports: {rows:?}"),
+        );
+        let list = imp.journal_list.upcast_ref::<gtk::Widget>();
+        let months = until(2_000, || {
+            find_all::<gtk::Label>(list)
+                .iter()
+                .any(|l| l.has_css_class("heading") && !l.label().is_empty())
+        })
+        .await;
+        self.check(months, "the imports are under the header of their month");
+        let _ = imp
+            .journal_list
+            .activate_action("list.activate-item", Some(&0u32.to_variant()));
+        let opened = until(2_000, || {
+            imp.journal_view.visible_page_tag().as_deref() == Some("details")
+        })
+        .await;
+        pause(SETTLE).await;
+        let (_, shown) = self.window.journal_rows();
+        let headline = imp.journal_summary.headline();
+        self.check(
+            opened
+                && shown.as_deref() == Some(self.title().as_str())
+                && imp.journal_back.is_visible()
+                && self.title_is_whole()
+                && !headline.is_empty(),
+            &format!(
+                "a row opens the details of its import: {} — {headline}",
+                self.title()
+            ),
+        );
+        self.survey("the details of an import", &self.current_targets());
+        let focus = RootExt::focus(&self.window);
+        self.check(
+            imp.journal_view.is_pop_on_escape()
+                && focus
+                    .as_ref()
+                    .is_some_and(|f| f.is_ancestor(&*imp.journal_view)),
+            &format!(
+                "the details have the focus, so Escape and Alt+\u{2190} go back: {:?}",
+                focus.map(|f| f.type_().name())
+            ),
+        );
+        self.activate("win.journal-back");
+        let back = until(2_000, || {
+            imp.journal_view.visible_page_tag().as_deref() == Some("imports")
+        })
+        .await;
+        self.check(
+            back && self.title() == "Harvest" && !imp.journal_back.is_visible(),
+            "\"Back\" goes back to the list of imports",
+        );
     }
 
     /// The close button closes the window, which ends the tour.
@@ -2606,7 +2704,8 @@ fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
             let button = widget.is::<gtk::Button>()
                 || widget.is::<gtk::CheckButton>()
                 || widget.is::<gtk::Switch>()
-                || widget.is::<Tile>();
+                || widget.is::<Tile>()
+                || widget.widget_name() == super::journal::ROW_NAME;
             let row = widget
                 .downcast_ref::<gtk::ListBoxRow>()
                 .is_some_and(|row| row.is_activatable());

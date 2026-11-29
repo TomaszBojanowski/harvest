@@ -338,6 +338,7 @@ impl HarvestWindow {
         });
         self.update_import_actions();
         self.read_destination_space();
+        self.show_journal();
         self.update_content();
         if imp.source_stack.visible_child_name().as_deref() == Some("summary") {
             imp.summary_page.focus_next();
@@ -648,8 +649,18 @@ fn summary_details(
     started: Instant,
 ) -> SummaryDetails {
     let size: u64 = files.iter().map(|f| f.size).sum();
-    let seconds = started.elapsed().as_secs();
-    let time = if seconds < 60 {
+    SummaryDetails {
+        source: label.to_owned(),
+        destination: destination.to_owned(),
+        shown_destination: sources::display_path(destination, &glib::home_dir()),
+        size: glib::format_size(size).to_string(),
+        time: Some(duration_text(started.elapsed().as_secs())),
+    }
+}
+
+/// “29 s”, “2 min 51 s”: how long an import took.
+pub(super) fn duration_text(seconds: u64) -> String {
+    if seconds < 60 {
         // Translators: how long an import took.
         gettext("{seconds} s").replace("{seconds}", &seconds.max(1).to_string())
     } else {
@@ -657,13 +668,6 @@ fn summary_details(
         gettext("{minutes} min {seconds} s")
             .replace("{minutes}", &(seconds / 60).to_string())
             .replace("{seconds}", &(seconds % 60).to_string())
-    };
-    SummaryDetails {
-        source: label.to_owned(),
-        destination: destination.to_owned(),
-        shown_destination: sources::display_path(destination, &glib::home_dir()),
-        size: glib::format_size(size).to_string(),
-        time,
     }
 }
 

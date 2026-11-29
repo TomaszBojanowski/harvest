@@ -15,7 +15,7 @@
 //! of the size and time of modification it had is not read again, so a
 //! pass cut short goes on where it stopped the next time.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, Metadata};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -159,13 +159,28 @@ pub struct Tally {
 /// Looks through the photos and videos in `folders` and in every
 /// destination of an import on a thread of its own, and brings the table
 /// of the photos on disk in `database` up to date. `pause` makes it wait
-/// or stop. The channel tells when it is over.
+/// or stop. The channel tells how far it got, and when it is over.
 pub fn start(
     database: PathBuf,
     folders: Vec<PathBuf>,
     pause: Arc<Pause>,
-) -> async_channel::Receiver<()> {
-    let (over, receiver) = async_channel::bounded(1);
+) -> async_channel::Receiver<Event> {
+    let (sender, receiver) = async_channel::unbounded();
+    // `HARVEST_DEBUG_BROWSE_DELAY=20`: debug builds wait as many
+    // milliseconds before each file read, so that a pass can be seen and
+    // changed under way.
+    #[cfg(debug_assertions)]
+    let delay = std::env::var("HARVEST_DEBUG_BROWSE_DELAY")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .map(std::time::Duration::from_millis);
+    #[cfg(not(debug_assertions))]
+    let delay: Option<std::time::Duration> = None;
+    let slow = move |_: &Path| {
+        if let Some(delay) = delay {
+            thread::sleep(delay);
+        }
+    };
     let spawned = thread::Builder::new()
         .name("on-disk".into())
         .spawn(move || {
@@ -177,7 +192,10 @@ pub fn start(
                     .map(PathBuf::from)
                     .collect();
                 roots.extend(folders);
-                look_through(&mut database, &outermost(roots), &pause, &|_| {})
+                let progress = |done, estimate| {
+                    let _ = sender.send_blocking(Event::Progress { done, estimate });
+                };
+                look_through(&mut database, &outermost(roots), &pause, &slow, &progress)
             });
             match result {
                 Ok(tally) => glib::g_debug!(
@@ -198,13 +216,28 @@ pub fn start(
                 }
             }
             // The window may be gone.
-            let _ = over.send_blocking(());
+            let _ = sender.send_blocking(Event::Over);
         });
     if let Err(e) = spawned {
         glib::g_warning!("harvest", "cannot look through the photos on disk: {e}");
     }
     receiver
 }
+
+/// How far looking through the photos on disk got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// `done` photos and videos of about `estimate`: those known before
+    /// until a root is listed, then those found there.
+    Progress {
+        done: usize,
+        estimate: usize,
+    },
+    Over,
+}
+
+/// How often a pass tells how far it got, in files.
+const PROGRESS_EVERY: usize = 50;
 
 /// `roots` without those inside another one.
 fn outermost(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -219,24 +252,35 @@ fn outermost(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// Brings the photos on disk under `roots` up to date; `before_read` is
-/// told of each file whose header is read. A file gone from the disk is
-/// taken away only after a whole pass of its root, and not when it was in
-/// a folder that could not be read.
+/// told of each file whose header is read, and `progress` how many files
+/// of about how many are done. A file gone from the disk is taken away
+/// only after a whole pass of its root, and not when it was in a folder
+/// that could not be read.
 fn look_through(
     database: &mut Database,
     roots: &[PathBuf],
     pause: &Pause,
     before_read: &dyn Fn(&Path),
+    progress: &dyn Fn(usize, usize),
 ) -> Result<Tally, DbError> {
     let mut tally = Tally::default();
-    for root in roots {
-        let Some(root_text) = root.to_str() else {
+    // The photos known before the pass, of each root.
+    let known_before = roots
+        .iter()
+        .map(|root| {
+            root.to_str()
+                .map_or_else(|| Ok(HashMap::new()), |text| database.photos_under(text))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut estimate: usize = known_before.iter().map(HashMap::len).sum();
+    progress(0, estimate);
+    for (root, known) in roots.iter().zip(known_before) {
+        if root.to_str().is_none() {
             continue;
-        };
+        }
         if !pause.go_on() {
             break;
         }
-        let known = database.photos_under(root_text)?;
         let listing = match scan::list(root, &pause.stopped) {
             Ok(listing) => listing,
             Err(e) => {
@@ -244,6 +288,8 @@ fn look_through(
                 continue;
             }
         };
+        estimate = estimate.saturating_sub(known.len()) + listing.media.len();
+        progress(tally.found, estimate);
         let mut seen = HashSet::new();
         let mut batch: Vec<DiskFile> = Vec::new();
         let mut folder: Option<PathBuf> = None;
@@ -253,6 +299,9 @@ fn look_through(
                 continue;
             };
             tally.found += 1;
+            if tally.found % PROGRESS_EVERY == 0 {
+                progress(tally.found, estimate);
+            }
             seen.insert(path);
             let mtime_ns = found
                 .modified
@@ -298,6 +347,7 @@ fn look_through(
             .collect();
         tally.gone += database.remove_from_disk(&gone)?;
     }
+    progress(tally.found, estimate.max(tally.found));
     Ok(tally)
 }
 
@@ -335,7 +385,14 @@ mod tests {
     }
 
     fn pass(database: &mut Database, root: &Path) -> Tally {
-        look_through(database, &[root.to_owned()], &Pause::default(), &|_| {}).unwrap()
+        look_through(
+            database,
+            &[root.to_owned()],
+            &Pause::default(),
+            &|_| {},
+            &|_, _| {},
+        )
+        .unwrap()
     }
 
     /// The photos on disk, by their paths under `root`.
@@ -478,12 +535,18 @@ mod tests {
         let mut database = database(&dir);
         let pause = Pause::default();
         let read = Cell::new(0);
-        let tally = look_through(&mut database, std::slice::from_ref(&root), &pause, &|_| {
-            read.set(read.get() + 1);
-            if read.get() == 7 {
-                pause.stop();
-            }
-        })
+        let tally = look_through(
+            &mut database,
+            std::slice::from_ref(&root),
+            &pause,
+            &|_| {
+                read.set(read.get() + 1);
+                if read.get() == 7 {
+                    pause.stop();
+                }
+            },
+            &|_, _| {},
+        )
         .unwrap();
         assert_eq!(tally.read, 7);
         assert_eq!(database.photos_on_disk().unwrap().len(), 7);
@@ -496,6 +559,33 @@ mod tests {
             }
         );
         assert_eq!(database.photos_on_disk().unwrap().len(), 10);
+    }
+
+    #[test]
+    fn a_pass_tells_how_far_it_got_of_about_how_many() {
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        photos(&dir, "Obrazy/a");
+        photos(&dir, "Obrazy/b");
+        let mut database = database(&dir);
+        let told = std::cell::RefCell::new(Vec::new());
+        let pass = |database: &mut Database| {
+            told.borrow_mut().clear();
+            look_through(
+                database,
+                std::slice::from_ref(&root),
+                &Pause::default(),
+                &|_| {},
+                &|done, estimate| told.borrow_mut().push((done, estimate)),
+            )
+            .unwrap();
+            told.borrow().clone()
+        };
+        // Nothing known before: the estimate is what the listing found.
+        assert_eq!(pass(&mut database), [(0, 0), (0, 10), (10, 10)]);
+        // Then the photos known before, until the listing is done.
+        fs::remove_dir_all(dir.path().join("Obrazy/b")).unwrap();
+        assert_eq!(pass(&mut database), [(0, 10), (0, 5), (5, 5)]);
     }
 
     #[test]

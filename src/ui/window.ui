@@ -113,6 +113,15 @@
                             <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
                           </object>
                         </child>
+                        <!-- On the details of an import in the Log. -->
+                        <child type="start">
+                          <object class="GtkButton" id="journal_back">
+                            <property name="visible">False</property>
+                            <property name="icon-name">go-previous-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Back</property>
+                            <property name="action-name">win.journal-back</property>
+                          </object>
+                        </child>
                         <child type="start">
                           <object class="GtkMenuButton">
                             <property name="icon-name">open-menu-symbolic</property>
@@ -412,11 +421,96 @@
                             <property name="name">log</property>
                             <property name="title" translatable="yes">Log</property>
                             <property name="icon-name">document-open-recent-symbolic</property>
+                            <!-- The imports, then the details of one (D50,
+                                 window/journal.rs); the window has the button
+                                 back and the title of the details. -->
                             <property name="child">
-                              <object class="AdwStatusPage">
-                                <property name="icon-name">document-open-recent-symbolic</property>
-                                <property name="title" translatable="yes">No Imports Yet</property>
-                                <property name="description" translatable="yes">Imports and renamed files will appear here.</property>
+                              <object class="AdwNavigationView" id="journal_view">
+                                <child>
+                                  <object class="AdwNavigationPage">
+                                    <property name="tag">imports</property>
+                                    <property name="title" translatable="yes">Log</property>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property>
+                                        <!-- Only while the photos on disk are looked through (D49). -->
+                                        <child>
+                                          <object class="GtkBox" id="browsing_line">
+                                            <property name="visible">False</property>
+                                            <property name="halign">center</property>
+                                            <property name="spacing">8</property>
+                                            <property name="margin-top">12</property>
+                                            <property name="margin-start">12</property>
+                                            <property name="margin-end">12</property>
+                                            <child>
+                                              <object class="AdwSpinner"/>
+                                            </child>
+                                            <child>
+                                              <object class="GtkLabel" id="browsing_label">
+                                                <property name="wrap">True</property>
+                                                <style>
+                                                  <class name="dimmed"/>
+                                                  <class name="numeric"/>
+                                                </style>
+                                              </object>
+                                            </child>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkStack" id="journal_stack">
+                                            <property name="vexpand">True</property>
+                                            <child>
+                                              <object class="GtkStackPage">
+                                                <property name="name">empty</property>
+                                                <property name="child">
+                                                  <object class="AdwStatusPage">
+                                                    <property name="icon-name">document-open-recent-symbolic</property>
+                                                    <property name="title" translatable="yes">No Imports</property>
+                                                    <property name="description" translatable="yes">Imports will appear here.</property>
+                                                  </object>
+                                                </property>
+                                              </object>
+                                            </child>
+                                            <child>
+                                              <object class="GtkStackPage">
+                                                <property name="name">imports</property>
+                                                <property name="child">
+                                                  <object class="GtkScrolledWindow">
+                                                    <property name="hscrollbar-policy">never</property>
+                                                    <property name="child">
+                                                      <object class="AdwClampScrollable">
+                                                        <property name="maximum-size">640</property>
+                                                        <property name="child">
+                                                          <object class="GtkListView" id="journal_list">
+                                                            <property name="single-click-activate">True</property>
+                                                            <property name="margin-top">6</property>
+                                                            <property name="margin-bottom">12</property>
+                                                            <style>
+                                                              <class name="navigation-sidebar"/>
+                                                            </style>
+                                                          </object>
+                                                        </property>
+                                                      </object>
+                                                    </property>
+                                                  </object>
+                                                </property>
+                                              </object>
+                                            </child>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="AdwNavigationPage">
+                                    <property name="tag">details</property>
+                                    <property name="title" translatable="yes">Import</property>
+                                    <property name="child">
+                                      <object class="ImportSummary" id="journal_summary"/>
+                                    </property>
+                                  </object>
+                                </child>
                               </object>
                             </property>
                           </object>

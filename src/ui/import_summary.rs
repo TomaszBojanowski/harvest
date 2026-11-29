@@ -45,7 +45,8 @@ pub struct SummaryDetails {
     /// The destination as it is shown, `~` for the home folder.
     pub shown_destination: String,
     pub size: String,
-    pub time: String,
+    /// How long it took, when it is over.
+    pub time: Option<String>,
 }
 
 /// The lists of files with a problem (D44).
@@ -57,6 +58,9 @@ enum Group {
     Warnings,
     /// Not copied, on purpose.
     Skipped,
+    /// Left out as the card changed, or left when the import was ended: no
+    /// error (D40, D50).
+    Abandoned,
 }
 
 /// A file with a problem, for its list.
@@ -99,9 +103,15 @@ mod imp {
         #[template_child]
         pub skipped_list: TemplateChild<gtk::ListBox>,
         #[template_child]
+        pub abandoned_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub abandoned_list: TemplateChild<gtk::ListBox>,
+        #[template_child]
         pub done_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub resume_button: TemplateChild<gtk::Button>,
+        /// In the Log, which has no buttons to leave or finish it.
+        pub in_log: std::cell::Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -131,12 +141,19 @@ glib::wrapper! {
 }
 
 impl ImportSummary {
+    /// The details of an import in the Log: without “Done” and “Finish the
+    /// Import”, which belong to the screen after an import.
+    pub fn set_in_log(&self) {
+        self.imp().in_log.set(true);
+    }
+
     pub fn show_facts(&self, facts: &SummaryFacts) {
         let imp = self.imp();
         let outcome = &facts.outcome;
         self.show_photos(&facts.files, &facts.root, &facts.destination);
         imp.headline.set_label(&headline_text(outcome));
-        let note = note_text(outcome, &facts.source, facts.card);
+        // How a stopped import goes on is said where it can go on.
+        let note = note_text(outcome, &facts.source, facts.card).filter(|_| !imp.in_log.get());
         imp.note.set_visible(note.is_some());
         for class in ["warning", "dimmed"] {
             imp.note.remove_css_class(class);
@@ -146,7 +163,9 @@ impl ImportSummary {
             imp.note
                 .add_css_class(if warning { "warning" } else { "dimmed" });
         }
-        imp.resume_button.set_visible(outcome.interrupted);
+        imp.resume_button
+            .set_visible(outcome.interrupted && !imp.in_log.get());
+        imp.done_button.set_visible(!imp.in_log.get());
         imp.resume_button.set_label(&resume_label(outcome));
         if outcome.interrupted {
             imp.done_button.remove_css_class("suggested-action");
@@ -158,11 +177,12 @@ impl ImportSummary {
         imp.numbers_line.set_visible(numbers.is_some());
         imp.numbers_line.set_label(numbers.as_deref().unwrap_or(""));
 
-        let problems = problems(&facts.files, outcome, facts.card);
+        let problems = problems(&facts.files, outcome, facts.card, imp.in_log.get());
         for (group, box_, list) in [
             (Group::Errors, &imp.errors_group, &imp.errors_list),
             (Group::Warnings, &imp.warnings_group, &imp.warnings_list),
             (Group::Skipped, &imp.skipped_group, &imp.skipped_list),
+            (Group::Abandoned, &imp.abandoned_group, &imp.abandoned_list),
         ] {
             list.remove_all();
             let mut any = false;
@@ -308,7 +328,7 @@ fn problem_row(problem: &Problem) -> adw::ActionRow {
             .update_property(&[gtk::accessible::Property::Description(detail)]);
     }
     let (icon, class) = match problem.group {
-        Group::Skipped => ("action-unavailable-symbolic", "dimmed"),
+        Group::Skipped | Group::Abandoned => ("action-unavailable-symbolic", "dimmed"),
         Group::Errors | Group::Warnings => ("dialog-warning-symbolic", "warning"),
     };
     let image = gtk::Image::from_icon_name(icon);
@@ -364,8 +384,13 @@ fn details_parts(outcome: &Outcome, details: &SummaryDetails) -> (Vec<String>, u
     parts.push(format!("{} →", details.source));
     let destination = parts.len();
     parts.push(format!("{} ·", details.shown_destination));
-    parts.push(format!("{} ·", details.size));
-    parts.push(details.time.clone());
+    match &details.time {
+        Some(time) => {
+            parts.push(format!("{} ·", details.size));
+            parts.push(time.clone());
+        }
+        None => parts.push(details.size.clone()),
+    }
     (parts, destination)
 }
 
@@ -463,7 +488,8 @@ fn group_of(state: FileState, issue: &str) -> Group {
         return Group::Warnings;
     }
     match issue {
-        "empty" | "source_changed" | "abandoned" => Group::Skipped,
+        "empty" => Group::Skipped,
+        "source_changed" | "abandoned" => Group::Abandoned,
         _ => Group::Errors,
     }
 }
@@ -471,10 +497,18 @@ fn group_of(state: FileState, issue: &str) -> Group {
 /// The files to name on the screen, with why: those that failed, copies
 /// with something not right and copies not finished. A file left only
 /// because the import stopped is in the number left.
-fn problems(files: &[FileRecord], outcome: &Outcome, card: bool) -> Vec<Problem> {
+///
+/// The files left when the import was ended are one row after an import,
+/// there may be many; the Log has a row for each.
+fn problems(
+    files: &[FileRecord],
+    outcome: &Outcome,
+    card: bool,
+    each_abandoned: bool,
+) -> Vec<Problem> {
     let abandoned = files
         .iter()
-        .filter(|f| f.error.as_deref() == Some("abandoned"))
+        .filter(|f| !each_abandoned && f.error.as_deref() == Some("abandoned"))
         .count();
     let mut found: Vec<Problem> = files
         .iter()
@@ -485,7 +519,7 @@ fn problems(files: &[FileRecord], outcome: &Outcome, card: bool) -> Vec<Problem>
             }
             _ => false,
         })
-        .filter(|f| f.error.as_deref() != Some("abandoned"))
+        .filter(|f| each_abandoned || f.error.as_deref() != Some("abandoned"))
         .map(|f| {
             let issue = f.error.as_deref().unwrap_or("");
             let (text, detail) = issue_text(issue, card);
@@ -505,7 +539,7 @@ fn problems(files: &[FileRecord], outcome: &Outcome, card: bool) -> Vec<Problem>
     if abandoned > 0 {
         let count = u32::try_from(abandoned).unwrap_or(u32::MAX);
         found.push(Problem {
-            group: Group::Skipped,
+            group: Group::Abandoned,
             name: ngettext("{n} file", "{n} files", count).replace("{n}", &abandoned.to_string()),
             text: issue_text("abandoned", card).0,
             detail: None,
@@ -752,7 +786,7 @@ mod tests {
             destination: PathBuf::from("/home/a/Pictures"),
             shown_destination: "~/Pictures".to_owned(),
             size: "511 MB".to_owned(),
-            time: "29 s".to_owned(),
+            time: Some("29 s".to_owned()),
         };
         assert_eq!(
             details_parts(&well, &details),
@@ -814,7 +848,7 @@ mod tests {
             file(FileState::Pending, None),
             file(FileState::Verified, None),
         ];
-        let groups: Vec<Group> = problems(&files, &Outcome::default(), true)
+        let groups: Vec<Group> = problems(&files, &Outcome::default(), true, false)
             .iter()
             .map(|p| p.group)
             .collect();
@@ -825,10 +859,50 @@ mod tests {
                 Group::Errors,
                 Group::Warnings,
                 Group::Skipped,
-                Group::Skipped,
+                Group::Abandoned,
                 Group::Errors,
-                Group::Skipped,
+                Group::Abandoned,
             ]
+        );
+    }
+
+    /// The Log names each file left when the import was ended, the summary
+    /// says how many there are (D50).
+    #[test]
+    fn the_files_left_by_an_ended_import_are_one_row_or_one_each_in_the_log() {
+        let files = [
+            file(FileState::Verified, None),
+            file(FileState::Error, Some("abandoned")),
+            file(FileState::Error, Some("abandoned")),
+        ];
+        let rows = |each| -> Vec<(Group, String)> {
+            problems(&files, &Outcome::default(), true, each)
+                .into_iter()
+                .map(|p| (p.group, p.name))
+                .collect()
+        };
+        assert_eq!(rows(false), [(Group::Abandoned, "2 files".to_owned())]);
+        let each = (Group::Abandoned, "P1.JPG".to_owned());
+        assert_eq!(rows(true), [each.clone(), each]);
+    }
+
+    /// An import not over, in the Log, has no time it took (D50).
+    #[test]
+    fn the_line_of_an_import_not_over_has_no_time() {
+        let stopped = Outcome {
+            interrupted: true,
+            ..outcome(3, 0, 2)
+        };
+        let details = SummaryDetails {
+            source: "LUMIX".to_owned(),
+            destination: PathBuf::from("/home/a/Pictures"),
+            shown_destination: "~/Pictures".to_owned(),
+            size: "511 MB".to_owned(),
+            time: None,
+        };
+        assert_eq!(
+            details_parts(&stopped, &details).0,
+            ["LUMIX →", "~/Pictures ·", "511 MB"]
         );
     }
 
@@ -856,10 +930,11 @@ mod tests {
             pair(7, 3, "P4.JPG", "2026/2026-10-25/P4-1.JPG", false),
             pair(8, 3, "P4.RW2", "2026/2026-10-25/P4.RW2", false),
         ];
-        let found: Vec<(Group, String, String)> = problems(&files, &Outcome::default(), true)
-            .into_iter()
-            .map(|p| (p.group, p.name, p.text))
-            .collect();
+        let found: Vec<(Group, String, String)> =
+            problems(&files, &Outcome::default(), true, false)
+                .into_iter()
+                .map(|p| (p.group, p.name, p.text))
+                .collect();
         assert_eq!(
             found,
             [(
