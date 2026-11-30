@@ -21,6 +21,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::content::key_of;
+use super::journal::insert_card_text;
 use crate::copy::{Fs, RealFs};
 use crate::db::{self, Database, Unfinished};
 use crate::import::{
@@ -425,22 +426,20 @@ impl HarvestWindow {
 
     /// “Finish the Import” on the summary of a stopped import.
     pub(super) fn resume_shown(&self) {
-        let card = self.imp().job.borrow().as_ref().is_none_or(|j| j.card);
-        let source_path = self.imp().job.borrow().as_ref().map(|j| j.source.clone());
-        let source = source_path.and_then(|path| {
-            self.imp()
-                .sources
-                .borrow()
-                .iter()
-                .find(|e| e.source.path == path)
-                .map(|e| e.source.clone())
-        });
+        let Some((path, card, label)) = (self.imp().job.borrow().as_ref())
+            .map(|job| (job.source.clone(), job.card, job.label.clone()))
+        else {
+            return;
+        };
+        let source = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.path == path)
+            .map(|e| e.source.clone());
         let found = source.and_then(|s| Some((self.unfinished_of(&s)?, s)));
         match found {
             Some((unfinished, source)) => {
                 self.compare_and_go_on(unfinished, source, Asked::ToFinish);
             }
-            None if card => self.toast(&gettext("Insert the card to finish the import")),
+            None if card => self.toast(&insert_card_text(&label)),
             None => self.toast(&gettext(
                 "The folder is not available. When it is back, the import can be finished.",
             )),

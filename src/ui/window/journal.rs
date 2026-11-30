@@ -458,12 +458,17 @@ fn is_its_card(import: &ImportListing, uuid: Option<&str>, label: &str) -> bool 
     import.card && import.source_uuid.as_deref() == uuid && import.source_label == label
 }
 
+/// What an import stopped waits for while its card is not there.
+pub(super) fn insert_card_text(label: &str) -> String {
+    // Translators: on a stopped import; {source} is the name of its card.
+    gettext("Insert card {source} to finish the import.").replace("{source}", label)
+}
+
 /// What stands instead of “Finish” or “Try 2 Files Again” while the source
 /// of `import` is not there.
 fn absent_text(import: &ImportListing, try_again: bool) -> String {
     let text = match (import.card, try_again) {
-        // Translators: on a stopped import; {source} is the name of its card.
-        (true, false) => gettext("Insert card {source} to finish the import."),
+        (true, false) => return insert_card_text(&import.source_label),
         // Translators: on an import with files that could not be copied.
         (true, true) => gettext("Insert card {source} to try again."),
         (false, _) => gettext("Folder “{source}” is not available."),
