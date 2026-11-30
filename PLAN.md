@@ -251,8 +251,8 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie zakończone w całości; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8); M3 — rozpoznawanie już zaimportowanych, przeglądanie zdjęć na dysku, Dziennik z „Dokończ”, „Spróbuj ponownie” i „Otwórz w Plikach” (D46–D51); miniatury HEIC; Preferencje ze stronami „Ogólne”, „Nazwy” i „Metadane” (D64–D67).
-- **W toku:** M4, kroki 1–3.
+- **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie zakończone w całości; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8); M3 — rozpoznawanie już zaimportowanych, przeglądanie zdjęć na dysku, Dziennik z „Dokończ”, „Spróbuj ponownie” i „Otwórz w Plikach” (D46–D51); miniatury HEIC; Preferencje ze stronami „Ogólne”, „Nazwy” i „Metadane” (D64–D67); M4, kroki 1–3 — połączenie z Immichem, klient, kolejka i wysyłka w tle (D52–D54).
+- **W toku:** M4, kroki 4–6.
 - **Później:** M5–M7.
 - **Niesprawdzone na sprzęcie:** cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB; rozpoznanie zdjęć zgranych digiKamem i „Dokończ” na prawdziwej karcie.
 
