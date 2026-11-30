@@ -142,6 +142,9 @@ impl Tour {
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("date").await;
         let queued = until(10_000, || !uploads().is_empty()).await;
+        // As when the network comes back meanwhile.
+        self.window.upload_again();
+        pause(300).await;
         let during = uploads();
         self.check(
             queued
