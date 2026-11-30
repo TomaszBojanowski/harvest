@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::immich::{Address, ApiKey, keyring};
+use crate::ui::import_summary::ImportSummary;
 use crate::ui::preferences::Preferences;
 
 impl Tour {
@@ -111,33 +112,76 @@ impl Tour {
         self.check(pressed, &format!("{} can be pressed", row.title()));
     }
 
+    /// The states of the uploads of the latest import.
+    fn uploads(&self) -> Vec<String> {
+        self.window
+            .with_database(|db| db.upload_states(db.latest_import().ok().flatten()?).ok())
+            .flatten()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(state, _)| state)
+            .collect()
+    }
+
+    /// The server of the settings is `server`, with `key` in the keyring.
+    async fn set_server(&self, server: &str, key: &str) {
+        let (Ok(address), Some(key)) = (Address::parse(server), ApiKey::new(key)) else {
+            self.check(false, "there is a server to set");
+            return;
+        };
+        let stored = keyring::store(&address, &key).await;
+        let set = self
+            .window
+            .settings()
+            .set_string("immich-server", address.as_str());
+        self.check(stored.is_ok() && set.is_ok(), "a server is set");
+    }
+
+    /// “Upload to Immich” of the import panel: there with a server, as the
+    /// preferences say until it is changed for an import.
+    async fn upload_switch(&self, server: &str) {
+        let panel = self.window.import_panel();
+        let settings = self.window.settings();
+        let inner = panel.imp();
+        self.activate("win.import");
+        until(2_000, || self.window.import_is_open()).await;
+        pause(SETTLE).await;
+        let without = inner.upload_group.get_visible();
+        self.survey("the panel without a server", &self.import_targets());
+        self.set_server(server, "good-key").await;
+        pause(SETTLE).await;
+        self.survey("the panel with a server", &self.import_targets());
+        let host = inner.upload_row.subtitle().unwrap_or_default();
+        self.check(
+            !without && inner.upload_group.get_visible() && server.ends_with(host.as_str()),
+            &format!("the panel offers to upload to the server that is set: {host}"),
+        );
+        let off = !panel.uploads();
+        let auto = settings.set_boolean("immich-auto", true).is_ok();
+        let on = panel.uploads();
+        inner.upload_row.set_active(false);
+        let changed = !panel.uploads() && settings.boolean("immich-auto");
+        self.window.close_import();
+        pause(SETTLE).await;
+        self.activate("win.import");
+        until(2_000, || self.window.import_is_open()).await;
+        self.check(
+            off && auto && on && changed && panel.uploads(),
+            &format!("the switch is as the preferences say at first: {off} {on} {changed}"),
+        );
+        self.window.close_import();
+        pause(SETTLE).await;
+    }
+
     /// An import whose files are to be uploaded: they wait while it runs
-    /// and go once it is over (D52).
+    /// and go once it is over (D52), and the summary tells it (D55).
     pub(super) async fn uploading(&self) {
-        let Some(server) = var("HARVEST_TOUR_IMMICH").and_then(|s| Address::parse(&s).ok()) else {
+        let Some(server) = var("HARVEST_TOUR_IMMICH") else {
             return;
         };
         let settings = self.window.settings();
-        let Some(key) = ApiKey::new("good-key") else {
-            return;
-        };
-        let stored = keyring::store(&server, &key).await;
-        let set = settings
-            .set_string("immich-server", server.as_str())
-            .and(settings.set_boolean("immich-auto", true));
-        self.check(
-            stored.is_ok() && set.is_ok(),
-            "a server to upload to is set",
-        );
-        let uploads = || -> Vec<String> {
-            self.window
-                .with_database(|db| db.upload_states(db.latest_import().ok().flatten()?).ok())
-                .flatten()
-                .unwrap_or_default()
-                .into_iter()
-                .map(|(state, _)| state)
-                .collect()
-        };
+        self.upload_switch(&server).await;
+        let uploads = || self.uploads();
         self.activate("win.select-all");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("date").await;
@@ -168,11 +212,85 @@ impl Tour {
             uploaded.iter().all(|f| f.state == FileState::Uploaded),
             "the files of the import say so",
         );
+        let summary = self.imp().summary_page.get();
+        let told = until(2_000, || {
+            summary.imp().upload_group.imp().state_row.is_mapped()
+                && upload_texts(&summary).0.contains('5')
+        })
+        .await;
+        pause(SETTLE).await;
+        self.survey("the summary of an uploaded import", &self.import_targets());
+        self.check(
+            told && upload_targets(&summary).is_empty(),
+            &format!("the summary tells the upload: {:?}", upload_texts(&summary)),
+        );
         self.leave_summary().await;
+        self.upload_that_waits(&server).await;
         settings.reset("immich-auto");
         settings.reset("immich-server");
-        let forgotten = keyring::forget(&server).await;
-        self.check(forgotten.is_ok(), "the server is set back");
+        let forgotten = match Address::parse(&server) {
+            Ok(server) => keyring::forget(&server).await.is_ok(),
+            Err(_) => false,
+        };
+        self.check(forgotten, "the server is set back");
+    }
+
+    /// A server that does not answer, a key that is not accepted, and
+    /// “Upload Now” on the summary once they are put right (D55).
+    async fn upload_that_waits(&self, server: &str) {
+        let summary = self.imp().summary_page.get();
+        self.activate("win.select-all");
+        // Nothing listens there.
+        self.set_server("http://127.0.0.1:1", "good-key").await;
+        self.start_import("date").await;
+        until(15_000, || self.page() == "summary").await;
+        let waits = until(5_000, || {
+            upload_targets(&summary) == [Target::UploadNow] && !upload_texts(&summary).1.is_empty()
+        })
+        .await;
+        pause(SETTLE).await;
+        self.survey("the summary with a silent server", &self.import_targets());
+        self.check(
+            waits && self.uploads() == ["waiting"; 5],
+            &format!(
+                "a server that does not answer: {:?}",
+                upload_texts(&summary)
+            ),
+        );
+        self.set_server(server, "wrong-key").await;
+        let button = &summary.imp().upload_group.imp().upload_button;
+        button.activate();
+        let refused = until(5_000, || {
+            upload_targets(&summary) == [Target::UploadPreferences]
+        })
+        .await;
+        pause(SETTLE).await;
+        self.survey("the summary with a wrong key", &self.import_targets());
+        self.check(
+            refused,
+            &format!("a key that is not accepted: {:?}", upload_texts(&summary)),
+        );
+        let preferences = &summary.imp().upload_group.imp().preferences_button;
+        preferences.activate();
+        let opened = until(2_000, || self.window.open_preferences().is_some()).await;
+        let dialog = self.window.open_preferences();
+        let page = dialog.as_ref().and_then(|d| d.visible_page_name());
+        self.check(
+            opened && page.as_deref() == Some("immich"),
+            &format!("\"Open Preferences\" opens the page of the server: {page:?}"),
+        );
+        self.set_server(server, "good-key").await;
+        if let Some(dialog) = dialog {
+            dialog.close();
+            until(2_000, || self.window.visible_dialog().is_none()).await;
+        }
+        // The preferences closed: the key may be another one now.
+        let done = until(10_000, || self.uploads() == ["done"; 5]).await;
+        self.check(
+            done,
+            &format!("with the right key the files go: {:?}", self.uploads()),
+        );
+        self.leave_summary().await;
     }
 
     /// “Check Connection” ends with the page `shown` of the status.
@@ -197,4 +315,15 @@ impl Tour {
             ),
         );
     }
+}
+
+/// What the group of the uploads on `summary` says.
+fn upload_texts(summary: &ImportSummary) -> (String, String) {
+    let group = summary.imp().upload_group.imp();
+    let row = &group.state_row;
+    if !row.is_mapped() {
+        return (group.progress_title.label().to_string(), String::new());
+    }
+    let subtitle = row.subtitle().unwrap_or_default();
+    (row.title().to_string(), subtitle.to_string())
 }

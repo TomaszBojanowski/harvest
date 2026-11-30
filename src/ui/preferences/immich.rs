@@ -12,6 +12,7 @@ use gtk::{gio, glib};
 use super::Preferences;
 use crate::immich::keyring::{self, KeyringError};
 use crate::immich::{Address, AddressError, ApiKey, Client, Connection, ImmichError};
+use crate::ui::immich_text::error_texts;
 
 /// What the row under the key says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -302,40 +303,8 @@ fn address_text(error: AddressError) -> String {
     }
 }
 
-/// What an error of the server says, and what to do about it.
 fn error_status(error: &ImmichError) -> Status {
-    let (title, subtitle) = match error {
-        ImmichError::Unreachable(_) | ImmichError::Busy { .. } => {
-            (gettext("The Immich server does not answer"), String::new())
-        }
-        ImmichError::NoSpace => (
-            gettext("There is no room on the Immich account"),
-            String::new(),
-        ),
-        ImmichError::Certificate(_) => (
-            gettext("The certificate of the server is not trusted in this system"),
-            String::new(),
-        ),
-        ImmichError::Redirected(to) => (gettext("The server sends to another address"), to.clone()),
-        ImmichError::NotImmich(_) => (
-            gettext("There is no Immich server at this address"),
-            String::new(),
-        ),
-        ImmichError::TooOld(version) => (
-            gettext("Harvest needs Immich 3.0 or newer"),
-            // Translators: {version} is like “2.7”.
-            gettext("The server has version {version}").replace("{version}", &version.to_string()),
-        ),
-        ImmichError::BadKey => (gettext("Immich did not accept the API key"), String::new()),
-        ImmichError::MissingPermission(name) => (
-            // Translators: {name} is like “asset.upload”.
-            gettext("The API key does not have the permission “{name}”").replace("{name}", name),
-            gettext("Grant it in Immich: Account Settings → API Keys"),
-        ),
-        ImmichError::Refused { message, .. } => {
-            (gettext("Immich refused the request"), message.clone())
-        }
-    };
+    let (title, subtitle) = error_texts(error);
     Status::failed(title, subtitle)
 }
 

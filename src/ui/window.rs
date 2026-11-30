@@ -215,6 +215,16 @@ mod imp {
             klass.install_action("win.open-destination", None, |window, _, _| {
                 window.open_destination();
             });
+            // The files of the import with this number.
+            klass.install_action(
+                "win.upload-now",
+                Some(glib::VariantTy::INT64),
+                |window, _, import| {
+                    if let Some(import) = import.and_then(|i| i.get::<i64>()) {
+                        window.upload_now(import);
+                    }
+                },
+            );
             // Going on with an import of the Log, with its number.
             for (action, try_again) in
                 [("win.finish-import", false), ("win.try-import-again", true)]

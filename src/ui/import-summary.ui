@@ -121,6 +121,9 @@
                   </object>
                 </child>
                 <child>
+                  <object class="HarvestUploadGroup" id="upload_group"/>
+                </child>
+                <child>
                   <object class="AdwWrapBox">
                     <property name="halign">center</property>
                     <property name="child-spacing">12</property>

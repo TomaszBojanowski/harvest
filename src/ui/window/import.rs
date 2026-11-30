@@ -75,6 +75,9 @@ impl HarvestWindow {
     }
 
     pub(super) fn open_import(&self) {
+        if !self.import_is_open() {
+            self.import_panel().reset_upload();
+        }
         self.update_import();
         self.show_import_panel(true);
     }

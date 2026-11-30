@@ -61,6 +61,7 @@ use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
+use crate::ui::import_summary::ImportSummary;
 use crate::ui::path_preview::PathPreview;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -184,6 +185,13 @@ enum Target {
     Disconnect,
     /// “Upload Automatically After an Import”.
     AutoUpload,
+    /// “Upload to Immich” in the import panel.
+    UploadSwitch,
+    /// “Upload Now” and “Open Preferences” of the uploads of an import, and
+    /// “Upload 5 Files to Immich” of an older one.
+    UploadNow,
+    UploadPreferences,
+    UploadAll,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -2205,6 +2213,28 @@ impl Tour {
         if widget == panel.imp().start_button.upcast_ref::<gtk::Widget>() {
             return Some(Target::StartImport);
         }
+        let upload = panel.imp().upload_row.upcast_ref::<gtk::Widget>();
+        if widget == upload || widget.is_ancestor(upload) {
+            return Some(Target::UploadSwitch);
+        }
+        for summary in [&imp.summary_page, &imp.journal_summary] {
+            let group = summary.imp().upload_group.imp();
+            for (button, target) in [
+                (
+                    group.upload_button.upcast_ref::<gtk::Widget>(),
+                    Target::UploadNow,
+                ),
+                (
+                    group.preferences_button.upcast_ref(),
+                    Target::UploadPreferences,
+                ),
+                (group.upload_all_row.upcast_ref(), Target::UploadAll),
+            ] {
+                if widget == button || widget.is_ancestor(button) {
+                    return Some(target);
+                }
+            }
+        }
         if let Some(row) = widget.downcast_ref::<gtk::ListBoxRow>() {
             if !row.is_ancestor(&*imp.sidebar) {
                 return None;
@@ -2309,11 +2339,17 @@ impl Tour {
             "progress" => targets.push(Target::StopImport),
             "summary" => {
                 targets.push(Target::CloseSummary);
+                targets.extend(upload_targets(&self.imp().summary_page));
                 if self.imp().summary_page.resume_button().is_visible() {
                     targets.push(Target::ResumeImport);
                 }
             }
             _ => {}
+        }
+        if self.window.import_is_open()
+            && self.window.import_panel().imp().upload_group.get_visible()
+        {
+            targets.push(Target::UploadSwitch);
         }
         if self.window.import_is_open() && self.has_recent_names() {
             targets.push(Target::RecentName);
@@ -3265,6 +3301,23 @@ fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
         child = widget.next_sibling();
     }
     found
+}
+
+/// What can be clicked of the uploads on `summary` now.
+fn upload_targets(summary: &ImportSummary) -> Vec<Target> {
+    let group = summary.imp().upload_group.imp();
+    [
+        (group.upload_button.is_mapped(), Target::UploadNow),
+        (
+            group.preferences_button.is_mapped(),
+            Target::UploadPreferences,
+        ),
+        (group.upload_all_row.is_mapped(), Target::UploadAll),
+    ]
+    .into_iter()
+    .filter(|(shown, _)| *shown)
+    .map(|(_, target)| target)
+    .collect()
 }
 
 fn describe(widget: &gtk::Widget) -> String {

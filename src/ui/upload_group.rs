@@ -1,0 +1,626 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The uploads of an import to the Immich server (D55;
+//! docs/makiety/README.md, 08): how far they got, why they wait, the files
+//! in the trash of the server and those that were not uploaded. It is on
+//! the summary of an import and on its details in the Log.
+
+use std::cell::{Cell, RefCell};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::glib;
+
+use super::immich_text::{detail, error_texts};
+use crate::db::{FailedUpload, ImportUploads, file_name};
+use crate::immich::ImmichError;
+use crate::immich::queue;
+
+/// Why the uploads wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wait {
+    /// For the end of an import.
+    Import,
+    /// The system saves power.
+    Power,
+    /// The network is metered.
+    Metered,
+}
+
+/// What the uploads do now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Status {
+    #[default]
+    Idle,
+    /// A pass is under way, at this many bytes a second once known.
+    Running {
+        speed: Option<u64>,
+    },
+    Waiting(Wait),
+    /// The server or the network cannot now.
+    Later(ImmichError),
+    /// Something has to be changed first.
+    Blocked(ImmichError),
+    /// There is no key, or the keyring did not give it.
+    NoKey,
+    Keyring(String),
+}
+
+/// What the group shows of an import.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadFacts {
+    pub import: i64,
+    pub uploads: ImportUploads,
+    pub status: Status,
+    /// The server of the settings.
+    pub server: Option<String>,
+    /// On its details in the Log, where an import made before there was a
+    /// server can be uploaded.
+    pub in_log: bool,
+}
+
+/// A button of the row of the state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Button {
+    UploadNow,
+    Preferences,
+    None,
+}
+
+/// What the rows say.
+#[derive(Clone, Debug, PartialEq)]
+enum State {
+    /// Nothing of the import is uploaded or is to be.
+    Nothing,
+    /// So many files can be.
+    Offer(u64),
+    Uploading {
+        title: String,
+        subtitle: String,
+        fraction: f64,
+    },
+    Told {
+        title: String,
+        subtitle: String,
+        /// The cause, for the tooltip.
+        detail: Option<String>,
+        button: Button,
+    },
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default, gtk::CompositeTemplate)]
+    #[template(resource = "/me/bojanowski/Harvest/ui/upload-group.ui")]
+    pub struct UploadGroup {
+        #[template_child]
+        pub progress_row: TemplateChild<adw::PreferencesRow>,
+        #[template_child]
+        pub progress_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub progress_subtitle: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub progress_bar: TemplateChild<gtk::ProgressBar>,
+        #[template_child]
+        pub state_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub upload_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub preferences_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub trash_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub upload_all_row: TemplateChild<adw::ButtonRow>,
+        #[template_child]
+        pub failed_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub failed_list: TemplateChild<gtk::ListBox>,
+        /// What the list has.
+        pub failed: RefCell<Vec<FailedUpload>>,
+        /// The quarter of the import a screen reader heard last.
+        pub told: Cell<u32>,
+        pub import: Cell<i64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for UploadGroup {
+        const NAME: &'static str = "HarvestUploadGroup";
+        type Type = super::UploadGroup;
+        type ParentType = adw::Bin;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for UploadGroup {}
+    impl WidgetImpl for UploadGroup {}
+    impl BinImpl for UploadGroup {}
+}
+
+glib::wrapper! {
+    pub struct UploadGroup(ObjectSubclass<imp::UploadGroup>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl UploadGroup {
+    /// Shows the uploads of an import; hidden when there is nothing to
+    /// tell.
+    pub fn show(&self, facts: &UploadFacts) {
+        let imp = self.imp();
+        if imp.import.replace(facts.import) != facts.import {
+            imp.told.set(0);
+        }
+        let state = state_of(facts);
+        self.set_visible(state != State::Nothing);
+        self.show_state(&state, facts.import);
+        let trashed = facts.uploads.trashed;
+        imp.trash_row.set_visible(trashed > 0);
+        imp.trash_row.set_title(&trash_text(trashed));
+        self.show_failed(&facts.uploads.failed);
+    }
+
+    fn show_state(&self, state: &State, import: i64) {
+        let imp = self.imp();
+        imp.progress_row
+            .set_visible(matches!(state, State::Uploading { .. }));
+        imp.state_row
+            .set_visible(matches!(state, State::Told { .. }));
+        imp.upload_all_row
+            .set_visible(matches!(state, State::Offer(_)));
+        let target = import.to_variant();
+        match state {
+            State::Nothing => {}
+            State::Offer(files) => {
+                let row = &imp.upload_all_row;
+                row.set_title(&offer_text(*files));
+                row.set_action_target_value(Some(&target));
+                row.set_action_name(Some("win.upload-now"));
+            }
+            State::Uploading {
+                title,
+                subtitle,
+                fraction,
+            } => {
+                imp.progress_title.set_label(title);
+                imp.progress_subtitle.set_label(subtitle);
+                imp.progress_subtitle.set_visible(!subtitle.is_empty());
+                imp.progress_bar.set_fraction(*fraction);
+                // A screen reader hears it at each quarter.
+                let quarter = ((fraction * 4.0).floor() as u32).min(3);
+                if quarter > imp.told.replace(quarter) {
+                    self.announce(title, gtk::AccessibleAnnouncementPriority::Low);
+                }
+            }
+            State::Told {
+                title,
+                subtitle,
+                detail,
+                button,
+            } => {
+                imp.state_row.set_title(title);
+                imp.state_row.set_subtitle(subtitle);
+                imp.state_row.set_tooltip_text(detail.as_deref());
+                let upload = &imp.upload_button;
+                upload.set_visible(*button == Button::UploadNow);
+                upload.set_action_target_value(Some(&target));
+                upload.set_action_name(Some("win.upload-now"));
+                imp.preferences_button
+                    .set_visible(*button == Button::Preferences);
+            }
+        }
+    }
+
+    fn show_failed(&self, failed: &[FailedUpload]) {
+        let imp = self.imp();
+        imp.failed_group.set_visible(!failed.is_empty());
+        if *imp.failed.borrow() == failed {
+            return;
+        }
+        imp.failed_list.remove_all();
+        for upload in failed {
+            let (text, detail) = failed_texts(&upload.error);
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(file_name(&upload.target_path)))
+                .subtitle(glib::markup_escape_text(&text))
+                .tooltip_text(detail.as_deref().unwrap_or(&upload.target_path))
+                .build();
+            let image = gtk::Image::from_icon_name("dialog-warning-symbolic");
+            image.add_css_class("warning");
+            image.set_accessible_role(gtk::AccessibleRole::Presentation);
+            row.add_prefix(&image);
+            imp.failed_list.append(&row);
+        }
+        imp.failed.replace(failed.to_vec());
+    }
+}
+
+/// What the rows say of `facts`.
+fn state_of(facts: &UploadFacts) -> State {
+    let uploads = &facts.uploads;
+    if uploads.total == 0 {
+        return match (facts.in_log && facts.server.is_some(), uploads.others) {
+            (true, others) if others > 0 => State::Offer(others),
+            _ => State::Nothing,
+        };
+    }
+    let there = uploads.already.saturating_sub(uploads.trashed);
+    if uploads.waiting == 0 {
+        let sent = uploads.done.saturating_sub(uploads.already);
+        let (title, subtitle) = if sent > 0 || uploads.done == 0 {
+            (sent_text(sent), there_text(there).unwrap_or_default())
+        } else {
+            (there_text(there).unwrap_or_default(), String::new())
+        };
+        return State::Told {
+            // Only files in the trash: their row says so.
+            title: if title.is_empty() {
+                sent_text(0)
+            } else {
+                title
+            },
+            subtitle,
+            detail: None,
+            button: if uploads.failed.is_empty() {
+                Button::None
+            } else {
+                Button::UploadNow
+            },
+        };
+    }
+    if let Status::Running { speed } = facts.status {
+        let mut parts: Vec<String> = there_text(there).into_iter().collect();
+        if let Some(speed) = speed {
+            parts.push(format!("{}/s", glib::format_size(speed)));
+        }
+        return State::Uploading {
+            title: gettext("Uploading {done} of {n}")
+                .replace("{done}", &uploads.done.to_string())
+                .replace("{n}", &uploads.total.to_string()),
+            subtitle: parts.join(" · "),
+            fraction: if uploads.bytes > 0 {
+                (uploads.bytes_done as f64 / uploads.bytes as f64).clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+        };
+    }
+    let (subtitle, detail, button) = waiting_texts(facts);
+    State::Told {
+        title: waiting_text(uploads.waiting),
+        subtitle,
+        detail,
+        button,
+    }
+}
+
+/// Why files wait, the cause for a tooltip, and what can be done.
+fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
+    let joined = |(title, more): (String, String)| {
+        if more.is_empty() {
+            title
+        } else {
+            format!("{title}. {more}")
+        }
+    };
+    if facts.server.is_none() {
+        let text = gettext("No Immich server is set");
+        return (text, None, Button::Preferences);
+    }
+    if facts.uploads.server != facts.server {
+        // Translators: the files of an import wait for a server that is not
+        // the one of the preferences any more.
+        let text = gettext("They wait for {server}")
+            .replace("{server}", facts.uploads.server.as_deref().unwrap_or(""));
+        return (text, None, Button::UploadNow);
+    }
+    match &facts.status {
+        Status::Idle | Status::Running { .. } if facts.uploads.tried > 0 => {
+            (stumbled_text(facts.uploads.tried), None, Button::UploadNow)
+        }
+        Status::Idle | Status::Running { .. } => (String::new(), None, Button::UploadNow),
+        Status::Waiting(wait) => (wait_text(*wait), None, Button::None),
+        Status::Later(error) => (
+            gettext("The Immich server does not answer. The upload goes on when it does."),
+            Some(detail(error)),
+            Button::UploadNow,
+        ),
+        Status::Blocked(error) => {
+            let button = match error {
+                ImmichError::TooOld(_) => Button::None,
+                ImmichError::NoSpace | ImmichError::Refused { .. } => Button::UploadNow,
+                _ => Button::Preferences,
+            };
+            (joined(error_texts(error)), Some(detail(error)), button)
+        }
+        Status::NoKey => (gettext("Enter the API key"), None, Button::Preferences),
+        Status::Keyring(why) => (
+            gettext("Cannot read the key from the keyring"),
+            Some(why.clone()),
+            Button::UploadNow,
+        ),
+    }
+}
+
+/// Why the uploads wait.
+pub fn wait_text(wait: Wait) -> String {
+    match wait {
+        Wait::Import => gettext("The upload waits for the end of the import"),
+        Wait::Power => gettext("The upload waits while the system saves power"),
+        Wait::Metered => gettext("The upload waits for a network that is not metered"),
+    }
+}
+
+fn count(n: u64) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// “140 files wait for the upload”.
+pub fn waiting_text(files: u64) -> String {
+    ngettext(
+        "{n} file waits for the upload",
+        "{n} files wait for the upload",
+        count(files),
+    )
+    .replace("{n}", &files.to_string())
+}
+
+/// Files the server failed on, which are tried again.
+fn stumbled_text(files: u64) -> String {
+    ngettext(
+        "The server failed on {n} file",
+        "The server failed on {n} files",
+        count(files),
+    )
+    .replace("{n}", &files.to_string())
+}
+
+fn sent_text(files: u64) -> String {
+    ngettext("{n} file uploaded", "{n} files uploaded", count(files))
+        .replace("{n}", &files.to_string())
+}
+
+/// “12 were on the server already”, when some were.
+fn there_text(files: u64) -> Option<String> {
+    (files > 0).then(|| {
+        // Translators: of the files to upload.
+        ngettext(
+            "{n} was on the server already",
+            "{n} were on the server already",
+            count(files),
+        )
+        .replace("{n}", &files.to_string())
+    })
+}
+
+fn trash_text(files: u64) -> String {
+    ngettext(
+        "{n} file is in the trash of Immich",
+        "{n} files are in the trash of Immich",
+        count(files),
+    )
+    .replace("{n}", &files.to_string())
+}
+
+fn offer_text(files: u64) -> String {
+    ngettext(
+        "Upload {n} File to Immich",
+        "Upload {n} Files to Immich",
+        count(files),
+    )
+    .replace("{n}", &files.to_string())
+}
+
+/// Why a file was not uploaded, and what the server said, for a tooltip.
+fn failed_texts(error: &str) -> (String, Option<String>) {
+    let text = match error {
+        queue::MISSING => gettext("The copy is not in its place"),
+        queue::CHANGED => gettext("The copy changed since the import"),
+        queue::UNREADABLE => gettext("The copy could not be read"),
+        queue::UNSUPPORTED => gettext("Immich does not support this format"),
+        queue::TOO_LARGE => gettext("The file is too large for the server"),
+        other => return (gettext("Immich refused the file"), Some(other.to_owned())),
+    };
+    (text, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SERVER: &str = "https://photos.example.org";
+
+    fn facts(total: u64, done: u64, already: u64) -> UploadFacts {
+        UploadFacts {
+            import: 1,
+            uploads: ImportUploads {
+                server: Some(SERVER.to_owned()),
+                total,
+                done,
+                already,
+                trashed: 0,
+                waiting: total - done,
+                tried: 0,
+                others: 0,
+                bytes: total * 100,
+                bytes_done: done * 100,
+                failed: Vec::new(),
+            },
+            status: Status::Idle,
+            server: Some(SERVER.to_owned()),
+            in_log: false,
+        }
+    }
+
+    fn told(facts: &UploadFacts) -> (String, String, Button) {
+        match state_of(facts) {
+            State::Told {
+                title,
+                subtitle,
+                button,
+                ..
+            } => (title, subtitle, button),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_upload_under_way_tells_how_far_it_got() {
+        let mut facts = facts(140, 128, 12);
+        facts.status = Status::Running {
+            speed: Some(11_000_000),
+        };
+        let state = state_of(&facts);
+        assert_eq!(
+            state,
+            State::Uploading {
+                title: "Uploading 128 of 140".to_owned(),
+                subtitle: "12 were on the server already · 11.0\u{a0}MB/s".to_owned(),
+                fraction: 128.0 / 140.0,
+            }
+        );
+        facts.status = Status::Running { speed: None };
+        facts.uploads.already = 0;
+        let State::Uploading { subtitle, .. } = state_of(&facts) else {
+            panic!("not uploading");
+        };
+        assert_eq!(subtitle, "");
+    }
+
+    #[test]
+    fn an_upload_that_is_over_tells_what_went_and_what_was_there() {
+        let is = |facts: &UploadFacts, title: &str, subtitle: &str| {
+            let expected = (title.to_owned(), subtitle.to_owned(), Button::None);
+            assert_eq!(told(facts), expected);
+        };
+        let all = facts(140, 140, 12);
+        is(&all, "128 files uploaded", "12 were on the server already");
+        is(&facts(5, 5, 0), "5 files uploaded", "");
+        is(&facts(5, 5, 5), "5 were on the server already", "");
+        // Those in the trash have a row of their own.
+        let mut trashed = facts(5, 5, 3);
+        trashed.uploads.trashed = 2;
+        is(&trashed, "2 files uploaded", "1 was on the server already");
+        trashed.uploads.already = 5;
+        trashed.uploads.trashed = 5;
+        is(&trashed, "0 files uploaded", "");
+        // What failed can be tried again.
+        let mut failed = facts(5, 5, 0);
+        failed.uploads.done = 4;
+        failed.uploads.failed.push(FailedUpload {
+            target_path: "2026/a.JPG".to_owned(),
+            error: "missing".to_owned(),
+        });
+        assert_eq!(told(&failed).2, Button::UploadNow);
+    }
+
+    #[test]
+    fn files_that_wait_say_why_and_what_can_be_done() {
+        let with = |status: Status| {
+            let mut facts = facts(140, 0, 0);
+            facts.status = status;
+            let (title, subtitle, button) = told(&facts);
+            assert_eq!(title, "140 files wait for the upload");
+            (subtitle, button)
+        };
+        assert_eq!(with(Status::Idle), (String::new(), Button::UploadNow));
+        let mut stumbled = facts(140, 139, 0);
+        stumbled.uploads.tried = 1;
+        assert_eq!(told(&stumbled).1, "The server failed on 1 file");
+        let silent = with(Status::Later(ImmichError::Unreachable("x".to_owned())));
+        assert_eq!(
+            silent,
+            (
+                "The Immich server does not answer. The upload goes on when it does.".to_owned(),
+                Button::UploadNow
+            )
+        );
+        let permission = ImmichError::MissingPermission("asset.upload".to_owned());
+        assert_eq!(
+            with(Status::Blocked(permission)),
+            (
+                "The API key does not have the permission “asset.upload”. \
+                 Grant it in Immich: Account Settings → API Keys"
+                    .to_owned(),
+                Button::Preferences
+            )
+        );
+        assert_eq!(
+            with(Status::Blocked(ImmichError::BadKey)).1,
+            Button::Preferences
+        );
+        assert_eq!(
+            with(Status::Blocked(ImmichError::NoSpace)).1,
+            Button::UploadNow
+        );
+        let old = crate::immich::Version { major: 2, minor: 7 };
+        assert_eq!(
+            with(Status::Blocked(ImmichError::TooOld(old))).1,
+            Button::None
+        );
+        assert_eq!(with(Status::NoKey).1, Button::Preferences);
+        assert_eq!(
+            with(Status::Keyring("locked".to_owned())).1,
+            Button::UploadNow
+        );
+        for wait in [Wait::Import, Wait::Power, Wait::Metered] {
+            assert_eq!(with(Status::Waiting(wait)), (wait_text(wait), Button::None));
+        }
+        // No server, or another one than they wait for.
+        let mut none = facts(3, 0, 0);
+        none.server = None;
+        assert_eq!(told(&none).2, Button::Preferences);
+        let mut other = facts(3, 0, 0);
+        other.server = Some("https://other.example.org".to_owned());
+        assert_eq!(told(&other).1, format!("They wait for {SERVER}"));
+        assert_eq!(told(&other).2, Button::UploadNow);
+    }
+
+    /// An import made before there was a server can be uploaded from the
+    /// Log; on its summary nothing is said.
+    #[test]
+    fn an_older_import_can_be_uploaded_from_the_log() {
+        let mut facts = facts(0, 0, 0);
+        facts.uploads.others = 140;
+        assert_eq!(state_of(&facts), State::Nothing);
+        facts.in_log = true;
+        assert_eq!(state_of(&facts), State::Offer(140));
+        assert_eq!(offer_text(140), "Upload 140 Files to Immich");
+        facts.server = None;
+        assert_eq!(state_of(&facts), State::Nothing);
+        facts.server = Some(SERVER.to_owned());
+        facts.uploads.others = 0;
+        assert_eq!(state_of(&facts), State::Nothing);
+    }
+
+    #[test]
+    fn a_file_that_was_not_uploaded_says_why() {
+        let texts: Vec<String> = [
+            "missing",
+            "changed",
+            "unreadable",
+            "unsupported",
+            "too_large",
+        ]
+        .iter()
+        .map(|error| {
+            let (text, detail) = failed_texts(error);
+            assert_eq!(detail, None);
+            text
+        })
+        .collect();
+        assert_eq!(texts[1], "The copy changed since the import");
+        assert_eq!(texts[4], "The file is too large for the server");
+        let (text, detail) = failed_texts("refused: 400 bad name");
+        assert_eq!(text, "Immich refused the file");
+        assert_eq!(detail.as_deref(), Some("refused: 400 bad name"));
+        assert!(!texts.contains(&text));
+    }
+}

@@ -16,7 +16,7 @@ use ureq::http::Response;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::{Agent, Body};
 
-use super::multipart::{Body as UploadBody, Broken};
+use super::multipart::{Body as UploadBody, Broken, Watch};
 use super::{Address, ApiKey};
 use crate::config::VERSION;
 use crate::db::Upload;
@@ -303,8 +303,8 @@ impl Client {
             .ok_or_else(|| ImmichError::NotImmich("a file is missing in the answer".to_owned()))
     }
 
-    /// Uploads a copy, byte for byte, while `stop` says no.
-    pub fn upload(&self, upload: &Upload, stop: &dyn Fn() -> bool) -> Result<Sent, NotSent> {
+    /// Uploads a copy, byte for byte, unless `watch` stops it.
+    pub fn upload(&self, upload: &Upload, watch: &dyn Watch) -> Result<Sent, NotSent> {
         let name = upload
             .copy
             .file_name()
@@ -322,7 +322,7 @@ impl Client {
             &upload.copy,
             upload.size,
             &upload.sha1,
-            stop,
+            watch,
         )
         .map_err(NotSent::Copy)?;
         let response = self

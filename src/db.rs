@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
-pub use uploads::{Upload, Uploaded};
+pub use uploads::{FailedUpload, ImportUploads, Upload, Uploaded};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.

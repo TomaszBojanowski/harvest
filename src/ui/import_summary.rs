@@ -12,6 +12,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
 use super::preview::Preview;
+use super::upload_group::{UploadFacts, UploadGroup};
 use crate::db::{FileRecord, FileState, file_name};
 use crate::import::Outcome;
 
@@ -116,6 +117,8 @@ mod imp {
         #[template_child]
         pub abandoned_list: TemplateChild<gtk::ListBox>,
         #[template_child]
+        pub upload_group: TemplateChild<UploadGroup>,
+        #[template_child]
         pub done_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub resume_button: TemplateChild<gtk::Button>,
@@ -132,6 +135,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            UploadGroup::ensure_type();
             klass.bind_template();
         }
 
@@ -179,6 +183,11 @@ impl ImportSummary {
                     "win.finish-import"
                 }));
         }
+    }
+
+    /// Shows the uploads of the import.
+    pub fn show_uploads(&self, facts: &UploadFacts) {
+        self.imp().upload_group.show(facts);
     }
 
     /// The button that opens the copies (debug builds, for the tour).

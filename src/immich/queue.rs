@@ -4,13 +4,14 @@
 //! has is asked first, so that nothing goes twice, whatever broke off the
 //! pass before. Then the rest goes file by file, from the copies on disk.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::client::{Known, NotSent, Sent};
-use super::multipart::Broken;
+use super::multipart::{Broken, Watch};
 use super::{Address, ApiKey, Client, ImmichError};
 use crate::db::{Database, DbError, Upload, Uploaded};
 
@@ -26,11 +27,82 @@ const RETRIES: [Duration; 3] = [
 ];
 
 /// Why a file was not uploaded, in the database.
-const MISSING: &str = "missing";
-const CHANGED: &str = "changed";
-const UNREADABLE: &str = "unreadable";
-const UNSUPPORTED: &str = "unsupported";
-const TOO_LARGE: &str = "too_large";
+pub const MISSING: &str = "missing";
+pub const CHANGED: &str = "changed";
+pub const UNREADABLE: &str = "unreadable";
+pub const UNSUPPORTED: &str = "unsupported";
+pub const TOO_LARGE: &str = "too_large";
+
+/// How often the bytes on their way are told.
+const TOLD_EVERY: Duration = Duration::from_millis(200);
+
+/// How a pass goes on.
+#[derive(Debug)]
+pub enum Event {
+    /// The state of a file changed in the database.
+    File,
+    /// So many bytes went since the pass started, in this time, and so
+    /// many of them of the file under way.
+    Sent {
+        bytes: u64,
+        time: Duration,
+        file: i64,
+        of_file: u64,
+    },
+    Over(Result<Pass, DbError>),
+}
+
+/// Where a pass tells how it goes, and what stops it.
+pub struct Reporter<'a> {
+    stop: &'a AtomicBool,
+    tell: &'a dyn Fn(Event),
+    started: Instant,
+    bytes: Cell<u64>,
+    file: Cell<i64>,
+    of_file: Cell<u64>,
+    told: Cell<Instant>,
+}
+
+impl<'a> Reporter<'a> {
+    pub fn new(stop: &'a AtomicBool, tell: &'a dyn Fn(Event)) -> Self {
+        let now = Instant::now();
+        Self {
+            stop,
+            tell,
+            started: now,
+            bytes: Cell::new(0),
+            file: Cell::new(0),
+            of_file: Cell::new(0),
+            told: Cell::new(now),
+        }
+    }
+
+    /// The file `file` is under way from now on.
+    fn begin(&self, file: i64) {
+        self.file.set(file);
+        self.of_file.set(0);
+    }
+}
+
+impl Watch for Reporter<'_> {
+    fn stops(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
+    fn sent(&self, bytes: u64) {
+        self.bytes.set(self.bytes.get() + bytes);
+        self.of_file.set(self.of_file.get() + bytes);
+        if self.told.get().elapsed() >= TOLD_EVERY {
+            self.told.set(Instant::now());
+            (self.tell)(Event::Sent {
+                bytes: self.bytes.get(),
+                time: self.started.elapsed(),
+                file: self.file.get(),
+                of_file: self.of_file.get(),
+            });
+        }
+    }
+}
 
 /// How a pass ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,12 +197,12 @@ fn ended_by(error: ImmichError) -> Ended {
 }
 
 /// Uploads the files that wait for `server` and are due at `now`, until
-/// `stop` is set.
+/// it is told to stop.
 pub fn run(
     database: &Database,
     client: &Client,
     server: &Address,
-    stop: &AtomicBool,
+    reporter: &Reporter<'_>,
     now: i64,
 ) -> Result<Pass, DbError> {
     let mut pass = Pass {
@@ -140,7 +212,7 @@ pub fn run(
         ended: Ended::Done,
         next: None,
     };
-    pass.ended = upload_due(database, client, server, stop, now, &mut pass)?;
+    pass.ended = upload_due(database, client, server, reporter, now, &mut pass)?;
     pass.next = database
         .waiting_uploads(server.as_str())?
         .iter()
@@ -155,7 +227,7 @@ fn upload_due(
     database: &Database,
     client: &Client,
     server: &Address,
-    stop: &AtomicBool,
+    reporter: &Reporter<'_>,
     now: i64,
     pass: &mut Pass,
 ) -> Result<Ended, DbError> {
@@ -169,7 +241,7 @@ fn upload_due(
         return Ok(ended_by(error));
     }
     for portion in uploads.chunks(ASKED) {
-        if stop.load(Ordering::Relaxed) {
+        if reporter.stops() {
             return Ok(Ended::Stopped);
         }
         let sums: Vec<&str> = portion.iter().map(|u| u.sha1.as_str()).collect();
@@ -178,10 +250,12 @@ fn upload_due(
             Err(error) => return Ok(ended_by(error)),
         };
         for (upload, known) in portion.iter().zip(known) {
-            if stop.load(Ordering::Relaxed) {
+            if reporter.stops() {
                 return Ok(Ended::Stopped);
             }
-            let ended = settle(database, client, upload, known, stop, pass)?;
+            reporter.begin(upload.file);
+            let ended = settle(database, client, upload, known, reporter, pass)?;
+            (reporter.tell)(Event::File);
             if let Some(Ended::Later(_)) = &ended {
                 // One that the server or the way to it cannot take must not
                 // hold back the others, nor be tried without end.
@@ -204,14 +278,13 @@ fn settle(
     client: &Client,
     upload: &Upload,
     known: Known,
-    stop: &AtomicBool,
+    reporter: &Reporter<'_>,
     pass: &mut Pass,
 ) -> Result<Option<Ended>, DbError> {
     let mut fail = |why: &str| {
         pass.failed += 1;
         database.upload_failed(upload.file, why)
     };
-    let stopped = || stop.load(Ordering::Relaxed);
     let (sent, trashed) = match known {
         Known::Unsupported => {
             fail(UNSUPPORTED)?;
@@ -221,7 +294,7 @@ fn settle(
             let already = true;
             (Sent { asset, already }, trashed)
         }
-        Known::New => match client.upload(upload, &stopped) {
+        Known::New => match client.upload(upload, reporter) {
             Ok(sent) => (sent, false),
             Err(NotSent::Copy(Broken::Stopped)) => return Ok(Some(Ended::Stopped)),
             Err(NotSent::Copy(broken)) => {
@@ -257,20 +330,22 @@ fn settle(
     Ok(None)
 }
 
-/// A pass on a thread of its own; the channel tells how it went.
+/// A pass on a thread of its own; the channel tells how it goes.
 pub fn start(
     database: PathBuf,
     server: Address,
     key: ApiKey,
     stop: Arc<AtomicBool>,
-) -> async_channel::Receiver<Result<Pass, DbError>> {
-    let (sender, receiver) = async_channel::bounded(1);
+) -> async_channel::Receiver<Event> {
+    let (sender, receiver) = async_channel::unbounded();
     std::thread::spawn(move || {
         let client = Client::new(server.clone(), key);
-        let pass =
-            Database::open(&database).and_then(|db| run(&db, &client, &server, &stop, unix_now()));
         // The window may be gone.
-        let _ = sender.send_blocking(pass);
+        let tell = |event| drop(sender.send_blocking(event));
+        let reporter = Reporter::new(&stop, &tell);
+        let pass = Database::open(&database)
+            .and_then(|db| run(&db, &client, &server, &reporter, unix_now()));
+        tell(Event::Over(pass));
     });
     receiver
 }

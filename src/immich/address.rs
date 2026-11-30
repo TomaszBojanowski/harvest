@@ -72,6 +72,11 @@ impl Address {
         &self.0
     }
 
+    /// The host, with its port and path: what a person calls the server.
+    pub fn host(&self) -> &str {
+        self.0.split_once("://").map_or("", |(_, host)| host)
+    }
+
     pub fn is_encrypted(&self) -> bool {
         self.0.starts_with("https://")
     }
@@ -129,6 +134,7 @@ mod tests {
             "https://example.org/photos/api/server/ping"
         );
         assert!(address.is_encrypted());
+        assert_eq!(address.host(), "example.org/photos");
     }
 
     #[test]

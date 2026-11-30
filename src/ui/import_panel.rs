@@ -14,6 +14,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use crate::config;
+use crate::immich::Address;
 use crate::import::{Patterns, space_needed, target_path};
 use crate::pattern::{self, Pattern, PatternError};
 use crate::scan::{Kind, MediaFile};
@@ -98,6 +99,10 @@ mod imp {
         pub sessions_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub template_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub upload_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub upload_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub estimate_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -191,6 +196,7 @@ impl ImportPanel {
             .build();
         self.follow_settings();
         self.show_saved();
+        self.reset_upload();
         let saved = self.settings().string("path-pattern");
         imp.pattern_row.set_text(&saved);
         // An empty field gives no signal.
@@ -212,6 +218,7 @@ impl ImportPanel {
                         }
                     }
                     "patterns" => panel.show_saved(),
+                    "immich-server" | "immich-auto" => panel.reset_upload(),
                     "video-pattern-enabled" | "video-pattern" | "counter-digits" => {
                         panel.pattern_changed();
                     }
@@ -219,6 +226,24 @@ impl ImportPanel {
                 }
             ),
         );
+    }
+
+    /// The server the files of the next import go to, as the preferences
+    /// say; without one there is no switch.
+    pub fn reset_upload(&self) {
+        let imp = self.imp();
+        let settings = self.settings();
+        let server = Address::parse(&settings.string("immich-server")).ok();
+        imp.upload_group.set_visible(server.is_some());
+        imp.upload_row
+            .set_subtitle(server.as_ref().map_or("", Address::host));
+        imp.upload_row.set_active(settings.boolean("immich-auto"));
+    }
+
+    /// The files of the import are to be uploaded.
+    pub fn uploads(&self) -> bool {
+        let imp = self.imp();
+        imp.upload_group.get_visible() && imp.upload_row.is_active()
     }
 
     /// A button for each saved pattern (D64).

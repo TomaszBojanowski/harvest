@@ -37,8 +37,16 @@ pub struct Body<'a> {
     checked: bool,
     tail: io::Cursor<Vec<u8>>,
     length: u64,
-    stop: &'a dyn Fn() -> bool,
+    watch: &'a dyn Watch,
     broken: Option<Broken>,
+}
+
+/// What an upload is asked and tells while it goes.
+pub trait Watch {
+    /// It is to stop.
+    fn stops(&self) -> bool;
+    /// So many bytes of the file more are on their way.
+    fn sent(&self, bytes: u64);
 }
 
 impl<'a> Body<'a> {
@@ -50,7 +58,7 @@ impl<'a> Body<'a> {
         copy: &Path,
         size: u64,
         sha1: &'a str,
-        stop: &'a dyn Fn() -> bool,
+        watch: &'a dyn Watch,
     ) -> Result<Self, Broken> {
         let file = source_file::open(copy).map_err(|e| match e.kind() {
             io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => Broken::Missing,
@@ -89,7 +97,7 @@ impl<'a> Body<'a> {
             sha1,
             checked: false,
             tail: io::Cursor::new(tail),
-            stop,
+            watch,
             broken: None,
         })
     }
@@ -132,7 +140,7 @@ impl Read for Body<'_> {
         if buffer.is_empty() {
             return Ok(0);
         }
-        if (self.stop)() {
+        if self.watch.stops() {
             return Err(self.fail(Broken::Stopped));
         }
         let read = self.head.read(buffer)?;
@@ -147,6 +155,7 @@ impl Read for Body<'_> {
                 Ok(read) => {
                     self.left -= read as u64;
                     self.sum.update(&buffer[..read]);
+                    self.watch.sent(read as u64);
                     Ok(read)
                 }
                 Err(_) => Err(self.fail(Broken::Unreadable)),
@@ -173,8 +182,41 @@ fn quoted(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
     use crate::testutil::TestDir;
+
+    /// Stops after so many reads, and counts the bytes.
+    struct Watched {
+        reads: Cell<usize>,
+        bytes: Cell<u64>,
+    }
+
+    impl Watched {
+        fn stopping_after(reads: usize) -> Self {
+            Self {
+                reads: Cell::new(reads),
+                bytes: Cell::new(0),
+            }
+        }
+
+        fn going_on() -> Self {
+            Self::stopping_after(usize::MAX)
+        }
+    }
+
+    impl Watch for Watched {
+        fn stops(&self) -> bool {
+            let left = self.reads.get();
+            self.reads.set(left.saturating_sub(1));
+            left == 0
+        }
+
+        fn sent(&self, bytes: u64) {
+            self.bytes.set(self.bytes.get() + bytes);
+        }
+    }
 
     const BYTES: &[u8] = b"the bytes of a photo";
     const SHA1: &str = "0000000000000000000000000000000000000000";
@@ -197,7 +239,7 @@ mod tests {
         let copy = dir.write("a.JPG", BYTES);
         let sha1 = sum(BYTES);
         let fields = [("filename", "zdjęcie.JPG")];
-        let go_on = || false;
+        let go_on = Watched::going_on();
         let size = BYTES.len() as u64;
         let mut body = Body::new(&fields, "a \"b\".JPG", &copy, size, &sha1, &go_on).unwrap();
         let length = body.length();
@@ -207,6 +249,7 @@ mod tests {
         );
         let sent = whole(&mut body).unwrap();
         assert_eq!(sent.len() as u64, length);
+        assert_eq!(go_on.bytes.get(), size);
         let text = String::from_utf8(sent).unwrap();
         assert_eq!(
             text,
@@ -226,7 +269,7 @@ mod tests {
         let dir = TestDir::new();
         let copy = dir.write("a.JPG", BYTES);
         let size = BYTES.len() as u64;
-        let go_on = || false;
+        let go_on = Watched::going_on();
         // Another sum, as after a change of a byte.
         let mut body = Body::new(&[], "a", &copy, size, SHA1, &go_on).unwrap();
         assert_eq!(whole(&mut body), Err(Some(Broken::Changed)));
@@ -257,11 +300,7 @@ mod tests {
         let dir = TestDir::new();
         let copy = dir.write("a.JPG", BYTES);
         let sha1 = sum(BYTES);
-        let reads = std::cell::Cell::new(0);
-        let stop = || {
-            reads.set(reads.get() + 1);
-            reads.get() > 2
-        };
+        let stop = Watched::stopping_after(2);
         let size = BYTES.len() as u64;
         let mut body = Body::new(&[], "a", &copy, size, &sha1, &stop).unwrap();
         assert_eq!(whole(&mut body), Err(Some(Broken::Stopped)));

@@ -101,7 +101,8 @@ impl Queue {
     fn pass_with(&self, stop: &AtomicBool, now: i64) -> Pass {
         let address = self.server.address();
         let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
-        run(&self.database(), &client, &address, stop, now).unwrap()
+        let reporter = Reporter::new(stop, &|_| {});
+        run(&self.database(), &client, &address, &reporter, now).unwrap()
     }
 
     fn pass_stopped_by(&self, stop: &AtomicBool) -> Pass {
@@ -248,7 +249,9 @@ fn nothing_goes_twice_after_a_pass_broken_off() {
     let address = queue.server.address();
     let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
     let waiting = queue.database().waiting_uploads(address.as_str());
-    client.upload(&waiting.unwrap()[0], &|| false).unwrap();
+    let stop = AtomicBool::new(false);
+    let reporter = Reporter::new(&stop, &|_| {});
+    client.upload(&waiting.unwrap()[0], &reporter).unwrap();
     let pass = queue.pass();
     assert_eq!((pass.sent, pass.already), (2, 1));
     assert_eq!(queue.server.assets().len(), 3);
@@ -519,7 +522,8 @@ fn a_file_goes_to_the_server_it_waits_for_only() {
     let address = other.address();
     let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
     let stop = AtomicBool::new(false);
-    let pass = run(&queue.database(), &client, &address, &stop, 0).unwrap();
+    let reporter = Reporter::new(&stop, &|_| {});
+    let pass = run(&queue.database(), &client, &address, &reporter, 0).unwrap();
     assert_eq!(pass.ended, Ended::Done);
     assert!(other.assets().is_empty());
     assert_eq!(queue.states(), ["waiting"; 3]);
@@ -570,7 +574,8 @@ fn the_key_is_nowhere_but_in_the_requests() {
         let address = queue.server.address();
         let client = Client::new(address.clone(), ApiKey::new(secret).unwrap());
         let stop = AtomicBool::new(false);
-        let pass = run(&queue.database(), &client, &address, &stop, 0).unwrap();
+        let reporter = Reporter::new(&stop, &|_| {});
+        let pass = run(&queue.database(), &client, &address, &reporter, 0).unwrap();
         said.push(format!("{pass:?}"));
         if let Ended::Later(error) | Ended::Blocked(error) = pass.ended {
             said.push(error.to_string());

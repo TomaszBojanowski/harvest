@@ -229,6 +229,7 @@ impl HarvestWindow {
             page.set_title(&details_title(&import, true));
         }
         imp.journal_shown.replace(Some(import));
+        self.show_uploads();
         true
     }
 

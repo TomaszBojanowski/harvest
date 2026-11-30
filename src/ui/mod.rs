@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod immich_text;
 mod import_panel;
 mod import_progress;
 mod import_summary;
@@ -8,6 +9,7 @@ mod preferences;
 mod preview;
 mod thumbnails;
 mod tile;
+mod upload_group;
 mod window;
 
 pub use window::HarvestWindow;

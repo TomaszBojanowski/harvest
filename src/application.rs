@@ -136,7 +136,7 @@ pub(crate) mod debug {
 
     /// `HARVEST_DEBUG_SCREENSHOT=/path/shot.png` saves the window to a PNG
     /// after `HARVEST_DEBUG_SCREENSHOT_DELAY` seconds (default 3) and quits;
-    /// a second before, `HARVEST_DEBUG_ACTION=win.import,win.preferences::names`
+    /// a second before (or `HARVEST_DEBUG_ACTION_LEAD` seconds), `HARVEST_DEBUG_ACTION=win.import,win.preferences::names`
     /// activates those actions, 300 ms apart, in the dialog that is open or
     /// the window, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
     /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots. The window is rendered at the scale of its surface, so the
@@ -172,7 +172,10 @@ pub(crate) mod debug {
         let actions = var("HARVEST_DEBUG_ACTION").unwrap_or_default();
         for (i, action) in actions.split(',').filter(|a| !a.is_empty()).enumerate() {
             let action = action.to_owned();
-            let at = u64::from(delay.saturating_sub(1)) * 1000 + i as u64 * 300;
+            let lead: u32 = var("HARVEST_DEBUG_ACTION_LEAD")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(1);
+            let at = u64::from(delay.saturating_sub(lead)) * 1000 + i as u64 * 300;
             glib::timeout_add_local_once(
                 std::time::Duration::from_millis(at),
                 glib::clone!(

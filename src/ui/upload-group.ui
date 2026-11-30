@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<interface domain="harvest">
+  <requires lib="gtk" version="4.24"/>
+  <requires lib="libadwaita" version="1.10"/>
+  <!-- The uploads of an import, on its summary and in the Log
+       (docs/makiety/README.md, 08). -->
+  <template class="HarvestUploadGroup" parent="AdwBin">
+    <property name="visible">False</property>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">18</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title">Immich</property>
+            <child>
+              <object class="GtkListBox" id="list">
+                <property name="selection-mode">none</property>
+                <style>
+                  <class name="boxed-list"/>
+                </style>
+                <child>
+                  <object class="AdwPreferencesRow" id="progress_row">
+                    <property name="visible">False</property>
+                    <property name="activatable">False</property>
+                    <property name="focusable">False</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">6</property>
+                        <property name="margin-top">12</property>
+                        <property name="margin-bottom">12</property>
+                        <property name="margin-start">12</property>
+                        <property name="margin-end">12</property>
+                        <child>
+                          <object class="GtkLabel" id="progress_title">
+                            <property name="xalign">0</property>
+                            <property name="wrap">True</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="progress_subtitle">
+                            <property name="xalign">0</property>
+                            <property name="wrap">True</property>
+                            <style>
+                              <class name="caption"/>
+                              <class name="dimmed"/>
+                              <class name="numeric"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkProgressBar" id="progress_bar"/>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="state_row">
+                    <property name="visible">False</property>
+                    <property name="use-markup">False</property>
+                    <child type="suffix">
+                      <object class="GtkButton" id="upload_button">
+                        <property name="label" translatable="yes">_Upload Now</property>
+                        <property name="use-underline">True</property>
+                        <property name="valign">center</property>
+                      </object>
+                    </child>
+                    <child type="suffix">
+                      <object class="GtkButton" id="preferences_button">
+                        <property name="label" translatable="yes">Open _Preferences</property>
+                        <property name="use-underline">True</property>
+                        <property name="valign">center</property>
+                        <property name="action-name">win.preferences</property>
+                        <property name="action-target">'immich'</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="trash_row">
+                    <property name="visible">False</property>
+                    <property name="use-markup">False</property>
+                    <property name="subtitle" translatable="yes">They were neither uploaded nor restored</property>
+                    <child type="prefix">
+                      <object class="GtkImage">
+                        <property name="icon-name">user-trash-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                        <style>
+                          <class name="dimmed"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwButtonRow" id="upload_all_row">
+                    <property name="visible">False</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup" id="failed_group">
+            <property name="visible">False</property>
+            <property name="title" translatable="yes">Not Uploaded</property>
+            <child>
+              <object class="GtkListBox" id="failed_list">
+                <property name="selection-mode">none</property>
+                <style>
+                  <class name="boxed-list"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

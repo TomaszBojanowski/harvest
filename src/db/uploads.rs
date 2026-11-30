@@ -35,6 +35,36 @@ pub struct Uploaded<'a> {
     pub trashed: bool,
 }
 
+/// A file that was not uploaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailedUpload {
+    /// Relative to the destination.
+    pub target_path: String,
+    pub error: String,
+}
+
+/// How far the uploads of an import got.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImportUploads {
+    /// The server they go to.
+    pub server: Option<String>,
+    /// The files that are uploaded or to be.
+    pub total: u64,
+    /// The files the server has: those it had before and those of them in
+    /// its trash too.
+    pub done: u64,
+    pub already: u64,
+    pub trashed: u64,
+    pub waiting: u64,
+    /// The waiting files that could not go so far.
+    pub tried: u64,
+    /// The verified files that are not to be uploaded.
+    pub others: u64,
+    pub bytes: u64,
+    pub bytes_done: u64,
+    pub failed: Vec<FailedUpload>,
+}
+
 /// A file just verified waits for the server its import is to go to, if
 /// any; in the transaction of its verification.
 pub(super) fn wait(connection: &Connection, file: i64) -> Result<(), rusqlite::Error> {
@@ -125,6 +155,87 @@ impl Database {
              WHERE file_id = ?1 AND state = 'waiting'",
             params![file, error],
         )
+    }
+
+    /// How far the uploads of `import` got.
+    pub fn uploads_of(&self, import: i64) -> Result<ImportUploads, DbError> {
+        let mut uploads = self.connection.query_row(
+            "SELECT i.upload_server, count(u.file_id), coalesce(sum(u.state = 'done'), 0),
+                coalesce(sum(u.already), 0), coalesce(sum(u.trashed), 0),
+                coalesce(sum(u.state = 'waiting'), 0),
+                coalesce(sum(u.state = 'waiting' AND u.tries > 0), 0),
+                coalesce(sum(u.file_id IS NULL AND f.state = 'verified'), 0),
+                coalesce(sum(CASE WHEN u.file_id IS NOT NULL THEN f.size END), 0),
+                coalesce(sum(CASE WHEN u.state = 'done' THEN f.size END), 0)
+             FROM imports i LEFT JOIN files f ON f.import_id = i.id
+                LEFT JOIN uploads u ON u.file_id = f.id
+             WHERE i.id = ?1",
+            [import],
+            |row| {
+                let number = |at| row.get::<_, i64>(at).map(i64::cast_unsigned);
+                Ok(ImportUploads {
+                    server: row.get(0)?,
+                    total: number(1)?,
+                    done: number(2)?,
+                    already: number(3)?,
+                    trashed: number(4)?,
+                    waiting: number(5)?,
+                    tried: number(6)?,
+                    others: number(7)?,
+                    bytes: number(8)?,
+                    bytes_done: number(9)?,
+                    failed: Vec::new(),
+                })
+            },
+        )?;
+        let mut query = self.connection.prepare(
+            "SELECT f.target_path, coalesce(u.error, '')
+             FROM files f JOIN uploads u ON u.file_id = f.id
+             WHERE f.import_id = ?1 AND u.state = 'failed' ORDER BY f.position",
+        )?;
+        let failed = query.query_map([import], |row| {
+            Ok(FailedUpload {
+                target_path: row.get(0)?,
+                error: row.get(1)?,
+            })
+        })?;
+        uploads.failed = failed.collect::<Result<_, _>>()?;
+        Ok(uploads)
+    }
+
+    /// The verified files of `import` wait for `server`, those that failed
+    /// or waited for another one too (D55).
+    pub fn queue_import(&self, import: i64, server: &str) -> Result<(), DbError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "UPDATE imports SET upload_server = ?2 WHERE id = ?1",
+            params![import, server],
+        )?;
+        transaction.execute(
+            "UPDATE uploads SET state = 'waiting', server = ?2, error = NULL, tries = 0,
+                tried_at = NULL
+             WHERE state IN ('waiting', 'failed')
+                AND file_id IN (SELECT id FROM files WHERE import_id = ?1)",
+            params![import, server],
+        )?;
+        transaction.execute(
+            "INSERT INTO uploads (file_id, server, state)
+             SELECT id, ?2, 'waiting' FROM files WHERE import_id = ?1 AND state = 'verified'
+             ON CONFLICT (file_id) DO NOTHING",
+            params![import, server],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// The file is one of `import`.
+    pub fn has_file(&self, import: i64, file: i64) -> Result<bool, DbError> {
+        let found: i64 = self.connection.query_row(
+            "SELECT count(*) FROM files WHERE id = ?2 AND import_id = ?1",
+            [import, file],
+            |row| row.get(0),
+        )?;
+        Ok(found > 0)
     }
 
     /// How many files wait for `server`.
@@ -303,6 +414,80 @@ mod tests {
         assert_eq!(database.waiting_for(SERVER).unwrap(), 0);
         assert!(database.upload_done(files[2], &sent).is_err());
         assert!(database.upload_failed(files[0], "missing").is_err());
+    }
+
+    /// An import is queued on a click: its verified files, those that
+    /// failed and those that waited for another server; what is on the
+    /// server stays so.
+    #[test]
+    fn an_import_is_queued_again_on_a_click() {
+        let dir = TestDir::new();
+        let mut database = database(&dir);
+        let names = ["a.JPG", "b.JPG", "c.JPG", "d.JPG", "e.JPG"];
+        let plan = |_| names.iter().map(|name| file(0, name)).collect();
+        let id = database.plan_import(&to_server(None), 0, plan).unwrap();
+        let files: Vec<i64> = database.files(id).unwrap().iter().map(|f| f.id).collect();
+        for file in &files[..4] {
+            let target = format!("2026/{file}.JPG");
+            let copy = verified(&target, "aa", false, None);
+            database.mark_verified(*file, &copy).unwrap();
+        }
+        database.mark_error(files[4], "source: EIO").unwrap();
+        let uploads = database.uploads_of(id).unwrap();
+        assert_eq!((uploads.total, uploads.others), (0, 4));
+        assert_eq!(uploads.server, None);
+
+        database
+            .queue_import(id, "https://old.example.org")
+            .unwrap();
+        let sent = Uploaded {
+            asset: "asset-1",
+            already: false,
+            trashed: false,
+        };
+        database.upload_done(files[0], &sent).unwrap();
+        let there = Uploaded {
+            asset: "asset-2",
+            already: true,
+            trashed: true,
+        };
+        database.upload_done(files[1], &there).unwrap();
+        database.upload_failed(files[2], "changed").unwrap();
+        let uploads = database.uploads_of(id).unwrap();
+        let failed = FailedUpload {
+            target_path: format!("2026/{}.JPG", files[2]),
+            error: "changed".to_owned(),
+        };
+        assert_eq!(
+            uploads,
+            ImportUploads {
+                server: Some("https://old.example.org".to_owned()),
+                total: 4,
+                done: 2,
+                already: 1,
+                trashed: 1,
+                waiting: 1,
+                tried: 0,
+                others: 0,
+                bytes: 4000,
+                bytes_done: 2000,
+                failed: vec![failed],
+            }
+        );
+
+        database.queue_import(id, SERVER).unwrap();
+        let uploads = database.uploads_of(id).unwrap();
+        assert_eq!((uploads.done, uploads.waiting), (2, 2));
+        assert_eq!(uploads.server.as_deref(), Some(SERVER));
+        assert!(uploads.failed.is_empty());
+        let waiting: Vec<i64> = database
+            .waiting_uploads(SERVER)
+            .unwrap()
+            .iter()
+            .map(|u| u.file)
+            .collect();
+        assert_eq!(waiting, files[2..4]);
+        assert_eq!(database.waiting_for("https://old.example.org").unwrap(), 0);
     }
 
     #[test]

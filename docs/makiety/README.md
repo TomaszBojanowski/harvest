@@ -35,12 +35,12 @@ Wysuwany z prawej, przyciemnia okno. Pokazuje tylko to, co zmienia się przy kon
 | Wiersze sesji z polem nazwy | `AdwPreferencesRow`: tytuł (dzień i zakres godzin) jako `GtkLabel`, pod nim `GtkEntry` z podpowiedzią „Nazwa (opcjonalnie)”, a gdy wzorzec ma `{session}`, „Nazwa (wymagana przez ten wzorzec)”; dla czytnika ekranu pole ma nazwę z tytułu (`labelled-by`) |
 | „Ostatnie: Hel — spacer plażą · Gdynia — port · …” | `AdwWrapBox` ze zwykłymi `GtkButton` z etykietą `.caption` (libadwaita nie ma klasy `.small`); kliknięcie wstawia nazwę do pierwszej sesji bez nazwy |
 | „Dodaj metadane z szablonu” (nie ma na makiecie, D66) | `AdwSwitchRow` z podtytułem i w sufiksie `GtkButton` `.flat` `document-edit-symbolic` „Modyfikuj szablon”, który otwiera Preferencje na stronie „Metadane” |
-| Przełączniki „Wyślij do Immicha”, „Wysuń kartę” | `AdwSwitchRow` |
+| Przełączniki „Wyślij do Immicha”, „Wysuń kartę” | `AdwSwitchRow`; „Wyślij do Immicha” w grupie „Po skopiowaniu”, widocznej tylko z ustawionym serwerem, z nazwą serwera w podtytule; przy każdym otwarciu panelu jak „Wysyłaj automatycznie” |
 | Szara notka pod przełącznikami | `GtkLabel` `.caption .dimmed` jako ostatni wiersz grupy (dozwolone od libadwaita 1.8) |
 | Żółte ostrzeżenie „1 plik ma 0 bajtów” | `AdwBanner` bez przycisku, ukryty, gdy takich plików nie ma |
 | Stopka „Szacowany czas: 3 min”, Anuluj, „Rozpocznij import” | `GtkActionBar`; przycisk `.suggested-action .pill`; czas bez prędkości (D41); w panelu do 420 sp przechodzi nad stopkę |
 
-Przełączniki „Wyślij do Immicha” i „Wysuń kartę” oraz ich notka pojawią się razem z tymi funkcjami (M4, M5): przełącznik, który nic nie robi, wprowadzałby w błąd. Z notki zostaje zdanie o weryfikacji kopii.
+„Wysuń kartę” i notka pojawią się razem z tą funkcją (M5): przełącznik, który nic nie robi, wprowadzałby w błąd. Z notki zostaje zdanie o weryfikacji kopii.
 
 ## 03 — Postęp (`03-postep`)
 
@@ -124,8 +124,9 @@ Osiem okien, 1200 i 360 px; ciemny motyw po dopisaniu `#ciemny` do adresu, tak s
 | Błąd połączenia zamiast „Połączono” | `AdwActionRow`: `dialog-warning-symbolic` `.error` w prefiksie, tytuł = błąd, podtytuł = co zrobić; teksty w D52 i w tabeli błędów projektu |
 | Grupa „Wysyłka”: „Wysyłaj automatycznie po imporcie”, „Album” | `AdwSwitchRow` z podtytułem; `AdwEntryRow` (tokeny `{session}`, `{date}`, `{YYYY}`, puste pole: bez albumu). Grupa nieaktywna bez serwera; „Album” dojdzie razem z albumem |
 | „Rozłącz” | `AdwButtonRow` `.destructive-action` w grupie bez tytułu |
-| Grupa „Immich” w podsumowaniu: „Wysyłanie 128 z 140”, „12 serwer już miał · 11 MB/s”, pasek | `AdwPreferencesGroup` → wiersz `GtkListBox` `.boxed-list` z dwoma `GtkLabel` i `GtkProgressBar` |
-| „140 plików czeka na wysyłkę” z „Wyślij teraz” | ten sam wiersz jako `AdwActionRow` z powodem w podtytule i `GtkButton` w sufiksie (D55) |
+| Grupa „Immich” w podsumowaniu: „Wysyłanie 128 z 140”, „12 serwer już miał · 11 MB/s”, pasek | `AdwPreferencesGroup` → wiersz `GtkListBox` `.boxed-list` z dwoma `GtkLabel` i `GtkProgressBar`; po końcu `AdwActionRow` „Wysłano 128 plików”, „12 serwer już miał”. Grupa jest pod listami i w szczegółach importu w Dzienniku |
+| „140 plików czeka na wysyłkę” z „Wyślij teraz” | `AdwActionRow` z powodem w podtytule (szczegół techniczny w podpowiedzi) i `GtkButton` w sufiksie (D55): „Wyślij teraz”, a gdy trzeba coś zmienić w Preferencjach, „Otwórz Preferencje”; bez przycisku, gdy czeka na koniec importu, zasilanie albo inną sieć |
+| „3 pliki są w koszu Immicha” | `AdwActionRow` z `user-trash-symbolic` `.dimmed` w prefiksie (D54) |
 | Linia „Wysyłanie do Immicha: 128 z 140” nad Dziennikiem | jak linia przeglądania w 07: `AdwSpinner` + `GtkLabel` `.dimmed .numeric` |
 | „12 plików czeka na wysyłkę” w wierszu importu | trzecia linia `GtkLabel` `.dimmed` pod podtytułem |
 | Grupa „Nie wysłano” w szczegółach | jak „Nie udało się skopiować” w 07 |

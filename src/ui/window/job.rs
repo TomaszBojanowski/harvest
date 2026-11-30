@@ -54,6 +54,8 @@ pub struct Job {
     close_after: bool,
     /// Gone on with from the Log: its source is shown once it runs.
     from_log: bool,
+    /// Its number in the database, once it is over.
+    import: Option<i64>,
 }
 
 /// What the user asked for before an import is compared with its source.
@@ -186,6 +188,7 @@ impl HarvestWindow {
             ended: String::new(),
             close_after: false,
             from_log: self.imp().view_stack.visible_child_name().as_deref() == Some("log"),
+            import: None,
         }));
         self.update_import_actions();
         (stop, JobFs { removed })
@@ -340,6 +343,7 @@ impl HarvestWindow {
             job.running = false;
             job.shown = true;
             job.ended = import_summary::window_title(&outcome);
+            job.import = Some(import);
             job.close_after
         };
         if close {
@@ -378,12 +382,18 @@ impl HarvestWindow {
             card,
         });
         self.update_import_actions();
+        self.show_uploads();
         self.read_destination_space();
         self.refresh_journal();
         self.update_content();
         if imp.source_stack.visible_child_name().as_deref() == Some("summary") {
             imp.summary_page.focus_next();
         }
+    }
+
+    /// The import whose summary is shown.
+    pub(super) fn summary_import(&self) -> Option<i64> {
+        self.imp().job.borrow().as_ref().and_then(|job| job.import)
     }
 
     /// Leaves the summary for the shots of the source.

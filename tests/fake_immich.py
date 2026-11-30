@@ -4,13 +4,16 @@
 # What the app asks of an Immich server, for the tour and the screenshots:
 # "good-key" may do everything, "weak-key" only read the account, any other
 # key is refused. It remembers the sums of the files it took, nothing else.
+# With SECONDS each upload takes that long, and the files NAME are too large.
 # It listens on a free port of this computer and prints its address.
 #
-# Usage: fake_immich.py
+# Usage: fake_immich.py [SECONDS [NAME...]]
 
 import hashlib
 import http.server
 import json
+import sys
+import time
 
 PERMISSIONS = {"good-key": ["all"], "weak-key": ["user.read"]}
 
@@ -45,6 +48,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200, {"results": [known(f) for f in json.loads(body)["assets"]]})
         elif self.path == "/api/assets":
             boundary = self.headers["content-type"].split("boundary=")[1].encode()
+            time.sleep(float(sys.argv[1]) if len(sys.argv) > 1 else 0)
+            if any(f'filename="{name}"'.encode() in body for name in sys.argv[2:]):
+                self.answer(413, {"message": "Payload Too Large", "statusCode": 413})
+                return
             part = body.split(b"--" + boundary)[-2]
             file = part.split(b"\r\n\r\n", 1)[1][:-2]
             sha1 = hashlib.sha1(file).hexdigest()

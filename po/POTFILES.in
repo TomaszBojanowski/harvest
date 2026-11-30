@@ -3,6 +3,7 @@ data/me.bojanowski.Harvest.desktop.in
 data/me.bojanowski.Harvest.gschema.xml
 data/me.bojanowski.Harvest.metainfo.xml.in
 src/application.rs
+src/ui/immich_text.rs
 src/ui/import-panel.ui
 src/ui/import_panel.rs
 src/ui/import-progress.ui
@@ -16,6 +17,8 @@ src/ui/preferences.rs
 src/ui/preferences.ui
 src/ui/shortcuts-dialog.ui
 src/ui/tile.rs
+src/ui/upload-group.ui
+src/ui/upload_group.rs
 src/ui/window/bar.rs
 src/ui/window/clock.rs
 src/ui/window/content.rs

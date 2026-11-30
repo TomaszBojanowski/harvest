@@ -181,6 +181,17 @@
                   </object>
                 </child>
                 <child>
+                  <object class="AdwPreferencesGroup" id="upload_group">
+                    <property name="title" translatable="yes">After Copying</property>
+                    <child>
+                      <object class="AdwSwitchRow" id="upload_row">
+                        <property name="title" translatable="yes">Upload to Immich</property>
+                        <property name="use-markup">False</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
                   <object class="AdwPreferencesGroup">
                     <property name="description" translatable="yes">Every copy is verified with a checksum.</property>
                     <child>

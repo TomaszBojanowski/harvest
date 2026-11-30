@@ -11,6 +11,7 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/import-summary.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/path-preview.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/preferences.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/upload-group.ui</file>
     <file compressed="true" preprocess="xml-stripblanks" alias="shortcuts-dialog.ui">ui/shortcuts-dialog.ui</file>
     <file compressed="true" alias="icons/scalable/apps/me.bojanowski.Harvest.svg">icons/hicolor/scalable/apps/me.bojanowski.Harvest.svg</file>
     <file compressed="true" alias="icons/scalable/apps/me.bojanowski.Harvest.Devel.svg">icons/hicolor/scalable/apps/me.bojanowski.Harvest.Devel.svg</file>
