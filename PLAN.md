@@ -76,7 +76,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Domyślny wzorzec: `{YYYY}/{date}/{name}{ext}`.
 - Podgląd na żywo: przykładowa ścieżka wynikowa dla zaznaczonego pliku.
 - Zapisywane szablony (presety) wzorców.
-- **Licznik ciągły**: nie zeruje się między importami; trzymany w bazie i rezerwowany w tej samej transakcji co plan importu. Ustawienia pokazują go i zmieniają, czytając z bazy (interfejs przy oknie Preferencji; D35).
+- **Licznik ciągły**: nie zeruje się między importami; trzymany w bazie i rezerwowany w tej samej transakcji co plan importu. Preferencje pokazują go i zmieniają, czytając z bazy (D35).
 - Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie). Na kartach z exFAT/FAT czas modyfikacji jest przesunięty o strefę czasową (system plików nie zapisuje strefy; na karcie z Lumixa S5II +2 h względem EXIF), więc to tylko ostateczny fallback.
 - Czas z daty pliku jest używany bez korekty. Na kartach exFAT może być przesunięty o różnicę strefy czasowej, więc plik bez daty w metadanych może trafić do innej sesji; jest oznaczony „~”. Korekta przesunięcia wejdzie, gdy pojawi się rzeczywista karta z takimi plikami (D27).
 - Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
@@ -122,7 +122,7 @@ Oraz:
 Przycisk **„Usuń z karty”** jest aktywny tylko, gdy jednocześnie:
 - wszystkie pliki do usunięcia mają zweryfikowaną kopię (stan `verified` lub dalszy); duplikat w miejscu docelowym liczy się tylko wtedy, gdy obie sumy policzono w tym imporcie z faktycznego odczytu (karta i istniejący plik), nigdy z samej bazy (D37),
 - import zakończył się bez żadnego ostrzeżenia ani błędu; różnica między planem a kartą przy wznowieniu zamyka bramkę dla całego zadania (D40),
-- jeśli w ustawieniach włączono „usuwaj dopiero po wysłaniu do Immicha” — pliki mają stan `uploaded`.
+- jeśli w Preferencjach włączono „usuwaj dopiero po wysłaniu do Immicha” — pliki mają stan `uploaded`.
 
 Rozpoznanie „już zaimportowane” przy skanie (4.7) jest oceną po kluczu, bez porównania treści: takie pliki nigdy nie liczą się do bramki. Liczy się wyłącznie zgodność sum z odczytu w tym imporcie (D37, D47).
 
@@ -131,7 +131,7 @@ Gdy bramka jest zamknięta, przycisk pokazuje powód (np. „2 pliki nie przesz�
 Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero po wysłaniu do Immicha” jest wyłączone: bramka dotyczy kopii i weryfikacji (D28).
 
 ### 4.9. Immich
-- Ustawienia: adres serwera, klucz API (w keyringu), opcjonalny album docelowy, „wysyłaj automatycznie po imporcie”.
+- Preferencje: adres serwera, klucz API (w keyringu), opcjonalny album docelowy, „wysyłaj automatycznie po imporcie”.
 - Przed wysyłką: sprawdzenie, które pliki serwer już ma (po SHA-1) — tych nie wysyła.
 - Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
 - Kolejka wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu.
@@ -193,7 +193,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
 - **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd ostatnio zweryfikowanego zdjęcia, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
 - **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, jedną linią liczby, których nie mówi nagłówek ani listy, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
-- **Ustawienia**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
+- **Preferencje**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
 - **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik** (D50): lista importów (od M6 także zmian nazw), szczegóły importu, stan przeglądania zdjęć na dysku w trakcie.
 
@@ -221,7 +221,7 @@ Widżety z najnowszych wydań, które mają być użyte (zamiast składania z Gt
 | Panel importu i tryb „Zmień nazwy” (ustawienia obok treści) | `AdwOverlaySplitView`; przy wąskim oknie `AdwBottomSheet` | 1.4 / 1.6 |
 | Presety wzorca, tryby licznika, filtr typów | `AdwToggleGroup` | 1.7 |
 | Podpowiedzi nazw sesji („Ostatnie: …”) | `AdwWrapBox` z przyciskami `.pill` | 1.7 |
-| Ustawienia, lista presetów związana z modelem | `AdwPreferencesDialog`, `AdwPreferencesGroup::bind_model` | 1.5 / 1.8 |
+| Preferencje, lista presetów związana z modelem | `AdwPreferencesDialog`, `AdwPreferencesGroup::bind_model` | 1.5 / 1.8 |
 | Skanowanie karty, liczenie sum | `AdwSpinner` / `AdwSpinnerPaintable` w pasku stanu, nie modalne | 1.6 |
 | Potwierdzenie usunięcia z karty, konflikt nazw | `AdwAlertDialog` z przyciskiem `destructive` | 1.5 |
 | „Cofnij” po zmianie nazw i po imporcie | `AdwToast` z akcją | 1.0 |
@@ -233,7 +233,7 @@ Widżety z najnowszych wydań, które mają być użyte (zamiast składania z Gt
 
 Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `GtkShortcutsWindow` (przestarzałe od 1.8), `AdwEnumListModel` (przestarzałe od 1.10, jest `GtkEnumList`), osobnych plików `style-dark.css` (zamiast tego media queries, ale i tak nie mamy własnego CSS).
 
-**Zasada wyglądu: ładnie, ale bez przytłaczania.** Czysta libadwaita bez własnego stylowania. Na ekranie głównym tylko: źródła, miniatury w sesjach, nazwa sesji i jeden przycisk „Importuj”; pasek nagłówka bez dodatkowych przycisków. Panel importu pokazuje tylko to, co zmienia się przy konkretnym imporcie (katalog, wzorzec, nazwy sesji, Immich, wysunięcie); reszta (szablon .xmp, osobny wzorzec dla filmów, lista tokenów, licznik, znajdź i zamień) w ustawieniach lub pod „Więcej opcji”. Domyślne wartości tak dobrane, żeby zwykły import nie wymagał dotykania niczego poza nazwą sesji. Ostrzeżenia tylko wtedy, gdy naprawdę coś jest nie tak.
+**Zasada wyglądu: ładnie, ale bez przytłaczania.** Czysta libadwaita bez własnego stylowania. Na ekranie głównym tylko: źródła, miniatury w sesjach, nazwa sesji i jeden przycisk „Importuj”; pasek nagłówka bez dodatkowych przycisków. Panel importu pokazuje tylko to, co zmienia się przy konkretnym imporcie (katalog, wzorzec, nazwy sesji, Immich, wysunięcie); reszta (szablon .xmp, osobny wzorzec dla filmów, lista tokenów, licznik, znajdź i zamień) w Preferencjach lub pod „Więcej opcji”. Domyślne wartości tak dobrane, żeby zwykły import nie wymagał dotykania niczego poza nazwą sesji. Ostrzeżenia tylko wtedy, gdy naprawdę coś jest nie tak.
 
 ## 6. Kamienie milowe
 
