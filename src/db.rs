@@ -25,7 +25,7 @@ pub use uploads::{Upload, Uploaded};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 9] = [
+const MIGRATIONS: [&str; 10] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -110,6 +110,9 @@ const MIGRATIONS: [&str; 9] = [
         error TEXT
     );
     CREATE INDEX uploads_of_server ON uploads (server, state);",
+    // The times in a row that a file could not go, and the last of them.
+    "ALTER TABLE uploads ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE uploads ADD COLUMN tried_at INTEGER;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.

@@ -98,14 +98,30 @@ impl Queue {
         hex(&Sha1::digest(std::fs::read(self.copy(name)).unwrap()))
     }
 
-    fn pass_stopped_by(&self, stop: &AtomicBool) -> Pass {
+    fn pass_with(&self, stop: &AtomicBool, now: i64) -> Pass {
         let address = self.server.address();
         let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
-        run(&self.database(), &client, &address, stop).unwrap()
+        run(&self.database(), &client, &address, stop, now).unwrap()
+    }
+
+    fn pass_stopped_by(&self, stop: &AtomicBool) -> Pass {
+        self.pass_with(stop, 0)
+    }
+
+    fn pass_at(&self, now: i64) -> Pass {
+        self.pass_with(&AtomicBool::new(false), now)
     }
 
     fn pass(&self) -> Pass {
-        self.pass_stopped_by(&AtomicBool::new(false))
+        self.pass_at(0)
+    }
+
+    /// A pass as after a start of the program.
+    fn pass_afresh(&self) -> Pass {
+        let address = self.server.address();
+        let database = self.database();
+        database.forget_upload_tries(address.as_str()).unwrap();
+        self.pass()
     }
 
     /// The state of each upload, with its error.
@@ -163,7 +179,8 @@ fn every_file_arrives_byte_for_byte() {
             sent: 3,
             already: 0,
             failed: 0,
-            ended: Ended::Done
+            ended: Ended::Done,
+            next: None
         }
     );
     let assets = queue.server.assets();
@@ -219,7 +236,7 @@ fn nothing_goes_twice_after_a_pass_broken_off() {
     );
     assert_eq!(queue.states(), ["waiting", "waiting", "waiting"]);
     assert_eq!(queue.on_server(), ["a.JPG"]);
-    let pass = queue.pass();
+    let pass = queue.pass_at(10);
     assert_eq!((pass.sent, pass.already), (2, 1));
     assert_eq!(pass.ended, Ended::Done);
     assert_eq!(queue.on_server(), ["a.JPG", "b.RW2", "c.MP4"]);
@@ -230,7 +247,7 @@ fn nothing_goes_twice_after_a_pass_broken_off() {
     let queue = three();
     let address = queue.server.address();
     let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
-    let waiting = queue.database().waiting_uploads(address.as_str(), 0, 1);
+    let waiting = queue.database().waiting_uploads(address.as_str());
     client.upload(&waiting.unwrap()[0], &|| false).unwrap();
     let pass = queue.pass();
     assert_eq!((pass.sent, pass.already), (2, 1));
@@ -284,7 +301,7 @@ fn what_can_go_later_waits() {
         let pass = queue.pass();
         assert!(matches!(pass.ended, Ended::Later(_)), "{fault:?}: {pass:?}");
         assert_eq!(queue.states(), ["waiting"; 3], "{fault:?}");
-        assert_eq!(queue.pass().ended, Ended::Done, "{fault:?}");
+        assert_eq!(queue.pass_at(10).ended, Ended::Done, "{fault:?}");
         assert_eq!(queue.server.assets().len(), 3, "{fault:?}");
     }
     let queue = three();
@@ -301,15 +318,54 @@ fn what_can_go_later_waits() {
     );
 }
 
-/// An error of the server on one file does not hold back the others.
+/// A file the server always stumbles over does not hold back the others,
+/// and is tried four times at most: at once, after 10 s, a minute and five
+/// more, then only after a start, the return of the network or a click.
 #[test]
-fn a_file_the_server_stumbles_over_waits_alone() {
+fn a_file_the_server_stumbles_over_is_tried_a_few_times() {
     let queue = three();
-    queue.server.fail_at(UPLOAD, Fault::Status(500, ""));
-    let pass = queue.pass();
-    assert!(matches!(pass.ended, Ended::Later(_)), "{pass:?}");
+    queue.server.stumble_over("a.JPG");
+    let tried = || queue.server.stumbled();
+    let pass = queue.pass_at(1000);
+    assert_eq!((pass.sent, &pass.ended), (2, &Ended::Done));
+    assert_eq!(pass.next, Some(Duration::from_secs(10)));
     assert_eq!(queue.states(), ["waiting", "done", "done"]);
-    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(tried(), 1);
+    for (now, times, next) in [
+        (1009, 1, Some(1)),
+        (1010, 2, Some(60)),
+        (1069, 2, Some(1)),
+        (1070, 3, Some(300)),
+        (1369, 3, Some(1)),
+        (1370, 4, None),
+        (1_000_000, 4, None),
+    ] {
+        let pass = queue.pass_at(now);
+        assert_eq!(pass.ended, Ended::Done, "{now}");
+        assert_eq!(pass.next, next.map(Duration::from_secs), "{now}");
+        assert_eq!(tried(), times, "{now}");
+    }
+    // Nothing was even asked when none was due.
+    let asked = queue.server.requests().len();
+    queue.pass_at(2_000_000);
+    assert_eq!(queue.server.requests().len(), asked);
+    assert_eq!(queue.states(), ["waiting", "done", "done"]);
+    queue.pass_afresh();
+    assert_eq!(tried(), 5);
+}
+
+/// A file that breaks off the connection goes behind the others, so that
+/// they go the next time; it is tried a few times too.
+#[test]
+fn a_file_that_breaks_the_connection_goes_behind_the_others() {
+    let queue = three();
+    queue.server.fail_at(UPLOAD, Fault::Cut);
+    let pass = queue.pass_at(0);
+    assert!(matches!(pass.ended, Ended::Later(_)), "{pass:?}");
+    assert_eq!(pass.next, Some(Duration::from_secs(10)));
+    assert_eq!(queue.pass_at(5).sent, 2);
+    assert_eq!(queue.on_server(), ["b.RW2", "c.MP4"]);
+    assert_eq!(queue.pass_at(10).ended, Ended::Done);
     assert_eq!(queue.on_server(), ["b.RW2", "c.MP4", "a.JPG"]);
 }
 
@@ -355,7 +411,9 @@ fn what_stops_every_file_blocks_the_queue() {
         queue.server.fail_at(path, fault.clone());
         assert_eq!(queue.pass().ended, Ended::Blocked(error), "{fault:?}");
         assert_eq!(queue.states(), ["waiting"; 3], "{fault:?}");
+        // It was no fault of the files: they go at once.
         assert_eq!(queue.pass().ended, Ended::Done, "{fault:?}");
+        assert_eq!(queue.server.assets().len(), 3, "{fault:?}");
     }
     // An answer that is not one of Immich, to a question and to an upload.
     for path in [QUESTION, UPLOAD] {
@@ -461,7 +519,7 @@ fn a_file_goes_to_the_server_it_waits_for_only() {
     let address = other.address();
     let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
     let stop = AtomicBool::new(false);
-    let pass = run(&queue.database(), &client, &address, &stop).unwrap();
+    let pass = run(&queue.database(), &client, &address, &stop, 0).unwrap();
     assert_eq!(pass.ended, Ended::Done);
     assert!(other.assets().is_empty());
     assert_eq!(queue.states(), ["waiting"; 3]);
@@ -512,7 +570,7 @@ fn the_key_is_nowhere_but_in_the_requests() {
         let address = queue.server.address();
         let client = Client::new(address.clone(), ApiKey::new(secret).unwrap());
         let stop = AtomicBool::new(false);
-        let pass = run(&queue.database(), &client, &address, &stop).unwrap();
+        let pass = run(&queue.database(), &client, &address, &stop, 0).unwrap();
         said.push(format!("{pass:?}"));
         if let Ended::Later(error) | Ended::Blocked(error) = pass.ended {
             said.push(error.to_string());

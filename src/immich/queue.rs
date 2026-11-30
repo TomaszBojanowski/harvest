@@ -16,7 +16,9 @@ use crate::db::{Database, DbError, Upload, Uploaded};
 
 /// How many files the server is asked about at once.
 const ASKED: usize = 500;
-/// When a pass that the server or the network broke off is tried again.
+/// When a file that could not go, or a pass that the server or the network
+/// broke off, is tried again; then only after a start of the program, the
+/// return of the network or “Upload Now”.
 const RETRIES: [Duration; 3] = [
     Duration::from_secs(10),
     Duration::from_secs(60),
@@ -52,6 +54,8 @@ pub struct Pass {
     pub already: u64,
     pub failed: u64,
     pub ended: Ended,
+    /// When the next file that could not go is tried again by itself.
+    pub next: Option<Duration>,
 }
 
 /// When a pass that ended with `error`, the `tries`-th in a row, is tried
@@ -65,6 +69,25 @@ pub fn retry_in(tries: usize, error: &ImmichError) -> Option<Duration> {
         } => Some(delay.max(*after)),
         _ => Some(delay),
     }
+}
+
+/// When a file that could not go `tries` times, the last at `tried_at`, is
+/// due: one that never was tried at once, one tried too often never.
+fn due(tries: usize, tried_at: Option<i64>) -> Option<i64> {
+    let Some(last) = tries.checked_sub(1) else {
+        return Some(0);
+    };
+    let delay = RETRIES.get(last)?;
+    Some(tried_at.unwrap_or(0) + i64::try_from(delay.as_secs()).ok()?)
+}
+
+/// The time now, as the database keeps it.
+pub fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or(0)
 }
 
 /// What an error means for the rest of a pass.
@@ -101,66 +124,77 @@ fn ended_by(error: ImmichError) -> Ended {
     }
 }
 
-/// Uploads the files that wait for `server`, until `stop` is set.
+/// Uploads the files that wait for `server` and are due at `now`, until
+/// `stop` is set.
 pub fn run(
     database: &Database,
     client: &Client,
     server: &Address,
     stop: &AtomicBool,
+    now: i64,
 ) -> Result<Pass, DbError> {
     let mut pass = Pass {
         sent: 0,
         already: 0,
         failed: 0,
         ended: Ended::Done,
+        next: None,
     };
+    pass.ended = upload_due(database, client, server, stop, now, &mut pass)?;
+    pass.next = database
+        .waiting_uploads(server.as_str())?
+        .iter()
+        .filter(|u| u.tries > 0)
+        .filter_map(|u| due(u.tries, u.tried_at))
+        .min()
+        .map(|at| Duration::from_secs(u64::try_from(at - now).unwrap_or(0).max(1)));
+    Ok(pass)
+}
+
+fn upload_due(
+    database: &Database,
+    client: &Client,
+    server: &Address,
+    stop: &AtomicBool,
+    now: i64,
+    pass: &mut Pass,
+) -> Result<Ended, DbError> {
+    let mut uploads = database.waiting_uploads(server.as_str())?;
+    uploads.retain(|u| due(u.tries, u.tried_at).is_some_and(|at| at <= now));
+    if uploads.is_empty() {
+        return Ok(Ended::Done);
+    }
     // It may be another one than when it was set.
     if let Err(error) = client.version() {
-        pass.ended = ended_by(error);
-        return Ok(pass);
+        return Ok(ended_by(error));
     }
-    // An error of the server on one file does not hold back the others.
-    let mut left_behind = None;
-    let mut after = 0;
-    loop {
-        let uploads = database.waiting_uploads(server.as_str(), after, ASKED)?;
-        let Some(last) = uploads.last() else {
-            break;
-        };
-        after = last.file;
+    for portion in uploads.chunks(ASKED) {
         if stop.load(Ordering::Relaxed) {
-            pass.ended = Ended::Stopped;
-            return Ok(pass);
+            return Ok(Ended::Stopped);
         }
-        let sums: Vec<&str> = uploads.iter().map(|u| u.sha1.as_str()).collect();
+        let sums: Vec<&str> = portion.iter().map(|u| u.sha1.as_str()).collect();
         let known = match client.known(&sums) {
             Ok(known) => known,
-            Err(error) => {
-                pass.ended = ended_by(error);
-                return Ok(pass);
-            }
+            Err(error) => return Ok(ended_by(error)),
         };
-        for (upload, known) in uploads.iter().zip(known) {
+        for (upload, known) in portion.iter().zip(known) {
             if stop.load(Ordering::Relaxed) {
-                pass.ended = Ended::Stopped;
-                return Ok(pass);
+                return Ok(Ended::Stopped);
             }
-            match settle(database, client, upload, known, stop, &mut pass)? {
-                None => {}
-                Some(Ended::Later(error @ ImmichError::Busy { status: 500, .. })) => {
-                    left_behind = Some(error);
-                }
-                Some(ended) => {
-                    pass.ended = ended;
-                    return Ok(pass);
-                }
+            let ended = settle(database, client, upload, known, stop, pass)?;
+            if let Some(Ended::Later(_)) = &ended {
+                // One that the server or the way to it cannot take must not
+                // hold back the others, nor be tried without end.
+                database.upload_tried(upload.file, now)?;
+            }
+            match ended {
+                // The server stumbles over this file; the others may go.
+                None | Some(Ended::Later(ImmichError::Busy { status: 500, .. })) => {}
+                Some(ended) => return Ok(ended),
             }
         }
     }
-    if let Some(error) = left_behind {
-        pass.ended = Ended::Later(error);
-    }
-    Ok(pass)
+    Ok(Ended::Done)
 }
 
 /// Uploads one file, unless the server has it, and writes down how it went;
@@ -233,7 +267,8 @@ pub fn start(
     let (sender, receiver) = async_channel::bounded(1);
     std::thread::spawn(move || {
         let client = Client::new(server.clone(), key);
-        let pass = Database::open(&database).and_then(|db| run(&db, &client, &server, &stop));
+        let pass =
+            Database::open(&database).and_then(|db| run(&db, &client, &server, &stop, unix_now()));
         // The window may be gone.
         let _ = sender.send_blocking(pass);
     });

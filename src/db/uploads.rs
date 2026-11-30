@@ -19,6 +19,9 @@ pub struct Upload {
     pub size: u64,
     /// The sum the import verified.
     pub sha1: String,
+    /// The times in a row it could not go, and the last of them.
+    pub tries: usize,
+    pub tried_at: Option<i64>,
 }
 
 /// What the server has of a file.
@@ -47,23 +50,17 @@ pub(super) fn wait(connection: &Connection, file: i64) -> Result<(), rusqlite::E
 }
 
 impl Database {
-    /// The files that wait for `server`, at most `limit`, after the file
-    /// `after` in the order of their verification.
-    pub fn waiting_uploads(
-        &self,
-        server: &str,
-        after: i64,
-        limit: usize,
-    ) -> Result<Vec<Upload>, DbError> {
+    /// The files that wait for `server`, those that could not go the least
+    /// often first, then in the order of their verification.
+    pub fn waiting_uploads(&self, server: &str) -> Result<Vec<Upload>, DbError> {
         let mut query = self.connection.prepare(
-            "SELECT f.id, i.destination, f.target_path, f.size, f.sha1
+            "SELECT f.id, i.destination, f.target_path, f.size, f.sha1, u.tries, u.tried_at
              FROM uploads u JOIN files f ON f.id = u.file_id
                 JOIN imports i ON i.id = f.import_id
-             WHERE u.server = ?1 AND u.state = 'waiting' AND f.id > ?2
-             ORDER BY f.id LIMIT ?3",
+             WHERE u.server = ?1 AND u.state = 'waiting'
+             ORDER BY u.tries, f.id",
         )?;
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let rows = query.query_map(params![server, after, limit], |row| {
+        let rows = query.query_map([server], |row| {
             let destination: String = row.get(1)?;
             let target: String = row.get(2)?;
             Ok(Upload {
@@ -71,9 +68,32 @@ impl Database {
                 copy: Path::new(&destination).join(target),
                 size: row.get::<_, i64>(3)?.cast_unsigned(),
                 sha1: row.get(4)?,
+                tries: usize::try_from(row.get::<_, i64>(5)?).unwrap_or(0),
+                tried_at: row.get(6)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The file could not go at `now`, and waits on.
+    pub fn upload_tried(&self, file: i64, now: i64) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE uploads SET tries = tries + 1, tried_at = ?2
+             WHERE file_id = ?1 AND state = 'waiting'",
+            params![file, now],
+        )
+    }
+
+    /// The files that wait for `server` are tried again as if they never
+    /// had been.
+    pub fn forget_upload_tries(&self, server: &str) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE uploads SET tries = 0, tried_at = NULL
+             WHERE server = ?1 AND state = 'waiting'",
+            [server],
+        )?;
+        Ok(())
     }
 
     /// The server has the file. Unless it is in the trash there, its state
@@ -175,21 +195,32 @@ mod tests {
         check(files[0].id, "2026/a.JPG", false);
         check(files[1].id, "2026/b.JPG", true);
         database.mark_error(files[2].id, "source: EIO").unwrap();
-        let waiting = database.waiting_uploads(SERVER, 0, 10).unwrap();
+        let waiting = database.waiting_uploads(SERVER).unwrap();
         assert_eq!(
             waiting[0],
             Upload {
                 file: files[0].id,
                 copy: "/home/u/Obrazy/2026/a.JPG".into(),
                 size: 1000,
-                sha1: "aa".to_owned()
+                sha1: "aa".to_owned(),
+                tries: 0,
+                tried_at: None
             }
         );
-        assert_eq!(waiting.len(), 2);
-        // In turn, and none of another server.
-        let next = database.waiting_uploads(SERVER, files[0].id, 1).unwrap();
-        assert_eq!(next[0].file, files[1].id);
-        let other = database.waiting_uploads("https://other.example.org", 0, 10);
+        // One that could not go is behind the others, until that is
+        // forgotten; none waits for another server.
+        let order = |database: &Database| -> Vec<i64> {
+            let waiting = database.waiting_uploads(SERVER).unwrap();
+            waiting.iter().map(|u| u.file).collect()
+        };
+        assert_eq!(order(&database), [files[0].id, files[1].id]);
+        database.upload_tried(files[0].id, 77).unwrap();
+        assert_eq!(order(&database), [files[1].id, files[0].id]);
+        let tried = &database.waiting_uploads(SERVER).unwrap()[1];
+        assert_eq!((tried.tries, tried.tried_at), (1, Some(77)));
+        database.forget_upload_tries(SERVER).unwrap();
+        assert_eq!(order(&database), [files[0].id, files[1].id]);
+        let other = database.waiting_uploads("https://other.example.org");
         assert!(other.unwrap().is_empty());
 
         let silent = database

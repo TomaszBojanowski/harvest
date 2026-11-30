@@ -8,6 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -48,17 +49,22 @@ impl Drop for Uploading {
 
 impl HarvestWindow {
     pub(super) fn setup_uploading(&self) {
-        let again = glib::clone!(
+        gio::NetworkMonitor::default().connect_network_changed(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move || window.upload_again()
-        );
-        gio::NetworkMonitor::default().connect_network_changed({
-            let again = again.clone();
-            move |_, _| again()
-        });
-        gio::PowerProfileMonitor::get_default()
-            .connect_power_saver_enabled_notify(move |_| again());
+            move |_, available| {
+                if available {
+                    window.upload_afresh();
+                } else {
+                    window.upload_again();
+                }
+            }
+        ));
+        gio::PowerProfileMonitor::get_default().connect_power_saver_enabled_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.upload_again()
+        ));
     }
 
     /// The server of the settings.
@@ -74,6 +80,18 @@ impl HarvestWindow {
             .then(|| self.immich_server())
             .flatten()
             .map(|server| server.as_str().to_owned())
+    }
+
+    /// The files that could not go are tried again as if they never had
+    /// been: at the start, when the network is back and on a click.
+    pub fn upload_afresh(&self) {
+        if let Some(server) = self.immich_server() {
+            let forgotten = self.with_database(|db| db.forget_upload_tries(server.as_str()));
+            if let Some(Err(e)) = forgotten {
+                glib::g_warning!("harvest", "cannot change the uploads: {e}");
+            }
+        }
+        self.upload_again();
     }
 
     /// Something that stood in the way of the uploads changed: they go on
@@ -162,31 +180,40 @@ impl HarvestWindow {
             pass.failed
         );
         match pass.ended {
-            Ended::Done => uploading.tries.set(0),
+            Ended::Done => {
+                uploading.tries.set(0);
+                self.retry_upload(pass.next);
+            }
             // What it was told to stop for may be gone by now.
             Ended::Stopped => self.upload(),
             Ended::Blocked(error) => glib::g_message!("harvest", "Immich: {error}"),
             Ended::Later(error) => {
                 glib::g_message!("harvest", "Immich: {error}");
                 let tries = uploading.tries.get();
-                let Some(delay) = queue::retry_in(tries, &error) else {
-                    return;
-                };
                 uploading.tries.set(tries + 1);
-                let retry = glib::timeout_add_local_once(
-                    delay,
-                    glib::clone!(
-                        #[weak(rename_to = window)]
-                        self,
-                        move || {
-                            // It is over: there is nothing to cancel.
-                            window.imp().uploading.retry.replace(None);
-                            window.upload();
-                        }
-                    ),
-                );
-                uploading.retry.replace(Some(retry));
+                self.retry_upload(queue::retry_in(tries, &error));
             }
         }
+    }
+
+    /// Starts another pass after `delay`, if any.
+    fn retry_upload(&self, delay: Option<Duration>) {
+        let Some(delay) = delay else {
+            return;
+        };
+        let retry = glib::timeout_add_local_once(
+            delay,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move || {
+                    // It is over: there is nothing to cancel.
+                    window.imp().uploading.retry.replace(None);
+                    window.upload();
+                }
+            ),
+        );
+        self.imp().uploading.cancel_retry();
+        self.imp().uploading.retry.replace(Some(retry));
     }
 }

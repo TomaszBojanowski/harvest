@@ -90,6 +90,9 @@ struct State {
     faults: VecDeque<(Option<String>, Fault)>,
     requests: Vec<Request>,
     assets: Vec<Asset>,
+    /// The name of a file the server always fails on, and how often it did.
+    stumbling: Option<String>,
+    stumbled: usize,
 }
 
 pub struct FakeImmich {
@@ -110,6 +113,8 @@ impl FakeImmich {
             faults: VecDeque::new(),
             requests: Vec::new(),
             assets: Vec::new(),
+            stumbling: None,
+            stumbled: 0,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = std::thread::spawn({
@@ -163,6 +168,16 @@ impl FakeImmich {
     pub fn fail_at(&self, path: &str, fault: Fault) {
         let entry = (Some(path.to_owned()), fault);
         self.state().faults.push_back(entry);
+    }
+
+    /// The server answers 500 to every upload of the file `name`.
+    pub fn stumble_over(&self, name: &str) {
+        self.state().stumbling = Some(name.to_owned());
+    }
+
+    /// How often it did.
+    pub fn stumbled(&self) -> usize {
+        self.state().stumbled
     }
 
     /// The files the server has.
@@ -386,6 +401,13 @@ fn take(state: &mut State, request: &Request) -> (u16, String) {
         } else {
             fields.push((name, String::from_utf8(value).unwrap()));
         }
+    }
+    let stumbles = fields
+        .iter()
+        .any(|(name, value)| name == "filename" && state.stumbling.as_ref() == Some(value));
+    if stumbles {
+        state.stumbled += 1;
+        return (500, r#"{"message":"Internal server error"}"#.to_owned());
     }
     let bytes = file.unwrap();
     let sha1: String = Sha1::digest(&bytes)
