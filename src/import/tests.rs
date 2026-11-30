@@ -111,6 +111,7 @@ fn request(card: &Card, destination: &Path, pattern: &str) -> Request {
         },
         destination: destination.to_owned(),
         pattern: pattern.to_owned(),
+        video_pattern: None,
         shots,
         digits: 4,
         photos: "Photos".to_owned(),
@@ -447,6 +448,52 @@ fn a_pair_shares_one_number_and_the_counter_goes_on() {
     import(&RealFs, &mut db, &request, &stop);
     assert_eq!(db.next_number().unwrap(), 7);
     assert!(tree(&destination).contains(&"0006.MP4".to_owned()));
+}
+
+/// The videos go by their own pattern; only the shots of a pattern with
+/// the counter take its numbers, and only those of one with `{session}`
+/// need a name.
+#[test]
+fn videos_go_by_a_pattern_of_their_own() {
+    let dir = TestDir::new();
+    let card = card(
+        &dir,
+        &[
+            ("P1.JPG", 100),
+            ("P2.MP4", 200),
+            ("P3.JPG", 300),
+            ("P4.MP4", 400),
+        ],
+    );
+    let destination = dir.path().join("out");
+    let mut request = request(&card, &destination, "{counter}{ext}");
+    request.video_pattern = Some("{type}/{session} {name}{ext}".to_owned());
+    for shot in [0, 2] {
+        request.shots[shot].session.clear();
+    }
+    let mut db = database(&dir);
+    import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!(
+        tree(&destination),
+        [
+            "0001.JPG",
+            "0002.JPG",
+            "Videos/Hel P2.MP4",
+            "Videos/Hel P4.MP4"
+        ]
+    );
+    assert_eq!(db.next_number().unwrap(), 3);
+    request.shots[1].session.clear();
+    let refused = check(&RealFs, &request);
+    assert!(
+        matches!(refused, Err(Refused::SessionsWithoutName(1))),
+        "{refused:?}"
+    );
+    request.video_pattern = Some("{nope}{ext}".to_owned());
+    assert!(matches!(
+        check(&RealFs, &request),
+        Err(Refused::Pattern(PatternError::UnknownToken(_)))
+    ));
 }
 
 #[test]
@@ -1913,6 +1960,7 @@ fn measure() {
             },
             destination: target.join("copies"),
             pattern: "{name}{ext}".to_owned(),
+            video_pattern: None,
             shots: files
                 .iter()
                 .map(|f| ShotRequest {

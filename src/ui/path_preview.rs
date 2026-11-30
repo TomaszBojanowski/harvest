@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The row under the field of a pattern of a path, in the import panel and
+//! the preferences: a path the pattern gives or what is wrong with it, and
+//! the link to the list of tokens.
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::gettext;
+use gtk::{gio, glib};
+
+use crate::pattern::{Pattern, PatternError};
+
+mod imp {
+    use super::*;
+
+    #[derive(Default, gtk::CompositeTemplate)]
+    #[template(resource = "/me/bojanowski/Harvest/ui/path-preview.ui")]
+    pub struct PathPreview {
+        #[template_child]
+        pub preview_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub tokens_label: TemplateChild<gtk::Label>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PathPreview {
+        const NAME: &'static str = "HarvestPathPreview";
+        type Type = super::PathPreview;
+        type ParentType = adw::PreferencesRow;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for PathPreview {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.obj().set_link();
+        }
+    }
+
+    impl WidgetImpl for PathPreview {}
+    impl ListBoxRowImpl for PathPreview {}
+    impl PreferencesRowImpl for PathPreview {}
+}
+
+glib::wrapper! {
+    pub struct PathPreview(ObjectSubclass<imp::PathPreview>)
+        @extends adw::PreferencesRow, gtk::ListBoxRow, gtk::Widget,
+        @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl PathPreview {
+    fn set_link(&self) {
+        let label = &self.imp().tokens_label;
+        // Translators: a link under the pattern of a path.
+        let link = glib::markup_escape_text(&gettext("list of tokens"));
+        label.set_markup(&format!("<a href=\"tokens\">{link}</a>"));
+        label.connect_activate_link(glib::clone!(
+            #[weak(rename_to = row)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, _| {
+                if let Err(e) = row.activate_action("win.pattern-tokens", None) {
+                    glib::g_warning!("harvest", "cannot show the tokens: {e}");
+                }
+                glib::Propagation::Stop
+            }
+        ));
+    }
+
+    /// Shows a path the pattern gives, or what is wrong with the pattern.
+    pub fn show(&self, path: &Result<String, PatternError>) {
+        let markup = match path {
+            Ok(path) => preview_markup(path),
+            Err(e) => glib::markup_escape_text(&error_text(e)).to_string(),
+        };
+        self.imp().preview_label.set_markup(&markup);
+    }
+
+    /// The text of the row now (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn text(&self) -> String {
+        self.imp().preview_label.text().to_string()
+    }
+}
+
+/// The pattern in the field `row`, marked when it cannot work; one that
+/// can is saved in `key`.
+pub fn read_pattern(
+    row: &adw::EntryRow,
+    settings: &gio::Settings,
+    key: &str,
+) -> Result<Pattern, PatternError> {
+    let text = row.text();
+    let parsed = Pattern::parse(&text);
+    if parsed.is_ok() {
+        row.remove_css_class("error");
+        if settings.string(key) != text
+            && let Err(e) = settings.set_string(key, &text)
+        {
+            glib::g_warning!("harvest", "cannot save the pattern: {e}");
+        }
+    } else {
+        row.add_css_class("error");
+    }
+    parsed
+}
+
+/// “Preview: 2026/2026-10-25/P1021394.JPG”, the path in monospace.
+fn preview_markup(path: &str) -> String {
+    let path = format!("<tt>{}</tt>", glib::markup_escape_text(path));
+    // Translators: under the pattern of a path; {path} is an example of
+    // the path it gives.
+    gettext("Preview: {path}").replace("{path}", &path)
+}
+
+/// What is wrong with a pattern.
+pub fn error_text(error: &PatternError) -> String {
+    match error {
+        PatternError::Empty => gettext("Enter a pattern"),
+        PatternError::UnknownToken(name) => {
+            // Translators: {token} is what was typed between the braces.
+            gettext("There is no token {token}").replace("{token}", &format!("{{{name}}}"))
+        }
+        PatternError::UnclosedBrace => gettext("A “{” has no closing “}”"),
+        PatternError::StrayBrace => gettext("A “}” has no opening “{”"),
+        PatternError::OutsideDestination => {
+            gettext("The path must stay inside the destination folder")
+        }
+        PatternError::NoFileName => gettext("The pattern must end with a file name"),
+        // Translators: {ext} is a token of the pattern, keep it as it is.
+        PatternError::NoExtension => gettext("The file name must have {ext}"),
+    }
+}
+
+/// The tokens of a pattern with what each stands for, as the body of a
+/// dialog.
+pub fn tokens_markup() -> String {
+    [
+        // Translators: what a token of a path pattern stands for.
+        ("{YYYY}", gettext("year")),
+        // Translators: what a token of a path pattern stands for.
+        ("{YY}", gettext("year, two digits")),
+        // Translators: what a token of a path pattern stands for.
+        ("{MM}", gettext("month")),
+        // Translators: what a token of a path pattern stands for.
+        ("{DD}", gettext("day")),
+        // Translators: what a token of a path pattern stands for.
+        ("{HH}", gettext("hour")),
+        // Translators: what a token of a path pattern stands for.
+        ("{mm}", gettext("minute")),
+        // Translators: what a token of a path pattern stands for.
+        ("{ss}", gettext("second")),
+        // Translators: what a token of a path pattern stands for.
+        ("{date}", gettext("date, as 2026-10-25")),
+        // Translators: what a token of a path pattern stands for.
+        ("{session}", gettext("name of the session")),
+        // Translators: what a token of a path pattern stands for.
+        ("{camera}", gettext("camera model")),
+        // Translators: what a token of a path pattern stands for.
+        ("{name}", gettext("original name, without the extension")),
+        // Translators: what a token of a path pattern stands for.
+        ("{ext}", gettext("original extension")),
+        // Translators: what a token of a path pattern stands for.
+        (
+            "{counter}",
+            gettext("counter that continues between imports"),
+        ),
+        // Translators: what a token of a path pattern stands for.
+        ("{type}", gettext("Photos or Videos")),
+    ]
+    .iter()
+    .map(|(token, what)| format!("<tt>{token}</tt> {}", glib::markup_escape_text(what)))
+    .collect::<Vec<_>>()
+    .join("\n")
+}

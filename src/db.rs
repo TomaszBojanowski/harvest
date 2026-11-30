@@ -21,7 +21,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 7] = [
+const MIGRATIONS: [&str; 8] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -89,6 +89,10 @@ const MIGRATIONS: [&str; 7] = [
     // than the speeds: its time is not known to be that of one go.
     "ALTER TABLE imports ADD COLUMN resumed INTEGER NOT NULL DEFAULT 0;
     UPDATE imports SET resumed = 1 WHERE finished_at IS NOT NULL AND read_ms IS NULL;",
+    // The numbers below this one were given once, however the next one is
+    // set (D67).
+    "ALTER TABLE counter ADD COLUMN given INTEGER NOT NULL DEFAULT 1;
+    UPDATE counter SET given = next;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -362,14 +366,28 @@ impl Database {
     }
 
     /// The number the counter gives next.
-    #[cfg(test)]
     pub fn next_number(&self) -> Result<u64, DbError> {
-        let next: i64 =
-            self.connection
-                .query_row("SELECT next FROM counter WHERE id = 1", [], |row| {
-                    row.get(0)
-                })?;
-        Ok(next.cast_unsigned())
+        self.of_counter("next")
+    }
+
+    /// The numbers below this one were given once.
+    pub fn given_numbers(&self) -> Result<u64, DbError> {
+        self.of_counter("given")
+    }
+
+    fn of_counter(&self, column: &str) -> Result<u64, DbError> {
+        let sql = format!("SELECT {column} FROM counter WHERE id = 1");
+        let number: i64 = self.connection.query_row(&sql, [], |row| row.get(0))?;
+        Ok(number.cast_unsigned())
+    }
+
+    /// The number the counter gives next from now on, lower too (D67).
+    pub fn set_next_number(&self, next: u64) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE counter SET next = ?1 WHERE id = 1",
+            params![stored(next)?],
+        )?;
+        Ok(())
     }
 
     /// Writes down an import and its files as `pending`, in one transaction
@@ -390,7 +408,7 @@ impl Database {
                 row.get(0)
             })?;
         transaction.execute(
-            "UPDATE counter SET next = next + ?1 WHERE id = 1",
+            "UPDATE counter SET next = next + ?1, given = max(given, next + ?1) WHERE id = 1",
             params![stored(numbers)?],
         )?;
         transaction.execute(
@@ -1275,6 +1293,39 @@ mod tests {
             .plan_import(&import(), 0, |_| vec![file(0, "c.JPG")])
             .unwrap();
         assert_eq!(database.next_number().unwrap(), 6);
+    }
+
+    /// Set lower, the counter still knows which numbers were given; the
+    /// database of version 7 takes all before the next one for given.
+    #[test]
+    fn the_counter_can_be_set_lower_and_knows_the_numbers_given() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        {
+            let mut connection = Connection::open(&path).unwrap();
+            migrate(&mut connection, &MIGRATIONS[..7]).unwrap();
+            connection
+                .execute("UPDATE counter SET next = 500", [])
+                .unwrap();
+        }
+        let mut database = Database::open(&path).unwrap();
+        assert_eq!(database.given_numbers().unwrap(), 500);
+        database.set_next_number(412).unwrap();
+        let mut given = 0;
+        database
+            .plan_import(&import(), 3, |first| {
+                given = first;
+                vec![file(0, "a.JPG")]
+            })
+            .unwrap();
+        assert_eq!((given, database.next_number().unwrap()), (412, 415));
+        assert_eq!(database.given_numbers().unwrap(), 500);
+        database.set_next_number(600).unwrap();
+        assert_eq!(database.given_numbers().unwrap(), 500);
+        database
+            .plan_import(&import(), 1, |_| vec![file(0, "b.JPG")])
+            .unwrap();
+        assert_eq!(database.given_numbers().unwrap(), 601);
     }
 
     #[test]

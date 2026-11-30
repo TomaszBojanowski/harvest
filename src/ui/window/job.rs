@@ -27,7 +27,7 @@ use crate::db::{self, Database, Unfinished};
 use crate::import::{
     self, Comparison, Event, Outcome, Refused, Request, Resume, ShotRequest, SourceFacts,
 };
-use crate::pattern::{COUNTER_DIGITS, PatternError};
+use crate::pattern::PatternError;
 use crate::sources::{self, Source};
 use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
 
@@ -256,8 +256,9 @@ impl HarvestWindow {
             },
             destination: self.destination(),
             pattern: panel.pattern_text(),
+            video_pattern: panel.video_pattern_text(),
             shots: requested,
-            digits: COUNTER_DIGITS,
+            digits: panel.counter_digits(),
             photos: gettext("Photos"),
             videos: gettext("Videos"),
             template: panel.template(),
@@ -560,6 +561,7 @@ impl HarvestWindow {
         let summary = !running && self.imp().job.borrow().is_some();
         self.action_set_enabled("win.close-summary", summary);
         self.action_set_enabled("win.resume-import", summary);
+        self.update_preferences();
         self.update_bar();
     }
 
@@ -759,5 +761,5 @@ fn refused_text(refused: &Refused) -> String {
 }
 
 fn pattern_problem(error: &PatternError) -> String {
-    crate::ui::import_panel::error_text(error)
+    crate::ui::path_preview::error_text(error)
 }

@@ -131,6 +131,8 @@ pub struct Request {
     pub source: SourceFacts,
     pub destination: PathBuf,
     pub pattern: String,
+    /// The pattern of the videos, when they have one of their own.
+    pub video_pattern: Option<String>,
     pub shots: Vec<ShotRequest>,
     /// The digits of `{counter}`.
     pub digits: usize,
@@ -158,10 +160,36 @@ pub enum Refused {
     Destination(io::Error),
 }
 
-/// What the checks before the start found, for an import that can go.
-#[derive(Debug)]
-pub struct Checked {
-    pub pattern: Pattern,
+/// The pattern of the photos, RAW files with them, and that of the videos
+/// when they have one of their own (PLAN.md 4.4).
+#[derive(Clone, Debug)]
+pub struct Patterns {
+    photos: Pattern,
+    videos: Option<Pattern>,
+}
+
+impl Patterns {
+    pub fn parse(photos: &str, videos: Option<&str>) -> Result<Self, PatternError> {
+        Ok(Self {
+            photos: Pattern::parse(photos)?,
+            videos: videos.map(Pattern::parse).transpose()?,
+        })
+    }
+
+    /// The pattern of a file of `kind`.
+    pub fn of(&self, kind: Kind) -> &Pattern {
+        match (kind, &self.videos) {
+            (Kind::Video, Some(videos)) => videos,
+            _ => &self.photos,
+        }
+    }
+}
+
+impl ShotRequest {
+    /// The pattern of its files: a pair has no video.
+    fn pattern<'a>(&self, patterns: &'a Patterns) -> &'a Pattern {
+        patterns.of(self.files.first().map_or(Kind::Photo, |f| f.kind))
+    }
 }
 
 /// The folder nearest to `path` that exists: `path` itself, or what it
@@ -176,17 +204,16 @@ fn all_files(request: &Request) -> impl Iterator<Item = &MediaFile> {
 
 /// The checks before the first read of the card (PLAN.md 4.3, 4.5, D36,
 /// D39).
-pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Checked, Refused> {
-    let pattern = Pattern::parse(&request.pattern).map_err(Refused::Pattern)?;
-    if pattern.uses_session() {
-        let unnamed = request
-            .shots
-            .iter()
-            .filter(|s| s.session.trim().is_empty())
-            .count();
-        if unnamed > 0 {
-            return Err(Refused::SessionsWithoutName(unnamed));
-        }
+pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refused> {
+    let patterns = Patterns::parse(&request.pattern, request.video_pattern.as_deref())
+        .map_err(Refused::Pattern)?;
+    let unnamed = request
+        .shots
+        .iter()
+        .filter(|s| s.pattern(&patterns).uses_session() && s.session.trim().is_empty())
+        .count();
+    if unnamed > 0 {
+        return Err(Refused::SessionsWithoutName(unnamed));
     }
     let folder = existing_folder(&request.destination)
         .ok_or_else(|| Refused::Destination(io::Error::from_raw_os_error(libc::ENOENT)))?;
@@ -207,14 +234,14 @@ pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Checked, Refused> {
     }
     // The check makes files of its own there: not for an import that is
     // going to find everything in place and write nothing.
-    if !all_in_place(&pattern, request) {
+    if !all_in_place(&patterns, request) {
         copy::check_keeps_files(fs, folder).map_err(|e| match e {
             CopyError::CannotKeepFiles => Refused::CannotKeepFiles,
             CopyError::Target(e) => Refused::Destination(e),
             other => Refused::Destination(io::Error::other(other.to_string())),
         })?;
     }
-    Ok(Checked { pattern })
+    Ok(patterns)
 }
 
 /// The names of `files` of 0 bytes, usually a sign of a damaged card: a
@@ -228,14 +255,15 @@ pub fn empty_files<'a>(files: impl Iterator<Item = &'a MediaFile>) -> Vec<String
 
 /// A file of the same size is already at the path of every file. A pattern
 /// with a counter gives new paths, so it never is.
-fn all_in_place(pattern: &Pattern, request: &Request) -> bool {
-    !pattern.uses_counter()
-        && request.shots.iter().all(|shot| {
-            shot.files.iter().all(|file| {
+fn all_in_place(patterns: &Patterns, request: &Request) -> bool {
+    request.shots.iter().all(|shot| {
+        let pattern = shot.pattern(patterns);
+        !pattern.uses_counter()
+            && shot.files.iter().all(|file| {
                 let path = planned_path(pattern, request, file, &shot.session, 0);
                 same_size_file(&request.destination.join(path), file.size)
             })
-        })
+    })
 }
 
 /// The path of `file` in `request`, with the number `counter`.
@@ -353,14 +381,11 @@ fn beside_copy(
 pub fn plan(
     database: &mut Database,
     request: &Request,
-    checked: &Checked,
+    patterns: &Patterns,
     now: i64,
 ) -> Result<i64, DbError> {
-    let numbers = if checked.pattern.uses_counter() {
-        request.shots.len() as u64
-    } else {
-        0
-    };
+    let counted = |shot: &ShotRequest| shot.pattern(patterns).uses_counter();
+    let numbers = request.shots.iter().filter(|s| counted(s)).count() as u64;
     let import = NewImport {
         started_at: now,
         source_kind: request.source.kind,
@@ -374,25 +399,22 @@ pub fn plan(
     let beside = request
         .shots
         .iter()
-        .map(|shot| beside_copy(database, request, &checked.pattern, shot))
+        .map(|shot| beside_copy(database, request, shot.pattern(patterns), shot))
         .collect::<Result<Vec<_>, _>>()?;
     database.plan_import(&import, numbers, |first| {
         let mut reserved = Reserved::default();
         let mut files = Vec::new();
+        let mut next = first;
         for (shot, request_shot) in request.shots.iter().enumerate() {
-            let counter = first + shot as u64;
+            let counter = next;
+            if counted(request_shot) {
+                next += 1;
+            }
+            let pattern = request_shot.pattern(patterns);
             let mut paths: Vec<PathBuf> = request_shot
                 .files
                 .iter()
-                .map(|file| {
-                    planned_path(
-                        &checked.pattern,
-                        request,
-                        file,
-                        &request_shot.session,
-                        counter,
-                    )
-                })
+                .map(|file| planned_path(pattern, request, file, &request_shot.session, counter))
                 .collect();
             if let Some(beside) = &beside[shot] {
                 paths[beside.on_disk].clone_from(&beside.copy);

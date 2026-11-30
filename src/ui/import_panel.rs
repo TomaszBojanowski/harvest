@@ -14,10 +14,11 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use crate::config;
-use crate::import::{space_needed, target_path};
-use crate::pattern::{self, COUNTER_DIGITS, Pattern, PatternError};
+use crate::import::{Patterns, space_needed, target_path};
+use crate::pattern::{self, Pattern, PatternError};
 use crate::scan::{Kind, MediaFile};
 use crate::sidecar::Template;
+use crate::ui::path_preview::{PathPreview, read_pattern};
 
 /// The name of the toggle for a pattern that is not a preset.
 const CUSTOM: &str = "custom";
@@ -37,6 +38,9 @@ pub struct SessionFacts {
     pub key: String,
     /// “Oct 25, 09:10–10:05”.
     pub title: String,
+    /// It has selected photos, and selected videos.
+    pub photos: bool,
+    pub videos: bool,
 }
 
 /// What the panel shows of the selection.
@@ -49,7 +53,8 @@ pub struct Facts {
     /// The destination folder, as people see it.
     pub folder: String,
     pub sessions: Vec<SessionFacts>,
-    /// The first selected file and the key of its session.
+    /// A selected file, for the preview of its path, and the key of its
+    /// session.
     pub sample: Option<(MediaFile, String)>,
     /// How fast earlier imports went, in bytes a second.
     pub speed: Option<u64>,
@@ -84,9 +89,7 @@ mod imp {
         #[template_child]
         pub pattern_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub preview_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub tokens_label: TemplateChild<gtk::Label>,
+        pub preview_row: TemplateChild<PathPreview>,
         #[template_child]
         pub sessions_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
@@ -109,8 +112,9 @@ mod imp {
         pub start_button: TemplateChild<gtk::Button>,
         pub settings: OnceCell<gio::Settings>,
         pub facts: RefCell<Option<Facts>>,
-        /// The pattern in the field, when it is valid.
-        pub pattern: RefCell<Option<Pattern>>,
+        /// The pattern in the field and that of the videos, when they can
+        /// work.
+        pub patterns: RefCell<Option<Patterns>>,
         /// The rows of the sessions, with their keys.
         pub session_rows: RefCell<Vec<SessionRow>>,
         /// The names given to sessions, by their keys.
@@ -121,7 +125,7 @@ mod imp {
         /// The names on it, and whether it is in the group now.
         pub recent_names: RefCell<Vec<String>>,
         pub recent_shown: Cell<bool>,
-        /// The field and the toggles are being set from each other.
+        /// The field and the toggles are set from each other.
         pub syncing: Cell<bool>,
     }
 
@@ -132,6 +136,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            PathPreview::ensure_type();
             klass.bind_template();
         }
 
@@ -184,22 +189,6 @@ impl ImportPanel {
             self,
             move |_| panel.preset_chosen()
         ));
-        // Translators: a link under the pattern of a path.
-        let link = glib::markup_escape_text(&gettext("list of tokens"));
-        imp.tokens_label
-            .set_markup(&format!("<a href=\"tokens\">{link}</a>"));
-        imp.tokens_label.connect_activate_link(glib::clone!(
-            #[weak(rename_to = panel)]
-            self,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, _| {
-                if let Err(e) = panel.activate_action("win.pattern-tokens", None) {
-                    glib::g_warning!("harvest", "cannot show the tokens: {e}");
-                }
-                glib::Propagation::Stop
-            }
-        ));
         let settings = self.settings();
         settings
             .bind("template-enabled", &*imp.template_row, "enable-expansion")
@@ -213,10 +202,35 @@ impl ImportPanel {
         ] {
             settings.bind(key, &**row, "text").build();
         }
+        self.follow_settings();
         let saved = self.settings().string("path-pattern");
         imp.pattern_row.set_text(&saved);
         // An empty field gives no signal.
         self.pattern_changed();
+    }
+
+    /// The preferences change the patterns and the digits of the counter.
+    fn follow_settings(&self) {
+        self.settings().connect_changed(
+            None,
+            glib::clone!(
+                #[weak(rename_to = panel)]
+                self,
+                move |settings, key| match key {
+                    "path-pattern" => {
+                        let row = &panel.imp().pattern_row;
+                        let saved = settings.string("path-pattern");
+                        if row.text() != saved {
+                            row.set_text(&saved);
+                        }
+                    }
+                    "video-pattern-enabled" | "video-pattern" | "counter-digits" => {
+                        panel.pattern_changed();
+                    }
+                    _ => {}
+                }
+            ),
+        );
     }
 
     /// Shows `facts`, the selection as it is now.
@@ -240,6 +254,7 @@ impl ImportPanel {
         self.show_sessions(&facts.sessions);
         self.show_recent(&facts.recent_names);
         imp.facts.replace(Some(facts));
+        self.update_name_hints();
         self.update_preview();
     }
 
@@ -283,7 +298,6 @@ impl ImportPanel {
             rows.push(row);
         }
         imp.session_rows.replace(rows);
-        self.update_name_hints();
     }
 
     /// The session names used lately, as buttons under the sessions.
@@ -397,20 +411,21 @@ impl ImportPanel {
     /// A name is optional unless the pattern needs it (PLAN.md 4.3).
     fn update_name_hints(&self) {
         let imp = self.imp();
-        let needed = imp
-            .pattern
-            .borrow()
-            .as_ref()
-            .is_some_and(Pattern::uses_session);
-        let hint = if needed {
-            // Translators: the empty field of a session name, when the
-            // pattern of the path has {session}.
-            gettext("Name (required by this pattern)")
-        } else {
-            // Translators: the empty field of a session name.
-            gettext("Name (optional)")
+        let facts = imp.facts.borrow();
+        let Some(facts) = facts.as_ref() else {
+            return;
         };
-        for row in imp.session_rows.borrow().iter() {
+        let patterns = imp.patterns.borrow();
+        for (row, session) in imp.session_rows.borrow().iter().zip(&facts.sessions) {
+            let needed = patterns.as_ref().is_some_and(|p| needs_name(p, session));
+            let hint = if needed {
+                // Translators: the empty field of a session name, when the
+                // pattern of the path has {session}.
+                gettext("Name (required by this pattern)")
+            } else {
+                // Translators: the empty field of a session name.
+                gettext("Name (optional)")
+            };
             row.entry.set_placeholder_text(Some(&hint));
         }
     }
@@ -418,18 +433,9 @@ impl ImportPanel {
     fn pattern_changed(&self) {
         let imp = self.imp();
         let text = imp.pattern_row.text();
-        let parsed = Pattern::parse(&text);
-        if parsed.is_ok() {
-            imp.pattern_row.remove_css_class("error");
-            if self.settings().string("path-pattern") != text
-                && let Err(e) = self.settings().set_string("path-pattern", &text)
-            {
-                glib::g_warning!("harvest", "cannot save the pattern: {e}");
-            }
-        } else {
-            imp.pattern_row.add_css_class("error");
-        }
-        imp.pattern.replace(parsed.ok());
+        // Marks the field and saves a pattern that can work.
+        let _ = read_pattern(&imp.pattern_row, self.settings(), "path-pattern");
+        imp.patterns.replace(self.parse_patterns().ok());
 
         imp.syncing.set(true);
         imp.presets.set_active_name(Some(preset_of(&text)));
@@ -464,21 +470,20 @@ impl ImportPanel {
     fn update_preview(&self) {
         let imp = self.imp();
         let facts = imp.facts.borrow();
-        let text = match Pattern::parse(&imp.pattern_row.text()) {
-            Err(e) => glib::markup_escape_text(&error_text(&e)).to_string(),
-            Ok(pattern) => {
-                let path = facts
-                    .as_ref()
-                    .and_then(|f| f.sample.as_ref())
-                    .map(|(file, key)| {
-                        let names = imp.session_names.borrow();
-                        let session = names.get(key).map_or("", String::as_str);
-                        preview_path(&pattern, file, session)
-                    });
-                preview_markup(path.as_deref().unwrap_or(""))
-            }
-        };
-        imp.preview_label.set_markup(&text);
+        let path = self.parse_patterns().map(|patterns| {
+            facts
+                .as_ref()
+                .and_then(|f| f.sample.as_ref())
+                .map(|(file, key)| {
+                    let names = imp.session_names.borrow();
+                    let session = names.get(key).map_or("", String::as_str);
+                    let digits = self.counter_digits();
+                    let pattern = patterns.of(file.kind);
+                    preview_path(pattern, file, session, PREVIEW_COUNTER, digits)
+                })
+                .unwrap_or_default()
+        });
+        imp.preview_row.show(&path);
         drop(facts);
         self.update_start();
     }
@@ -486,6 +491,23 @@ impl ImportPanel {
     /// The pattern in the field.
     pub fn pattern_text(&self) -> String {
         self.imp().pattern_row.text().to_string()
+    }
+
+    /// The pattern of the videos, when they have one of their own.
+    pub fn video_pattern_text(&self) -> Option<String> {
+        let settings = self.settings();
+        settings
+            .boolean("video-pattern-enabled")
+            .then(|| settings.string("video-pattern").to_string())
+    }
+
+    /// The least number of digits of `{counter}`.
+    pub fn counter_digits(&self) -> usize {
+        usize::try_from(self.settings().int("counter-digits")).unwrap_or(1)
+    }
+
+    fn parse_patterns(&self) -> Result<Patterns, PatternError> {
+        Patterns::parse(&self.pattern_text(), self.video_pattern_text().as_deref())
     }
 
     /// The name given to the session `key`.
@@ -502,7 +524,7 @@ impl ImportPanel {
     fn update_start(&self) {
         let imp = self.imp();
         let facts = imp.facts.borrow();
-        let pattern = imp.pattern.borrow();
+        let patterns = imp.patterns.borrow();
         let ready = facts.as_ref().is_some_and(|facts| {
             let names = imp.session_names.borrow();
             let named = |s: &SessionFacts| names.get(&s.key).is_some_and(|n| !n.trim().is_empty());
@@ -510,9 +532,10 @@ impl ImportPanel {
                 && facts
                     .free
                     .is_none_or(|free| free >= space_needed(facts.size))
-                && pattern
-                    .as_ref()
-                    .is_some_and(|p| !p.uses_session() || facts.sessions.iter().all(named))
+                && patterns.as_ref().is_some_and(|p| {
+                    let ready = |s: &SessionFacts| !needs_name(p, s) || named(s);
+                    facts.sessions.iter().all(ready)
+                })
         });
         imp.start_button.set_sensitive(ready);
     }
@@ -520,13 +543,13 @@ impl ImportPanel {
     /// The path in the preview now (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn preview_text(&self) -> String {
-        self.imp().preview_label.text().to_string()
+        self.imp().preview_row.text()
     }
 
     /// The pattern in the field is valid (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub fn pattern_is_valid(&self) -> bool {
-        self.imp().pattern.borrow().is_some() && !self.imp().pattern_row.has_css_class("error")
+        self.imp().patterns.borrow().is_some() && !self.imp().pattern_row.has_css_class("error")
     }
 }
 
@@ -571,8 +594,21 @@ fn preset_of(text: &str) -> &'static str {
         .map_or(CUSTOM, |p| p.id)
 }
 
-/// The path `pattern` gives `file` in a session named `session`.
-fn preview_path(pattern: &Pattern, file: &MediaFile, session: &str) -> String {
+/// A pattern of the selected files of `session` has `{session}`.
+fn needs_name(patterns: &Patterns, session: &SessionFacts) -> bool {
+    (session.photos && patterns.of(Kind::Photo).uses_session())
+        || (session.videos && patterns.of(Kind::Video).uses_session())
+}
+
+/// The path `pattern` gives `file` in a session named `session`, with the
+/// number `counter` in at least `digits` digits.
+pub fn preview_path(
+    pattern: &Pattern,
+    file: &MediaFile,
+    session: &str,
+    counter: u64,
+    digits: usize,
+) -> String {
     let kind = match file.kind {
         Kind::Photo | Kind::Raw => {
             // Translators: a folder for photos, the value of {type} in a
@@ -583,24 +619,9 @@ fn preview_path(pattern: &Pattern, file: &MediaFile, session: &str) -> String {
         // pattern of a path.
         Kind::Video => gettext("Videos"),
     };
-    target_path(
-        pattern,
-        file,
-        session,
-        PREVIEW_COUNTER,
-        COUNTER_DIGITS,
-        &kind,
-    )
-    .to_string_lossy()
-    .into_owned()
-}
-
-/// “Preview: 2026/2026-10-25/P1021394.JPG”, the path in monospace.
-fn preview_markup(path: &str) -> String {
-    let path = format!("<tt>{}</tt>", glib::markup_escape_text(path));
-    // Translators: under the pattern of a path; {path} is an example of
-    // the path it gives.
-    gettext("Preview: {path}").replace("{path}", &path)
+    target_path(pattern, file, session, counter, digits, &kind)
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// “1 file has 0 bytes (P1021402.JPG). …”, with the names as markup.
@@ -673,67 +694,6 @@ fn estimate_text(size: u64, speed: Option<u64>) -> String {
     gettext("Estimated time: {time}").replace("{time}", &time)
 }
 
-/// What is wrong with a pattern.
-pub fn error_text(error: &PatternError) -> String {
-    match error {
-        PatternError::Empty => gettext("Enter a pattern"),
-        PatternError::UnknownToken(name) => {
-            // Translators: {token} is what was typed between the braces.
-            gettext("There is no token {token}").replace("{token}", &format!("{{{name}}}"))
-        }
-        PatternError::UnclosedBrace => gettext("A “{” has no closing “}”"),
-        PatternError::StrayBrace => gettext("A “}” has no opening “{”"),
-        PatternError::OutsideDestination => {
-            gettext("The path must stay inside the destination folder")
-        }
-        PatternError::NoFileName => gettext("The pattern must end with a file name"),
-        // Translators: {ext} is a token of the pattern, keep it as it is.
-        PatternError::NoExtension => gettext("The file name must have {ext}"),
-    }
-}
-
-/// The tokens of a pattern with what each stands for, as the body of a
-/// dialog.
-pub fn tokens_markup() -> String {
-    [
-        // Translators: what a token of a path pattern stands for.
-        ("{YYYY}", gettext("year")),
-        // Translators: what a token of a path pattern stands for.
-        ("{YY}", gettext("year, two digits")),
-        // Translators: what a token of a path pattern stands for.
-        ("{MM}", gettext("month")),
-        // Translators: what a token of a path pattern stands for.
-        ("{DD}", gettext("day")),
-        // Translators: what a token of a path pattern stands for.
-        ("{HH}", gettext("hour")),
-        // Translators: what a token of a path pattern stands for.
-        ("{mm}", gettext("minute")),
-        // Translators: what a token of a path pattern stands for.
-        ("{ss}", gettext("second")),
-        // Translators: what a token of a path pattern stands for.
-        ("{date}", gettext("date, as 2026-10-25")),
-        // Translators: what a token of a path pattern stands for.
-        ("{session}", gettext("name of the session")),
-        // Translators: what a token of a path pattern stands for.
-        ("{camera}", gettext("camera model")),
-        // Translators: what a token of a path pattern stands for.
-        ("{name}", gettext("original name, without the extension")),
-        // Translators: what a token of a path pattern stands for.
-        ("{ext}", gettext("original extension")),
-        // Translators: what a token of a path pattern stands for.
-        (
-            "{counter}",
-            gettext("counter that continues between imports"),
-        ),
-        // Translators: what a token of a path pattern stands for.
-        ("{type}", gettext("Photos or Videos")),
-    ]
-    .iter()
-    .map(|(token, what)| format!("<tt>{token}</tt> {}", glib::markup_escape_text(what)))
-    .collect::<Vec<_>>()
-    .join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -764,7 +724,7 @@ mod tests {
     #[test]
     fn the_preview_is_the_path_of_a_selected_file() {
         let path = |text: &str, session: &str| {
-            preview_path(&Pattern::parse(text).unwrap(), &file(), session)
+            preview_path(&Pattern::parse(text).unwrap(), &file(), session, 1, 4)
         };
         assert_eq!(path(pattern::DEFAULT, ""), "2026/2026-10-25/P1021394.JPG");
         assert_eq!(
@@ -775,6 +735,25 @@ mod tests {
             path("{camera}/{type}/{counter}{ext}", ""),
             "DC-S5M2/Photos/0001.JPG"
         );
+    }
+
+    #[test]
+    fn a_session_needs_a_name_for_the_files_whose_pattern_has_it() {
+        let session = |photos, videos| SessionFacts {
+            key: String::new(),
+            title: String::new(),
+            photos,
+            videos,
+        };
+        let both = Patterns::parse("{session}/{name}{ext}", None).unwrap();
+        assert!(needs_name(&both, &session(true, false)));
+        assert!(needs_name(&both, &session(false, true)));
+        let videos = Patterns::parse("{name}{ext}", Some("{session}{ext}")).unwrap();
+        assert!(!needs_name(&videos, &session(true, false)));
+        assert!(needs_name(&videos, &session(true, true)));
+        let photos = Patterns::parse("{session}{ext}", Some("{name}{ext}")).unwrap();
+        assert!(needs_name(&photos, &session(true, true)));
+        assert!(!needs_name(&photos, &session(false, true)));
     }
 
     #[test]

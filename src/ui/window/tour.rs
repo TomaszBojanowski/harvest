@@ -58,6 +58,7 @@ use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
+use crate::ui::path_preview::PathPreview;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
 
@@ -152,10 +153,21 @@ enum Target {
     JournalGoOn,
     /// “Open in Files” there.
     JournalOpen,
-    /// The search of the preferences.
+    /// The search of the preferences, and a page of them, by its title.
     PreferencesSearch,
+    PreferencesPage(String),
     /// The break between sessions in the preferences.
     SessionBreak,
+    /// The patterns of the photos and the videos there.
+    PhotoPattern,
+    VideoPattern,
+    /// A saved pattern, its “Remove”, and “Add Current Pattern”.
+    SavedPattern,
+    RemovePattern,
+    SavePattern,
+    /// The next number of the counter and its digits.
+    NextNumber,
+    CounterDigits,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -838,21 +850,7 @@ impl Tour {
             "a preset brings back a valid pattern, and it is saved",
         );
 
-        let _: bool = inner
-            .tokens_label
-            .emit_by_name("activate-link", &[&"tokens"]);
-        let shown = until(2_000, || {
-            self.window
-                .visible_dialog()
-                .is_some_and(|d| d.is::<adw::AlertDialog>())
-        })
-        .await;
-        self.check(shown, "the link of the preview shows the list of tokens");
-        if let Some(dialog) = self.window.visible_dialog() {
-            dialog.close();
-            let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
-            self.check(closed, "the list of tokens closes");
-        }
+        self.tokens_of(&inner.preview_row).await;
 
         self.crosses_the_width().await;
 
@@ -1653,6 +1651,27 @@ impl Tour {
             back && self.window.import_is_open(),
             &format!("the panel stays open back at {width} px"),
         );
+    }
+
+    /// The link of a preview shows the list of tokens.
+    async fn tokens_of(&self, preview: &PathPreview) {
+        let before = self.window.visible_dialog();
+        let _: bool = preview
+            .imp()
+            .tokens_label
+            .emit_by_name("activate-link", &[&"tokens"]);
+        let shown = until(2_000, || {
+            self.window
+                .visible_dialog()
+                .is_some_and(|d| d.is::<adw::AlertDialog>())
+        })
+        .await;
+        self.check(shown, "the link of the preview shows the list of tokens");
+        if let Some(dialog) = self.window.visible_dialog() {
+            dialog.close();
+            let closed = until(2_000, || self.window.visible_dialog() == before).await;
+            self.check(closed, "the list of tokens closes");
+        }
     }
 
     /// The shot of the `n`-th tile on screen.

@@ -57,6 +57,7 @@ fn a_whole_pass_over_a_card() {
         },
         destination: work.join("imported"),
         pattern: "{YYYY}/{date}/{name}{ext}".to_owned(),
+        video_pattern: None,
         shots: shots::shots(&contents.files)
             .into_iter()
             .map(|shot| ShotRequest {
@@ -162,6 +163,7 @@ fn a_card_pulled_out_and_put_back() {
         },
         destination: destination.clone(),
         pattern: "{name}{ext}".to_owned(),
+        video_pattern: None,
         shots: shots::shots(&contents.files)
             .into_iter()
             .map(|shot| ShotRequest {

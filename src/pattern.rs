@@ -34,10 +34,6 @@ pub const PRESETS: [Preset; 3] = [
     },
 ];
 
-/// The digits of `{counter}` unless set otherwise; a larger number takes
-/// more.
-pub const COUNTER_DIGITS: usize = 4;
-
 /// The longest name of a file or folder, in bytes. File systems allow 255;
 /// the rest is room for `.part` and a suffix such as `-12`.
 const MAX_NAME: usize = 240;
@@ -369,7 +365,7 @@ mod tests {
             name: "P1021394",
             ext: ".JPG",
             counter: 42,
-            digits: COUNTER_DIGITS,
+            digits: 4,
             kind: "Photos",
         }
     }

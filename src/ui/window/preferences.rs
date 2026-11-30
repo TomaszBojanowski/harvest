@@ -9,6 +9,7 @@ use gtk::glib;
 
 use super::HarvestWindow;
 use super::sidebar::space_text;
+use crate::db::DbError;
 use crate::sources;
 use crate::ui::preferences::Preferences;
 
@@ -29,10 +30,41 @@ impl HarvestWindow {
         i64::from(self.settings().int("session-break")) * 60
     }
 
-    pub(super) fn show_preferences(&self) {
+    /// Opens the preferences on the page `page`.
+    pub(super) fn show_preferences(&self, page: &str) {
         let dialog = Preferences::new(self.settings());
+        dialog.set_visible_page_name(page);
         dialog.present(Some(self));
         self.update_preferences();
+        dialog.imp().next_number.connect_value_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |row| window.set_next_number(row.value() as u64)
+        ));
+    }
+
+    /// Sets the number the counter gives next (D67); during an import the
+    /// row is off.
+    fn set_next_number(&self, next: u64) {
+        let set = self.with_database(|db| db.set_next_number(next));
+        if let Some(Err(e)) = set {
+            glib::g_warning!("harvest", "cannot set the counter: {e}");
+        }
+        self.show_next_number();
+    }
+
+    fn show_next_number(&self) {
+        let Some(dialog) = self.open_preferences() else {
+            return;
+        };
+        let numbers = self.with_database(|db| Ok((db.next_number()?, db.given_numbers()?)));
+        match numbers {
+            Some(Ok((next, given))) => dialog.show_next_number(next, given),
+            Some(Err::<_, DbError>(e)) => {
+                glib::g_warning!("harvest", "cannot read the counter: {e}");
+            }
+            None => {}
+        }
     }
 
     /// The preferences, while they are open.
@@ -40,7 +72,8 @@ impl HarvestWindow {
         self.visible_dialog().and_downcast()
     }
 
-    /// Where the copies go and the free space there, in the preferences.
+    /// Where the copies go and the free space there, and the counter, in
+    /// the preferences.
     pub(super) fn update_preferences(&self) {
         let Some(dialog) = self.open_preferences() else {
             return;
@@ -51,5 +84,10 @@ impl HarvestWindow {
             None => folder,
         };
         dialog.show_destination(&shown);
+        self.show_next_number();
+        dialog
+            .imp()
+            .next_number
+            .set_sensitive(!self.import_is_running());
     }
 }

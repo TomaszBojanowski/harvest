@@ -163,9 +163,16 @@ mod imp {
             klass.install_action("win.refresh", None, |window, _, _| {
                 window.refresh();
             });
-            klass.install_action("win.preferences", None, |window, _, _| {
-                window.show_preferences();
-            });
+            // With the name of the page to show.
+            klass.install_action(
+                "win.preferences",
+                Some(glib::VariantTy::STRING),
+                |window, _, page| {
+                    if let Some(page) = page.and_then(|p| p.str()) {
+                        window.show_preferences(page);
+                    }
+                },
+            );
             klass.install_action("win.remove-folder", None, |window, _, _| {
                 window.remove_folder_of_menu();
             });

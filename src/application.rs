@@ -59,7 +59,7 @@ fn setup_actions(app: &adw::Application) {
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
     app.set_accels_for_action("win.choose-folder", &["<Control>o"]);
-    app.set_accels_for_action("win.preferences", &["<Control>comma"]);
+    app.set_accels_for_action("win.preferences::general", &["<Control>comma"]);
     app.set_accels_for_action("win.toggle-sidebar", &["F9"]);
     app.set_accels_for_action("win.refresh", &["F5", "<Control>r"]);
     app.set_accels_for_action("win.import", &["<Control>i"]);
@@ -94,7 +94,7 @@ fn show_about(app: &adw::Application) {
 #[cfg(debug_assertions)]
 pub(crate) mod debug {
     use adw::prelude::*;
-    use gtk::glib;
+    use gtk::{gio, glib};
 
     use crate::ui::HarvestWindow;
 
@@ -135,7 +135,7 @@ pub(crate) mod debug {
 
     /// `HARVEST_DEBUG_SCREENSHOT=/path/shot.png` saves the window to a PNG
     /// after `HARVEST_DEBUG_SCREENSHOT_DELAY` seconds (default 3) and quits;
-    /// a second before, `HARVEST_DEBUG_ACTION=win.import,win.start-import`
+    /// a second before, `HARVEST_DEBUG_ACTION=win.import,win.preferences::names`
     /// activates those actions, 300 ms apart, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
     /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots. The window is rendered at the scale of its surface, so the
     /// PNG has the pixels of the screen.
@@ -178,7 +178,13 @@ pub(crate) mod debug {
                     window,
                     move || {
                         // The widget's lookup goes up to `app.` actions too.
-                        if let Err(e) = WidgetExt::activate_action(&window, &action, None) {
+                        let activated =
+                            gio::Action::parse_detailed_name(&action).and_then(|(name, target)| {
+                                WidgetExt::activate_action(&window, &name, target.as_ref()).map_err(
+                                    |e| glib::Error::new(gio::IOErrorEnum::Failed, &e.to_string()),
+                                )
+                            });
+                        if let Err(e) = activated {
                             eprintln!("harvest: cannot activate {action}: {e}");
                         }
                     }

@@ -167,13 +167,13 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Po imporcie�
 
 | Element | Widżet | Odstępstwo |
 |---|---|---|
-| Okno | `AdwPreferencesDialog` z menu ☰ („Preferencje”, Ctrl+,), wyszukiwanie włączone; przełącznik stron i układ wąski są z okna | strony „Immich” i „Po imporcie” dochodzą z M4 i M5, bo ustawienie pojawia się z funkcją (D64) |
+| Okno | `AdwPreferencesDialog` z menu ☰ („Preferencje”, Ctrl+,), wyszukiwanie włączone; przełącznik stron, jego miejsce na dole przy 360 px i układ wąski są z okna | strony „Immich” i „Po imporcie” dochodzą z M4 i M5, bo ustawienie pojawia się z funkcją (D64) |
 | „Katalog · ~/Obrazy · 718 GB wolne · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie, jak w panelu importu | |
 | „Nowa sesja po przerwie dłuższej niż” | `AdwSpinRow` 5–720 co 5, podtytuł „Minuty między kolejnymi ujęciami” | |
 | „Importuj RAW” | `AdwSwitchRow` z podtytułem; pod grupą „Sam RAW, bez JPG, jest importowany zawsze.” (D65) | |
-| „Zdjęcia”, „Osobny wzorzec dla filmów”, „Filmy” | `AdwEntryRow` `.monospace`, `AdwExpanderRow` z przełącznikiem i `AdwEntryRow` `.monospace` w środku; podgląd ścieżki pod grupą | |
-| „Własne wzorce” | `AdwActionRow` na wzorzec z „Usuń” (`GtkButton` `.flat`) i `AdwButtonRow` „Dodaj obecny wzorzec” | |
-| „Następny numer”, „Liczba cyfr” | `AdwSpinRow`; przy numerze niższym niż już użyte podtytuł „Numery od 412 mogły być już użyte” (D67) | |
+| „Zdjęcia”, „Używaj osobnego wzorca dla filmów”, „Filmy” | `AdwEntryRow` `.monospace`, `AdwExpanderRow` z przełącznikiem i `AdwEntryRow` `.monospace` w środku; pod każdym polem wiersz podglądu jak w panelu importu (02), z przykładowym plikiem i następnym numerem licznika | tytuł w trybie rozkazującym (na makiecie „Osobny wzorzec dla filmów”); podgląd pod polem, nie pod grupą, bo każdy wzorzec ma swój |
+| „Własne wzorce” | `AdwActionRow` na wzorzec z „Usuń” (`GtkButton` `.flat` `user-trash-symbolic`), kliknięcie wiersza ustawia wzorzec zdjęć; `AdwButtonRow` „Dodaj obecny wzorzec” pyta o nazwę w `AdwAlertDialog` z `AdwEntryRow` | pod tytułem grupy zdanie, co robi kliknięcie wzorca |
+| „Następny numer”, „Liczba cyfr” | `AdwSpinRow`; przy numerze niższym niż już użyte `.warning` i podtytuł „Numery od 412 mogły być już użyte” (D67); w trakcie importu następny numer nieaktywny | |
 | Szablon metadanych | `AdwSwitchRow` „Dodawaj plik .xmp” i pięć `AdwEntryRow`: autor, prawa autorskie, słowa kluczowe, miejsce, opis (D66) | |
 | Strona „Po imporcie” | trzy grupy `AdwSwitchRow`: „Karta”, „Automatyzacja”, „Powiadomienia” | |
 

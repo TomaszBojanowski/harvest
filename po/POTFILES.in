@@ -9,6 +9,9 @@ src/ui/import-progress.ui
 src/ui/import_progress.rs
 src/ui/import-summary.ui
 src/ui/import_summary.rs
+src/ui/path-preview.ui
+src/ui/path_preview.rs
+src/ui/preferences.rs
 src/ui/preferences.ui
 src/ui/shortcuts-dialog.ui
 src/ui/tile.rs

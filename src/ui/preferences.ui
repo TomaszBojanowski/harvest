@@ -9,6 +9,7 @@
     <property name="search-enabled">True</property>
     <child>
       <object class="AdwPreferencesPage">
+        <property name="name">general</property>
         <property name="title" translatable="yes">General</property>
         <property name="icon-name">preferences-system-symbolic</property>
         <child>
@@ -43,6 +44,91 @@
                     <property name="upper">720</property>
                     <property name="step-increment">5</property>
                     <property name="page-increment">30</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="AdwPreferencesPage">
+        <property name="name">names</property>
+        <property name="title" translatable="yes">Names</property>
+        <property name="icon-name">document-edit-symbolic</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Path Pattern</property>
+            <child>
+              <object class="AdwEntryRow" id="pattern_row">
+                <property name="title" translatable="yes">Photos</property>
+                <style>
+                  <class name="monospace"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="HarvestPathPreview" id="preview_row"/>
+            </child>
+            <child>
+              <object class="AdwExpanderRow" id="videos_row">
+                <property name="title" translatable="yes">Use a Separate Pattern for Videos</property>
+                <property name="show-enable-switch">True</property>
+                <property name="enable-expansion">False</property>
+                <child>
+                  <object class="AdwEntryRow" id="video_pattern_row">
+                    <property name="title" translatable="yes">Videos</property>
+                    <style>
+                      <class name="monospace"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="HarvestPathPreview" id="video_preview_row"/>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup" id="patterns_group">
+            <property name="title" translatable="yes">Saved Patterns</property>
+            <property name="description" translatable="yes">A click on a pattern makes it the pattern of the photos.</property>
+            <child>
+              <object class="AdwButtonRow" id="save_pattern_row">
+                <property name="title" translatable="yes">_Add Current Pattern</property>
+                <property name="use-underline">True</property>
+                <property name="start-icon-name">list-add-symbolic</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Counter</property>
+            <child>
+              <object class="AdwSpinRow" id="next_number">
+                <property name="title" translatable="yes">Next Number</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">1</property>
+                    <property name="upper">9999999</property>
+                    <property name="step-increment">1</property>
+                    <property name="page-increment">100</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSpinRow" id="counter_digits">
+                <property name="title" translatable="yes">Number of Digits</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">1</property>
+                    <property name="upper">8</property>
+                    <property name="step-increment">1</property>
+                    <property name="page-increment">1</property>
                   </object>
                 </property>
               </object>

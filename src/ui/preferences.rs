@@ -2,11 +2,22 @@
 
 //! The preferences (D64; docs/makiety/README.md, 11): what does not change
 //! from one import to another. Each row writes its setting at once; the
-//! window and the import panel follow the settings.
+//! window and the import panel follow the settings. The next number of the
+//! counter is in the database: the window shows and sets it.
+
+use std::cell::{OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use gettextrs::gettext;
 use gtk::{gio, glib};
+
+use crate::dates::LocalTime;
+use crate::on_disk::OnDisk;
+use crate::pattern::PatternError;
+use crate::scan::{DateSource, Kind, MediaFile, Taken};
+use crate::ui::import_panel::preview_path;
+use crate::ui::path_preview::{PathPreview, read_pattern};
 
 mod imp {
     use super::*;
@@ -18,6 +29,27 @@ mod imp {
         pub folder_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub session_break: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub pattern_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub preview_row: TemplateChild<PathPreview>,
+        #[template_child]
+        pub videos_row: TemplateChild<adw::ExpanderRow>,
+        #[template_child]
+        pub video_pattern_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub video_preview_row: TemplateChild<PathPreview>,
+        #[template_child]
+        pub patterns_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub save_pattern_row: TemplateChild<adw::ButtonRow>,
+        #[template_child]
+        pub next_number: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub counter_digits: TemplateChild<adw::SpinRow>,
+        pub settings: OnceCell<gio::Settings>,
+        /// The rows of the saved patterns.
+        pub pattern_rows: RefCell<Vec<adw::ActionRow>>,
     }
 
     #[glib::object_subclass]
@@ -27,6 +59,7 @@ mod imp {
         type ParentType = adw::PreferencesDialog;
 
         fn class_init(klass: &mut Self::Class) {
+            PathPreview::ensure_type();
             klass.bind_template();
         }
 
@@ -51,11 +84,175 @@ impl Preferences {
     /// The dialog for `settings`.
     pub fn new(settings: &gio::Settings) -> Self {
         let dialog: Self = glib::Object::new();
+        let _ = dialog.imp().settings.set(settings.clone());
         let imp = dialog.imp();
         settings
             .bind("session-break", &*imp.session_break, "value")
             .build();
+        settings
+            .bind("counter-digits", &*imp.counter_digits, "value")
+            .build();
+        settings
+            .bind(
+                "video-pattern-enabled",
+                &*imp.videos_row,
+                "enable-expansion",
+            )
+            .build();
+        dialog.setup_patterns();
         dialog
+    }
+
+    fn settings(&self) -> &gio::Settings {
+        self.imp().settings.get().expect("given when it is made")
+    }
+
+    fn setup_patterns(&self) {
+        let imp = self.imp();
+        let settings = self.settings();
+        for (row, key) in [
+            (&imp.pattern_row, "path-pattern"),
+            (&imp.video_pattern_row, "video-pattern"),
+        ] {
+            row.set_text(&settings.string(key));
+            row.connect_changed(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |_| dialog.update_previews()
+            ));
+        }
+        for row in [&imp.next_number, &imp.counter_digits] {
+            row.connect_value_notify(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |_| dialog.update_previews()
+            ));
+        }
+        imp.save_pattern_row.connect_activated(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.ask_pattern_name()
+        ));
+        self.show_patterns();
+        self.update_previews();
+    }
+
+    /// Saves the patterns that can work, and shows an example of the path
+    /// each gives.
+    fn update_previews(&self) {
+        let imp = self.imp();
+        let number = imp.next_number.value() as u64;
+        let digits = imp.counter_digits.value() as usize;
+        let show = |row: &adw::EntryRow, key: &str, preview: &PathPreview, kind: Kind| {
+            let path: Result<String, PatternError> = read_pattern(row, self.settings(), key)
+                .map(|p| preview_path(&p, &example(kind), &example_session(), number, digits));
+            preview.show(&path);
+        };
+        let photos = &imp.pattern_row;
+        show(photos, "path-pattern", &imp.preview_row, Kind::Photo);
+        let videos = &imp.video_pattern_row;
+        show(videos, "video-pattern", &imp.video_preview_row, Kind::Video);
+    }
+
+    /// The saved patterns, with their names.
+    fn patterns(&self) -> Vec<(String, String)> {
+        self.settings()
+            .value("patterns")
+            .get()
+            .expect("the type of the key")
+    }
+
+    fn save_patterns(&self, patterns: &[(String, String)]) {
+        if let Err(e) = self.settings().set("patterns", patterns) {
+            glib::g_warning!("harvest", "cannot save the patterns: {e}");
+        }
+        self.show_patterns();
+    }
+
+    /// A row for each saved pattern: a click makes it the pattern of the
+    /// photos.
+    fn show_patterns(&self) {
+        let imp = self.imp();
+        for row in imp.pattern_rows.take() {
+            imp.patterns_group.remove(&row);
+        }
+        // Under them the row that adds one.
+        imp.patterns_group.remove(&*imp.save_pattern_row);
+        let mut rows = Vec::new();
+        for (index, (name, pattern)) in self.patterns().into_iter().enumerate() {
+            let remove = gtk::Button::builder()
+                .icon_name("user-trash-symbolic")
+                .tooltip_text(gettext("Remove"))
+                .valign(gtk::Align::Center)
+                .css_classes(["flat"])
+                .build();
+            remove.connect_clicked(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |_| dialog.remove_pattern(index)
+            ));
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&name))
+                .subtitle(format!("<tt>{}</tt>", glib::markup_escape_text(&pattern)))
+                .activatable(true)
+                .build();
+            row.add_suffix(&remove);
+            row.connect_activated(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |_| dialog.imp().pattern_row.set_text(&pattern)
+            ));
+            imp.patterns_group.add(&row);
+            rows.push(row);
+        }
+        imp.patterns_group.add(&*imp.save_pattern_row);
+        imp.pattern_rows.replace(rows);
+    }
+
+    fn remove_pattern(&self, index: usize) {
+        let mut patterns = self.patterns();
+        if index < patterns.len() {
+            patterns.remove(index);
+            self.save_patterns(&patterns);
+        }
+    }
+
+    /// Asks for the name of the pattern of the photos, to save it.
+    fn ask_pattern_name(&self) {
+        let pattern = self.settings().string("path-pattern").to_string();
+        let name = adw::EntryRow::builder().title(gettext("Name")).build();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list"])
+            .build();
+        list.append(&name);
+        let dialog = adw::AlertDialog::new(Some(&gettext("Save Pattern")), Some(&pattern));
+        dialog.set_extra_child(Some(&list));
+        dialog.add_response("cancel", &gettext("_Cancel"));
+        dialog.add_response("save", &gettext("_Save"));
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        dialog.set_response_enabled("save", false);
+        dialog.set_default_response(Some("save"));
+        dialog.set_close_response("cancel");
+        name.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            move |name| dialog.set_response_enabled("save", !name.text().trim().is_empty())
+        ));
+        name.set_activates_default(true);
+        dialog.connect_response(
+            Some("save"),
+            glib::clone!(
+                #[weak(rename_to = preferences)]
+                self,
+                move |_, _| {
+                    let mut patterns = preferences.patterns();
+                    patterns.push((name.text().trim().to_owned(), pattern.clone()));
+                    preferences.save_patterns(&patterns);
+                }
+            ),
+        );
+        dialog.present(Some(self));
     }
 
     /// Shows where the copies go: “~/Pictures · 718 GB free”.
@@ -63,5 +260,75 @@ impl Preferences {
         self.imp()
             .folder_row
             .set_subtitle(&glib::markup_escape_text(folder));
+    }
+
+    /// Shows the number the counter gives next, and warns when it and
+    /// those after it may have been used: the numbers below `given` were
+    /// given once (D67).
+    pub fn show_next_number(&self, next: u64, given: u64) {
+        let row = &self.imp().next_number;
+        // A number above the most that can be set stays as it is.
+        let most = row.adjustment().upper();
+        row.adjustment().set_upper(most.max(next as f64));
+        row.set_value(next as f64);
+        row.set_subtitle(&used_text(next, given).unwrap_or_default());
+        if next < given {
+            row.add_css_class("warning");
+        } else {
+            row.remove_css_class("warning");
+        }
+    }
+}
+
+/// “Numbers from 412 on may have been used”, of a counter set lower.
+fn used_text(next: u64, given: u64) -> Option<String> {
+    (next < given).then(|| {
+        // Translators: under the next number of the counter; {n} is it.
+        gettext("Numbers from {n} on may have been used").replace("{n}", &next.to_string())
+    })
+}
+
+/// A file for the example of a path.
+fn example(kind: Kind) -> MediaFile {
+    let name = match kind {
+        Kind::Video => "P1021395.MP4",
+        Kind::Photo | Kind::Raw => "P1021394.JPG",
+    };
+    MediaFile {
+        path: name.into(),
+        name: name.to_owned(),
+        kind,
+        size: 0,
+        mtime_ns: 0,
+        taken: LocalTime::from_exif("2026:10:25 09:05:12", None).map(|time| Taken {
+            time,
+            source: DateSource::Exif,
+        }),
+        camera: Some("DC-S5M2".to_owned()),
+        duration: None,
+        key: None,
+        on_disk: OnDisk::New,
+    }
+}
+
+/// The name of a session in the example of a path.
+fn example_session() -> String {
+    // Translators: in the example of a path, where the name of a session
+    // goes.
+    gettext("Session name")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_counter_set_lower_warns_of_the_numbers_used() {
+        assert_eq!(used_text(500, 500), None);
+        assert_eq!(used_text(600, 500), None);
+        assert_eq!(
+            used_text(412, 500).as_deref(),
+            Some("Numbers from 412 on may have been used")
+        );
     }
 }

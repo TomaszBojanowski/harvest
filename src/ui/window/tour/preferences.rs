@@ -10,27 +10,204 @@ impl Tour {
     /// “Preferences” of the main menu opens them; what can be clicked on
     /// each page is known, and a setting changed shows at once.
     pub(super) async fn preferences(&self) {
-        self.activate("win.preferences");
+        let action = WidgetExt::activate_action(
+            &self.window,
+            "win.preferences",
+            Some(&"general".to_variant()),
+        );
+        self.check(action.is_ok(), "the action of the preferences is there");
         let opened = until(2_000, || self.window.open_preferences().is_some()).await;
         self.check(opened, "win.preferences opens the preferences");
         let Some(dialog) = self.window.open_preferences() else {
             return;
         };
-        pause(SETTLE).await;
-        self.survey_in(
-            dialog.upcast_ref(),
-            "the preferences, General",
-            &[
-                Target::Close,
-                Target::PreferencesSearch,
-                Target::ChangeDestination,
-                Target::SessionBreak,
-            ],
-        );
+        self.page_of(
+            &dialog,
+            "general",
+            &[Target::ChangeDestination, Target::SessionBreak],
+        )
+        .await;
         self.general(&dialog).await;
+        let names = [
+            Target::PhotoPattern,
+            Target::VideoPattern,
+            Target::SavePattern,
+            Target::NextNumber,
+            Target::CounterDigits,
+        ];
+        self.page_of(&dialog, "names", &names).await;
+        self.names(&dialog).await;
+        self.saved_patterns(&dialog, &names).await;
+        self.counter(&dialog);
         dialog.close();
         let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close");
+    }
+
+    /// Shows the page `name` of `dialog`, where `expected` can be clicked,
+    /// with what is on every page.
+    async fn page_of(&self, dialog: &Preferences, name: &str, expected: &[Target]) {
+        dialog.set_visible_page_name(name);
+        pause(SETTLE).await;
+        let mut targets = vec![Target::Close, Target::PreferencesSearch];
+        targets.extend(
+            page_titles(dialog.upcast_ref())
+                .into_iter()
+                .map(Target::PreferencesPage),
+        );
+        targets.extend_from_slice(expected);
+        self.survey_in(
+            dialog.upcast_ref(),
+            &format!("the preferences, {name}"),
+            &targets,
+        );
+    }
+
+    /// The patterns: a change shows in the import panel, one that cannot
+    /// work says why and is not saved, and the videos get one of their own.
+    async fn names(&self, dialog: &Preferences) {
+        let inner = dialog.imp();
+        let panel = self.window.import_panel();
+        let settings = self.window.settings();
+        let before = settings.string("path-pattern");
+        inner.pattern_row.set_text("{YYYY}/{counter}{ext}");
+        let text = inner.preview_row.text();
+        self.check(
+            text.contains("2026/") && panel.pattern_text() == "{YYYY}/{counter}{ext}",
+            &format!("a pattern of the preferences shows in the import panel: {text}"),
+        );
+        inner.pattern_row.set_text("{nope}{ext}");
+        let text = inner.preview_row.text();
+        self.check(
+            text.contains("{nope}")
+                && inner.pattern_row.has_css_class("error")
+                && settings.string("path-pattern") == "{YYYY}/{counter}{ext}",
+            &format!("a pattern that cannot work says why and is not saved: {text}"),
+        );
+        self.tokens_of(&inner.preview_row).await;
+
+        inner.videos_row.set_enable_expansion(true);
+        inner.videos_row.set_expanded(true);
+        inner.video_pattern_row.set_text("{type}/{name}{ext}");
+        pause(SETTLE).await;
+        let text = inner.video_preview_row.text();
+        self.check(
+            text.contains("/P1021395.MP4")
+                && panel.video_pattern_text().as_deref() == Some("{type}/{name}{ext}"),
+            &format!("the videos have a pattern of their own: {text}"),
+        );
+        inner.videos_row.set_enable_expansion(false);
+        self.check(
+            panel.video_pattern_text().is_none(),
+            "without it they go by that of the photos",
+        );
+        inner.pattern_row.set_text(&before);
+        self.check(
+            settings.string("path-pattern") == before && panel.pattern_text() == before,
+            &format!("the pattern is set back: {before}"),
+        );
+    }
+
+    /// “Add Current Pattern” saves it under a name; a click uses it, and
+    /// “Remove” forgets it.
+    async fn saved_patterns(&self, dialog: &Preferences, names: &[Target]) {
+        let inner = dialog.imp();
+        let current = inner.pattern_row.text();
+        let rows = || inner.pattern_rows.borrow().clone();
+        inner.save_pattern_row.emit_by_name::<()>("activated", &[]);
+        let asked = until(2_000, || {
+            self.window
+                .visible_dialog()
+                .is_some_and(|d| d.is::<adw::AlertDialog>())
+        })
+        .await;
+        let question = self
+            .window
+            .visible_dialog()
+            .and_downcast::<adw::AlertDialog>();
+        let (Some(question), true) = (question, asked) else {
+            self.check(false, "the pattern to save asks for its name");
+            return;
+        };
+        pause(SETTLE).await;
+        let entry = question
+            .extra_child()
+            .and_then(|c| find_all::<adw::EntryRow>(&c).into_iter().next());
+        let waits = !question.is_response_enabled("save");
+        if let Some(entry) = entry {
+            entry.set_text("Hel & Jurata");
+        }
+        self.check(
+            waits && question.is_response_enabled("save"),
+            "a pattern to save needs a name",
+        );
+        let save = find_all::<gtk::Button>(question.upcast_ref())
+            .into_iter()
+            .find(|b| b.has_css_class("suggested-action"));
+        if let Some(save) = save {
+            save.emit_clicked();
+        }
+        until(2_000, || self.window.open_preferences().is_some()).await;
+        pause(SETTLE).await;
+        let saved = rows();
+        // As they read, without the markup.
+        let told: Vec<String> = saved
+            .iter()
+            .flat_map(|r| find_all::<gtk::Label>(r.upcast_ref()))
+            .map(|l| l.text().to_string())
+            .collect();
+        self.check(
+            told == ["Hel & Jurata", current.as_str()],
+            &format!("the pattern is saved: {told:?}"),
+        );
+        let mut expected = names.to_vec();
+        expected.extend([Target::SavedPattern, Target::RemovePattern]);
+        self.page_of(dialog, "names", &expected).await;
+        inner.pattern_row.set_text("{name}{ext}");
+        if let Some(row) = saved.first() {
+            ActionRowExt::activate(row);
+        }
+        self.check(
+            inner.pattern_row.text() == current,
+            "a click on a saved pattern uses it",
+        );
+        let remove = saved
+            .first()
+            .and_then(|r| find_all::<gtk::Button>(r.upcast_ref()).into_iter().next());
+        if let Some(remove) = remove {
+            remove.emit_clicked();
+        }
+        self.check(rows().is_empty(), "\"Remove\" forgets a saved pattern");
+    }
+
+    /// The digits of the counter, and its next number, also lower, with a
+    /// warning when numbers may have been used (D67).
+    fn counter(&self, dialog: &Preferences) {
+        let inner = dialog.imp();
+        inner.counter_digits.set_value(6.0);
+        self.check(
+            self.window.import_panel().counter_digits() == 6,
+            "the digits of the counter go to the import",
+        );
+        inner.counter_digits.set_value(4.0);
+        let numbers = || {
+            self.window
+                .with_database(|db| Some((db.next_number().ok()?, db.given_numbers().ok()?)))
+                .flatten()
+                .unwrap_or_default()
+        };
+        let (next, given) = numbers();
+        for number in [given + 1, given.saturating_sub(1).max(1), next] {
+            inner.next_number.set_value(number as f64);
+            let warns = inner.next_number.has_css_class("warning");
+            let subtitle = inner.next_number.subtitle().unwrap_or_default();
+            self.check(
+                numbers() == (number, given)
+                    && warns == (number < given)
+                    && warns == subtitle.contains(&number.to_string()),
+                &format!("the next number {number} of those given below {given}: {subtitle:?}"),
+            );
+        }
     }
 
     /// The destination as the sidebar shows it, and the break between
@@ -83,9 +260,35 @@ impl Tour {
 /// What `widget` of the preferences is.
 pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Target> {
     let inner = dialog.imp();
-    let session_break = inner.session_break.upcast_ref::<gtk::Widget>();
-    if widget == session_break || widget.is_ancestor(session_break) {
-        return Some(Target::SessionBreak);
+    let rows: [(&gtk::Widget, Target); 6] = [
+        (inner.session_break.upcast_ref(), Target::SessionBreak),
+        (inner.pattern_row.upcast_ref(), Target::PhotoPattern),
+        (inner.videos_row.upcast_ref(), Target::VideoPattern),
+        (inner.save_pattern_row.upcast_ref(), Target::SavePattern),
+        (inner.next_number.upcast_ref(), Target::NextNumber),
+        (inner.counter_digits.upcast_ref(), Target::CounterDigits),
+    ];
+    for (row, target) in rows {
+        if widget == row || widget.is_ancestor(row) {
+            return Some(target);
+        }
+    }
+    for row in inner.pattern_rows.borrow().iter() {
+        if widget == row.upcast_ref::<gtk::Widget>() {
+            return Some(Target::SavedPattern);
+        }
+        if widget.is_ancestor(row) {
+            return Some(Target::RemovePattern);
+        }
+    }
+    let switcher = widget
+        .ancestor(adw::ViewSwitcher::static_type())
+        .or_else(|| widget.ancestor(adw::ViewSwitcherBar::static_type()));
+    if switcher.is_some() {
+        return texts(widget)
+            .into_iter()
+            .next()
+            .map(Target::PreferencesPage);
     }
     if let Some(button) = widget.downcast_ref::<gtk::ToggleButton>()
         && button.icon_name().as_deref() == Some("edit-find-symbolic")
@@ -100,4 +303,20 @@ pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Targe
         "win.choose-destination" => Some(Target::ChangeDestination),
         _ => None,
     }
+}
+
+/// The titles of the pages under `root`, those not shown too.
+fn page_titles(root: &gtk::Widget) -> Vec<String> {
+    if let Some(page) = root.downcast_ref::<adw::PreferencesPage>() {
+        // The results of the search are a page without a title.
+        let title = page.title().to_string();
+        return Some(title).filter(|t| !t.is_empty()).into_iter().collect();
+    }
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        found.extend(page_titles(&widget));
+        child = widget.next_sibling();
+    }
+    found
 }

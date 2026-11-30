@@ -14,8 +14,11 @@ use super::HarvestWindow;
 use super::shot_list::session_label;
 use crate::db::{self, Database};
 use crate::import;
+use crate::scan::{Kind, MediaFile};
+use crate::shots::Shot;
 use crate::sources;
-use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts, tokens_markup};
+use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts};
+use crate::ui::path_preview::tokens_markup;
 
 /// How many session names the panel offers.
 const RECENT_NAMES: usize = 6;
@@ -94,8 +97,12 @@ impl HarvestWindow {
         let is_selected = |i: &usize| selection.is_selected(*i);
         let key_of = |shot: usize| shots[shot].main.path.to_string_lossy().into_owned();
 
+        let panel = self.import_panel();
+        let own_videos = panel.video_pattern_text().is_some();
         let mut sessions = Vec::new();
-        let mut sample = None;
+        // The first file; a photo, when the videos have a pattern of their
+        // own: the field is that of the photos.
+        let mut sample: Option<(MediaFile, String)> = None;
         for session in 0..list.session_count() {
             let Some(range) = list.session_range(session) else {
                 continue;
@@ -108,11 +115,19 @@ impl HarvestWindow {
                 .filter(is_selected)
                 .map(|i| shots[i].clone())
                 .collect();
+            let is_video = |shot: &Shot| shot.main.kind == Kind::Video;
             sessions.push(SessionFacts {
                 key: key.clone(),
                 title: session_label(&chosen),
+                photos: !chosen.iter().all(is_video),
+                videos: chosen.iter().any(is_video),
             });
-            sample.get_or_insert_with(|| (shots[first].main.clone(), key));
+            let photo = chosen.iter().find(|shot| own_videos && !is_video(shot));
+            let video_so_far = sample.as_ref().is_some_and(|(f, _)| f.kind == Kind::Video);
+            if sample.is_none() || (video_so_far && photo.is_some()) {
+                let file = photo.map_or(&shots[first].main, |shot| &shot.main);
+                sample = Some((file.clone(), key));
+            }
         }
         let (files, size) = super::bar::selected_files(shots, &selection);
         Some(Facts {

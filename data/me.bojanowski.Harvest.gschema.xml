@@ -12,6 +12,27 @@
       <summary>Path pattern</summary>
       <description>Where an imported file goes, relative to the destination folder, in the tokens of the import panel.</description>
     </key>
+    <key name="video-pattern-enabled" type="b">
+      <default>false</default>
+      <summary>Pattern of their own for videos</summary>
+      <description>Whether imported videos go by the pattern of the videos instead of the path pattern.</description>
+    </key>
+    <key name="video-pattern" type="s">
+      <default>'{YYYY}/{date}/{name}{ext}'</default>
+      <summary>Pattern of the videos</summary>
+      <description>Where an imported video goes, relative to the destination folder, when videos have a pattern of their own.</description>
+    </key>
+    <key name="patterns" type="a(ss)">
+      <default>[]</default>
+      <summary>Saved patterns</summary>
+      <description>Path patterns saved to use again, each with its name.</description>
+    </key>
+    <key name="counter-digits" type="i">
+      <range min="1" max="8"/>
+      <default>4</default>
+      <summary>Digits of the counter</summary>
+      <description>The least number of digits of the counter in a path; a larger number takes more.</description>
+    </key>
     <key name="session-break" type="i">
       <range min="5" max="720"/>
       <default>90</default>
