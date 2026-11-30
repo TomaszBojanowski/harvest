@@ -14,7 +14,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ureq::http::Response;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-use ureq::{Agent, Body};
+use ureq::typestate::WithBody;
+use ureq::{Agent, Body, RequestBuilder};
 
 use super::multipart::{Body as UploadBody, Broken, Watch};
 use super::{Address, ApiKey};
@@ -39,6 +40,8 @@ const KEY_HEADER: &str = "x-api-key";
 const UPLOAD: &str = "asset.upload";
 const ALL: &str = "all";
 const READ_USER: &str = "user.read";
+/// The permissions an album needs besides.
+const FOR_ALBUM: [&str; 3] = ["album.read", "album.create", "albumAsset.create"];
 
 /// The version of a server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -141,6 +144,17 @@ pub enum Known {
     Unsupported,
 }
 
+/// What became of a file that was to be added to an album.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Added {
+    /// It is in the album, maybe was before.
+    Yes,
+    /// The server does not have it any more, or not for this account.
+    Gone,
+    /// Why not.
+    No(String),
+}
+
 /// A file the server took.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
@@ -190,6 +204,32 @@ struct Taken {
     status: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Album {
+    id: String,
+    album_name: String,
+    created_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NewAlbum<'a> {
+    album_name: &'a str,
+}
+
+#[derive(Serialize)]
+struct Ids<'a> {
+    ids: &'a [&'a str],
+}
+
+#[derive(Deserialize)]
+struct AddedFile {
+    id: String,
+    success: bool,
+    error: Option<String>,
+}
+
 /// What Immich says when it refuses.
 #[derive(Deserialize)]
 struct Refusal {
@@ -232,8 +272,8 @@ impl Client {
     }
 
     /// Whether the server is there, is an Immich the app knows, and takes
-    /// uploads with the key.
-    pub fn check(&self) -> Result<Connection, ImmichError> {
+    /// uploads with the key, into an album too when one is set.
+    pub fn check(&self, album: bool) -> Result<Connection, ImmichError> {
         let ping: Ping = self.get("/server/ping", false)?;
         if ping.res != "pong" {
             return Err(ImmichError::NotImmich(ping.res));
@@ -246,8 +286,10 @@ impl Client {
                 .iter()
                 .any(|p| p == ALL || p == permission)
         };
-        if !may(UPLOAD) {
-            return Err(ImmichError::MissingPermission(UPLOAD.to_owned()));
+        let for_album = if album { &FOR_ALBUM[..] } else { &[] };
+        let missing = std::iter::once(&UPLOAD).chain(for_album).find(|p| !may(p));
+        if let Some(permission) = missing {
+            return Err(ImmichError::MissingPermission((*permission).to_owned()));
         }
         let account = if may(READ_USER) {
             Some(self.get::<User>("/users/me", true)?.name)
@@ -278,18 +320,8 @@ impl Client {
                 })
                 .collect(),
         };
-        let body = serde_json::to_string(&asked).expect("strings and numbers");
-        let response = self
-            .agent
-            .post(self.address.api("/assets/bulk-upload-check"))
-            .header(KEY_HEADER, self.key.secret())
-            .content_type("application/json")
-            .config()
-            .timeout_global(Some(QUESTION))
-            .build()
-            .send(body)
-            .map_err(|e| failed(&e))?;
-        let told: Told = answer(response)?;
+        let path = self.address.api("/assets/bulk-upload-check");
+        let told: Told = self.send(self.agent.post(path), &asked)?;
         let mut known: Vec<Option<Known>> = vec![None; sums.len()];
         for file in told.results {
             let place = file.id.parse().ok().and_then(|i: usize| known.get_mut(i));
@@ -299,6 +331,46 @@ impl Client {
         }
         known
             .into_iter()
+            .collect::<Option<_>>()
+            .ok_or_else(|| ImmichError::NotImmich("a file is missing in the answer".to_owned()))
+    }
+
+    /// The album of the account with this name, the oldest of several; made
+    /// when there is none.
+    pub fn album(&self, name: &str) -> Result<String, ImmichError> {
+        let asked = glib::Uri::escape_string(name, None, false);
+        let albums: Vec<Album> = self.get(&format!("/albums?isOwned=true&name={asked}"), true)?;
+        let oldest = albums
+            .into_iter()
+            .filter(|album| album.album_name == name)
+            .min_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
+        if let Some(album) = oldest {
+            return Ok(album.id);
+        }
+        let made: Album = self.send(
+            self.agent.post(self.address.api("/albums")),
+            &NewAlbum { album_name: name },
+        )?;
+        Ok(made.id)
+    }
+
+    /// Adds files of the server to an album, what became of each in their
+    /// order.
+    pub fn add_to_album(&self, album: &str, assets: &[&str]) -> Result<Vec<Added>, ImmichError> {
+        let path = self.address.api(&format!("/albums/{album}/assets"));
+        let added: Vec<AddedFile> = self.send(self.agent.put(path), &Ids { ids: assets })?;
+        let of = |asset: &&str| {
+            let file = added.iter().find(|file| file.id == **asset)?;
+            Some(match file.error.as_deref() {
+                _ if file.success => Added::Yes,
+                Some("duplicate") => Added::Yes,
+                Some("not_found" | "no_permission") => Added::Gone,
+                error => Added::No(error.unwrap_or("unknown").to_owned()),
+            })
+        };
+        assets
+            .iter()
+            .map(of)
             .collect::<Option<_>>()
             .ok_or_else(|| ImmichError::NotImmich("a file is missing in the answer".to_owned()))
     }
@@ -348,6 +420,24 @@ impl Client {
                 })
             }
         }
+    }
+
+    /// Sends `body` with the key.
+    fn send<T: DeserializeOwned>(
+        &self,
+        request: RequestBuilder<WithBody>,
+        body: &impl Serialize,
+    ) -> Result<T, ImmichError> {
+        let body = serde_json::to_string(body).expect("strings and numbers");
+        let response = request
+            .header(KEY_HEADER, self.key.secret())
+            .content_type("application/json")
+            .config()
+            .timeout_global(Some(QUESTION))
+            .build()
+            .send(body)
+            .map_err(|e| failed(&e))?;
+        answer(response)
     }
 
     /// Asks `path` of the API, with the key only where it needs one.
@@ -472,7 +562,7 @@ mod tests {
     fn a_connection_tells_the_version_and_the_account() {
         let server = FakeImmich::start();
         assert_eq!(
-            client(&server).check(),
+            client(&server).check(false),
             Ok(Connection {
                 version: "3.4.2".to_owned(),
                 account: Some("Anna".to_owned())
@@ -499,26 +589,41 @@ mod tests {
     fn a_key_without_the_name_of_the_account_is_enough() {
         let server = FakeImmich::start();
         server.set_permissions(&["asset.upload"]);
-        let connection = client(&server).check().unwrap();
+        let connection = client(&server).check(false).unwrap();
         assert_eq!(connection.account, None);
         server.set_permissions(&["all"]);
-        let connection = client(&server).check().unwrap();
+        let connection = client(&server).check(false).unwrap();
         assert_eq!(connection.account.as_deref(), Some("Anna"));
+    }
+
+    #[test]
+    fn an_album_needs_its_permissions() {
+        let server = FakeImmich::start();
+        let mut has = vec!["asset.upload"];
+        for missing in FOR_ALBUM {
+            server.set_permissions(&has);
+            let error = ImmichError::MissingPermission(missing.to_owned());
+            assert_eq!(client(&server).check(true), Err(error));
+            assert!(client(&server).check(false).is_ok());
+            has.push(missing);
+        }
+        server.set_permissions(&has);
+        assert!(client(&server).check(true).is_ok());
     }
 
     #[test]
     fn a_connection_that_cannot_work_says_why() {
         let server = FakeImmich::start();
         let wrong = Client::new(server.address(), ApiKey::new("wrong").unwrap());
-        assert_eq!(wrong.check(), Err(ImmichError::BadKey));
+        assert_eq!(wrong.check(false), Err(ImmichError::BadKey));
         server.set_permissions(&["user.read"]);
         let missing = ImmichError::MissingPermission("asset.upload".to_owned());
-        assert_eq!(client(&server).check(), Err(missing.clone()));
+        assert_eq!(client(&server).check(false), Err(missing.clone()));
         server.set_permissions(&["all"]);
 
         let check = |fault: Fault| {
             server.fail_next(fault);
-            client(&server).check().unwrap_err()
+            client(&server).check(false).unwrap_err()
         };
         let body = r#"{"message":"Missing required permission: asset.upload","statusCode":403}"#;
         assert_eq!(check(Fault::Status(403, body)), missing);
@@ -547,13 +652,16 @@ mod tests {
         ));
         server.set_version(2, 7);
         assert_eq!(
-            client(&server).check(),
+            client(&server).check(false),
             Err(ImmichError::TooOld(Version { major: 2, minor: 7 }))
         );
         let gone = server.address();
         drop(server);
         let client = Client::new(gone, ApiKey::new(KEY).unwrap());
-        assert!(matches!(client.check(), Err(ImmichError::Unreachable(_))));
+        assert!(matches!(
+            client.check(false),
+            Err(ImmichError::Unreachable(_))
+        ));
     }
 
     /// The key goes to the address of the settings only (D53).
@@ -571,7 +679,7 @@ mod tests {
             for target in &targets {
                 server.fail_at("/api/api-keys/me", Fault::Redirect(status, target.clone()));
                 assert_eq!(
-                    client(&server).check(),
+                    client(&server).check(false),
                     Err(ImmichError::Redirected(target.clone())),
                     "{status}"
                 );
@@ -624,7 +732,7 @@ mod tests {
         let started = Instant::now();
         // Until the server listens.
         let checked = loop {
-            let checked = client.check();
+            let checked = client.check(false);
             let waiting = matches!(checked, Err(ImmichError::Unreachable(_)));
             if !waiting || started.elapsed() > Duration::from_secs(10) {
                 break checked;
@@ -645,7 +753,7 @@ mod tests {
         let server = FakeImmich::start();
         let secret = "key-that-must-not-show";
         let client = Client::new(server.address(), ApiKey::new(secret).unwrap());
-        let mut said = vec![format!("{:?}", client.check())];
+        let mut said = vec![format!("{:?}", client.check(false))];
         server.set_key(secret);
         let faults = [
             Fault::Status(400, r#"{"message":"bad"}"#),
@@ -657,7 +765,7 @@ mod tests {
         ];
         for fault in faults {
             server.fail_at("/api/api-keys/me", fault);
-            let error = client.check().unwrap_err();
+            let error = client.check(false).unwrap_err();
             said.push(format!("{error:?} {error}"));
         }
         said.push(format!("{:?}", ApiKey::new(secret)));

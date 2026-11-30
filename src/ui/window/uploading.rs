@@ -17,9 +17,10 @@ use gettextrs::gettext;
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
-use crate::db::{self, DbError};
+use crate::db::{self, DbError, UploadTo};
 use crate::immich::queue::{self, Ended, Event, Pass};
-use crate::immich::{Address, keyring};
+use crate::immich::{Address, ImmichError, keyring};
+use crate::pattern::AlbumName;
 use crate::ui::upload_group::{Status, UploadFacts, Wait, line_text, notification};
 
 /// The name of the notification of the uploads: another one replaces it.
@@ -41,10 +42,16 @@ pub struct Uploading {
     under_way: Cell<(i64, u64)>,
     /// The files of the pass that went so far, and all of them.
     files: Cell<(usize, usize)>,
+    /// Why files on the server are not in their albums.
+    album: RefCell<Option<ImmichError>>,
     /// What the window shows is about to be read again.
     refresh: Cell<bool>,
     /// The error the last notification told.
     pub(super) notified: RefCell<Option<Status>>,
+    /// As if the system saved power or the network were metered, in the
+    /// tour.
+    #[cfg(debug_assertions)]
+    pub(super) pretended: Cell<Option<Wait>>,
 }
 
 impl Uploading {
@@ -77,6 +84,11 @@ impl HarvestWindow {
                 }
             }
         ));
+        gio::NetworkMonitor::default().connect_network_metered_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.upload_again()
+        ));
         gio::PowerProfileMonitor::get_default().connect_power_saver_enabled_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -89,14 +101,24 @@ impl HarvestWindow {
         Address::parse(&self.settings().string("immich-server")).ok()
     }
 
-    /// The address the files of the import of the panel go to, when they
-    /// are to be uploaded after it.
-    pub(super) fn upload_target(&self) -> Option<String> {
+    /// Where the files of the import of the panel go, when they are to be
+    /// uploaded after it.
+    pub(super) fn upload_target(&self) -> Option<UploadTo> {
         self.import_panel()
             .uploads()
             .then(|| self.immich_server())
             .flatten()
-            .map(|server| server.as_str().to_owned())
+            .map(|server| self.upload_to(&server))
+    }
+
+    /// `server`, with the album of the settings.
+    fn upload_to(&self, server: &Address) -> UploadTo {
+        let album = self.settings().string("immich-album");
+        let named = AlbumName::parse(&album).is_ok_and(|name| name.is_some());
+        UploadTo {
+            server: server.as_str().to_owned(),
+            album: named.then(|| album.trim().to_owned()),
+        }
     }
 
     /// “Upload Now”: the files of `import` wait for the server of the
@@ -105,7 +127,8 @@ impl HarvestWindow {
         let Some(server) = self.immich_server() else {
             return;
         };
-        let queued = self.with_database(|db| db.queue_import(import, server.as_str()));
+        let to = self.upload_to(&server);
+        let queued = self.with_database(|db| db.queue_import(import, &to));
         if let Some(Err(e)) = queued {
             glib::g_warning!("harvest", "cannot change the uploads: {e}");
         }
@@ -142,6 +165,10 @@ impl HarvestWindow {
     /// The uploads wait for the end of an import, for power or for another
     /// network.
     fn uploads_wait(&self) -> Option<Wait> {
+        #[cfg(debug_assertions)]
+        if let Some(wait) = self.imp().uploading.pretended.get() {
+            return Some(wait);
+        }
         if self.import_is_running() {
             Some(Wait::Import)
         } else if gio::PowerProfileMonitor::get_default().is_power_saver_enabled() {
@@ -196,11 +223,11 @@ impl HarvestWindow {
             return;
         }
         let waiting = self.immich_server().and_then(|server| {
-            let waiting = self.with_database(|db| db.waiting_for(server.as_str()))?;
-            let waiting = waiting
+            let left = self.with_database(|db| db.left_for(server.as_str()))?;
+            let left = left
                 .inspect_err(|e| glib::g_warning!("harvest", "cannot read the uploads: {e}"))
                 .ok()?;
-            (waiting > 0).then_some(server)
+            (left > 0).then_some(server)
         });
         let Some(server) = waiting else {
             self.set_upload_status(Status::Idle);
@@ -238,6 +265,7 @@ impl HarvestWindow {
                         window.imp().uploading.files.set((0, files));
                         window.show_uploads_soon();
                     }
+                    Event::Album => window.show_uploads_soon(),
                     Event::File => {
                         let uploading = &window.imp().uploading;
                         uploading.under_way.set((0, 0));
@@ -282,11 +310,16 @@ impl HarvestWindow {
         };
         glib::g_message!(
             "harvest",
-            "Immich: {} files uploaded, {} there already, {} failed",
+            "Immich: {} files uploaded, {} there already, {} failed, {} added to albums",
             pass.sent,
             pass.already,
-            pass.failed
+            pass.failed,
+            pass.added
         );
+        if let Some(error) = &pass.album {
+            glib::g_message!("harvest", "Immich: not in their albums: {error}");
+        }
+        uploading.album.replace(pass.album);
         match pass.ended {
             Ended::Done => {
                 uploading.tries.set(0);
@@ -386,6 +419,7 @@ impl HarvestWindow {
             import,
             uploads,
             status: self.imp().uploading.status.borrow().clone(),
+            album: self.imp().uploading.album.borrow().clone(),
             server: self.immich_server().map(|s| s.as_str().to_owned()),
             in_log,
         })

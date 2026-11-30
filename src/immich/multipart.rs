@@ -12,7 +12,10 @@ use std::path::Path;
 use sha1::{Digest, Sha1};
 
 use crate::copy::hex;
-use crate::source_file;
+use crate::{sidecar, source_file};
+
+/// The most bytes a sidecar is taken to have: it is read into the memory.
+const MAX_SIDECAR: u64 = 16 << 20;
 
 /// Why the body was not sent whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +26,8 @@ pub enum Broken {
     Changed,
     /// The copy cannot be read.
     Unreadable,
+    /// Its sidecar cannot be read, is empty or too large to be one.
+    Sidecar,
     /// The upload was told to stop.
     Stopped,
 }
@@ -50,8 +55,9 @@ pub trait Watch {
 }
 
 impl<'a> Body<'a> {
-    /// The body with `fields` and the file at `copy`, of `size` bytes with
-    /// the sum `sha1`, as the field `assetData` named `name`.
+    /// The body with `fields`, the sidecar of the file at `copy` if it has
+    /// one, and the file, of `size` bytes with the sum `sha1`, as the field
+    /// `assetData` named `name`.
     pub fn new(
         fields: &[(&str, &str)],
         name: &str,
@@ -70,6 +76,15 @@ impl<'a> Body<'a> {
         }
         let boundary = boundary(sha1);
         let mut head = Vec::new();
+        // First: after the field `filename` the server takes that for its
+        // name, and refuses it as no sidecar.
+        if let Some(sidecar) = sidecar::of(copy) {
+            let packet = read_sidecar(&sidecar)?;
+            let name = sidecar.file_name().unwrap_or_default().to_string_lossy();
+            head.extend_from_slice(&file_head(&boundary, "sidecarData", &name));
+            head.extend_from_slice(&packet);
+            head.extend_from_slice(b"\r\n");
+        }
         for (field, value) in fields {
             head.extend_from_slice(
                 format!(
@@ -79,14 +94,7 @@ impl<'a> Body<'a> {
                 .as_bytes(),
             );
         }
-        head.extend_from_slice(
-            format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"assetData\"; \
-                 filename=\"{}\"\r\nContent-Type: application/octet-stream\r\n\r\n",
-                quoted(name)
-            )
-            .as_bytes(),
-        );
+        head.extend_from_slice(&file_head(&boundary, "assetData", name));
         let tail = format!("\r\n--{boundary}--\r\n").into_bytes();
         Ok(Self {
             length: head.len() as u64 + size + tail.len() as u64,
@@ -168,6 +176,29 @@ impl Read for Body<'_> {
     }
 }
 
+/// The head of the part of a file.
+fn file_head(boundary: &str, field: &str, name: &str) -> Vec<u8> {
+    format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; \
+         filename=\"{}\"\r\nContent-Type: application/octet-stream\r\n\r\n",
+        quoted(name)
+    )
+    .into_bytes()
+}
+
+/// The bytes of a sidecar. Without them the file does not go: the server
+/// would not take them later.
+fn read_sidecar(path: &Path) -> Result<Vec<u8>, Broken> {
+    let mut packet = Vec::new();
+    source_file::open(path)
+        .and_then(|file| file.take(MAX_SIDECAR + 1).read_to_end(&mut packet))
+        .map_err(|_| Broken::Sidecar)?;
+    if packet.is_empty() || packet.len() as u64 > MAX_SIDECAR {
+        return Err(Broken::Sidecar);
+    }
+    Ok(packet)
+}
+
 /// What is between the parts: the sum of a file is not in it.
 fn boundary(sha1: &str) -> String {
     format!("harvest-{sha1}")
@@ -231,6 +262,40 @@ mod tests {
             Ok(_) => Ok(read),
             Err(_) => Err(body.broken()),
         }
+    }
+
+    #[test]
+    fn a_sidecar_goes_before_the_fields() {
+        let dir = TestDir::new();
+        let copy = dir.write("a.JPG", BYTES);
+        let sidecar = dir.write("a.JPG.xmp", b"<x:xmpmeta/>");
+        let sha1 = sum(BYTES);
+        let fields = [("filename", "a.JPG")];
+        let go_on = Watched::going_on();
+        let size = BYTES.len() as u64;
+        let body = || Body::new(&fields, "a.JPG", &copy, size, &sha1, &go_on);
+        let mut first = body().unwrap();
+        let length = first.length();
+        let sent = whole(&mut first).unwrap();
+        assert_eq!(sent.len() as u64, length);
+        let text = String::from_utf8(sent).unwrap();
+        let start = format!(
+            "--harvest-{sha1}\r\nContent-Disposition: form-data; name=\"sidecarData\"; \
+             filename=\"a.JPG.xmp\"\r\nContent-Type: application/octet-stream\r\n\r\n\
+             <x:xmpmeta/>\r\n--harvest-{sha1}\r\nContent-Disposition: form-data; \
+             name=\"filename\"\r\n"
+        );
+        assert!(text.starts_with(&start), "{text}");
+        assert_eq!(go_on.bytes.get(), size);
+        // Not without it, when it is there and cannot go.
+        std::fs::write(&sidecar, b"").unwrap();
+        assert!(matches!(body(), Err(Broken::Sidecar)));
+        let large = File::create(&sidecar).unwrap();
+        large.set_len(MAX_SIDECAR + 1).unwrap();
+        assert!(matches!(body(), Err(Broken::Sidecar)));
+        std::fs::remove_file(&sidecar).unwrap();
+        std::fs::create_dir(&sidecar).unwrap();
+        assert!(body().is_ok());
     }
 
     #[test]

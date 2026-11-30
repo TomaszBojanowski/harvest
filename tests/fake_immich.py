@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # What the app asks of an Immich server, for the tour and the screenshots:
-# "good-key" may do everything, "weak-key" only read the account, any other
-# key is refused. It remembers the sums of the files it took, nothing else; an
-# address with a path, as in …/other, has files of its own.
+# "good-key" may do everything, "weak-key" only read the account, "plain-key"
+# also upload, but fill no album, any other key is refused. It remembers the
+# sums of the files it took and its albums, nothing else; an address with
+# a path, as in …/other, has files of its own.
 # With SECONDS each upload takes that long, and the files NAME are too large.
 # It listens on a free port of this computer and prints its address.
 #
@@ -15,17 +16,36 @@ import http.server
 import json
 import sys
 import time
+import urllib.parse
 
-PERMISSIONS = {"good-key": ["all"], "weak-key": ["user.read"]}
+PERMISSIONS = {
+    "good-key": ["all"],
+    "weak-key": ["user.read"],
+    "plain-key": ["user.read", "asset.upload"],
+}
 
 accounts = {}  # path: {sum: the name of the asset}
+albums = {}  # path: [album]
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def route(self):
         """The path of the API, and the files of the account."""
         account, _, path = self.path.partition("/api/")
+        self.albums = albums.setdefault(account, [])
         return f"/api/{path}", accounts.setdefault(account, {})
+
+    def may(self, permission):
+        """Whether the key has the permission; otherwise the refusal."""
+        has = PERMISSIONS.get(self.headers.get("x-api-key"))
+        if has is None:
+            self.answer(401, {"message": "Invalid API key", "statusCode": 401})
+            return False
+        if "all" in has or permission in has:
+            return True
+        message = f"Missing required permission: {permission}"
+        self.answer(403, {"message": message, "statusCode": 403})
+        return False
 
     def do_GET(self):
         key = self.headers.get("x-api-key")
@@ -41,8 +61,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200, {"id": "1", "permissions": PERMISSIONS[key]})
         elif path == "/api/users/me":
             self.answer(200, {"id": "1", "name": "Anna"})
+        elif path.startswith("/api/albums?"):
+            if self.may("album.read"):
+                asked = urllib.parse.parse_qs(path.partition("?")[2])
+                self.answer(200, [a for a in self.albums if a["albumName"] in asked["name"]])
         else:
             self.answer(404, {"message": "Not Found", "statusCode": 404})
+
+    def do_PUT(self):
+        ids = json.loads(self.rfile.read(int(self.headers["content-length"])))["ids"]
+        self.route()
+        if self.may("albumAsset.create"):
+            self.answer(200, [{"id": asset, "success": True} for asset in ids])
 
     def do_POST(self):
         if self.headers.get("expect"):
@@ -50,8 +80,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
         body = self.rfile.read(int(self.headers["content-length"]))
         path, taken = self.route()
-        if "all" not in PERMISSIONS.get(self.headers.get("x-api-key"), []):
-            self.answer(401, {"message": "Invalid API key", "statusCode": 401})
+        if path == "/api/albums":
+            if self.may("album.create"):
+                name = json.loads(body)["albumName"]
+                album = {"id": f"album-{len(self.albums) + 1}", "albumName": name}
+                self.albums.append({**album, "createdAt": "2026-11-30T12:00:00.000Z"})
+                self.answer(201, self.albums[-1])
+        elif not self.may("asset.upload"):
+            pass
         elif path == "/api/assets/bulk-upload-check":
             results = [known(taken, f) for f in json.loads(body)["assets"]]
             self.answer(200, {"results": results})

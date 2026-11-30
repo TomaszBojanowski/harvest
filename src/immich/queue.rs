@@ -5,6 +5,7 @@
 //! pass before. Then the rest goes file by file, from the copies on disk.
 
 use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,10 +13,12 @@ use std::time::{Duration, Instant};
 
 use gtk::glib;
 
-use super::client::{Known, NotSent, Sent};
+use super::client::{Added, Known, NotSent, Sent};
 use super::multipart::{Broken, Watch};
 use super::{Address, ApiKey, Client, ImmichError};
-use crate::db::{Database, DbError, Upload, Uploaded};
+use crate::dates::LocalTime;
+use crate::db::{Database, DbError, ForAlbum, Upload, Uploaded};
+use crate::pattern::AlbumName;
 
 /// How many files the server is asked about at once.
 const ASKED: usize = 500;
@@ -32,6 +35,7 @@ const RETRIES: [Duration; 3] = [
 pub const MISSING: &str = "missing";
 pub const CHANGED: &str = "changed";
 pub const UNREADABLE: &str = "unreadable";
+pub const SIDECAR: &str = "sidecar";
 pub const UNSUPPORTED: &str = "unsupported";
 pub const TOO_LARGE: &str = "too_large";
 
@@ -45,6 +49,8 @@ pub enum Event {
     Started(usize),
     /// One of them went, or could not.
     File,
+    /// Files on the server were added to their albums.
+    Album,
     /// So many bytes went since the pass started, in this time, and so
     /// many of them of the file under way.
     Sent {
@@ -129,6 +135,10 @@ pub struct Pass {
     pub sent: u64,
     pub already: u64,
     pub failed: u64,
+    /// Files added to their albums.
+    pub added: u64,
+    /// Why files on the server are not in their albums.
+    pub album: Option<ImmichError>,
     pub ended: Ended,
     /// When the next file that could not go is tried again by itself.
     pub next: Option<Duration>,
@@ -213,6 +223,8 @@ pub fn run(
         sent: 0,
         already: 0,
         failed: 0,
+        added: 0,
+        album: None,
         ended: Ended::Done,
         next: None,
     };
@@ -237,7 +249,7 @@ fn upload_due(
 ) -> Result<Ended, DbError> {
     let mut uploads = database.waiting_uploads(server.as_str())?;
     uploads.retain(|u| due(u.tries, u.tried_at).is_some_and(|at| at <= now));
-    if uploads.is_empty() {
+    if uploads.is_empty() && database.files_for_albums(server.as_str())?.is_empty() {
         return Ok(Ended::Done);
     }
     (reporter.tell)(Event::Started(uploads.len()));
@@ -245,35 +257,179 @@ fn upload_due(
     if let Err(error) = client.version() {
         return Ok(ended_by(error));
     }
+    let mut albums = HashMap::new();
+    // Those a pass left, before the rest; then after each portion.
+    let mut fill = |pass: &mut Pass| fill_albums(database, client, server, &mut albums, pass);
+    if let Some(ended) = fill(pass)? {
+        return Ok(ended);
+    }
     for portion in uploads.chunks(ASKED) {
-        if reporter.stops() {
-            return Ok(Ended::Stopped);
+        let ended = upload_portion(database, client, portion, reporter, now, pass)?;
+        // Full, the server can still sort what it has.
+        if !matches!(ended, None | Some(Ended::Blocked(ImmichError::NoSpace))) {
+            return Ok(ended.unwrap_or(Ended::Done));
         }
-        let sums: Vec<&str> = portion.iter().map(|u| u.sha1.as_str()).collect();
-        let known = match client.known(&sums) {
-            Ok(known) => known,
-            Err(error) => return Ok(ended_by(error)),
-        };
-        for (upload, known) in portion.iter().zip(known) {
-            if reporter.stops() {
-                return Ok(Ended::Stopped);
-            }
-            reporter.begin(upload.file);
-            let ended = settle(database, client, upload, known, reporter, pass)?;
-            (reporter.tell)(Event::File);
-            if let Some(Ended::Later(_)) = &ended {
-                // One that the server or the way to it cannot take must not
-                // hold back the others, nor be tried without end.
-                database.upload_tried(upload.file, now)?;
-            }
-            match ended {
-                // The server stumbles over this file; the others may go.
-                None | Some(Ended::Later(ImmichError::Busy { status: 500, .. })) => {}
-                Some(ended) => return Ok(ended),
-            }
+        if let Some(ended) = fill(pass)? {
+            return Ok(ended);
+        }
+        (reporter.tell)(Event::Album);
+        if let Some(ended) = ended {
+            return Ok(ended);
         }
     }
     Ok(Ended::Done)
+}
+
+/// Uploads these files, unless the server has them; how the pass ends, when
+/// it does with them.
+fn upload_portion(
+    database: &Database,
+    client: &Client,
+    portion: &[Upload],
+    reporter: &Reporter<'_>,
+    now: i64,
+    pass: &mut Pass,
+) -> Result<Option<Ended>, DbError> {
+    if reporter.stops() {
+        return Ok(Some(Ended::Stopped));
+    }
+    let sums: Vec<&str> = portion.iter().map(|u| u.sha1.as_str()).collect();
+    let known = match client.known(&sums) {
+        Ok(known) => known,
+        Err(error) => return Ok(Some(ended_by(error))),
+    };
+    for (upload, known) in portion.iter().zip(known) {
+        if reporter.stops() {
+            return Ok(Some(Ended::Stopped));
+        }
+        reporter.begin(upload.file);
+        let ended = settle(database, client, upload, known, reporter, pass)?;
+        (reporter.tell)(Event::File);
+        if let Some(Ended::Later(_)) = &ended {
+            // One that the server or the way to it cannot take must not
+            // hold back the others, nor be tried without end.
+            database.upload_tried(upload.file, now)?;
+        }
+        match ended {
+            // The server stumbles over this file; the others may go.
+            None | Some(Ended::Later(ImmichError::Busy { status: 500, .. })) => {}
+            Some(ended) => return Ok(Some(ended)),
+        }
+    }
+    Ok(None)
+}
+
+/// Adds the files on the server that are not in their albums yet, by the
+/// names of the albums; `albums` are those found in this pass. An error
+/// that stays is told with the pass and holds no upload back; how the pass
+/// ends, when the server or the network cannot now.
+fn fill_albums(
+    database: &Database,
+    client: &Client,
+    server: &Address,
+    albums: &mut HashMap<String, String>,
+    pass: &mut Pass,
+) -> Result<Option<Ended>, DbError> {
+    if pass.album.is_some() {
+        return Ok(None);
+    }
+    let mut named: BTreeMap<String, Vec<ForAlbum>> = BTreeMap::new();
+    let mut none = Vec::new();
+    for file in database.files_for_albums(server.as_str())? {
+        match album_of(&file) {
+            Some(name) => named.entry(name).or_default().push(file),
+            None => none.push(file.file),
+        }
+    }
+    database.mark_in_album(&none)?;
+    for (name, files) in named {
+        for portion in files.chunks(ASKED) {
+            let added =
+                album_id(client, albums, &name).and_then(|album| add(client, &album, portion));
+            match added {
+                Ok((there, refused)) => {
+                    pass.added += there.len() as u64;
+                    database.mark_in_album(&there)?;
+                    if refused.is_some() {
+                        pass.album = refused;
+                        return Ok(None);
+                    }
+                }
+                Err(error) => match meaning(&error) {
+                    Meaning::Later => return Ok(Some(Ended::Later(error))),
+                    Meaning::File(_) | Meaning::Blocked => {
+                        pass.album = Some(error);
+                        return Ok(None);
+                    }
+                },
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// The name of the album `file` goes to, if any.
+fn album_of(file: &ForAlbum) -> Option<String> {
+    let name = AlbumName::parse(&file.album).ok().flatten()?;
+    let taken = file
+        .taken
+        .as_deref()
+        .and_then(|t| t.get(..19))
+        .and_then(|t| LocalTime::from_exif(&t.replace('-', ":"), None));
+    let time = match taken {
+        Some(time) => time,
+        // As the photo is sorted into sessions without one.
+        None => LocalTime::from_unix(
+            file.mtime_ns.div_euclid(1_000_000_000),
+            &glib::TimeZone::local(),
+        )?,
+    };
+    name.name(&time, file.session.as_deref().unwrap_or(""))
+}
+
+/// The album named `name`, asked once in a pass.
+fn album_id(
+    client: &Client,
+    albums: &mut HashMap<String, String>,
+    name: &str,
+) -> Result<String, ImmichError> {
+    if let Some(id) = albums.get(name) {
+        return Ok(id.clone());
+    }
+    let id = client.album(name)?;
+    albums.insert(name.to_owned(), id.clone());
+    Ok(id)
+}
+
+/// Adds these files to `album`: those in it now, and why another is not.
+fn add(
+    client: &Client,
+    album: &str,
+    files: &[ForAlbum],
+) -> Result<(Vec<i64>, Option<ImmichError>), ImmichError> {
+    // Two copies of the same bytes are one file there.
+    let assets: BTreeSet<&str> = files.iter().map(|f| f.asset.as_str()).collect();
+    let assets: Vec<&str> = assets.into_iter().collect();
+    let added: HashMap<&str, Added> = assets
+        .iter()
+        .copied()
+        .zip(client.add_to_album(album, &assets)?)
+        .collect();
+    let mut there = Vec::new();
+    let mut refused = None;
+    for file in files {
+        match &added[file.asset.as_str()] {
+            // Taken out of the server since: there is nothing to add.
+            Added::Yes | Added::Gone => there.push(file.file),
+            Added::No(why) => {
+                refused = Some(ImmichError::Refused {
+                    status: 200,
+                    message: why.clone(),
+                });
+            }
+        }
+    }
+    Ok((there, refused))
 }
 
 /// Uploads one file, unless the server has it, and writes down how it went;
@@ -307,6 +463,7 @@ fn settle(
                 fail(match broken {
                     Broken::Missing => MISSING,
                     Broken::Unreadable => UNREADABLE,
+                    Broken::Sidecar => SIDECAR,
                     Broken::Changed | Broken::Stopped => CHANGED,
                 })?;
                 return Ok(None);

@@ -53,6 +53,8 @@ pub struct UploadFacts {
     pub import: i64,
     pub uploads: ImportUploads,
     pub status: Status,
+    /// Why files on the server are not in their albums.
+    pub album: Option<ImmichError>,
     /// The server of the settings.
     pub server: Option<String>,
     /// On its details in the Log, where an import made before there was a
@@ -113,6 +115,10 @@ mod imp {
         #[template_child]
         pub trash_row: TemplateChild<adw::ActionRow>,
         #[template_child]
+        pub album_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub album_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub upload_all_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
         pub failed_group: TemplateChild<adw::PreferencesGroup>,
@@ -165,6 +171,17 @@ impl UploadGroup {
         let trashed = facts.uploads.trashed;
         imp.trash_row.set_visible(trashed > 0);
         imp.trash_row.set_title(&trash_text(trashed));
+        let album = album_texts(facts);
+        imp.album_row.set_visible(album.is_some());
+        if let Some((title, subtitle)) = album {
+            imp.album_row.set_title(&title);
+            imp.album_row.set_subtitle(&subtitle);
+            let detail = facts.album.as_ref().map(detail);
+            imp.album_row.set_tooltip_text(detail.as_deref());
+            let button = &imp.album_button;
+            button.set_action_target_value(Some(&facts.import.to_variant()));
+            button.set_action_name(Some("win.upload-now"));
+        }
         self.show_failed(&facts.uploads.failed);
     }
 
@@ -352,14 +369,7 @@ pub fn status_text(status: &Status) -> Option<String> {
         Status::Later(_) => Some(gettext(
             "The Immich server does not answer. The upload goes on when it does.",
         )),
-        Status::Blocked(error) => {
-            let (title, more) = error_texts(error);
-            Some(if more.is_empty() {
-                title
-            } else {
-                format!("{title}. {more}")
-            })
-        }
+        Status::Blocked(error) => Some(joined(error_texts(error))),
         Status::NoKey => Some(gettext("There is no API key for the Immich server")),
         Status::Keyring(_) => Some(gettext("Cannot read the key from the keyring")),
     }
@@ -386,6 +396,35 @@ pub fn line_text(status: &Status, (done, files): (usize, usize)) -> Option<Strin
             .replace("{done}", &done.to_string())
             .replace("{n}", &files.to_string())
     })
+}
+
+/// What the row of the files that are not in their album says, and why:
+/// once the rest is done.
+fn album_texts(facts: &UploadFacts) -> Option<(String, String)> {
+    let uploads = &facts.uploads;
+    let running = matches!(facts.status, Status::Running { .. });
+    if uploads.to_album == 0 || uploads.waiting > 0 || running {
+        return None;
+    }
+    let files = uploads.to_album;
+    let title = ngettext(
+        "{n} file is not in its album",
+        "{n} files are not in their album",
+        count(files),
+    )
+    .replace("{n}", &files.to_string());
+    let why = facts.album.as_ref().map(error_texts).map(joined);
+    let why = why.or_else(|| status_text(&facts.status));
+    Some((title, why.unwrap_or_default()))
+}
+
+/// An error and what to do about it, in one text.
+fn joined((title, more): (String, String)) -> String {
+    if more.is_empty() {
+        title
+    } else {
+        format!("{title}. {more}")
+    }
 }
 
 /// Why the uploads wait.
@@ -463,6 +502,7 @@ fn failed_texts(error: &str) -> (String, Option<String>) {
         queue::MISSING => gettext("The copy is not in its place"),
         queue::CHANGED => gettext("The copy changed since the import"),
         queue::UNREADABLE => gettext("The copy could not be read"),
+        queue::SIDECAR => gettext("The XMP file of the photo could not be read"),
         queue::UNSUPPORTED => gettext("Immich does not support this format"),
         queue::TOO_LARGE => gettext("The file is too large for the server"),
         other => return (gettext("Immich refused the file"), Some(other.to_owned())),
@@ -487,12 +527,14 @@ mod tests {
                 trashed: 0,
                 waiting: total - done,
                 tried: 0,
+                to_album: 0,
                 others: 0,
                 bytes: total * 100,
                 bytes_done: done * 100,
                 failed: Vec::new(),
             },
             status: Status::Idle,
+            album: None,
             server: Some(SERVER.to_owned()),
             in_log: false,
         }
@@ -674,6 +716,33 @@ mod tests {
         facts.server = Some(SERVER.to_owned());
         facts.uploads.others = 0;
         assert_eq!(state_of(&facts), State::Nothing);
+    }
+
+    /// Once the rest is done, the files that are not in their album are
+    /// told, with the reason.
+    #[test]
+    fn files_that_are_not_in_their_album_are_told() {
+        let mut facts = facts(5, 5, 0);
+        assert_eq!(album_texts(&facts), None);
+        facts.uploads.to_album = 3;
+        let title = "3 files are not in their album".to_owned();
+        assert_eq!(album_texts(&facts), Some((title.clone(), String::new())));
+        let missing = ImmichError::MissingPermission("album.read".to_owned());
+        facts.album = Some(missing);
+        assert_eq!(
+            album_texts(&facts),
+            Some((
+                title,
+                "The API key does not have the permission “album.read”. \
+                 Grant it in Immich: Account Settings → API Keys"
+                    .to_owned()
+            ))
+        );
+        facts.status = Status::Running { speed: None };
+        assert_eq!(album_texts(&facts), None);
+        facts.status = Status::Idle;
+        facts.uploads.waiting = 1;
+        assert_eq!(album_texts(&facts), None);
     }
 
     #[test]

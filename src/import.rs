@@ -21,7 +21,8 @@ use std::time::{Duration, Instant};
 
 use crate::copy::{self, CopyError, Fs, Part, Source};
 use crate::db::{
-    Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport, Unfinished, Verified,
+    Database, DbError, FileRecord, FileState, ImportState, NewFile, NewImport, Unfinished,
+    UploadTo, Verified,
 };
 use crate::on_disk::{self, OnDisk};
 use crate::pattern::{Fields, Pattern, PatternError, Reserved};
@@ -141,8 +142,8 @@ pub struct Request {
     pub videos: String,
     /// The template of metadata for the sidecars of the photos.
     pub template: Option<Template>,
-    /// The address of the Immich server the files are uploaded to (D52).
-    pub upload: Option<String>,
+    /// Where the files are uploaded to (D52).
+    pub upload: Option<UploadTo>,
 }
 
 /// Why an import does not start.

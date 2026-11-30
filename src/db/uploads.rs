@@ -11,6 +11,28 @@ use rusqlite::{Connection, params};
 
 use super::{Database, DbError};
 
+/// Where the files of an import are uploaded to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadTo {
+    /// The address of the Immich server.
+    pub server: String,
+    /// The name of the album, with its tokens.
+    pub album: Option<String>,
+}
+
+/// A file on the server that is not in its album yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForAlbum {
+    pub file: i64,
+    /// Its name on the server.
+    pub asset: String,
+    /// The name of the album, with its tokens.
+    pub album: String,
+    pub taken: Option<String>,
+    pub mtime_ns: i64,
+    pub session: Option<String>,
+}
+
 /// A file that waits for its upload.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Upload {
@@ -59,6 +81,8 @@ pub struct ImportUploads {
     pub waiting: u64,
     /// The waiting files that could not go so far.
     pub tried: u64,
+    /// The files the server has that are not in their album.
+    pub to_album: u64,
     /// The verified files that are not to be uploaded.
     pub others: u64,
     pub bytes: u64,
@@ -167,7 +191,9 @@ impl Database {
                 coalesce(sum(u.state = 'waiting' AND u.tries > 0), 0),
                 coalesce(sum(u.file_id IS NULL AND f.state = 'verified'), 0),
                 coalesce(sum(CASE WHEN u.file_id IS NOT NULL THEN f.size END), 0),
-                coalesce(sum(CASE WHEN u.state = 'done' THEN f.size END), 0)
+                coalesce(sum(CASE WHEN u.state = 'done' THEN f.size END), 0),
+                coalesce(sum(u.state = 'done' AND u.trashed = 0 AND u.in_album = 0
+                    AND i.upload_album IS NOT NULL), 0)
              FROM imports i LEFT JOIN files f ON f.import_id = i.id
                 LEFT JOIN uploads u ON u.file_id = f.id
              WHERE i.id = ?1",
@@ -185,6 +211,7 @@ impl Database {
                     others: number(7)?,
                     bytes: number(8)?,
                     bytes_done: number(9)?,
+                    to_album: number(10)?,
                     failed: Vec::new(),
                 })
             },
@@ -204,13 +231,14 @@ impl Database {
         Ok(uploads)
     }
 
-    /// The verified files of `import` wait for `server`, those that failed
-    /// or waited for another one too (D55).
-    pub fn queue_import(&self, import: i64, server: &str) -> Result<(), DbError> {
+    /// The verified files of `import` wait to go to `to`, those that failed
+    /// or waited for another server too (D55).
+    pub fn queue_import(&self, import: i64, to: &UploadTo) -> Result<(), DbError> {
+        let server = &to.server;
         let transaction = self.connection.unchecked_transaction()?;
         transaction.execute(
-            "UPDATE imports SET upload_server = ?2 WHERE id = ?1",
-            params![import, server],
+            "UPDATE imports SET upload_server = ?2, upload_album = ?3 WHERE id = ?1",
+            params![import, server, to.album],
         )?;
         transaction.execute(
             "UPDATE uploads SET state = 'waiting', server = ?2, error = NULL, tries = 0,
@@ -251,6 +279,50 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// The files on `server` that are not in their album yet.
+    pub fn files_for_albums(&self, server: &str) -> Result<Vec<ForAlbum>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT f.id, u.asset_id, i.upload_album, f.taken, f.mtime_ns, f.session
+             FROM uploads u JOIN files f ON f.id = u.file_id
+                JOIN imports i ON i.id = f.import_id
+             WHERE u.server = ?1 AND u.state = 'done' AND u.trashed = 0 AND u.in_album = 0
+                AND i.upload_album IS NOT NULL
+             ORDER BY f.id",
+        )?;
+        let rows = query.query_map([server], |row| {
+            Ok(ForAlbum {
+                file: row.get(0)?,
+                asset: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                album: row.get(2)?,
+                taken: row.get(3)?,
+                mtime_ns: row.get(4)?,
+                session: row.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The files are in their album, or have none to go to.
+    pub fn mark_in_album(&self, files: &[i64]) -> Result<(), DbError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        {
+            let mut mark =
+                transaction.prepare("UPDATE uploads SET in_album = 1 WHERE file_id = ?1")?;
+            for file in files {
+                mark.execute([file])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// How many files wait for `server`, or are there and not in their
+    /// album.
+    pub fn left_for(&self, server: &str) -> Result<u64, DbError> {
+        let waiting = self.waiting_for(server)?;
+        Ok(waiting + self.files_for_albums(server)?.len() as u64)
+    }
+
     /// How many files wait for `server`.
     pub fn waiting_for(&self, server: &str) -> Result<u64, DbError> {
         let waiting: i64 = self.connection.query_row(
@@ -287,9 +359,16 @@ mod tests {
         Database::open(&dir.path().join("harvest.sqlite3")).unwrap()
     }
 
+    fn to(server: &str) -> UploadTo {
+        UploadTo {
+            server: server.to_owned(),
+            album: Some("{date}".to_owned()),
+        }
+    }
+
     fn to_server(server: Option<&str>) -> NewImport {
         NewImport {
-            upload: server.map(str::to_owned),
+            upload: server.map(to),
             ..import()
         }
     }
@@ -451,7 +530,7 @@ mod tests {
         assert_eq!(uploads.server, None);
 
         database
-            .queue_import(id, "https://old.example.org")
+            .queue_import(id, &to("https://old.example.org"))
             .unwrap();
         let sent = Uploaded {
             asset: "asset-1",
@@ -481,6 +560,7 @@ mod tests {
                 trashed: 1,
                 waiting: 1,
                 tried: 0,
+                to_album: 1,
                 others: 0,
                 bytes: 4000,
                 bytes_done: 2000,
@@ -488,7 +568,7 @@ mod tests {
             }
         );
 
-        database.queue_import(id, SERVER).unwrap();
+        database.queue_import(id, &to(SERVER)).unwrap();
         let uploads = database.uploads_of(id).unwrap();
         assert_eq!((uploads.done, uploads.waiting), (2, 2));
         assert_eq!(uploads.server.as_deref(), Some(SERVER));
@@ -506,6 +586,48 @@ mod tests {
         assert_eq!((listed[0].files, listed[0].waiting), (5, 2));
         let waiting = database.waiting_by_import().unwrap();
         assert_eq!(waiting, HashMap::from([(id, 2)]));
+    }
+
+    /// The files on the server are for the album their import was planned
+    /// with, until they are in it; not those of its trash.
+    #[test]
+    fn the_files_on_the_server_are_for_the_album_of_their_import() {
+        let dir = TestDir::new();
+        let mut database = database(&dir);
+        let plan = |_| vec![file(0, "a.JPG"), file(0, "b.JPG"), file(0, "c.JPG")];
+        let id = database
+            .plan_import(&to_server(Some(SERVER)), 0, plan)
+            .unwrap();
+        let files: Vec<i64> = database.files(id).unwrap().iter().map(|f| f.id).collect();
+        for (i, file) in files.iter().enumerate() {
+            let target = format!("2026/{file}.JPG");
+            let copy = verified(&target, "aa", false, None);
+            database.mark_verified(*file, &copy).unwrap();
+            let there = Uploaded {
+                asset: "asset-1",
+                already: false,
+                trashed: i == 1,
+            };
+            if i < 2 {
+                database.upload_done(*file, &there).unwrap();
+            }
+        }
+        let expected = ForAlbum {
+            file: files[0],
+            asset: "asset-1".to_owned(),
+            album: "{date}".to_owned(),
+            taken: Some("2026-10-25 09:05:12".to_owned()),
+            mtime_ns: 1_790_000_000_000_000_001,
+            session: None,
+        };
+        assert_eq!(database.files_for_albums(SERVER).unwrap(), [expected]);
+        assert_eq!(database.left_for(SERVER).unwrap(), 2);
+        let other = database.files_for_albums("https://other.example.org");
+        assert_eq!(other.unwrap(), []);
+        database.mark_in_album(&files[..1]).unwrap();
+        assert_eq!(database.files_for_albums(SERVER).unwrap(), []);
+        assert_eq!(database.uploads_of(id).unwrap().to_album, 0);
+        assert_eq!(database.left_for(SERVER).unwrap(), 1);
     }
 
     #[test]

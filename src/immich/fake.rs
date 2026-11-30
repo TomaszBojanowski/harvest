@@ -60,9 +60,20 @@ impl Asset {
     }
 }
 
+/// An album of the account, or shared with it by another.
+#[derive(Clone, Debug)]
+pub struct Album {
+    pub id: String,
+    pub name: String,
+    pub created: String,
+    pub owned: bool,
+    pub assets: Vec<String>,
+}
+
 /// A request as it came.
 #[derive(Clone, Debug)]
 pub struct Request {
+    pub method: String,
     pub path: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
@@ -90,6 +101,7 @@ struct State {
     faults: VecDeque<(Option<String>, Fault)>,
     requests: Vec<Request>,
     assets: Vec<Asset>,
+    albums: Vec<Album>,
     /// The name of a file the server always fails on, and how often it did.
     stumbling: Option<String>,
     stumbled: usize,
@@ -113,6 +125,7 @@ impl FakeImmich {
             faults: VecDeque::new(),
             requests: Vec::new(),
             assets: Vec::new(),
+            albums: Vec::new(),
             stumbling: None,
             stumbled: 0,
         }));
@@ -185,6 +198,28 @@ impl FakeImmich {
         self.state().assets.clone()
     }
 
+    pub fn albums(&self) -> Vec<Album> {
+        self.state().albums.clone()
+    }
+
+    /// The server has an album made on this day.
+    pub fn has_album(&self, name: &str, created: &str, owned: bool) {
+        let mut state = self.state();
+        let id = format!("album-{}", state.albums.len() + 1);
+        state.albums.push(Album {
+            id,
+            name: name.to_owned(),
+            created: created.to_owned(),
+            owned,
+            assets: Vec::new(),
+        });
+    }
+
+    /// The file is not on the server any more.
+    pub fn loses(&self, asset: &str) {
+        self.state().assets.retain(|a| a.id != asset);
+    }
+
     /// The server has a file with this sum, maybe in its trash.
     pub fn has(&self, sha1: &str, trashed: bool) {
         let mut state = self.state();
@@ -219,7 +254,8 @@ fn serve(state: &Mutex<State>, mut stream: TcpStream) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut line = String::new();
     reader.read_line(&mut line)?;
-    let Some(path) = line.split(' ').nth(1).map(str::to_owned) else {
+    let mut words = line.split(' ').map(str::to_owned);
+    let (Some(method), Some(path)) = (words.next(), words.next()) else {
         return Ok(());
     };
     let mut headers = Vec::new();
@@ -232,6 +268,7 @@ fn serve(state: &Mutex<State>, mut stream: TcpStream) -> std::io::Result<()> {
         headers.push((name.to_owned(), value.to_owned()));
     }
     let mut request = Request {
+        method,
         path,
         headers,
         body: Vec::new(),
@@ -345,8 +382,105 @@ fn answer(state: &mut State, request: &Request) -> (u16, String) {
         path if path.starts_with("/api/assets") && !may("asset.upload") => refused("asset.upload"),
         "/api/assets/bulk-upload-check" => (200, checked(state, &request.body)),
         "/api/assets" => take(state, request),
+        path if path.starts_with("/api/albums") => {
+            let permission = match request.method.as_str() {
+                "GET" => "album.read",
+                "POST" => "album.create",
+                _ => "albumAsset.create",
+            };
+            if !may(permission) {
+                return refused(permission);
+            }
+            match path
+                .strip_prefix("/api/albums/")
+                .and_then(|p| p.strip_suffix("/assets"))
+            {
+                Some(id) => add(state, id, &request.body),
+                None if request.method == "POST" => make_album(state, &request.body),
+                None => (200, albums(state, path)),
+            }
+        }
         _ => (404, r#"{"message":"Not Found"}"#.to_owned()),
     }
+}
+
+/// The albums that a question asks for, by their owner and their name.
+fn albums(state: &State, path: &str) -> String {
+    let query = path.split_once('?').map_or("", |(_, query)| query);
+    let asked = |name: &str| {
+        query
+            .split('&')
+            .find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
+            .map(|value| {
+                gtk::glib::Uri::unescape_string(value, None)
+                    .unwrap()
+                    .to_string()
+            })
+    };
+    let owned = asked("isOwned").map(|value| value == "true");
+    let name = asked("name");
+    let found: Vec<serde_json::Value> = state
+        .albums
+        .iter()
+        .filter(|a| owned.is_none_or(|owned| a.owned == owned))
+        // As a server that does not tell the case of letters apart.
+        .filter(|a| {
+            name.as_ref()
+                .is_none_or(|n| n.to_lowercase() == a.name.to_lowercase())
+        })
+        .map(album_json)
+        .collect();
+    serde_json::Value::Array(found).to_string()
+}
+
+fn album_json(album: &Album) -> serde_json::Value {
+    serde_json::json!({
+        "id": album.id, "albumName": album.name, "createdAt": album.created, "assetCount": 0
+    })
+}
+
+fn make_album(state: &mut State, body: &[u8]) -> (u16, String) {
+    let asked: serde_json::Value = serde_json::from_slice(body).unwrap();
+    let album = Album {
+        id: format!("album-{}", state.albums.len() + 1),
+        name: asked["albumName"].as_str().unwrap().to_owned(),
+        created: "2026-11-30T12:00:00.000Z".to_owned(),
+        owned: true,
+        assets: Vec::new(),
+    };
+    let told = album_json(&album).to_string();
+    state.albums.push(album);
+    (201, told)
+}
+
+/// Adds files to an album, and says what became of each.
+fn add(state: &mut State, id: &str, body: &[u8]) -> (u16, String) {
+    let asked: serde_json::Value = serde_json::from_slice(body).unwrap();
+    let there: Vec<String> = state.assets.iter().map(|a| a.id.clone()).collect();
+    let Some(album) = state.albums.iter_mut().find(|a| a.id == id && a.owned) else {
+        return (400, r#"{"message":"Not found or no access"}"#.to_owned());
+    };
+    let added: Vec<serde_json::Value> = asked["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|asset| {
+            let asset = asset.as_str().unwrap();
+            let error = if album.assets.iter().any(|a| a == asset) {
+                Some("duplicate")
+            } else if there.iter().any(|a| a == asset) {
+                album.assets.push(asset.to_owned());
+                None
+            } else {
+                Some("no_permission")
+            };
+            match error {
+                Some(error) => serde_json::json!({ "id": asset, "success": false, "error": error }),
+                None => serde_json::json!({ "id": asset, "success": true }),
+            }
+        })
+        .collect();
+    (200, serde_json::Value::Array(added).to_string())
 }
 
 /// What the server says of the files it is asked about, as it has them.
@@ -398,6 +532,12 @@ fn take(state: &mut State, request: &Request) -> (u16, String) {
         let name = name.split('"').next().unwrap().to_owned();
         if name == "assetData" {
             file = Some(value);
+        } else if name == "sidecarData" && fields.iter().any(|(n, _)| n == "filename") {
+            // It takes the name of the photo for that of the sidecar.
+            return (
+                400,
+                r#"{"message":"Unsupported file type a.JPG"}"#.to_owned(),
+            );
         } else {
             fields.push((name, String::from_utf8(value).unwrap()));
         }

@@ -7,6 +7,7 @@ use super::*;
 use crate::immich::{Address, ApiKey, keyring};
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::preferences::Preferences;
+use crate::ui::upload_group::{Wait, wait_text};
 
 impl Tour {
     /// The address, the key and the connection: what is wrong with each is
@@ -21,6 +22,7 @@ impl Tour {
             Target::ApiKey,
             Target::CheckConnection,
             Target::AutoUpload,
+            Target::AlbumName,
         ];
         self.page_of(dialog, "immich", &page).await;
         let inner = dialog.imp();
@@ -69,6 +71,8 @@ impl Tour {
             "with a server the files can be uploaded",
         );
 
+        self.album(dialog).await;
+
         // The key of another server stays away from a new one.
         inner.server_row.set_text("http://127.0.0.1:1");
         self.connection(dialog, "failed", "a server without a key")
@@ -104,6 +108,46 @@ impl Tour {
         );
         self.press(&inner.disconnect_row);
         pause(SETTLE).await;
+    }
+
+    /// The name of the album: one that cannot work is told and not saved,
+    /// and with one the key needs its permissions.
+    async fn album(&self, dialog: &Preferences) {
+        let inner = dialog.imp();
+        let settings = self.window.settings();
+        let normal = inner.upload_group.description();
+        inner.album_row.set_text("{date} {session}");
+        let saved = settings.string("immich-album") == "{date} {session}";
+        inner.album_row.set_text("{counter}");
+        let told = inner.upload_group.description() != normal;
+        self.check(
+            saved
+                && told
+                && inner.album_row.has_css_class("error")
+                && settings.string("immich-album") != "{counter}",
+            &format!(
+                "an album that cannot work is told: {:?}",
+                inner.upload_group.description()
+            ),
+        );
+        inner.album_row.set_text("{date} {session}");
+        inner.key_row.set_text("plain-key");
+        self.connection(
+            dialog,
+            "failed",
+            "a key without the permissions of an album",
+        )
+        .await;
+        inner.key_row.set_text("good-key");
+        self.connection(dialog, "connected", "a key that may fill an album")
+            .await;
+        inner.album_row.set_text("");
+        self.check(
+            settings.string("immich-album").is_empty()
+                && inner.upload_group.description() == normal
+                && !inner.album_row.has_css_class("error"),
+            "without a name there is no album",
+        );
     }
 
     /// A click on a row that is a button.
@@ -227,6 +271,7 @@ impl Tour {
         self.leave_summary().await;
         self.upload_that_waits(&server).await;
         self.uploads_in_log(&server).await;
+        self.upload_paused(&server).await;
         settings.reset("immich-auto");
         settings.reset("immich-server");
         let forgotten = match Address::parse(&server) {
@@ -419,6 +464,7 @@ impl Tour {
                 self.uploads()
             ),
         );
+        self.album_in_log(server).await;
         self.back_to_the_list().await;
         let waits = find_all::<gtk::Label>(list)
             .iter()
@@ -426,6 +472,80 @@ impl Tour {
         self.check(!waits, "under the row nothing waits any more");
         self.window.show_view("import");
         pause(SETTLE).await;
+    }
+
+    /// While the system saves power and on a metered network the uploads
+    /// wait, one under way breaks off, and the reason is told (D52).
+    async fn upload_paused(&self, server: &str) {
+        let uploading = &self.imp().uploading;
+        let summary = self.imp().summary_page.get();
+        // A server that has none of the files.
+        let empty = format!("{server}/paused-{}", std::process::id());
+        self.set_server(&empty, "good-key").await;
+        for wait in [Wait::Power, Wait::Metered] {
+            uploading.pretended.set(Some(wait));
+            self.activate("win.select-all");
+            self.start_import("date").await;
+            until(15_000, || self.page() == "summary").await;
+            let told = until(3_000, || upload_texts(&summary).1 == wait_text(wait)).await;
+            pause(SETTLE).await;
+            self.survey("the summary of a paused upload", &self.import_targets());
+            self.check(
+                told && self.uploads() == ["waiting"; 5] && upload_targets(&summary).is_empty(),
+                &format!("the upload waits: {:?}", upload_texts(&summary)),
+            );
+            uploading.pretended.set(None);
+            self.window.upload_again();
+            let done = until(10_000, || self.uploads() == ["done"; 5]).await;
+            self.check(done, &format!("then it goes on: {:?}", self.uploads()));
+            self.leave_summary().await;
+        }
+    }
+
+    /// An import whose files cannot be added to their album, for the key
+    /// has no permission, and then are.
+    async fn album_in_log(&self, server: &str) {
+        let details = self.imp().journal_summary.get();
+        let group = details.imp().upload_group.imp();
+        self.window.show_view("import");
+        let settings = self.window.settings();
+        let set = settings.set_string("immich-album", "{date} {session}");
+        self.check(set.is_ok(), "an album is set");
+        self.set_server(server, "plain-key").await;
+        self.activate("win.select-all");
+        self.start_import("date").await;
+        until(15_000, || self.page() == "summary").await;
+        let summary = self.imp().summary_page.get();
+        let refused = until(10_000, || upload_targets(&summary) == [Target::AlbumAgain]).await;
+        pause(SETTLE).await;
+        self.survey("the summary without its album", &self.import_targets());
+        let left = || {
+            self.window
+                .with_database(|db| db.uploads_of(db.latest_import().ok().flatten()?).ok())
+                .flatten()
+                .map(|uploads| (uploads.done, uploads.to_album))
+        };
+        self.check(
+            refused && left() == Some((5, 5)),
+            &format!(
+                "a key that cannot fill an album uploads all the same: {:?}",
+                summary.imp().upload_group.imp().album_row.subtitle()
+            ),
+        );
+        self.leave_summary().await;
+        self.set_server(server, "good-key").await;
+        self.open_latest().await;
+        self.survey("the details without their album", &self.current_targets());
+        group.album_button.activate();
+        let added = until(10_000, || {
+            left() == Some((5, 0)) && !group.album_row.is_visible()
+        })
+        .await;
+        self.check(
+            added,
+            &format!("with the permission they are added: {:?}", left()),
+        );
+        settings.reset("immich-album");
     }
 
     /// Marks a file of the latest import as uploaded: its row in the Log

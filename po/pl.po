@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 23:25+0100\n"
+"POT-Creation-Date: 2026-11-30 23:44+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -171,33 +171,45 @@ msgstr ""
 "brak serwera. Klucz jest w pęku kluczy."
 
 #: data/me.bojanowski.Harvest.gschema.xml:81
+msgid "Immich album"
+msgstr "Album w Immichu"
+
+#: data/me.bojanowski.Harvest.gschema.xml:82
+msgid ""
+"The name of the album the uploaded files are added to, with the tokens "
+"{session}, {date} and {YYYY}. Empty means none."
+msgstr ""
+"Nazwa albumu, do którego trafiają wysłane pliki, z tokenami {session}, "
+"{date} i {YYYY}. Pusta oznacza brak albumu."
+
+#: data/me.bojanowski.Harvest.gschema.xml:86
 msgid "Upload to Immich after an import"
 msgstr "Wysyłka do Immicha po imporcie"
 
-#: data/me.bojanowski.Harvest.gschema.xml:82
+#: data/me.bojanowski.Harvest.gschema.xml:87
 msgid ""
 "Whether the files of an import are uploaded to the Immich server once they "
 "are verified."
 msgstr "Czy pliki importu są wysyłane na serwer Immich po sprawdzeniu kopii."
 
-#: data/me.bojanowski.Harvest.gschema.xml:86
+#: data/me.bojanowski.Harvest.gschema.xml:91
 msgid "Folders to import from"
 msgstr "Katalogi do importowania"
 
-#: data/me.bojanowski.Harvest.gschema.xml:87
+#: data/me.bojanowski.Harvest.gschema.xml:92
 msgid "Folders chosen to import from, listed in the sidebar under the cards."
 msgstr ""
 "Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:91
+#: data/me.bojanowski.Harvest.gschema.xml:96
 msgid "Window width"
 msgstr "Szerokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:95
+#: data/me.bojanowski.Harvest.gschema.xml:100
 msgid "Window height"
 msgstr "Wysokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:99
+#: data/me.bojanowski.Harvest.gschema.xml:104
 msgid "Window maximized"
 msgstr "Zmaksymalizowane okno"
 
@@ -355,7 +367,7 @@ msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
 #: src/ui/import-panel.ui:237 src/ui/import-progress.ui:106
-#: src/ui/import_progress.rs:252 src/ui/preferences.rs:285
+#: src/ui/import_progress.rs:252 src/ui/preferences.rs:287
 msgid "_Cancel"
 msgstr "_Anuluj"
 
@@ -490,7 +502,7 @@ msgstr "Szybkość: mierzona"
 msgid "Speed: {speed}"
 msgstr "Szybkość: {speed}"
 
-#: src/ui/import_progress.rs:498 src/ui/window/journal.rs:514
+#: src/ui/import_progress.rs:498 src/ui/window/journal.rs:529
 #, rust-format
 msgid "{n} file was not copied"
 msgid_plural "{n} files were not copied"
@@ -640,7 +652,7 @@ msgstr[1] "_Spróbuj ponownie {n} pliki"
 msgstr[2] "_Spróbuj ponownie {n} plików"
 
 #: src/ui/import_summary.rs:583 src/ui/window/bar.rs:113
-#: src/ui/window/journal.rs:477
+#: src/ui/window/journal.rs:492
 #, rust-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -777,119 +789,134 @@ msgstr "Wzorzec musi kończyć się nazwą pliku"
 msgid "The file name must have {ext}"
 msgstr "Nazwa pliku musi zawierać {ext}"
 
+#: src/ui/path_preview.rs:152
+#, rust-format
+msgid "The name of an album may have {session}, {date} and {YYYY}"
+msgstr "Nazwa albumu może zawierać {session}, {date} i {YYYY}"
+
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:157
+#: src/ui/path_preview.rs:162
 msgid "year"
 msgstr "rok"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:159
+#: src/ui/path_preview.rs:164
 msgid "year, two digits"
 msgstr "rok, dwie cyfry"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:161
+#: src/ui/path_preview.rs:166
 msgid "month"
 msgstr "miesiąc"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:163
+#: src/ui/path_preview.rs:168
 msgid "day"
 msgstr "dzień"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:165
+#: src/ui/path_preview.rs:170
 msgid "hour"
 msgstr "godzina"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:167
+#: src/ui/path_preview.rs:172
 msgid "minute"
 msgstr "minuta"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:169
+#: src/ui/path_preview.rs:174
 msgid "second"
 msgstr "sekunda"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:171
+#: src/ui/path_preview.rs:176
 msgid "date, as 2026-10-25"
 msgstr "data, np. 2026-10-25"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:173
+#: src/ui/path_preview.rs:178
 msgid "name of the session"
 msgstr "nazwa sesji"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:175
+#: src/ui/path_preview.rs:180
 msgid "camera model"
 msgstr "model aparatu"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:177
+#: src/ui/path_preview.rs:182
 msgid "original name, without the extension"
 msgstr "oryginalna nazwa bez rozszerzenia"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:179
+#: src/ui/path_preview.rs:184
 msgid "original extension"
 msgstr "oryginalne rozszerzenie"
 
-#: src/ui/path_preview.rs:183
+#: src/ui/path_preview.rs:188
 msgid "counter that continues between imports"
 msgstr "licznik ciągły między importami"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:186
+#: src/ui/path_preview.rs:191
 msgid "Photos or Videos"
 msgstr "Zdjęcia albo Filmy"
 
-#: src/ui/preferences/immich.rs:140 src/ui/upload_group.rs:364
+#: src/ui/preferences/immich.rs:171 src/ui/upload_group.rs:374
 msgid "Cannot read the key from the keyring"
 msgstr "Nie można odczytać klucza z pęku kluczy"
 
-#: src/ui/preferences/immich.rs:173
+#: src/ui/preferences/immich.rs:204
 msgid "Cannot save the key in the keyring"
 msgstr "Nie można zapisać klucza w pęku kluczy"
 
-#: src/ui/preferences/immich.rs:252
+#: src/ui/preferences/immich.rs:284
 msgid "Enter the API key"
 msgstr "Podaj klucz API"
 
-#: src/ui/preferences/immich.rs:256
+#: src/ui/preferences/immich.rs:291
+#, rust-format
+msgid ""
+"The name of the album may have {session}, {date} and {YYYY}. For an album "
+"the API key needs the permissions album.read, album.create and "
+"albumAsset.create."
+msgstr ""
+"Nazwa albumu może zawierać {session}, {date} i {YYYY}. Do albumu klucz API "
+"potrzebuje uprawnień album.read, album.create i albumAsset.create."
+
+#: src/ui/preferences/immich.rs:297
 msgid "Cannot remove the key from the keyring"
 msgstr "Nie można usunąć klucza z pęku kluczy"
 
-#: src/ui/preferences/immich.rs:262
+#: src/ui/preferences/immich.rs:303
 msgid "Checking the connection…"
 msgstr "Sprawdzanie połączenia…"
 
-#: src/ui/preferences/immich.rs:276
+#: src/ui/preferences/immich.rs:317
 msgid "The connection was not checked"
 msgstr "Nie udało się sprawdzić połączenia"
 
 #. Translators: {name} is the name of the account on the server.
-#: src/ui/preferences/immich.rs:284
+#: src/ui/preferences/immich.rs:325
 #, rust-format
 msgid "account {name}"
 msgstr "konto {name}"
 
 #. Translators: the app can upload to the Immich server.
-#: src/ui/preferences/immich.rs:290
+#: src/ui/preferences/immich.rs:331
 msgid "Connected"
 msgstr "Połączono"
 
-#: src/ui/preferences/immich.rs:298
+#: src/ui/preferences/immich.rs:339
 msgid "Enter the address of the server"
 msgstr "Podaj adres serwera"
 
-#: src/ui/preferences/immich.rs:299
+#: src/ui/preferences/immich.rs:340
 msgid "This is not an address of a server"
 msgstr "To nie jest adres serwera"
 
-#: src/ui/preferences/immich.rs:301
+#: src/ui/preferences/immich.rs:342
 msgid ""
 "Use https://, or the IP address of the server on your network: otherwise the "
 "key could be seen by others"
@@ -897,24 +924,24 @@ msgstr ""
 "Użyj adresu https:// albo adresu IP serwera w sieci lokalnej, inaczej klucz "
 "byłby widoczny w sieci"
 
-#: src/ui/preferences.rs:239
+#: src/ui/preferences.rs:241
 msgid "Remove"
 msgstr "Usuń"
 
-#: src/ui/preferences.rs:277
+#: src/ui/preferences.rs:279
 msgid "Name"
 msgstr "Nazwa"
 
-#: src/ui/preferences.rs:283
+#: src/ui/preferences.rs:285
 msgid "Save Pattern"
 msgstr "Zapis wzorca"
 
-#: src/ui/preferences.rs:286
+#: src/ui/preferences.rs:288
 msgid "_Save"
 msgstr "_Zapisz"
 
 #. Translators: under the next number of the counter; {n} is it.
-#: src/ui/preferences.rs:349
+#: src/ui/preferences.rs:351
 #, rust-format
 msgid "Numbers from {n} on may have been used"
 msgstr "Numery od {n} mogły być już użyte"
@@ -922,7 +949,7 @@ msgstr "Numery od {n} mogły być już użyte"
 #. / The name of a session in the example of a path.
 #. Translators: in the example of a path, where the name of a session
 #. goes.
-#: src/ui/preferences.rs:380
+#: src/ui/preferences.rs:382
 msgid "Session name"
 msgstr "Nazwa sesji"
 
@@ -1054,7 +1081,11 @@ msgstr "Wysyłaj automatycznie po imporcie"
 msgid "Once the copies are verified, from the disk, not from the card"
 msgstr "Po sprawdzeniu kopii, z dysku, nie z karty"
 
-#: src/ui/preferences.ui:308
+#: src/ui/preferences.ui:304
+msgid "Album"
+msgstr "Album"
+
+#: src/ui/preferences.ui:313
 msgid "_Disconnect"
 msgstr "_Rozłącz"
 
@@ -1154,7 +1185,7 @@ msgstr "Przejście o ekran w górę lub w dół"
 msgid "Time from the file date — no date in the metadata"
 msgstr "Czas z daty pliku – brak daty w metadanych"
 
-#: src/ui/upload-group.ui:66 src/ui/upload_group.rs:217
+#: src/ui/upload-group.ui:66 src/ui/upload_group.rs:234
 msgid "_Upload Now"
 msgstr "_Wyślij teraz"
 
@@ -1166,57 +1197,65 @@ msgstr "Otwórz _Preferencje"
 msgid "They were neither uploaded nor restored"
 msgstr "Nie zostały wysłane ani przywrócone"
 
-#: src/ui/upload-group.ui:110
-msgid "Not Uploaded"
-msgstr "Nie wysłano"
-
-#: src/ui/upload_group.rs:215
+#: src/ui/upload-group.ui:104 src/ui/upload_group.rs:232
 msgid "_Try Again"
 msgstr "_Spróbuj ponownie"
 
-#: src/ui/upload_group.rs:290
+#: src/ui/upload-group.ui:123
+msgid "Not Uploaded"
+msgstr "Nie wysłano"
+
+#: src/ui/upload_group.rs:307
 #, rust-format
 msgid "Uploading {done} of {n}"
 msgstr "Wysyłanie {done} z {n}"
 
-#: src/ui/upload_group.rs:313
+#: src/ui/upload_group.rs:330
 msgid "No Immich server is set"
 msgstr "Nie ustawiono serwera Immich"
 
 #. Translators: the files of an import wait for a server that is not
 #. the one of the preferences any more.
-#: src/ui/upload_group.rs:319
+#: src/ui/upload_group.rs:336
 #, rust-format
 msgid "They wait for {server}"
 msgstr "Czekają na serwer {server}"
 
-#: src/ui/upload_group.rs:353
+#: src/ui/upload_group.rs:370
 msgid "The Immich server does not answer. The upload goes on when it does."
 msgstr "Serwer Immich nie odpowiada. Wysyłka ruszy, gdy będzie dostępny."
 
-#: src/ui/upload_group.rs:363
+#: src/ui/upload_group.rs:373
 msgid "There is no API key for the Immich server"
 msgstr "Brak klucza API do serwera Immich"
 
 #. Translators: over the Log while files are uploaded.
-#: src/ui/upload_group.rs:385
+#: src/ui/upload_group.rs:395
 #, rust-format
 msgid "Uploading to Immich: {done} of {n}"
 msgstr "Wysyłanie do Immicha: {done} z {n}"
 
-#: src/ui/upload_group.rs:394
+#: src/ui/upload_group.rs:411
+#, rust-format
+msgid "{n} file is not in its album"
+msgid_plural "{n} files are not in their album"
+msgstr[0] "{n} plik nie trafił do albumu"
+msgstr[1] "{n} pliki nie trafiły do albumu"
+msgstr[2] "{n} plików nie trafiło do albumu"
+
+#: src/ui/upload_group.rs:433
 msgid "The upload waits for the end of the import"
 msgstr "Wysyłka czeka na koniec importu"
 
-#: src/ui/upload_group.rs:395
+#: src/ui/upload_group.rs:434
 msgid "The upload waits while the system saves power"
 msgstr "Wysyłka czeka, bo system oszczędza energię"
 
-#: src/ui/upload_group.rs:396
+#: src/ui/upload_group.rs:435
 msgid "The upload waits for a network that is not metered"
 msgstr "Wysyłka czeka, bo połączenie jest taryfowe"
 
-#: src/ui/upload_group.rs:407
+#: src/ui/upload_group.rs:446
 #, rust-format
 msgid "{n} file waits for the upload"
 msgid_plural "{n} files wait for the upload"
@@ -1224,7 +1263,7 @@ msgstr[0] "{n} plik czeka na wysyłkę"
 msgstr[1] "{n} pliki czekają na wysyłkę"
 msgstr[2] "{n} plików czeka na wysyłkę"
 
-#: src/ui/upload_group.rs:417
+#: src/ui/upload_group.rs:456
 #, rust-format
 msgid "The server failed on {n} file"
 msgid_plural "The server failed on {n} files"
@@ -1232,7 +1271,7 @@ msgstr[0] "Błąd serwera przy {n} pliku"
 msgstr[1] "Błąd serwera przy {n} plikach"
 msgstr[2] "Błąd serwera przy {n} plikach"
 
-#: src/ui/upload_group.rs:425
+#: src/ui/upload_group.rs:464
 #, rust-format
 msgid "{n} file uploaded"
 msgid_plural "{n} files uploaded"
@@ -1240,7 +1279,7 @@ msgstr[0] "Wysłano {n} plik"
 msgstr[1] "Wysłano {n} pliki"
 msgstr[2] "Wysłano {n} plików"
 
-#: src/ui/upload_group.rs:434
+#: src/ui/upload_group.rs:473
 #, rust-format
 msgid "{n} was on the server already"
 msgid_plural "{n} were on the server already"
@@ -1248,7 +1287,7 @@ msgstr[0] "{n} serwer już miał"
 msgstr[1] "{n} serwer już miał"
 msgstr[2] "{n} serwer już miał"
 
-#: src/ui/upload_group.rs:444
+#: src/ui/upload_group.rs:483
 #, rust-format
 msgid "{n} file is in the trash of Immich"
 msgid_plural "{n} files are in the trash of Immich"
@@ -1256,7 +1295,7 @@ msgstr[0] "{n} plik jest w koszu Immicha"
 msgstr[1] "{n} pliki są w koszu Immicha"
 msgstr[2] "{n} plików jest w koszu Immicha"
 
-#: src/ui/upload_group.rs:453
+#: src/ui/upload_group.rs:492
 #, rust-format
 msgid "Upload {n} File to Immich"
 msgid_plural "Upload {n} Files to Immich"
@@ -1264,27 +1303,31 @@ msgstr[0] "Wyślij {n} plik do Immicha"
 msgstr[1] "Wyślij {n} pliki do Immicha"
 msgstr[2] "Wyślij {n} plików do Immicha"
 
-#: src/ui/upload_group.rs:463
+#: src/ui/upload_group.rs:502
 msgid "The copy is not in its place"
 msgstr "Kopii nie ma na miejscu"
 
-#: src/ui/upload_group.rs:464
+#: src/ui/upload_group.rs:503
 msgid "The copy changed since the import"
 msgstr "Kopia zmieniła się od importu"
 
-#: src/ui/upload_group.rs:465
+#: src/ui/upload_group.rs:504
 msgid "The copy could not be read"
 msgstr "Nie udało się odczytać kopii"
 
-#: src/ui/upload_group.rs:466
+#: src/ui/upload_group.rs:505
+msgid "The XMP file of the photo could not be read"
+msgstr "Nie udało się odczytać pliku XMP zdjęcia"
+
+#: src/ui/upload_group.rs:506
 msgid "Immich does not support this format"
 msgstr "Immich nie obsługuje tego formatu"
 
-#: src/ui/upload_group.rs:467
+#: src/ui/upload_group.rs:507
 msgid "The file is too large for the server"
 msgstr "Plik jest za duży dla serwera"
 
-#: src/ui/upload_group.rs:468
+#: src/ui/upload_group.rs:508
 msgid "Immich refused the file"
 msgstr "Immich odrzucił plik"
 
@@ -1622,7 +1665,7 @@ msgid "Cannot use the destination: {reason}"
 msgstr "Nie można użyć miejsca docelowego: {reason}"
 
 #. Translators: the folder the copies of an import went to.
-#: src/ui/window/journal.rs:331
+#: src/ui/window/journal.rs:346
 #, rust-format
 msgid "Folder {path} is not there"
 msgstr "Nie ma katalogu {path}"
@@ -1631,23 +1674,23 @@ msgstr "Nie ma katalogu {path}"
 #. Translators: the month of the imports under it in the Log, in the
 #. codes of g_date_time_format(): %OB is the name of the month on its
 #. own, in Polish the nominative “listopad”.
-#: src/ui/window/journal.rs:423
+#: src/ui/window/journal.rs:438
 msgid "%OB %Y"
 msgstr "%OB %Y"
 
 #. Translators: a folder imported from, in the Log.
-#: src/ui/window/journal.rs:441
+#: src/ui/window/journal.rs:456
 #, rust-format
 msgid "Folder “{name}”"
 msgstr "Katalog „{name}”"
 
 #. Translators: the day of an import in the Log, in the codes of
 #. g_date_time_format(): in Polish “%-d %B”.
-#: src/ui/window/journal.rs:453
+#: src/ui/window/journal.rs:468
 msgid "%B %-d"
 msgstr "%-d %B"
 
-#: src/ui/window/journal.rs:463
+#: src/ui/window/journal.rs:478
 #, rust-format
 msgid "stopped: {done} of {n} file"
 msgid_plural "stopped: {done} of {n} files"
@@ -1655,7 +1698,7 @@ msgstr[0] "przerwany: {done} z {n} pliku"
 msgstr[1] "przerwany: {done} z {n} plików"
 msgstr[2] "przerwany: {done} z {n} plików"
 
-#: src/ui/window/journal.rs:468
+#: src/ui/window/journal.rs:483
 #, rust-format
 msgid "importing: {done} of {n} file"
 msgid_plural "importing: {done} of {n} files"
@@ -1663,7 +1706,7 @@ msgstr[0] "importowanie: {done} z {n} pliku"
 msgstr[1] "importowanie: {done} z {n} plików"
 msgstr[2] "importowanie: {done} z {n} plików"
 
-#: src/ui/window/journal.rs:473
+#: src/ui/window/journal.rs:488
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
@@ -1672,32 +1715,32 @@ msgstr[1] "{done} z {n} plików"
 msgstr[2] "{done} z {n} plików"
 
 #. Translators: on a stopped import; {source} is the name of its card.
-#: src/ui/window/journal.rs:502
+#: src/ui/window/journal.rs:517
 #, rust-format
 msgid "Insert card {source} to finish the import."
 msgstr "Włóż kartę {source}, żeby dokończyć import."
 
 #. Translators: on an import with files that could not be copied.
-#: src/ui/window/journal.rs:504
+#: src/ui/window/journal.rs:519
 #, rust-format
 msgid "Insert card {source} to try again."
 msgstr "Włóż kartę {source}, żeby spróbować ponownie."
 
-#: src/ui/window/journal.rs:505
+#: src/ui/window/journal.rs:520
 #, rust-format
 msgid "Folder “{source}” is not available."
 msgstr "Katalog „{source}” jest niedostępny."
 
 #. Translators: the day of an import in the title of its details,
 #. in the codes of g_date_time_format(): in Polish “%-d %B %Y”.
-#: src/ui/window/journal.rs:528
+#: src/ui/window/journal.rs:543
 msgid "%B %-d, %Y"
 msgstr "%-d %B %Y"
 
 #. / “Looking through the photos on disk: 12 400 of about 41 000”.
 #. Translators: over the Log while the photos and videos on the disk are
 #. looked through, to know those imported before by other programs.
-#: src/ui/window/journal.rs:559
+#: src/ui/window/journal.rs:574
 #, rust-format
 msgid "Looking through the photos on disk: {done} of about {total}"
 msgstr "Przeglądanie zdjęć na dysku: {done} z ok. {total}"
@@ -1798,7 +1841,7 @@ msgstr "{size} · {free} wolne"
 msgid "{free} free"
 msgstr "{free} wolne"
 
-#: src/ui/window/uploading.rs:177
+#: src/ui/window/uploading.rs:191
 msgid "The upload to Immich stopped"
 msgstr "Wysyłka do Immicha zatrzymana"
 

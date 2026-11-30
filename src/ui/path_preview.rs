@@ -146,6 +146,11 @@ pub fn error_text(error: &PatternError) -> String {
         PatternError::NoFileName => gettext("The pattern must end with a file name"),
         // Translators: {ext} is a token of the pattern, keep it as it is.
         PatternError::NoExtension => gettext("The file name must have {ext}"),
+        // Translators: {session}, {date} and {YYYY} are tokens of the name
+        // of an album, keep them as they are.
+        PatternError::NotInAlbum => {
+            gettext("The name of an album may have {session}, {date} and {YYYY}")
+        }
     }
 }
 

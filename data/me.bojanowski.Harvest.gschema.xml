@@ -76,6 +76,11 @@
       <summary>Immich server</summary>
       <description>The address of the Immich server to upload to, without “/api”. Empty means none. The key is in the keyring.</description>
     </key>
+    <key name="immich-album" type="s">
+      <default>''</default>
+      <summary>Immich album</summary>
+      <description>The name of the album the uploaded files are added to, with the tokens {session}, {date} and {YYYY}. Empty means none.</description>
+    </key>
     <key name="immich-auto" type="b">
       <default>false</default>
       <summary>Upload to Immich after an import</summary>

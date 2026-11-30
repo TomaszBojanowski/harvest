@@ -9,12 +9,13 @@ use sha1::{Digest, Sha1};
 
 use super::*;
 use crate::copy::hex;
-use crate::db::{FileState, NewFile, NewImport, Verified};
+use crate::db::{FileState, NewFile, NewImport, UploadTo, Verified};
 use crate::immich::fake::{FakeImmich, Fault, KEY};
 use crate::testutil::TestDir;
 
 const UPLOAD: &str = "/api/assets";
 const QUESTION: &str = "/api/assets/bulk-upload-check";
+const ADDED: &str = "/api/albums/album-1/assets";
 
 struct Queue {
     dir: TestDir,
@@ -45,7 +46,10 @@ impl Queue {
             destination: destination.to_string_lossy().into_owned(),
             pattern: "{name}{ext}".to_owned(),
             template: None,
-            upload: Some(server.address().as_str().to_owned()),
+            upload: Some(UploadTo {
+                server: server.address().as_str().to_owned(),
+                album: None,
+            }),
         };
         let planned = |_| {
             files
@@ -55,11 +59,11 @@ impl Queue {
                     source_path: (*name).to_owned(),
                     size: *size as u64,
                     mtime_ns: 0,
-                    taken: None,
+                    taken: Some("2026-10-25 09:05:12.25".to_owned()),
                     camera: None,
                     key: None,
                     target_path: (*name).to_owned(),
-                    session: None,
+                    session: name.starts_with("walk").then(|| "Walk".to_owned()),
                 })
                 .collect()
         };
@@ -88,6 +92,29 @@ impl Queue {
 
     fn database(&self) -> Database {
         Database::open(&self.dir.path().join("harvest.sqlite3")).unwrap()
+    }
+
+    /// The files go to albums with this name.
+    fn to_album(&self, album: &str) {
+        let to = UploadTo {
+            server: self.server.address().as_str().to_owned(),
+            album: Some(album.to_owned()),
+        };
+        self.database().queue_import(self.import, &to).unwrap();
+    }
+
+    /// Each album of the server, with the names of its files.
+    fn albums(&self) -> Vec<(String, Vec<String>)> {
+        let assets = self.server.assets();
+        let name_of = |id: &String| {
+            let asset = assets.iter().find(|a| a.id == *id).unwrap();
+            let name = self.names.iter().find(|n| self.sha1(n) == asset.sha1);
+            name.unwrap().clone()
+        };
+        let albums = self.server.albums().into_iter();
+        albums
+            .map(|a| (a.name, a.assets.iter().map(name_of).collect()))
+            .collect()
     }
 
     fn copy(&self, name: &str) -> PathBuf {
@@ -180,6 +207,8 @@ fn every_file_arrives_byte_for_byte() {
             sent: 3,
             already: 0,
             failed: 0,
+            added: 0,
+            album: None,
             ended: Ended::Done,
             next: None
         }
@@ -222,6 +251,150 @@ fn what_the_server_has_is_not_sent() {
             FileState::Uploaded
         ]
     );
+}
+
+/// The files go to the albums their names give, those the server had too
+/// but for those in its trash; a file without a session to the album of the
+/// rest of the name.
+#[test]
+fn each_file_is_added_to_its_album() {
+    let queue = Queue::new(&[
+        ("a.JPG", 400),
+        ("walk1.JPG", 500),
+        ("walk2.JPG", 600),
+        ("walk3.JPG", 700),
+    ]);
+    queue.to_album("{date} {session}");
+    queue.server.has(&queue.sha1("walk2.JPG"), false);
+    queue.server.has(&queue.sha1("walk3.JPG"), true);
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.already, pass.added), (2, 2, 3));
+    assert_eq!((pass.album, pass.ended), (None, Ended::Done));
+    let files = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect();
+    let mut albums = queue.albums();
+    for (_, names) in &mut albums {
+        names.sort();
+    }
+    let expected: [(String, Vec<String>); 2] = [
+        ("2026-10-25".to_owned(), files(&["a.JPG"])),
+        (
+            "2026-10-25 Walk".to_owned(),
+            files(&["walk1.JPG", "walk2.JPG"]),
+        ),
+    ];
+    assert_eq!(albums, expected);
+    // Once.
+    let requests = queue.server.requests().len();
+    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(queue.server.requests().len(), requests);
+    let server = queue.server.address();
+    assert_eq!(queue.database().left_for(server.as_str()).unwrap(), 0);
+}
+
+/// The album of the account with just this name, the oldest of several.
+#[test]
+fn an_album_that_is_there_is_taken() {
+    let queue = three();
+    queue.to_album("Plener & spacer");
+    let server = &queue.server;
+    server.has_album("Plener & spacer", "2025-01-01T00:00:00.000Z", false);
+    server.has_album("Plener & spacer", "2026-05-01T00:00:00.000Z", true);
+    server.has_album("Plener & spacer", "2026-02-01T00:00:00.000Z", true);
+    server.has_album("plener & spacer", "2024-01-01T00:00:00.000Z", true);
+    assert_eq!(queue.pass().added, 3);
+    let counts: Vec<usize> = server.albums().iter().map(|a| a.assets.len()).collect();
+    assert_eq!(counts, [0, 0, 3, 0]);
+}
+
+/// Without the permission the files go all the same; with it they are only
+/// added, and one taken out of the server meanwhile is left out.
+#[test]
+fn an_album_that_cannot_be_filled_holds_no_upload_back() {
+    let queue = three();
+    queue.to_album("{YYYY}");
+    let server = queue.server.address();
+    let (album, file) = ("album.read", "albumAsset.create");
+    for (permissions, missing) in [
+        (&["asset.upload"][..], album),
+        (&["asset.upload", "album.read"], "album.create"),
+        (&["asset.upload", "album.read", "album.create"], file),
+    ] {
+        queue.server.set_permissions(permissions);
+        let pass = queue.pass();
+        assert_eq!(pass.ended, Ended::Done);
+        let expected = ImmichError::MissingPermission(missing.to_owned());
+        assert_eq!(pass.album, Some(expected));
+        assert_eq!(queue.states(), ["done"; 3]);
+        assert_eq!(queue.database().left_for(server.as_str()).unwrap(), 3);
+        let uploads = queue.database().uploads_of(queue.import).unwrap();
+        assert_eq!(uploads.to_album, 3);
+    }
+    queue.server.set_permissions(&["all"]);
+    let uploads = queue.uploads_asked();
+    let gone = queue.server.assets()[0].id.clone();
+    queue.server.loses(&gone);
+    let pass = queue.pass();
+    assert_eq!((pass.album, pass.ended), (None, Ended::Done));
+    assert_eq!(queue.uploads_asked(), uploads);
+    let counts: Vec<usize> = queue
+        .server
+        .albums()
+        .iter()
+        .map(|a| a.assets.len())
+        .collect();
+    assert_eq!(counts, [2]);
+    assert_eq!(queue.database().left_for(server.as_str()).unwrap(), 0);
+}
+
+/// A pass broken off between the upload and the album goes on with the
+/// album, and adds nothing twice.
+#[test]
+fn an_album_is_filled_by_the_next_pass() {
+    let queue = three();
+    queue.to_album("{YYYY}");
+    queue.server.fail_at("/api/albums", Fault::Status(503, ""));
+    let pass = queue.pass();
+    assert!(matches!(
+        pass.ended,
+        Ended::Later(ImmichError::Busy { status: 503, .. })
+    ));
+    assert_eq!(queue.states(), ["done"; 3]);
+    let uploads = queue.uploads_asked();
+    // Added, with no answer.
+    queue.server.fail_at(ADDED, Fault::TakeThenCut);
+    assert!(matches!(queue.pass().ended, Ended::Later(_)));
+    let pass = queue.pass();
+    assert_eq!((pass.album, pass.ended), (None, Ended::Done));
+    let server = queue.server.address();
+    assert_eq!(queue.database().left_for(server.as_str()).unwrap(), 0);
+    assert_eq!(queue.uploads_asked(), uploads);
+    assert_eq!(queue.albums()[0].1.len(), 3);
+}
+
+/// A photo goes with its sidecar, whatever its case; one that cannot be
+/// read keeps its photo back, and no other.
+#[test]
+fn a_sidecar_goes_with_its_photo() {
+    let queue = three();
+    let packet = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>";
+    queue.dir.write("photos/a.JPG.xmp", packet.as_bytes());
+    queue.dir.write("photos/b.RW2.XMP", packet.as_bytes());
+    let empty = queue.dir.write("photos/c.MP4.xmp", b"");
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.failed), (2, 1));
+    assert_eq!(queue.states(), ["done", "done", "failed sidecar"]);
+    for (asset, name) in queue.server.assets().iter().zip(&queue.names) {
+        assert_eq!(asset.field("sidecarData"), Some(packet));
+        assert_eq!(asset.sha1, queue.sha1(name));
+        assert_eq!(asset.bytes, std::fs::read(queue.copy(name)).unwrap());
+    }
+    std::fs::write(empty, packet).unwrap();
+    let to = UploadTo {
+        server: queue.server.address().as_str().to_owned(),
+        album: None,
+    };
+    queue.database().queue_import(queue.import, &to).unwrap();
+    assert_eq!(queue.pass().sent, 1);
 }
 
 /// Taken by the server, with no answer or with none written down, a file
@@ -565,10 +738,17 @@ fn the_key_is_nowhere_but_in_the_requests() {
         (UPLOAD, Fault::CutAfter(10)),
         (QUESTION, Fault::Cut),
         ("/api/server/version", Fault::Status(200, "nonsense")),
+        ("/api/albums", Fault::Status(400, echo)),
+        ("/api/albums", Fault::Status(401, "")),
+        ("/api/albums", Fault::Status(403, echo)),
+        ("/api/albums", Fault::Status(200, "nonsense")),
+        (ADDED, Fault::Status(400, echo)),
+        (ADDED, Fault::Cut),
     ];
     let mut said = Vec::new();
     for (path, fault) in faults {
         let queue = three();
+        queue.to_album("{YYYY}");
         queue.server.set_key(secret);
         queue.server.fail_at(path, fault);
         let address = queue.server.address();
@@ -577,9 +757,18 @@ fn the_key_is_nowhere_but_in_the_requests() {
         let reporter = Reporter::new(&stop, &|_| {});
         let pass = run(&queue.database(), &client, &address, &reporter, 0).unwrap();
         said.push(format!("{pass:?}"));
-        if let Ended::Later(error) | Ended::Blocked(error) = pass.ended {
-            said.push(error.to_string());
-        }
+        let ended = match pass.ended {
+            Ended::Later(error) | Ended::Blocked(error) => Some(error),
+            _ => None,
+        };
+        // Each of these faults is told.
+        assert!(ended.is_some() || pass.album.is_some() || pass.failed > 0 || pass.next.is_some());
+        said.extend(
+            [ended, pass.album]
+                .into_iter()
+                .flatten()
+                .map(|e| e.to_string()),
+        );
         said.extend(queue.states());
         assert!(
             !holds(queue.dir.path(), secret),

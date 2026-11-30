@@ -108,6 +108,8 @@ pub enum PatternError {
     /// The name of the file has no `{ext}`: a RAW file and its JPEG would
     /// get the same name, and a file an extension that is not its own.
     NoExtension,
+    /// The name of an album has a token for files only.
+    NotInAlbum,
 }
 
 /// What the tokens of a pattern stand for, for one file.
@@ -196,6 +198,50 @@ impl Pattern {
             }
         }
         path
+    }
+}
+
+/// The name of an album with `{session}`, `{date}` and `{YYYY}` in it
+/// (D52).
+#[derive(Clone, Debug)]
+pub struct AlbumName(Vec<Piece>);
+
+impl AlbumName {
+    /// `None` for a blank text: no album.
+    pub fn parse(text: &str) -> Result<Option<Self>, PatternError> {
+        let pieces = pieces(text.trim())?;
+        for piece in &pieces {
+            if let Piece::Token(token) = piece
+                && !matches!(token, Token::Session | Token::Date | Token::Year)
+            {
+                return Err(PatternError::NotInAlbum);
+            }
+        }
+        Ok((!pieces.is_empty()).then_some(Self(pieces)))
+    }
+
+    /// The name for a file taken at `time` in a session. Without the name
+    /// of the session what is around it goes too, and an album whose name
+    /// would be empty is none.
+    pub fn name(&self, time: &LocalTime, session: &str) -> Option<String> {
+        let fields = Fields {
+            time: Some(time),
+            session: session.trim(),
+            camera: "",
+            name: "",
+            ext: "",
+            counter: 0,
+            digits: 0,
+            kind: "",
+        };
+        let name: String = self.0.iter().map(|p| piece_text(p, &fields)).collect();
+        let without = fields.session.is_empty() && self.0.contains(&Piece::Token(Token::Session));
+        let name = if without {
+            name.trim_matches([' ', '-', '–', '—', '_', '·', ',', '/'])
+        } else {
+            name.trim()
+        };
+        (!name.is_empty()).then(|| name.to_owned())
     }
 }
 
@@ -527,6 +573,34 @@ mod tests {
         assert_eq!(reserved.reserve(&one("A/p1.jpg"), free), one("A/p1-3.jpg"));
         // Another folder is free.
         assert_eq!(reserved.reserve(&one("b/P1.JPG"), free), one("b/P1.JPG"));
+    }
+
+    #[test]
+    fn the_name_of_an_album_has_the_day_and_the_session() {
+        let time = LocalTime::from_exif("2026:10:25 09:05:12", None).unwrap();
+        let name = |text: &str, session: &str| {
+            let name = AlbumName::parse(text).unwrap();
+            name.and_then(|n| n.name(&time, session))
+        };
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(name(" Photos ", ""), some("Photos"));
+        assert_eq!(
+            name("{YYYY}/{date} – {session}", "Plener"),
+            some("2026/2026-10-25 – Plener")
+        );
+        // Without a session nothing is left hanging around it.
+        assert_eq!(name("{date} – {session}", " "), some("2026-10-25"));
+        assert_eq!(name("{session}, {YYYY}", ""), some("2026"));
+        assert_eq!(name("{session}", ""), None);
+        assert_eq!(name("-mine-", ""), some("-mine-"));
+        assert_eq!(name("  ", "Plener"), None);
+        let wrong = |text: &str| AlbumName::parse(text).unwrap_err();
+        assert_eq!(wrong("{counter}"), PatternError::NotInAlbum);
+        assert_eq!(
+            wrong("{where}"),
+            PatternError::UnknownToken("where".to_owned())
+        );
+        assert_eq!(wrong("{date"), PatternError::UnclosedBrace);
     }
 
     #[test]

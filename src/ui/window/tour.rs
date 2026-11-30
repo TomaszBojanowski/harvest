@@ -185,6 +185,10 @@ enum Target {
     Disconnect,
     /// “Upload Automatically After an Import”.
     AutoUpload,
+    /// The name of the album.
+    AlbumName,
+    /// “Try Again” of the files that are not in their album.
+    AlbumAgain,
     /// “Upload to Immich” in the import panel.
     UploadSwitch,
     /// “Upload Now” and “Open Preferences” of the uploads of an import, and
@@ -2229,6 +2233,7 @@ impl Tour {
                     Target::UploadPreferences,
                 ),
                 (group.upload_all_row.upcast_ref(), Target::UploadAll),
+                (group.album_button.upcast_ref(), Target::AlbumAgain),
             ] {
                 if widget == button || widget.is_ancestor(button) {
                     return Some(target);
@@ -3314,6 +3319,7 @@ fn upload_targets(summary: &ImportSummary) -> Vec<Target> {
             Target::UploadPreferences,
         ),
         (group.upload_all_row.is_mapped(), Target::UploadAll),
+        (group.album_button.is_mapped(), Target::AlbumAgain),
     ]
     .into_iter()
     .filter(|(shown, _)| *shown)

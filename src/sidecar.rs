@@ -193,6 +193,14 @@ pub fn write<F: Fs>(
     }
 }
 
+/// The sidecar of the copy at `photo`, if it has one.
+pub fn of(photo: &Path) -> Option<PathBuf> {
+    ["xmp", "XMP"]
+        .iter()
+        .map(|ext| sidecar_path(photo, ext))
+        .find(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_file()))
+}
+
 /// The empty sidecar next to the copy at `photo`, which a power cut can
 /// leave on FAT and which is not ours to remove.
 pub fn empty_one(photo: &Path) -> Option<PathBuf> {

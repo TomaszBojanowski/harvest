@@ -21,11 +21,11 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
-pub use uploads::{FailedUpload, ImportUploads, Upload, Uploaded};
+pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 10] = [
+const MIGRATIONS: [&str; 11] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -113,6 +113,10 @@ const MIGRATIONS: [&str; 10] = [
     // The times in a row that a file could not go, and the last of them.
     "ALTER TABLE uploads ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE uploads ADD COLUMN tried_at INTEGER;",
+    // The name of the album the files of an import go to, as it was set,
+    // and whether a file is in it, or has none to go to.
+    "ALTER TABLE imports ADD COLUMN upload_album TEXT;
+    ALTER TABLE uploads ADD COLUMN in_album INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -254,8 +258,8 @@ pub struct NewImport {
     pub pattern: String,
     /// The template of metadata, as `sidecar::Template::stored` gives it.
     pub template: Option<String>,
-    /// The address of the Immich server its files are uploaded to.
-    pub upload: Option<String>,
+    /// Where its files are uploaded to.
+    pub upload: Option<UploadTo>,
 }
 
 /// A file of the plan of an import.
@@ -445,8 +449,8 @@ impl Database {
         )?;
         transaction.execute(
             "INSERT INTO imports (started_at, source_kind, source_label, source_uuid,
-                source_path, destination, pattern, template, upload_server, state)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'running')",
+                source_path, destination, pattern, template, upload_server, upload_album, state)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'running')",
             params![
                 import.started_at,
                 import.source_kind,
@@ -456,7 +460,8 @@ impl Database {
                 import.destination,
                 import.pattern,
                 import.template,
-                import.upload,
+                import.upload.as_ref().map(|to| &to.server),
+                import.upload.as_ref().and_then(|to| to.album.as_ref()),
             ],
         )?;
         let id = transaction.last_insert_rowid();

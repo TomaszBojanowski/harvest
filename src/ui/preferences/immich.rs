@@ -12,7 +12,9 @@ use gtk::{gio, glib};
 use super::Preferences;
 use crate::immich::keyring::{self, KeyringError};
 use crate::immich::{Address, AddressError, ApiKey, Client, Connection, ImmichError};
+use crate::pattern::AlbumName;
 use crate::ui::immich_text::error_texts;
+use crate::ui::path_preview::error_text;
 
 /// What the row under the key says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +43,14 @@ impl Preferences {
         self.settings()
             .bind("immich-auto", &*imp.auto_row, "active")
             .build();
+        imp.album_row
+            .set_text(&self.settings().string("immich-album"));
+        self.save_album();
+        imp.album_row.connect_changed(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.save_album()
+        ));
         imp.server_row.connect_apply(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -118,6 +128,27 @@ impl Preferences {
             }
         }
         Some(address)
+    }
+
+    /// Saves the name of the album when it can work; otherwise the field
+    /// says what is wrong with it.
+    fn save_album(&self) {
+        let row = &self.imp().album_row;
+        let group = &self.imp().upload_group;
+        let text = row.text();
+        match AlbumName::parse(&text) {
+            Ok(_) => {
+                row.remove_css_class("error");
+                group.set_description(Some(&album_description()));
+                if let Err(e) = self.settings().set_string("immich-album", text.trim()) {
+                    glib::g_warning!("harvest", "cannot save the album: {e}");
+                }
+            }
+            Err(error) => {
+                row.add_css_class("error");
+                group.set_description(Some(&error_text(&error)));
+            }
+        }
     }
 
     fn save_server(&self, address: &str) {
@@ -198,7 +229,8 @@ impl Preferences {
                 dialog.action_set_enabled("preferences.check-connection", false);
                 if let Some(key) = dialog.apply_key(&address).await {
                     dialog.show_status(Some(&checking()));
-                    let status = checked(address, key).await;
+                    let album = !dialog.settings().string("immich-album").is_empty();
+                    let status = checked(address, key, album).await;
                     if imp.check_turn.get() == turn {
                         dialog.show_status(Some(&status));
                     }
@@ -252,6 +284,15 @@ fn no_key() -> Status {
     Status::failed(gettext("Enter the API key"), String::new())
 }
 
+fn album_description() -> String {
+    // Translators: {session}, {date} and {YYYY} are tokens, and album.read,
+    // album.create and albumAsset.create names of permissions: keep them.
+    gettext(
+        "The name of the album may have {session}, {date} and {YYYY}. For an album the API key \
+         needs the permissions album.read, album.create and albumAsset.create.",
+    )
+}
+
 fn not_removed() -> String {
     gettext("Cannot remove the key from the keyring")
 }
@@ -265,8 +306,8 @@ fn checking() -> Status {
 }
 
 /// Asks the server at `address` with `key`, on a thread.
-async fn checked(address: Address, key: ApiKey) -> Status {
-    let found = gio::spawn_blocking(move || Client::new(address, key).check()).await;
+async fn checked(address: Address, key: ApiKey, album: bool) -> Status {
+    let found = gio::spawn_blocking(move || Client::new(address, key).check(album)).await;
     match found {
         Ok(Ok(connection)) => connected(&connection),
         Ok(Err(error)) => {
