@@ -28,10 +28,10 @@ pub fn picture(path: &Path) -> Result<Option<DynamicImage>, ThumbError> {
     file.read_to_end(&mut data)?;
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(data));
     let pixbuf = Pixbuf::from_stream(&stream, gio::Cancellable::NONE).map_err(ThumbError::Heif)?;
-    Ok(Some(rgb(&pixbuf)?))
+    Ok(Some(pixels(&pixbuf)?))
 }
 
-fn rgb(pixbuf: &Pixbuf) -> Result<DynamicImage, ThumbError> {
+fn pixels(pixbuf: &Pixbuf) -> Result<DynamicImage, ThumbError> {
     let (width, height) = (pixbuf.width() as usize, pixbuf.height() as usize);
     let channels = pixbuf.n_channels() as usize;
     let mut rgb = Vec::with_capacity(3 * width * height);
