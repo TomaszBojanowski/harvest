@@ -1428,11 +1428,7 @@ fn compare<F: Fs>(
 /// break left of its `.part` files goes.
 fn apply_comparison(database: &Database, comparison: &Comparison) -> Result<(), DbError> {
     database.reopen_copied(comparison.import)?;
-    if comparison.try_again {
-        database.forget_speed(comparison.import)?;
-    }
-    // Cut off by a crash it is found again as one to finish.
-    database.set_import_state(comparison.import, ImportState::Running, unix_now())?;
+    database.mark_resumed(comparison.import)?;
     let records = database.files(comparison.import)?;
     for record in &records {
         let again = to_try_again(record) || (comparison.try_again && failed(record));

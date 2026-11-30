@@ -16,7 +16,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::clock::clock_text;
-use super::job::{Asked, duration_text};
+use super::job::{Asked, duration_text, summary_details};
 use crate::dates::LocalTime;
 use crate::db::{ImportListing, ImportState};
 use crate::import;
@@ -199,13 +199,9 @@ impl HarvestWindow {
         outcome.interrupted = stopped;
         // Copies moved since are no failure of the import.
         outcome.missing.clear();
-        let size: u64 = files.iter().map(|f| f.size).sum();
         let details = SummaryDetails {
-            source: import.source_label.clone(),
-            destination: destination.clone(),
-            shown_destination: sources::display_path(&destination, &glib::home_dir()),
-            size: glib::format_size(size).to_string(),
             time: import.took.map(duration_text),
+            ..summary_details(&import.source_label, &destination, &files)
         };
         let try_again = (import.to_try_again > 0 && !stopped).then_some(import.to_try_again);
         let go_on = (stopped || try_again.is_some()).then(|| GoOn {

@@ -347,15 +347,20 @@ impl HarvestWindow {
             self.close();
             return;
         }
-        let files = self
-            .with_database(|database: &mut Database| database.files(import))
+        let (files, resumed) = self
+            .with_database(|database: &mut Database| {
+                Ok::<_, db::DbError>((database.files(import)?, database.is_resumed(import)?))
+            })
             .and_then(Result::ok)
             .unwrap_or_default();
         let (details, source, root, destination, card) = {
             let job = imp.job.borrow();
             let job = job.as_ref().expect("the job was there above");
             (
-                summary_details(&job.label, &job.destination, &files, job.started),
+                SummaryDetails {
+                    time: (!resumed).then(|| duration_text(job.started.elapsed().as_secs())),
+                    ..summary_details(&job.label, &job.destination, &files)
+                },
                 job.label.clone(),
                 job.source.clone(),
                 job.destination.clone(),
@@ -691,12 +696,11 @@ fn finish_label(comparison: &Comparison) -> String {
     .replace("{n}", &comparison.left.to_string())
 }
 
-/// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”.
-fn summary_details(
+/// “LUMIX → ~/Pictures · 16.1 GB”, the time still to come.
+pub(super) fn summary_details(
     label: &str,
     destination: &std::path::Path,
     files: &[db::FileRecord],
-    started: Instant,
 ) -> SummaryDetails {
     let size: u64 = files.iter().map(|f| f.size).sum();
     SummaryDetails {
@@ -704,7 +708,7 @@ fn summary_details(
         destination: destination.to_owned(),
         shown_destination: sources::display_path(destination, &glib::home_dir()),
         size: glib::format_size(size).to_string(),
-        time: Some(duration_text(started.elapsed().as_secs())),
+        time: None,
     }
 }
 

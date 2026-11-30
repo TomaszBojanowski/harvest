@@ -21,7 +21,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 6] = [
+const MIGRATIONS: [&str; 7] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -85,6 +85,10 @@ const MIGRATIONS: [&str; 6] = [
         WHERE files.state IN ('verified', 'uploaded', 'deleted_from_card')
         ORDER BY files.id;
     DROP INDEX files_by_shot;",
+    // An import over without a speed of its own had a break, or is older
+    // than the speeds: its time is not known to be that of one go.
+    "ALTER TABLE imports ADD COLUMN resumed INTEGER NOT NULL DEFAULT 0;
+    UPDATE imports SET resumed = 1 WHERE finished_at IS NOT NULL AND read_ms IS NULL;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -274,7 +278,7 @@ pub fn file_name(path: &str) -> &str {
 pub struct ImportListing {
     pub id: i64,
     pub started_at: i64,
-    /// The seconds it took, when it went on to its end without a break.
+    /// The seconds it took, unless it was gone on with after a break.
     pub took: Option<u64>,
     /// From a card, not a folder.
     pub card: bool,
@@ -454,7 +458,7 @@ impl Database {
     pub fn imports(&self) -> Result<Vec<ImportListing>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT i.id, i.started_at,
-                CASE WHEN i.read_ms IS NOT NULL THEN max(i.finished_at - i.started_at, 0) END,
+                CASE WHEN i.resumed = 0 THEN max(i.finished_at - i.started_at, 0) END,
                 i.source_kind, i.source_label,
                 i.source_path, i.destination, i.state, count(f.id),
                 coalesce(sum(f.state IN ('verified', 'uploaded', 'deleted_from_card')), 0),
@@ -537,14 +541,25 @@ impl Database {
         Ok(())
     }
 
-    /// An import tried again has a break: it does not say any more how fast
-    /// its card is, nor how long it took.
-    pub fn forget_speed(&self, import: i64) -> Result<(), DbError> {
+    /// An import is gone on with after a break: from now on it does not say
+    /// how long it took, nor how fast its card is. Cut off by a crash it is
+    /// found again as one to finish.
+    pub fn mark_resumed(&self, import: i64) -> Result<(), DbError> {
         self.connection.execute(
-            "UPDATE imports SET read_bytes = NULL, read_ms = NULL WHERE id = ?1",
+            "UPDATE imports SET state = 'running', finished_at = NULL, resumed = 1
+             WHERE id = ?1",
             [import],
         )?;
         Ok(())
+    }
+
+    /// Whether `import` was gone on with after a break.
+    pub fn is_resumed(&self, import: i64) -> Result<bool, DbError> {
+        Ok(self.connection.query_row(
+            "SELECT resumed FROM imports WHERE id = ?1",
+            [import],
+            |row| row.get(0),
+        )?)
     }
 
     /// What [`Database::set_speed`] noted for `import`.
@@ -584,7 +599,8 @@ impl Database {
     fn speeds(&self, filter: &str, values: impl rusqlite::Params) -> Result<Vec<u64>, DbError> {
         let sql = format!(
             "SELECT read_bytes, read_ms FROM imports
-             WHERE state = 'finished' AND read_ms > 0 AND read_bytes >= ?1 {filter}
+             WHERE state = 'finished' AND resumed = 0 AND read_ms > 0
+                AND read_bytes >= ?1 {filter}
              ORDER BY id DESC LIMIT ?2"
         );
         let mut query = self.connection.prepare(&sql)?;
@@ -1175,6 +1191,32 @@ mod tests {
         );
     }
 
+    /// What was known by the speed noted or missing goes to the column of
+    /// its own; an import not over had no break yet.
+    #[test]
+    fn a_database_of_version_6_knows_the_imports_with_a_break() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        {
+            let mut connection = Connection::open(&path).unwrap();
+            migrate(&mut connection, &MIGRATIONS[..6]).unwrap();
+            connection
+                .execute_batch(
+                    "INSERT INTO imports (id, started_at, finished_at, source_kind, source_label,
+                        source_path, destination, pattern, state, read_bytes, read_ms)
+                     VALUES (1, 100, 160, 'card', 'A', '/a', '/b', 'p', 'finished', 9, 50000),
+                        (2, 200, 9000, 'card', 'A', '/a', '/b', 'p', 'finished', NULL, NULL),
+                        (3, 300, NULL, 'card', 'A', '/a', '/b', 'p', 'interrupted', NULL, NULL);",
+                )
+                .unwrap();
+        }
+        let database = Database::open(&path).unwrap();
+        let resumed: Vec<bool> = (1..=3).map(|id| database.is_resumed(id).unwrap()).collect();
+        assert_eq!(resumed, [false, true, false]);
+        let took: Vec<_> = database.imports().unwrap().iter().map(|i| i.took).collect();
+        assert_eq!(took, [None, None, Some(60)]);
+    }
+
     #[test]
     fn a_migration_that_fails_leaves_the_version_before_it() {
         let dir = TestDir::new();
@@ -1290,7 +1332,7 @@ mod tests {
     }
 
     /// A finished import of `gb` GB at `speed` MB/s.
-    fn finished(database: &mut Database, uuid: &str, gb: u64, speed: u64) {
+    fn finished(database: &mut Database, uuid: &str, gb: u64, speed: u64) -> i64 {
         let mut new = import();
         new.source_uuid = Some(uuid.to_owned());
         let id = database
@@ -1303,6 +1345,7 @@ mod tests {
         database
             .set_speed(id, bytes, (bytes / (speed * 1000)).max(1))
             .unwrap();
+        id
     }
 
     #[test]
@@ -1336,6 +1379,14 @@ mod tests {
             .unwrap();
         database
             .set_import_state(id, ImportState::Finished, 2)
+            .unwrap();
+        assert_eq!(database.recent_speed(None).unwrap(), None);
+        // Tried again, with the time of its first run noted.
+        let id = finished(&mut database, "A", 2, 100);
+        assert_eq!(database.recent_speed(None).unwrap(), Some(100_000_000));
+        database.mark_resumed(id).unwrap();
+        database
+            .set_import_state(id, ImportState::Finished, 3)
             .unwrap();
         assert_eq!(database.recent_speed(None).unwrap(), None);
     }
@@ -1392,10 +1443,8 @@ mod tests {
         );
         assert_eq!(listed[1].source_uuid.as_deref(), Some("1234-ABCD"));
         assert_eq!(listed[1].to_try_again, 1);
-        // Not known to have gone on without a break.
-        assert_eq!(listed[1].took, None);
-        database.set_speed(first, 2000, 99_000).unwrap();
-        assert_eq!(database.imports().unwrap()[1].took, Some(100));
+        assert_eq!(listed[1].took, Some(100));
+        assert!(!database.is_resumed(first).unwrap());
         assert_eq!(
             listed[1].photo.as_ref().map(|p| p.target_path.as_str()),
             Some("2026/b.JPG")

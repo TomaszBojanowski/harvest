@@ -2215,6 +2215,23 @@ fn a_changed_file_is_left_out_when_the_import_is_tried_again() {
 }
 
 /// An import tried again has a break: it tells no speed and no time.
+/// Stopped before its first file it is copied in one run, after a break.
+#[test]
+fn an_import_finished_after_a_break_tells_no_time() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 2000), ("P2.JPG", 3000)]);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, _) = import(&RealFs, &mut db, &request, &AtomicBool::new(true));
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Interrupted));
+    let unfinished = db.import_to_go_on(id).unwrap().unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let outcome = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert_eq!((outcome.verified, outcome.pending), (2, 0));
+    assert!(db.is_resumed(id).unwrap());
+    assert_eq!(db.imports().unwrap()[0].took, None);
+}
+
 #[test]
 fn an_import_tried_again_tells_no_time() {
     let dir = TestDir::new();
@@ -2222,9 +2239,10 @@ fn an_import_tried_again_tells_no_time() {
     let request = request(&card, &dir.path().join("out"), "{name}{ext}");
     let mut db = database(&dir);
     let (id, _) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(!db.is_resumed(id).unwrap());
     assert!(db.imports().unwrap()[0].took.is_some());
     try_again(&db, id, &card);
-    assert_eq!(db.import_speed(id).unwrap(), None);
+    assert!(db.is_resumed(id).unwrap());
     assert_eq!(db.imports().unwrap()[0].took, None);
 }
 
