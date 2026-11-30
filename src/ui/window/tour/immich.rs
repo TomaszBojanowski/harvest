@@ -4,6 +4,7 @@
 //! of `tests/fake_immich.py` and the keyring of `tests/fake_secrets.py`.
 
 use super::*;
+use crate::immich::{Address, ApiKey, keyring};
 use crate::ui::preferences::Preferences;
 
 impl Tour {
@@ -18,9 +19,14 @@ impl Tour {
             Target::ServerAddress,
             Target::ApiKey,
             Target::CheckConnection,
+            Target::AutoUpload,
         ];
         self.page_of(dialog, "immich", &page).await;
         let inner = dialog.imp();
+        self.check(
+            !inner.upload_group.is_sensitive(),
+            "without a server nothing can be uploaded",
+        );
         let settings = self.window.settings();
 
         self.connection(dialog, "failed", "nothing to connect to")
@@ -41,13 +47,14 @@ impl Tour {
                 settings.string("immich-server")
             ),
         );
-        for (key, shown) in [
-            ("wrong-key", "failed"),
-            ("weak-key", "failed"),
-            ("good-key", "connected"),
+        // The tour says no key: tests/tour.sh looks for it in the log.
+        for (key, shown, what) in [
+            ("wrong-key", "failed", "a key that is not accepted"),
+            ("weak-key", "failed", "a key without a permission"),
+            ("good-key", "connected", "a key that may upload"),
         ] {
             inner.key_row.set_text(key);
-            self.connection(dialog, shown, key).await;
+            self.connection(dialog, shown, what).await;
         }
         let account = inner.connection_row.subtitle().unwrap_or_default();
         self.check(
@@ -56,6 +63,10 @@ impl Tour {
         );
         let connected = [&page[..], &[Target::Disconnect]].concat();
         self.page_of(dialog, "immich", &connected).await;
+        self.check(
+            inner.upload_group.is_sensitive(),
+            "with a server the files can be uploaded",
+        );
 
         // The key of another server stays away from a new one.
         inner.server_row.set_text("http://127.0.0.1:1");
@@ -98,6 +109,67 @@ impl Tour {
     fn press(&self, row: &adw::ButtonRow) {
         let pressed = row.activate();
         self.check(pressed, &format!("{} can be pressed", row.title()));
+    }
+
+    /// An import whose files are to be uploaded: they wait while it runs
+    /// and go once it is over (D52).
+    pub(super) async fn uploading(&self) {
+        let Some(server) = var("HARVEST_TOUR_IMMICH").and_then(|s| Address::parse(&s).ok()) else {
+            return;
+        };
+        let settings = self.window.settings();
+        let Some(key) = ApiKey::new("good-key") else {
+            return;
+        };
+        let stored = keyring::store(&server, &key).await;
+        let set = settings
+            .set_string("immich-server", server.as_str())
+            .and(settings.set_boolean("immich-auto", true));
+        self.check(
+            stored.is_ok() && set.is_ok(),
+            "a server to upload to is set",
+        );
+        let uploads = || -> Vec<String> {
+            self.window
+                .with_database(|db| db.upload_states(db.latest_import().ok().flatten()?).ok())
+                .flatten()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(state, _)| state)
+                .collect()
+        };
+        self.activate("win.select-all");
+        slow::DELAY_MS.store(150, Ordering::Relaxed);
+        self.start_import("date").await;
+        let queued = until(10_000, || !uploads().is_empty()).await;
+        let during = uploads();
+        self.check(
+            queued
+                && self.window.import_is_running()
+                && during.iter().all(|state| state == "waiting"),
+            &format!("during an import its files wait for their upload: {during:?}"),
+        );
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        until(15_000, || self.page() == "summary").await;
+        let done = until(15_000, || uploads() == ["done"; 5]).await;
+        self.check(
+            done,
+            &format!("after the import its files are uploaded: {:?}", uploads()),
+        );
+        let uploaded = self
+            .window
+            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok())
+            .flatten()
+            .unwrap_or_default();
+        self.check(
+            uploaded.iter().all(|f| f.state == FileState::Uploaded),
+            "the files of the import say so",
+        );
+        self.leave_summary().await;
+        settings.reset("immich-auto");
+        settings.reset("immich-server");
+        let forgotten = keyring::forget(&server).await;
+        self.check(forgotten.is_ok(), "the server is set back");
     }
 
     /// “Check Connection” ends with the page `shown` of the status.

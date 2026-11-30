@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Passes over a queue in a temporary folder, with the server of
+//! `fake.rs` made to fail as a test asks.
+
+use std::path::Path;
+
+use sha1::{Digest, Sha1};
+
+use super::*;
+use crate::copy::hex;
+use crate::db::{FileState, NewFile, NewImport, Verified};
+use crate::immich::fake::{FakeImmich, Fault, KEY};
+use crate::testutil::TestDir;
+
+const UPLOAD: &str = "/api/assets";
+const QUESTION: &str = "/api/assets/bulk-upload-check";
+
+struct Queue {
+    dir: TestDir,
+    server: FakeImmich,
+    import: i64,
+    names: Vec<String>,
+}
+
+/// Bytes of a file of its own for each name.
+fn bytes_of(name: &str, size: usize) -> Vec<u8> {
+    let seed: usize = name.bytes().map(usize::from).sum();
+    (0..size).map(|i| ((i * 31 + seed) % 251) as u8).collect()
+}
+
+impl Queue {
+    /// An import of these files, verified, to upload to a server.
+    fn new(files: &[(&str, usize)]) -> Self {
+        let dir = TestDir::new();
+        let server = FakeImmich::start();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let destination = dir.path().join("photos");
+        let import = NewImport {
+            started_at: 1,
+            source_kind: "card",
+            source_label: "LUMIX".to_owned(),
+            source_uuid: None,
+            source_path: "/card".to_owned(),
+            destination: destination.to_string_lossy().into_owned(),
+            pattern: "{name}{ext}".to_owned(),
+            template: None,
+            upload: Some(server.address().as_str().to_owned()),
+        };
+        let planned = |_| {
+            files
+                .iter()
+                .map(|(name, size)| NewFile {
+                    shot: 0,
+                    source_path: (*name).to_owned(),
+                    size: *size as u64,
+                    mtime_ns: 0,
+                    taken: None,
+                    camera: None,
+                    key: None,
+                    target_path: (*name).to_owned(),
+                    session: None,
+                })
+                .collect()
+        };
+        let import = database.plan_import(&import, 0, planned).unwrap();
+        for (record, (name, size)) in database.files(import).unwrap().iter().zip(files) {
+            let bytes = bytes_of(name, *size);
+            let copy = dir.write(&format!("photos/{name}"), &bytes);
+            let verified = Verified {
+                target_path: name,
+                copy: &copy,
+                mtime_ns: None,
+                sha1: &hex(&Sha1::digest(&bytes)),
+                duplicate: false,
+                warning: None,
+            };
+            database.mark_verified(record.id, &verified).unwrap();
+        }
+        let names = files.iter().map(|(name, _)| (*name).to_owned()).collect();
+        Self {
+            dir,
+            server,
+            import,
+            names,
+        }
+    }
+
+    fn database(&self) -> Database {
+        Database::open(&self.dir.path().join("harvest.sqlite3")).unwrap()
+    }
+
+    fn copy(&self, name: &str) -> PathBuf {
+        self.dir.path().join("photos").join(name)
+    }
+
+    fn sha1(&self, name: &str) -> String {
+        hex(&Sha1::digest(std::fs::read(self.copy(name)).unwrap()))
+    }
+
+    fn pass_stopped_by(&self, stop: &AtomicBool) -> Pass {
+        let address = self.server.address();
+        let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
+        run(&self.database(), &client, &address, stop).unwrap()
+    }
+
+    fn pass(&self) -> Pass {
+        self.pass_stopped_by(&AtomicBool::new(false))
+    }
+
+    /// The state of each upload, with its error.
+    fn states(&self) -> Vec<String> {
+        self.database()
+            .upload_states(self.import)
+            .unwrap()
+            .into_iter()
+            .map(|(state, error)| error.map_or(state.clone(), |e| format!("{state} {e}")))
+            .collect()
+    }
+
+    fn files(&self) -> Vec<FileState> {
+        let files = self.database().files(self.import).unwrap();
+        files.iter().map(|f| f.state).collect()
+    }
+
+    /// The names of the files the server got.
+    fn on_server(&self) -> Vec<String> {
+        self.server
+            .assets()
+            .iter()
+            .filter_map(|a| a.field("filename").map(str::to_owned))
+            .collect()
+    }
+
+    fn uploads_asked(&self) -> usize {
+        self.server
+            .requests()
+            .iter()
+            .filter(|r| r.path == UPLOAD)
+            .count()
+    }
+}
+
+fn three() -> Queue {
+    Queue::new(&[("a.JPG", 70_000), ("b.RW2", 10), ("c.MP4", 300_000)])
+}
+
+/// What arrives has the sum the import verified, with the times of the
+/// copy; the copy stays as it was.
+#[test]
+fn every_file_arrives_byte_for_byte() {
+    let queue = three();
+    let time = std::time::UNIX_EPOCH + Duration::from_millis(1_792_000_000_123);
+    let copy = std::fs::File::options()
+        .write(true)
+        .open(queue.copy("a.JPG"))
+        .unwrap();
+    copy.set_modified(time).unwrap();
+    let pass = queue.pass();
+    assert_eq!(
+        pass,
+        Pass {
+            sent: 3,
+            already: 0,
+            failed: 0,
+            ended: Ended::Done
+        }
+    );
+    let assets = queue.server.assets();
+    for (asset, name) in assets.iter().zip(&queue.names) {
+        assert_eq!(asset.field("filename"), Some(name.as_str()));
+        assert_eq!(asset.sha1, queue.sha1(name));
+        assert_eq!(asset.bytes, std::fs::read(queue.copy(name)).unwrap());
+        // Fields of servers the app does not know.
+        assert_eq!(asset.fields.len(), 3, "{:?}", asset.fields);
+    }
+    for field in ["fileCreatedAt", "fileModifiedAt"] {
+        assert_eq!(assets[0].field(field), Some("2026-10-14T17:46:40.123Z"));
+    }
+    assert_eq!(queue.states(), ["done", "done", "done"]);
+    assert_eq!(queue.files(), [FileState::Uploaded; 3]);
+    // And nothing goes again.
+    let uploads = queue.uploads_asked();
+    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(queue.uploads_asked(), uploads);
+}
+
+#[test]
+fn what_the_server_has_is_not_sent() {
+    let queue = three();
+    queue.server.has(&queue.sha1("a.JPG"), false);
+    queue.server.has(&queue.sha1("b.RW2"), true);
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.already), (1, 2));
+    assert_eq!(queue.on_server(), ["c.MP4"]);
+    // One in its trash is neither sent nor restored, and does not count as
+    // uploaded (D54).
+    assert_eq!(queue.states(), ["done", "done", "done"]);
+    assert_eq!(
+        queue.files(),
+        [
+            FileState::Uploaded,
+            FileState::Verified,
+            FileState::Uploaded
+        ]
+    );
+}
+
+/// Taken by the server, with no answer or with none written down, a file
+/// is asked about first and does not go again.
+#[test]
+fn nothing_goes_twice_after_a_pass_broken_off() {
+    let queue = three();
+    queue.server.fail_at(UPLOAD, Fault::TakeThenCut);
+    let pass = queue.pass();
+    assert!(
+        matches!(pass.ended, Ended::Later(ImmichError::Unreachable(_))),
+        "{pass:?}"
+    );
+    assert_eq!(queue.states(), ["waiting", "waiting", "waiting"]);
+    assert_eq!(queue.on_server(), ["a.JPG"]);
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.already), (2, 1));
+    assert_eq!(pass.ended, Ended::Done);
+    assert_eq!(queue.on_server(), ["a.JPG", "b.RW2", "c.MP4"]);
+    // Not sent only to be refused: each went once.
+    assert_eq!(queue.uploads_asked(), 3);
+
+    // As after a crash between the answer and the database.
+    let queue = three();
+    let address = queue.server.address();
+    let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
+    let waiting = queue.database().waiting_uploads(address.as_str(), 0, 1);
+    client.upload(&waiting.unwrap()[0], &|| false).unwrap();
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.already), (2, 1));
+    assert_eq!(queue.server.assets().len(), 3);
+    assert_eq!(queue.uploads_asked(), 3);
+}
+
+/// A copy that is not the one of the import never becomes a file of the
+/// server; the others go.
+#[test]
+fn a_copy_changed_since_the_import_is_not_taken() {
+    let queue = Queue::new(&[
+        ("same-size.JPG", 200_000),
+        ("longer.JPG", 10),
+        ("gone.JPG", 10),
+        ("good.JPG", 10),
+    ]);
+    let mut bytes = std::fs::read(queue.copy("same-size.JPG")).unwrap();
+    // The last byte: all the others are sent before it is known.
+    *bytes.last_mut().unwrap() ^= 1;
+    std::fs::write(queue.copy("same-size.JPG"), &bytes).unwrap();
+    std::fs::write(queue.copy("longer.JPG"), b"more than ten bytes").unwrap();
+    std::fs::remove_file(queue.copy("gone.JPG")).unwrap();
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.failed), (1, 3));
+    assert_eq!(pass.ended, Ended::Done);
+    assert_eq!(queue.on_server(), ["good.JPG"]);
+    assert_eq!(
+        queue.states(),
+        ["failed changed", "failed changed", "failed missing", "done"]
+    );
+    assert_eq!(queue.files()[..3], [FileState::Verified; 3]);
+}
+
+/// The network or the server broke off: the rest waits, and goes the next
+/// time.
+#[test]
+fn what_can_go_later_waits() {
+    let faults = [
+        (UPLOAD, Fault::Cut),
+        (UPLOAD, Fault::CutAfter(1000)),
+        (UPLOAD, Fault::Status(502, "")),
+        (UPLOAD, Fault::RetryAfter(429, 7)),
+        (QUESTION, Fault::Status(503, "")),
+        (QUESTION, Fault::Cut),
+        ("/api/server/version", Fault::Status(500, "")),
+    ];
+    for (path, fault) in faults {
+        let queue = three();
+        queue.server.fail_at(path, fault.clone());
+        let pass = queue.pass();
+        assert!(matches!(pass.ended, Ended::Later(_)), "{fault:?}: {pass:?}");
+        assert_eq!(queue.states(), ["waiting"; 3], "{fault:?}");
+        assert_eq!(queue.pass().ended, Ended::Done, "{fault:?}");
+        assert_eq!(queue.server.assets().len(), 3, "{fault:?}");
+    }
+    let queue = three();
+    queue.server.fail_at(UPLOAD, Fault::RetryAfter(429, 7));
+    let Ended::Later(error) = queue.pass().ended else {
+        panic!("not later");
+    };
+    assert_eq!(
+        error,
+        ImmichError::Busy {
+            status: 429,
+            retry_after: Some(Duration::from_secs(7))
+        }
+    );
+}
+
+/// An error of the server on one file does not hold back the others.
+#[test]
+fn a_file_the_server_stumbles_over_waits_alone() {
+    let queue = three();
+    queue.server.fail_at(UPLOAD, Fault::Status(500, ""));
+    let pass = queue.pass();
+    assert!(matches!(pass.ended, Ended::Later(_)), "{pass:?}");
+    assert_eq!(queue.states(), ["waiting", "done", "done"]);
+    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(queue.on_server(), ["b.RW2", "c.MP4", "a.JPG"]);
+}
+
+#[test]
+fn a_slow_answer_is_waited_for() {
+    let queue = Queue::new(&[("a.JPG", 10)]);
+    let slow = Fault::Slow(Duration::from_millis(300));
+    queue.server.fail_at(UPLOAD, slow);
+    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(queue.states(), ["done"]);
+}
+
+/// What every file would fail with stops the queue, and no file is lost to
+/// it.
+#[test]
+fn what_stops_every_file_blocks_the_queue() {
+    let no_permission = r#"{"message":"Missing required permission: asset.upload"}"#;
+    let quota = r#"{"message":"Quota has been exceeded!","statusCode":400}"#;
+    let elsewhere = "https://evil.example.org/api/assets".to_owned();
+    let faults = [
+        (UPLOAD, Fault::Status(401, ""), ImmichError::BadKey),
+        (
+            UPLOAD,
+            Fault::Status(403, no_permission),
+            ImmichError::MissingPermission("asset.upload".to_owned()),
+        ),
+        (
+            UPLOAD,
+            Fault::Status(404, ""),
+            ImmichError::NotImmich("404".to_owned()),
+        ),
+        (
+            UPLOAD,
+            Fault::Redirect(307, elsewhere.clone()),
+            ImmichError::Redirected(elsewhere),
+        ),
+        (UPLOAD, Fault::Status(400, quota), ImmichError::NoSpace),
+        (UPLOAD, Fault::Status(507, ""), ImmichError::NoSpace),
+        (QUESTION, Fault::Status(401, ""), ImmichError::BadKey),
+    ];
+    for (path, fault, error) in faults {
+        let queue = three();
+        queue.server.fail_at(path, fault.clone());
+        assert_eq!(queue.pass().ended, Ended::Blocked(error), "{fault:?}");
+        assert_eq!(queue.states(), ["waiting"; 3], "{fault:?}");
+        assert_eq!(queue.pass().ended, Ended::Done, "{fault:?}");
+    }
+    // An answer that is not one of Immich, to a question and to an upload.
+    for path in [QUESTION, UPLOAD] {
+        for body in ["<html>a page</html>", r#"{"results":[]}"#] {
+            let queue = three();
+            queue.server.fail_at(path, Fault::Status(200, body));
+            let ended = queue.pass().ended;
+            assert!(
+                matches!(ended, Ended::Blocked(ImmichError::NotImmich(_))),
+                "{path} {body}: {ended:?}"
+            );
+            assert_eq!(queue.states(), ["waiting"; 3]);
+        }
+    }
+    let queue = three();
+    queue.server.set_version(2, 7);
+    assert!(matches!(
+        queue.pass().ended,
+        Ended::Blocked(ImmichError::TooOld(_))
+    ));
+    // Nothing was asked of it but its version.
+    assert_eq!(queue.server.requests().len(), 1);
+}
+
+/// What is wrong with one file fails that file only.
+#[test]
+fn what_is_about_one_file_fails_it_alone() {
+    let queue = three();
+    queue
+        .server
+        .fail_at(UPLOAD, Fault::Status(413, "too large"));
+    let refused = r#"{"message":["bad name"],"statusCode":400}"#;
+    queue.server.fail_at(UPLOAD, Fault::Status(400, refused));
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.failed), (1, 2));
+    assert_eq!(pass.ended, Ended::Done);
+    assert_eq!(
+        queue.states(),
+        [
+            "failed too_large",
+            r#"failed refused: 400 ["bad name"]"#,
+            "done"
+        ]
+    );
+    // Refused before the body: nothing of the film was sent.
+    let first = &queue.server.requests()[2];
+    assert_eq!((first.path.as_str(), first.length()), (UPLOAD, 0));
+
+    let queue = three();
+    let unsupported = r#"{"results":[
+        {"id":"0","action":"reject","reason":"unsupported-format"},
+        {"id":"1","action":"accept"},{"id":"2","action":"accept"}]}"#;
+    queue
+        .server
+        .fail_at(QUESTION, Fault::Status(200, unsupported));
+    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(queue.states(), ["failed unsupported", "done", "done"]);
+}
+
+/// Told to stop, as when an import starts, a pass breaks off the file under
+/// way, which the server does not take, and the rest waits.
+#[test]
+fn a_pass_told_to_stop_breaks_off_the_file_under_way() {
+    let queue = Queue::new(&[("a.MP4", 40_000_000), ("b.JPG", 10)]);
+    let stop = Arc::new(AtomicBool::new(false));
+    // Once the first bytes came, long before the last.
+    let told = Fault::Stops(stop.clone(), 1000);
+    queue.server.fail_at(UPLOAD, told);
+    let pass = queue.pass_stopped_by(&stop);
+    assert_eq!(pass.ended, Ended::Stopped, "{pass:?}");
+    assert_eq!(queue.states(), ["waiting", "waiting"]);
+    assert!(queue.server.assets().is_empty());
+    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(queue.on_server(), ["a.MP4", "b.JPG"]);
+}
+
+/// More files than are asked about at once.
+#[test]
+fn a_long_queue_goes_in_portions() {
+    let names: Vec<String> = (0..ASKED + 3).map(|i| format!("{i}.JPG")).collect();
+    let files: Vec<(&str, usize)> = names.iter().map(|name| (name.as_str(), 3)).collect();
+    let queue = Queue::new(&files);
+    // All of them there already but the last.
+    for name in &names[..names.len() - 1] {
+        queue.server.has(&queue.sha1(name), false);
+    }
+    let last = queue.sha1(names.last().unwrap());
+    let same = names.iter().filter(|name| queue.sha1(name) == last).count();
+    let pass = queue.pass();
+    assert_eq!(pass.ended, Ended::Done);
+    assert_eq!(pass.sent + pass.already, names.len() as u64);
+    assert!(pass.sent <= same as u64);
+    let questions = queue.server.requests();
+    let questions = questions.iter().filter(|r| r.path == QUESTION).count();
+    assert_eq!(questions, 2);
+}
+
+/// Nothing waits for another server: with another address nothing goes.
+#[test]
+fn a_file_goes_to_the_server_it_waits_for_only() {
+    let queue = three();
+    let other = FakeImmich::start();
+    let address = other.address();
+    let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
+    let stop = AtomicBool::new(false);
+    let pass = run(&queue.database(), &client, &address, &stop).unwrap();
+    assert_eq!(pass.ended, Ended::Done);
+    assert!(other.assets().is_empty());
+    assert_eq!(queue.states(), ["waiting"; 3]);
+}
+
+#[test]
+fn a_pass_is_tried_again_later_each_time_and_then_no_more() {
+    let broken = ImmichError::Unreachable(String::new());
+    let tries: Vec<_> = (0..4).map(|n| retry_in(n, &broken)).collect();
+    let seconds = |s| Some(Duration::from_secs(s));
+    assert_eq!(tries, [seconds(10), seconds(60), seconds(300), None]);
+    let busy = |after| ImmichError::Busy {
+        status: 429,
+        retry_after: Some(Duration::from_secs(after)),
+    };
+    assert_eq!(retry_in(0, &busy(45)), seconds(45));
+    assert_eq!(retry_in(1, &busy(45)), seconds(60));
+}
+
+/// Whatever goes wrong, the key is in no error, in no state of the queue
+/// and nowhere in the database (D53).
+#[test]
+fn the_key_is_nowhere_but_in_the_requests() {
+    let secret = "key-that-must-not-show";
+    let echo = r#"{"message":"bad request"}"#;
+    let faults = [
+        (UPLOAD, Fault::Status(400, echo)),
+        (UPLOAD, Fault::Status(401, "")),
+        (UPLOAD, Fault::Status(403, echo)),
+        (UPLOAD, Fault::Status(404, "")),
+        (UPLOAD, Fault::Status(413, "")),
+        (UPLOAD, Fault::RetryAfter(429, 1)),
+        (UPLOAD, Fault::Status(500, "")),
+        (UPLOAD, Fault::Status(200, "nonsense")),
+        (
+            UPLOAD,
+            Fault::Redirect(302, "https://evil.example.org/".to_owned()),
+        ),
+        (UPLOAD, Fault::CutAfter(10)),
+        (QUESTION, Fault::Cut),
+        ("/api/server/version", Fault::Status(200, "nonsense")),
+    ];
+    let mut said = Vec::new();
+    for (path, fault) in faults {
+        let queue = three();
+        queue.server.set_key(secret);
+        queue.server.fail_at(path, fault);
+        let address = queue.server.address();
+        let client = Client::new(address.clone(), ApiKey::new(secret).unwrap());
+        let stop = AtomicBool::new(false);
+        let pass = run(&queue.database(), &client, &address, &stop).unwrap();
+        said.push(format!("{pass:?}"));
+        if let Ended::Later(error) | Ended::Blocked(error) = pass.ended {
+            said.push(error.to_string());
+        }
+        said.extend(queue.states());
+        assert!(
+            !holds(queue.dir.path(), secret),
+            "in a file of the database"
+        );
+        // It was sent, so it was there to leak.
+        let sent = queue.server.requests();
+        assert!(sent.iter().any(|r| r.header("x-api-key") == Some(secret)) || sent.len() == 1);
+    }
+    assert!(!said.iter().any(|s| s.contains(secret)), "{said:?}");
+}
+
+/// A file under `folder` has `text` in it.
+fn holds(folder: &Path, text: &str) -> bool {
+    std::fs::read_dir(folder).unwrap().any(|entry| {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            return holds(&path, text);
+        }
+        let bytes = std::fs::read(&path).unwrap();
+        bytes
+            .windows(text.len())
+            .any(|window| window == text.as_bytes())
+    })
+}

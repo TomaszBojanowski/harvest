@@ -260,6 +260,7 @@ impl HarvestWindow {
             photos: gettext("Photos"),
             videos: gettext("Videos"),
             template: panel.template(),
+            upload: self.upload_target(),
         };
         Some((request, label))
     }
@@ -549,6 +550,7 @@ impl HarvestWindow {
         self.action_set_enabled("win.finish-import", !running);
         self.action_set_enabled("win.try-import-again", !running);
         self.pause_browsing_for_import(running);
+        self.upload_again();
         if !running && self.imp().recognize_later.take() {
             self.recognize_again();
         }

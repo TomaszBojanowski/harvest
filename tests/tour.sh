@@ -331,6 +331,8 @@ tour() {
     fi
     problems=
     [ "$status" -eq 0 ] || problems="$problems exit status $status;"
+    # The key of fake_immich.py, in the log or in a file of the app (D53).
+    grep -rqF good-key "$home" && problems="$problems the key of Immich is in a file;"
     grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' "$home/log" &&
         problems="$problems warnings of GTK or GLib;"
     grep -q '^harvest: tour done$' "$home/log" ||

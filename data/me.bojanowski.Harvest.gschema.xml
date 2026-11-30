@@ -76,6 +76,11 @@
       <summary>Immich server</summary>
       <description>The address of the Immich server to upload to, without “/api”. Empty means none. The key is in the keyring.</description>
     </key>
+    <key name="immich-auto" type="b">
+      <default>false</default>
+      <summary>Upload to Immich after an import</summary>
+      <description>Whether the files of an import are uploaded to the Immich server once they are verified.</description>
+    </key>
     <key name="folders" type="as">
       <default>[]</default>
       <summary>Folders to import from</summary>

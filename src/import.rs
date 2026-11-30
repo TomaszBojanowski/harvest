@@ -141,6 +141,8 @@ pub struct Request {
     pub videos: String,
     /// The template of metadata for the sidecars of the photos.
     pub template: Option<Template>,
+    /// The address of the Immich server the files are uploaded to (D52).
+    pub upload: Option<String>,
 }
 
 /// Why an import does not start.
@@ -395,6 +397,7 @@ pub fn plan(
         destination: request.destination.to_string_lossy().into_owned(),
         pattern: request.pattern.clone(),
         template: request.template.as_ref().map(Template::stored),
+        upload: request.upload.clone(),
     };
     let beside = request
         .shots
@@ -495,12 +498,7 @@ pub fn note_copies(
 ) -> HashSet<PathBuf> {
     let copies: HashMap<PathBuf, PathBuf> = records
         .iter()
-        .filter(|r| {
-            matches!(
-                r.state,
-                FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard
-            )
-        })
+        .filter(|r| r.state.has_copy())
         .map(|r| {
             (
                 source.join(&r.source_path),
@@ -1155,7 +1153,7 @@ pub fn run<F: Fs>(
     // A file read in an earlier run, for a check of the card.
     let known_file = records
         .iter()
-        .find(|r| r.state == FileState::Verified)
+        .find(|r| r.state.has_copy())
         .map(|r| source_root.join(&r.source_path));
     let mut items = Vec::new();
     for record in records {

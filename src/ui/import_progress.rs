@@ -237,12 +237,8 @@ impl ImportProgress {
         imp.bytes_before
             .set(files.iter().filter(done).map(|f| f.size).sum());
         imp.bytes_total.set(files.iter().map(|f| f.size).sum());
-        imp.verified.set(
-            files
-                .iter()
-                .filter(|f| f.state == FileState::Verified)
-                .count(),
-        );
+        imp.verified
+            .set(files.iter().filter(|f| f.state.has_copy()).count());
         imp.errors
             .set(files.iter().filter(|f| f.state == FileState::Error).count());
         imp.read.set(0);

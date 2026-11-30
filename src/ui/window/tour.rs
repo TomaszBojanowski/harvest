@@ -182,6 +182,8 @@ enum Target {
     ApiKey,
     CheckConnection,
     Disconnect,
+    /// “Upload Automatically After an Import”.
+    AutoUpload,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -2849,7 +2851,12 @@ impl Tour {
         for action in actions {
             match action.as_str() {
                 "win.refresh" => self.refresh().await,
-                "win.preferences" => self.preferences().await,
+                "win.preferences" => {
+                    self.preferences().await;
+                    if self.page() == "files" {
+                        self.uploading().await;
+                    }
+                }
                 _ => self.dialog(&action).await,
             }
         }

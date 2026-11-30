@@ -10,6 +10,8 @@
 //! version of the program is left alone. Commits are synchronous: a state
 //! or a reserved number that was committed survives a power cut.
 
+mod uploads;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::io;
@@ -19,9 +21,11 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
+pub use uploads::{Upload, Uploaded};
+
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 8] = [
+const MIGRATIONS: [&str; 9] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -93,6 +97,19 @@ const MIGRATIONS: [&str; 8] = [
     // set (D67).
     "ALTER TABLE counter ADD COLUMN given INTEGER NOT NULL DEFAULT 1;
     UPDATE counter SET given = next;",
+    // The uploads to an Immich server (D52); an import has the address of
+    // the one it goes to.
+    "ALTER TABLE imports ADD COLUMN upload_server TEXT;
+    CREATE TABLE uploads (
+        file_id INTEGER PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE,
+        server TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('waiting', 'done', 'failed')),
+        asset_id TEXT,
+        already INTEGER NOT NULL DEFAULT 0,
+        trashed INTEGER NOT NULL DEFAULT 0,
+        error TEXT
+    );
+    CREATE INDEX uploads_of_server ON uploads (server, state);",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -200,6 +217,14 @@ pub enum FileState {
 }
 
 impl FileState {
+    /// The copy is in its place and was verified, whatever came after.
+    pub fn has_copy(self) -> bool {
+        matches!(
+            self,
+            Self::Verified | Self::Uploaded | Self::DeletedFromCard
+        )
+    }
+
     fn parse(text: &str) -> Option<Self> {
         Some(match text {
             "pending" => Self::Pending,
@@ -226,6 +251,8 @@ pub struct NewImport {
     pub pattern: String,
     /// The template of metadata, as `sidecar::Template::stored` gives it.
     pub template: Option<String>,
+    /// The address of the Immich server its files are uploaded to.
+    pub upload: Option<String>,
 }
 
 /// A file of the plan of an import.
@@ -413,8 +440,8 @@ impl Database {
         )?;
         transaction.execute(
             "INSERT INTO imports (started_at, source_kind, source_label, source_uuid,
-                source_path, destination, pattern, template, state)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'running')",
+                source_path, destination, pattern, template, upload_server, state)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'running')",
             params![
                 import.started_at,
                 import.source_kind,
@@ -424,6 +451,7 @@ impl Database {
                 import.destination,
                 import.pattern,
                 import.template,
+                import.upload,
             ],
         )?;
         let id = transaction.last_insert_rowid();
@@ -669,6 +697,7 @@ impl Database {
                 verified.sha1
             ],
         )?;
+        uploads::wait(&transaction, file)?;
         transaction.commit()?;
         Ok(())
     }
@@ -1039,7 +1068,7 @@ mod tests {
         names.map(Result::unwrap).collect()
     }
 
-    fn import() -> NewImport {
+    pub(super) fn import() -> NewImport {
         NewImport {
             started_at: 1_790_000_000,
             source_kind: "card",
@@ -1049,10 +1078,11 @@ mod tests {
             destination: "/home/u/Obrazy".to_owned(),
             pattern: "{date}/{counter}{ext}".to_owned(),
             template: None,
+            upload: None,
         }
     }
 
-    fn verified<'a>(
+    pub(super) fn verified<'a>(
         target_path: &'a str,
         sha1: &'a str,
         duplicate: bool,
@@ -1068,7 +1098,7 @@ mod tests {
         }
     }
 
-    fn file(shot: u64, name: &str) -> NewFile {
+    pub(super) fn file(shot: u64, name: &str) -> NewFile {
         NewFile {
             shot,
             source_path: format!("DCIM/100/{name}"),
@@ -1090,7 +1120,7 @@ mod tests {
         assert_eq!(user_version(connection), MIGRATIONS.len() as i64);
         assert_eq!(
             tables(connection),
-            ["counter", "files", "imports", "on_disk"]
+            ["counter", "files", "imports", "on_disk", "uploads"]
         );
         assert_eq!(database.next_number().unwrap(), 1);
         let mode: String = connection
@@ -1205,7 +1235,12 @@ mod tests {
             .collect();
         assert_eq!(
             indexes,
-            ["files_by_sha1", "files_of_import", "on_disk_by_key"]
+            [
+                "files_by_sha1",
+                "files_of_import",
+                "on_disk_by_key",
+                "uploads_of_server"
+            ]
         );
     }
 

@@ -37,6 +37,9 @@ impl Preferences {
         let imp = self.imp();
         imp.server_row
             .set_text(&self.settings().string("immich-server"));
+        self.settings()
+            .bind("immich-auto", &*imp.auto_row, "active")
+            .build();
         imp.server_row.connect_apply(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -79,10 +82,13 @@ impl Preferences {
         Address::parse(&self.settings().string("immich-server")).ok()
     }
 
-    /// Without a server there is nothing to disconnect from.
+    /// Without a server there is nothing to upload to and to disconnect
+    /// from.
     fn update_server(&self) {
         let imp = self.imp();
-        imp.disconnect_group.set_visible(self.server().is_some());
+        let set = self.server().is_some();
+        imp.upload_group.set_sensitive(set);
+        imp.disconnect_group.set_visible(set);
     }
 
     /// Saves the address in the field when it can work, and shows it as it
@@ -299,9 +305,13 @@ fn address_text(error: AddressError) -> String {
 /// What an error of the server says, and what to do about it.
 fn error_status(error: &ImmichError) -> Status {
     let (title, subtitle) = match error {
-        ImmichError::Unreachable(_) | ImmichError::Busy(_) => {
+        ImmichError::Unreachable(_) | ImmichError::Busy { .. } => {
             (gettext("The Immich server does not answer"), String::new())
         }
+        ImmichError::NoSpace => (
+            gettext("There is no room on the Immich account"),
+            String::new(),
+        ),
         ImmichError::Certificate(_) => (
             gettext("The certificate of the server is not trusted in this system"),
             String::new(),
@@ -370,7 +380,11 @@ mod tests {
         let elsewhere = ImmichError::Redirected("https://other.example.org/".to_owned());
         assert_eq!(said(elsewhere).1, "https://other.example.org/");
         let silent = said(ImmichError::Unreachable("x".to_owned()));
-        assert_eq!(silent, said(ImmichError::Busy(503)));
+        let busy = ImmichError::Busy {
+            status: 503,
+            retry_after: None,
+        };
+        assert_eq!(silent, said(busy));
         assert_ne!(silent.0, said(ImmichError::BadKey).0);
     }
 }

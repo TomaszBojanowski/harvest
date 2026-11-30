@@ -243,10 +243,7 @@ impl ImportSummary {
             imp.thumbs.remove(&child);
         }
 
-        let copied: Vec<&FileRecord> = files
-            .iter()
-            .filter(|f| f.state == FileState::Verified)
-            .collect();
+        let copied: Vec<&FileRecord> = files.iter().filter(|f| f.state.has_copy()).collect();
         let picked = spread(&copied, PHOTOS);
         imp.thumbs.set_visible(!picked.is_empty());
         for file in picked {
@@ -524,7 +521,7 @@ fn try_again_label(files: u64) -> String {
 
 /// The list of a file with `issue`.
 fn group_of(state: FileState, issue: &str) -> Group {
-    if state == FileState::Verified {
+    if state.has_copy() {
         return Group::Warnings;
     }
     match issue {
@@ -553,11 +550,10 @@ fn problems(
     let mut found: Vec<Problem> = files
         .iter()
         .filter(|f| match f.state {
-            FileState::Error | FileState::Verified => f.error.is_some(),
             FileState::Pending | FileState::Copied => {
                 f.error.as_deref().is_some_and(|e| e.starts_with("sidecar"))
             }
-            _ => false,
+            _ => f.error.is_some(),
         })
         .filter(|f| each_abandoned || f.error.as_deref() != Some("abandoned"))
         .map(|f| {
@@ -597,12 +593,7 @@ fn problems(
 /// other file, which was on disk already: another file had the name next
 /// to that copy (D33, D46). It says where the file went.
 fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
-    let copied = |f: &&FileRecord| {
-        matches!(
-            f.state,
-            FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard
-        )
-    };
+    let copied = |f: &&FileRecord| f.state.has_copy();
     let mut found = Vec::new();
     for file in files.iter().filter(copied).filter(|f| !f.duplicate) {
         let Some(on_disk) = files

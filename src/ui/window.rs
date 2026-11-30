@@ -17,6 +17,7 @@ mod shot_list;
 mod sidebar;
 #[cfg(debug_assertions)]
 mod tour;
+mod uploading;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -138,6 +139,8 @@ mod imp {
         /// How many photos on disk of about how many were looked through,
         /// while they are.
         pub browsing_progress: Cell<Option<(usize, usize)>>,
+        /// The files uploaded to the Immich server.
+        pub uploading: uploading::Uploading,
         /// The rows the Log lists.
         pub journal_rows: RefCell<Vec<journal::JournalRow>>,
         /// The import whose details the Log shows.
@@ -268,6 +271,7 @@ mod imp {
             obj.setup_preferences();
             obj.setup_sources();
             obj.setup_journal();
+            obj.setup_uploading();
             #[cfg(debug_assertions)]
             obj.setup_frames();
         }

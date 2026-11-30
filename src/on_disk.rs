@@ -653,6 +653,7 @@ mod tests {
             source_uuid: None,
             source_path: "/m/LUMIX".to_owned(),
             destination: root.display().to_string(),
+            upload: None,
             pattern: "{name}{ext}".to_owned(),
             template: None,
         };

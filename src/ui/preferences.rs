@@ -74,6 +74,10 @@ mod imp {
         #[template_child]
         pub check_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
+        pub upload_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub auto_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub disconnect_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub disconnect_row: TemplateChild<adw::ButtonRow>,

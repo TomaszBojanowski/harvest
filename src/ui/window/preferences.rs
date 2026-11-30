@@ -43,6 +43,12 @@ impl HarvestWindow {
         dialog.set_visible_page_name(page);
         dialog.present(Some(self));
         self.update_preferences();
+        // The server or its key may be another one now.
+        dialog.connect_closed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.upload_again()
+        ));
         dialog.imp().next_number.connect_value_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,

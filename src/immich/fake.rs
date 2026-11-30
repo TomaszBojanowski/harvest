@@ -9,6 +9,9 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
+use std::time::Duration;
+
+use sha1::{Digest, Sha1};
 
 use super::Address;
 
@@ -18,12 +21,43 @@ pub const KEY: &str = "good-key";
 /// What happens to a request instead of its answer.
 #[derive(Clone, Debug)]
 pub enum Fault {
-    /// This status, with this body.
+    /// This status, with this body; a server that will not take an upload
+    /// says so before it is sent.
     Status(u16, &'static str),
+    /// This status, and when to come again, in seconds.
+    RetryAfter(u16, u64),
     /// A redirect with this status to this address.
     Redirect(u16, String),
     /// The connection closes before any answer.
     Cut,
+    /// The connection closes once this many bytes of the body came.
+    CutAfter(u64),
+    /// The upload is taken, and the connection closes without an answer.
+    TakeThenCut,
+    /// The answer comes after this time.
+    Slow(Duration),
+    /// Sets this once so many bytes of the body came, and goes on.
+    Stops(Arc<AtomicBool>, u64),
+}
+
+/// A file the server has.
+#[derive(Clone, Debug)]
+pub struct Asset {
+    pub id: String,
+    pub sha1: String,
+    pub bytes: Vec<u8>,
+    /// The fields of its upload.
+    pub fields: Vec<(String, String)>,
+    pub trashed: bool,
+}
+
+impl Asset {
+    pub fn field(&self, name: &str) -> Option<&str> {
+        self.fields
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, value)| value.as_str())
+    }
 }
 
 /// A request as it came.
@@ -31,9 +65,15 @@ pub enum Fault {
 pub struct Request {
     pub path: String,
     headers: Vec<(String, String)>,
+    body: Vec<u8>,
 }
 
 impl Request {
+    /// The bytes of its body that came.
+    pub fn length(&self) -> usize {
+        self.body.len()
+    }
+
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -49,6 +89,7 @@ struct State {
     /// A fault for the next request, or for the next one of a path.
     faults: VecDeque<(Option<String>, Fault)>,
     requests: Vec<Request>,
+    assets: Vec<Asset>,
 }
 
 pub struct FakeImmich {
@@ -68,6 +109,7 @@ impl FakeImmich {
             version: (3, 4),
             faults: VecDeque::new(),
             requests: Vec::new(),
+            assets: Vec::new(),
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = std::thread::spawn({
@@ -123,6 +165,24 @@ impl FakeImmich {
         self.state().faults.push_back(entry);
     }
 
+    /// The files the server has.
+    pub fn assets(&self) -> Vec<Asset> {
+        self.state().assets.clone()
+    }
+
+    /// The server has a file with this sum, maybe in its trash.
+    pub fn has(&self, sha1: &str, trashed: bool) {
+        let mut state = self.state();
+        let id = format!("asset-{}", state.assets.len() + 1);
+        state.assets.push(Asset {
+            id,
+            sha1: sha1.to_owned(),
+            bytes: Vec::new(),
+            fields: Vec::new(),
+            trashed,
+        });
+    }
+
     /// The requests so far.
     pub fn requests(&self) -> Vec<Request> {
         self.state().requests.clone()
@@ -156,28 +216,68 @@ fn serve(state: &Mutex<State>, mut stream: TcpStream) -> std::io::Result<()> {
         };
         headers.push((name.to_owned(), value.to_owned()));
     }
-    let request = Request { path, headers };
-    let length = request
+    let mut request = Request {
+        path,
+        headers,
+        body: Vec::new(),
+    };
+    let length: u64 = request
         .header("content-length")
         .and_then(|n| n.parse().ok())
         .unwrap_or(0);
-    let mut body = Vec::new();
-    reader.take(length).read_to_end(&mut body)?;
+    let fault = {
+        let mut state = state.lock().unwrap();
+        state
+            .faults
+            .iter()
+            .position(|(path, _)| path.as_ref().is_none_or(|p| *p == request.path))
+            .and_then(|i| state.faults.remove(i))
+            .map(|(_, fault)| fault)
+    };
+    let waits = request.header("expect").is_some();
+    let refuses = matches!(
+        fault,
+        Some(Fault::Status(..) | Fault::RetryAfter(..) | Fault::Redirect(..))
+    );
+    if !(waits && refuses) {
+        if waits {
+            stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
+        }
+        let first = match &fault {
+            Some(Fault::CutAfter(bytes) | Fault::Stops(_, bytes)) => length.min(*bytes),
+            _ => length,
+        };
+        reader.by_ref().take(first).read_to_end(&mut request.body)?;
+        if let Some(Fault::Stops(stop, _)) = &fault {
+            stop.store(true, Ordering::Relaxed);
+            reader.take(length - first).read_to_end(&mut request.body)?;
+        }
+    }
+    let whole = request.body.len() as u64 == length;
 
     let mut state = state.lock().unwrap();
     state.requests.push(request.clone());
-    let fault = state
-        .faults
-        .iter()
-        .position(|(path, _)| path.as_ref().is_none_or(|p| *p == request.path))
-        .and_then(|i| state.faults.remove(i))
-        .map(|(_, fault)| fault);
     let (status, extra, answer) = match fault {
-        Some(Fault::Cut) => return Ok(()),
+        Some(Fault::Cut | Fault::CutAfter(_)) => return Ok(()),
         Some(Fault::Status(status, body)) => (status, String::new(), body.to_owned()),
+        Some(Fault::RetryAfter(status, seconds)) => {
+            (status, format!("retry-after: {seconds}\r\n"), String::new())
+        }
         Some(Fault::Redirect(status, to)) => (status, format!("location: {to}\r\n"), String::new()),
-        None => {
-            let (status, body) = answer(&state, &request);
+        // A request broken off by the client has no answer.
+        _ if !whole => return Ok(()),
+        Some(Fault::TakeThenCut) => {
+            answer(&mut state, &request);
+            return Ok(());
+        }
+        Some(Fault::Slow(time)) => {
+            let (status, body) = answer(&mut state, &request);
+            drop(state);
+            std::thread::sleep(time);
+            (status, String::new(), body)
+        }
+        Some(Fault::Stops(..)) | None => {
+            let (status, body) = answer(&mut state, &request);
             (status, String::new(), body)
         }
     };
@@ -190,7 +290,7 @@ fn serve(state: &Mutex<State>, mut stream: TcpStream) -> std::io::Result<()> {
 }
 
 /// The answer of a working server.
-fn answer(state: &State, request: &Request) -> (u16, String) {
+fn answer(state: &mut State, request: &Request) -> (u16, String) {
     let (major, minor) = state.version;
     match request.path.as_str() {
         "/api/server/ping" => return (200, r#"{"res":"pong"}"#.to_owned()),
@@ -227,6 +327,83 @@ fn answer(state: &State, request: &Request) -> (u16, String) {
         }
         "/api/users/me" if !may("user.read") => refused("user.read"),
         "/api/users/me" => (200, r#"{"id":"1","name":"Anna"}"#.to_owned()),
+        path if path.starts_with("/api/assets") && !may("asset.upload") => refused("asset.upload"),
+        "/api/assets/bulk-upload-check" => (200, checked(state, &request.body)),
+        "/api/assets" => take(state, request),
         _ => (404, r#"{"message":"Not Found"}"#.to_owned()),
     }
+}
+
+/// What the server says of the files it is asked about, as it has them.
+fn checked(state: &State, body: &[u8]) -> String {
+    let asked: serde_json::Value = serde_json::from_slice(body).unwrap();
+    let results: Vec<serde_json::Value> = asked["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| {
+            let sha1 = file["checksum"].as_str().unwrap();
+            match state.assets.iter().find(|a| a.sha1 == sha1) {
+                Some(asset) => serde_json::json!({
+                    "id": file["id"], "action": "reject", "reason": "duplicate",
+                    "assetId": asset.id, "isTrashed": asset.trashed
+                }),
+                None => serde_json::json!({ "id": file["id"], "action": "accept" }),
+            }
+        })
+        .collect();
+    serde_json::json!({ "results": results }).to_string()
+}
+
+/// Takes the upload `request`, whole: its fields and its file.
+fn take(state: &mut State, request: &Request) -> (u16, String) {
+    let boundary = request
+        .header("content-type")
+        .and_then(|t| t.split_once("boundary="))
+        .map(|(_, boundary)| format!("--{boundary}"))
+        .unwrap();
+    let find = |bytes: &[u8], text: &str| {
+        bytes
+            .windows(text.len())
+            .position(|window| window == text.as_bytes())
+    };
+    let mut fields = Vec::new();
+    let mut file = None;
+    let mut rest = &request.body[..];
+    while let Some(start) = find(rest, &boundary) {
+        rest = &rest[start + boundary.len()..];
+        let Some(end) = find(rest, &format!("\r\n{boundary}")) else {
+            break;
+        };
+        let part = &rest[..end];
+        let split = find(part, "\r\n\r\n").unwrap();
+        let head = String::from_utf8(part[..split].to_vec()).unwrap();
+        let value = part[split + 4..].to_vec();
+        let name = head.split("name=\"").nth(1).unwrap();
+        let name = name.split('"').next().unwrap().to_owned();
+        if name == "assetData" {
+            file = Some(value);
+        } else {
+            fields.push((name, String::from_utf8(value).unwrap()));
+        }
+    }
+    let bytes = file.unwrap();
+    let sha1: String = Sha1::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if let Some(asset) = state.assets.iter().find(|a| a.sha1 == sha1) {
+        let id = &asset.id;
+        return (200, format!(r#"{{"id":"{id}","status":"duplicate"}}"#));
+    }
+    let id = format!("asset-{}", state.assets.len() + 1);
+    let told = format!(r#"{{"id":"{id}","status":"created"}}"#);
+    state.assets.push(Asset {
+        id,
+        sha1,
+        bytes,
+        fields,
+        trashed: false,
+    });
+    (201, told)
 }

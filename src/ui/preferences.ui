@@ -291,6 +291,17 @@
           </object>
         </child>
         <child>
+          <object class="AdwPreferencesGroup" id="upload_group">
+            <property name="title" translatable="yes">Upload</property>
+            <child>
+              <object class="AdwSwitchRow" id="auto_row">
+                <property name="title" translatable="yes">Upload Automatically After an Import</property>
+                <property name="subtitle" translatable="yes">Once the copies are verified, from the disk, not from the card</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
           <object class="AdwPreferencesGroup" id="disconnect_group">
             <child>
               <object class="AdwButtonRow" id="disconnect_row">

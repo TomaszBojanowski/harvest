@@ -8,6 +8,8 @@ mod client;
 #[cfg(test)]
 mod fake;
 pub mod keyring;
+mod multipart;
+pub mod queue;
 
 use std::fmt;
 

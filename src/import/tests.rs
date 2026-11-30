@@ -117,6 +117,7 @@ fn request(card: &Card, destination: &Path, pattern: &str) -> Request {
         photos: "Photos".to_owned(),
         videos: "Videos".to_owned(),
         template: None,
+        upload: None,
     }
 }
 
@@ -2024,6 +2025,7 @@ fn measure() {
             photos: "Photos".to_owned(),
             videos: "Videos".to_owned(),
             template: None,
+            upload: None,
         };
         let mut db = Database::open(&target.join("db/harvest.sqlite3")).unwrap();
         let checked = check(&RealFs, &request).unwrap();

@@ -7,16 +7,19 @@
 //! (D53).
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
-use serde::Deserialize;
+use gtk::glib;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use ureq::http::Response;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::{Agent, Body};
 
+use super::multipart::{Body as UploadBody, Broken};
 use super::{Address, ApiKey};
 use crate::config::VERSION;
+use crate::db::Upload;
 
 /// The oldest server whose API the app knows (D52).
 const OLDEST: Version = Version { major: 3, minor: 0 };
@@ -26,6 +29,8 @@ const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(60);
 /// The longest a question may take, the answer with it.
 const QUESTION: Duration = Duration::from_secs(30);
+/// How long a server may take to answer an upload: it sums the file first.
+const ANSWER: Duration = Duration::from_secs(300);
 /// The largest answer that is read.
 const MAX_ANSWER: u64 = 4 << 20;
 /// The header of the key.
@@ -66,8 +71,13 @@ pub enum ImmichError {
     BadKey,
     /// 403: the permission the key does not have.
     MissingPermission(String),
-    /// The server cannot answer now.
-    Busy(u16),
+    /// The server cannot answer now, and may say when it can.
+    Busy {
+        status: u16,
+        retry_after: Option<Duration>,
+    },
+    /// The account or the server has no room.
+    NoSpace,
     /// Any other refusal.
     Refused { status: u16, message: String },
 }
@@ -82,7 +92,8 @@ impl fmt::Display for ImmichError {
             Self::TooOld(version) => write!(f, "Immich {version} is older than {OLDEST}"),
             Self::BadKey => f.write_str("the key is not accepted"),
             Self::MissingPermission(name) => write!(f, "the key lacks the permission {name}"),
-            Self::Busy(status) => write!(f, "the server is busy: {status}"),
+            Self::Busy { status, .. } => write!(f, "the server is busy: {status}"),
+            Self::NoSpace => f.write_str("there is no room on the server"),
             Self::Refused { status, message } => write!(f, "refused: {status} {message}"),
         }
     }
@@ -117,6 +128,66 @@ struct KeyFacts {
 #[derive(Deserialize)]
 struct User {
     name: String,
+}
+
+/// What the server says of a file it is asked about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Known {
+    /// It does not have it.
+    New,
+    /// It has it, as this asset, maybe in its trash.
+    There { asset: String, trashed: bool },
+    /// It takes no files of this kind.
+    Unsupported,
+}
+
+/// A file the server took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    pub asset: String,
+    /// It had it before.
+    pub already: bool,
+}
+
+/// Why a file was not uploaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotSent {
+    /// The copy on disk, or a stop.
+    Copy(Broken),
+    Server(ImmichError),
+}
+
+#[derive(Serialize)]
+struct Asked<'a> {
+    assets: Vec<AskedFile<'a>>,
+}
+
+#[derive(Serialize)]
+struct AskedFile<'a> {
+    id: String,
+    checksum: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Told {
+    results: Vec<ToldFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ToldFile {
+    id: String,
+    action: String,
+    reason: Option<String>,
+    asset_id: Option<String>,
+    #[serde(default)]
+    is_trashed: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct Taken {
+    id: String,
+    status: String,
 }
 
 /// What Immich says when it refuses.
@@ -167,10 +238,7 @@ impl Client {
         if ping.res != "pong" {
             return Err(ImmichError::NotImmich(ping.res));
         }
-        let server: ServerVersion = self.get("/server/version", false)?;
-        if server.version < OLDEST {
-            return Err(ImmichError::TooOld(server.version));
-        }
+        let version = self.version()?;
         let facts: KeyFacts = self.get("/api-keys/me", true)?;
         let may = |permission: &str| {
             facts
@@ -186,10 +254,100 @@ impl Client {
         } else {
             None
         };
-        Ok(Connection {
-            version: format!("{}.{}", server.version, server.patch),
-            account,
-        })
+        Ok(Connection { version, account })
+    }
+
+    /// The version of the server, when the app knows its API.
+    pub fn version(&self) -> Result<String, ImmichError> {
+        let server: ServerVersion = self.get("/server/version", false)?;
+        if server.version < OLDEST {
+            return Err(ImmichError::TooOld(server.version));
+        }
+        Ok(format!("{}.{}", server.version, server.patch))
+    }
+
+    /// What the server knows of the files with these sums, in their order.
+    pub fn known(&self, sums: &[&str]) -> Result<Vec<Known>, ImmichError> {
+        let asked = Asked {
+            assets: sums
+                .iter()
+                .enumerate()
+                .map(|(i, checksum)| AskedFile {
+                    id: i.to_string(),
+                    checksum,
+                })
+                .collect(),
+        };
+        let body = serde_json::to_string(&asked).expect("strings and numbers");
+        let response = self
+            .agent
+            .post(self.address.api("/assets/bulk-upload-check"))
+            .header(KEY_HEADER, self.key.secret())
+            .content_type("application/json")
+            .config()
+            .timeout_global(Some(QUESTION))
+            .build()
+            .send(body)
+            .map_err(|e| failed(&e))?;
+        let told: Told = answer(response)?;
+        let mut known: Vec<Option<Known>> = vec![None; sums.len()];
+        for file in told.results {
+            let place = file.id.parse().ok().and_then(|i: usize| known.get_mut(i));
+            if let Some(place) = place {
+                *place = known_of(file);
+            }
+        }
+        known
+            .into_iter()
+            .collect::<Option<_>>()
+            .ok_or_else(|| ImmichError::NotImmich("a file is missing in the answer".to_owned()))
+    }
+
+    /// Uploads a copy, byte for byte, while `stop` says no.
+    pub fn upload(&self, upload: &Upload, stop: &dyn Fn() -> bool) -> Result<Sent, NotSent> {
+        let name = upload
+            .copy
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let modified = modified(upload).ok_or(NotSent::Copy(Broken::Missing))?;
+        let fields = [
+            ("fileCreatedAt", modified.as_str()),
+            ("fileModifiedAt", modified.as_str()),
+            ("filename", name.as_str()),
+        ];
+        let mut body = UploadBody::new(
+            &fields,
+            &name,
+            &upload.copy,
+            upload.size,
+            &upload.sha1,
+            stop,
+        )
+        .map_err(NotSent::Copy)?;
+        let response = self
+            .agent
+            .post(self.address.api("/assets"))
+            .header(KEY_HEADER, self.key.secret())
+            .header("content-length", body.length())
+            .content_type(body.content_type())
+            // A server that will not take it says so before a film is sent.
+            .header("expect", "100-continue")
+            .config()
+            .timeout_recv_response(Some(ANSWER))
+            .build()
+            .send(ureq::SendBody::from_reader(&mut body));
+        match (response, body.broken()) {
+            (_, Some(broken)) => Err(NotSent::Copy(broken)),
+            (Err(e), None) => Err(NotSent::Server(failed(&e))),
+            (Ok(response), None) => {
+                let taken: Taken = answer(response).map_err(NotSent::Server)?;
+                Ok(Sent {
+                    asset: taken.id,
+                    already: taken.status == "duplicate",
+                })
+            }
+        }
     }
 
     /// Asks `path` of the API, with the key only where it needs one.
@@ -206,6 +364,29 @@ impl Client {
             .map_err(|e| failed(&e))?;
         answer(response)
     }
+}
+
+/// What the server says of a file.
+fn known_of(told: ToldFile) -> Option<Known> {
+    match (told.action.as_str(), told.reason.as_deref(), told.asset_id) {
+        ("accept", _, _) => Some(Known::New),
+        ("reject", Some("duplicate"), Some(asset)) => Some(Known::There {
+            asset,
+            trashed: told.is_trashed.unwrap_or(false),
+        }),
+        ("reject", Some("unsupported-format"), _) => Some(Known::Unsupported),
+        _ => None,
+    }
+}
+
+/// When the copy was modified, in UTC, as the server wants it.
+fn modified(upload: &Upload) -> Option<String> {
+    let time = std::fs::metadata(&upload.copy).ok()?.modified().ok()?;
+    let since = time.duration_since(UNIX_EPOCH).ok()?;
+    let seconds = i64::try_from(since.as_secs()).ok()?;
+    let utc = glib::DateTime::from_unix_utc(seconds).ok()?;
+    let text = utc.format("%Y-%m-%dT%H:%M:%S").ok()?;
+    Some(format!("{text}.{:03}Z", since.subsec_millis()))
 }
 
 /// What a request that got no answer says.
@@ -229,6 +410,12 @@ fn answer<T: DeserializeOwned>(mut response: Response<Body>) -> Result<T, Immich
             .unwrap_or_default();
         return Err(ImmichError::Redirected(to.to_owned()));
     }
+    let retry_after = response
+        .headers()
+        .get("retry-after")
+        .and_then(|after| after.to_str().ok())
+        .and_then(|after| after.parse().ok())
+        .map(Duration::from_secs);
     let body = response
         .body_mut()
         .with_config()
@@ -238,11 +425,11 @@ fn answer<T: DeserializeOwned>(mut response: Response<Body>) -> Result<T, Immich
     if status.is_success() {
         return serde_json::from_str(&body).map_err(|e| ImmichError::NotImmich(e.to_string()));
     }
-    Err(refusal(status.as_u16(), &body))
+    Err(refusal(status.as_u16(), retry_after, &body))
 }
 
 /// Why a server refused with `status` and `body`.
-fn refusal(status: u16, body: &str) -> ImmichError {
+fn refusal(status: u16, retry_after: Option<Duration>, body: &str) -> ImmichError {
     let message = serde_json::from_str::<Refusal>(body)
         .map(|r| match r.message {
             serde_json::Value::String(text) => text,
@@ -257,7 +444,12 @@ fn refusal(status: u16, body: &str) -> ImmichError {
         }
         // A proxy or another program answers with a page of its own.
         404 | 405 => ImmichError::NotImmich(status.to_string()),
-        408 | 425 | 429 | 500..=599 => ImmichError::Busy(status),
+        507 => ImmichError::NoSpace,
+        400 if message.to_lowercase().contains("quota") => ImmichError::NoSpace,
+        408 | 425 | 429 | 500..=599 => ImmichError::Busy {
+            status,
+            retry_after,
+        },
         _ => ImmichError::Refused { status, message },
     }
 }
@@ -343,7 +535,11 @@ mod tests {
             ImmichError::NotImmich(_)
         ));
         for status in [408, 429, 500, 502, 503] {
-            assert_eq!(check(Fault::Status(status, "")), ImmichError::Busy(status));
+            let busy = ImmichError::Busy {
+                status,
+                retry_after: None,
+            };
+            assert_eq!(check(Fault::Status(status, "")), busy);
         }
         assert!(matches!(
             check(Fault::Cut),
