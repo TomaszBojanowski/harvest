@@ -132,34 +132,19 @@
                 <child>
                   <object class="AdwPreferencesGroup">
                     <child>
-                      <object class="AdwExpanderRow" id="template_row">
-                        <property name="title" translatable="yes">Metadata Template</property>
+                      <object class="AdwSwitchRow" id="template_row">
+                        <property name="title" translatable="yes">Add Metadata From the Template</property>
                         <property name="subtitle" translatable="yes">Written to an XMP sidecar next to each photo, which stays as it is</property>
-                        <property name="show-enable-switch">True</property>
-                        <property name="enable-expansion">False</property>
-                        <child>
-                          <object class="AdwEntryRow" id="template_author">
-                            <property name="title" translatable="yes">Author</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="AdwEntryRow" id="template_rights">
-                            <property name="title" translatable="yes">Copyright</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="AdwEntryRow" id="template_keywords">
-                            <property name="title" translatable="yes">Keywords, Separated by Commas</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="AdwEntryRow" id="template_place">
-                            <property name="title" translatable="yes">Place</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="AdwEntryRow" id="template_description">
-                            <property name="title" translatable="yes">Description, May Use {session}</property>
+                        <child type="suffix">
+                          <object class="GtkButton">
+                            <property name="icon-name">document-edit-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Edit the Template</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">win.preferences</property>
+                            <property name="action-target">'metadata'</property>
+                            <style>
+                              <class name="flat"/>
+                            </style>
                           </object>
                         </child>
                       </object>

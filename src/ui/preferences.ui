@@ -137,5 +137,48 @@
         </child>
       </object>
     </child>
+    <child>
+      <object class="AdwPreferencesPage">
+        <property name="name">metadata</property>
+        <property name="title" translatable="yes">Metadata</property>
+        <property name="icon-name">document-properties-symbolic</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Metadata Template</property>
+            <child>
+              <object class="AdwSwitchRow" id="template_row">
+                <property name="title" translatable="yes">Add an XMP File</property>
+                <property name="subtitle" translatable="yes">Next to each photo, which stays as it is</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwEntryRow" id="template_author">
+                <property name="title" translatable="yes">Author</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwEntryRow" id="template_rights">
+                <property name="title" translatable="yes">Copyright</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwEntryRow" id="template_keywords">
+                <property name="title" translatable="yes">Keywords, Separated by Commas</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwEntryRow" id="template_place">
+                <property name="title" translatable="yes">Place</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwEntryRow" id="template_description">
+                <property name="title" translatable="yes">Description, May Use {session}</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
   </template>
 </interface>

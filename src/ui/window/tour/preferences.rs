@@ -39,9 +39,53 @@ impl Tour {
         self.names(&dialog).await;
         self.saved_patterns(&dialog, &names).await;
         self.counter(&dialog);
+        self.page_of(&dialog, "metadata", &[Target::TemplateFields])
+            .await;
         dialog.close();
         let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close");
+    }
+
+    /// “Edit the Template” of the import panel opens the preferences on its
+    /// page; the template written there is that of the next import, and the
+    /// switches of both are one.
+    pub(super) async fn template_of_the_preferences(&self) {
+        self.activate("win.import");
+        until(2_000, || self.window.import_is_open()).await;
+        pause(SETTLE).await;
+        let found = self.survey("the import panel", &self.import_targets());
+        let button = found
+            .into_iter()
+            .find(|(t, _)| *t == Target::EditTemplate)
+            .map(|(_, w)| w);
+        if let Some(button) = button {
+            button.activate();
+        }
+        let opened = until(2_000, || self.window.open_preferences().is_some()).await;
+        let dialog = self.window.open_preferences();
+        let page = dialog.as_ref().and_then(|d| d.visible_page_name());
+        self.check(
+            opened && page.as_deref() == Some("metadata"),
+            &format!("\"Edit the Template\" opens the page of the template: {page:?}"),
+        );
+        let Some(dialog) = dialog else {
+            return;
+        };
+        let panel = self.window.import_panel();
+        let before = panel.template();
+        dialog.imp().template_row.set_active(true);
+        dialog.imp().template_author.set_text("Anna");
+        self.check(
+            before.is_none()
+                && panel.imp().template_row.is_active()
+                && panel.template().is_some_and(|t| t.author == "Anna"),
+            "the template of the preferences is that of the import panel",
+        );
+        dialog.close();
+        let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
+        self.check(closed, "the preferences close over the import panel");
+        self.window.close_import();
+        pause(SETTLE).await;
     }
 
     /// Shows the page `name` of `dialog`, where `expected` can be clicked,
@@ -260,7 +304,16 @@ impl Tour {
 /// What `widget` of the preferences is.
 pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Target> {
     let inner = dialog.imp();
-    let rows: [(&gtk::Widget, Target); 6] = [
+    let rows: [(&gtk::Widget, Target); 12] = [
+        (inner.template_row.upcast_ref(), Target::TemplateFields),
+        (inner.template_author.upcast_ref(), Target::TemplateFields),
+        (inner.template_rights.upcast_ref(), Target::TemplateFields),
+        (inner.template_keywords.upcast_ref(), Target::TemplateFields),
+        (inner.template_place.upcast_ref(), Target::TemplateFields),
+        (
+            inner.template_description.upcast_ref(),
+            Target::TemplateFields,
+        ),
         (inner.session_break.upcast_ref(), Target::SessionBreak),
         (inner.pattern_row.upcast_ref(), Target::PhotoPattern),
         (inner.videos_row.upcast_ref(), Target::VideoPattern),

@@ -93,17 +93,7 @@ mod imp {
         #[template_child]
         pub sessions_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub template_row: TemplateChild<adw::ExpanderRow>,
-        #[template_child]
-        pub template_author: TemplateChild<adw::EntryRow>,
-        #[template_child]
-        pub template_rights: TemplateChild<adw::EntryRow>,
-        #[template_child]
-        pub template_keywords: TemplateChild<adw::EntryRow>,
-        #[template_child]
-        pub template_place: TemplateChild<adw::EntryRow>,
-        #[template_child]
-        pub template_description: TemplateChild<adw::EntryRow>,
+        pub template_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub estimate_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -191,17 +181,8 @@ impl ImportPanel {
         ));
         let settings = self.settings();
         settings
-            .bind("template-enabled", &*imp.template_row, "enable-expansion")
+            .bind("template-enabled", &*imp.template_row, "active")
             .build();
-        for (key, row) in [
-            ("template-author", &imp.template_author),
-            ("template-rights", &imp.template_rights),
-            ("template-keywords", &imp.template_keywords),
-            ("template-place", &imp.template_place),
-            ("template-description", &imp.template_description),
-        ] {
-            settings.bind(key, &**row, "text").build();
-        }
         self.follow_settings();
         let saved = self.settings().string("path-pattern");
         imp.pattern_row.set_text(&saved);
@@ -390,16 +371,16 @@ impl ImportPanel {
 
     /// The template to write, when it is on and says anything.
     pub fn template(&self) -> Option<Template> {
-        let imp = self.imp();
-        let text = |row: &adw::EntryRow| row.text().to_string();
+        let settings = self.settings();
+        let text = |key: &str| settings.string(key).to_string();
         let template = Template {
-            author: text(&imp.template_author),
-            rights: text(&imp.template_rights),
-            keywords: text(&imp.template_keywords),
-            place: text(&imp.template_place),
-            description: text(&imp.template_description),
+            author: text("template-author"),
+            rights: text("template-rights"),
+            keywords: text("template-keywords"),
+            place: text("template-place"),
+            description: text("template-description"),
         };
-        (imp.template_row.enables_expansion() && !template.is_empty()).then_some(template)
+        (settings.boolean("template-enabled") && !template.is_empty()).then_some(template)
     }
 
     /// The buttons of the recent names (debug builds, for the tour).

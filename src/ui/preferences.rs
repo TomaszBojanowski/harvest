@@ -47,6 +47,18 @@ mod imp {
         pub next_number: TemplateChild<adw::SpinRow>,
         #[template_child]
         pub counter_digits: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub template_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub template_author: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_rights: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_keywords: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_place: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub template_description: TemplateChild<adw::EntryRow>,
         pub settings: OnceCell<gio::Settings>,
         /// The rows of the saved patterns.
         pub pattern_rows: RefCell<Vec<adw::ActionRow>>,
@@ -99,6 +111,18 @@ impl Preferences {
                 "enable-expansion",
             )
             .build();
+        settings
+            .bind("template-enabled", &*imp.template_row, "active")
+            .build();
+        for (key, row) in [
+            ("template-author", &imp.template_author),
+            ("template-rights", &imp.template_rights),
+            ("template-keywords", &imp.template_keywords),
+            ("template-place", &imp.template_place),
+            ("template-description", &imp.template_description),
+        ] {
+            settings.bind(key, &**row, "text").build();
+        }
         dialog.setup_patterns();
         dialog
     }

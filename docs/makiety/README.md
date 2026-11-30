@@ -33,6 +33,7 @@ Wysuwany z prawej, przyciemnia okno. Pokazuje tylko to, co zmienia się przy kon
 | Pole wzorca + „Podgląd: `2026/2026-10-25 Hel — spacer plażą/P1021394.JPG` · lista tokenów” | `AdwEntryRow` z czcionką `monospace`; podgląd jako `GtkLabel` `.caption .dimmed`; obok w `AdwWrapBox` osobny `GtkLabel` z odnośnikiem „lista tokenów”, który przy wąskim oknie przechodzi w całości do nowej linii i otwiera listę w `AdwAlertDialog` |
 | Wiersze sesji z polem nazwy | `AdwPreferencesRow`: tytuł (dzień i zakres godzin) jako `GtkLabel`, pod nim `GtkEntry` z podpowiedzią „Nazwa (opcjonalnie)”, a gdy wzorzec ma `{session}`, „Nazwa (wymagana przez ten wzorzec)”; dla czytnika ekranu pole ma nazwę z tytułu (`labelled-by`) |
 | „Ostatnie: Hel — spacer plażą · Gdynia — port · …” | `AdwWrapBox` ze zwykłymi `GtkButton` z etykietą `.caption` (libadwaita nie ma klasy `.small`); kliknięcie wstawia nazwę do pierwszej sesji bez nazwy |
+| „Dodaj metadane z szablonu” (nie ma na makiecie, D66) | `AdwSwitchRow` z podtytułem i w sufiksie `GtkButton` `.flat` `document-edit-symbolic` „Modyfikuj szablon”, który otwiera Preferencje na stronie „Metadane” |
 | Przełączniki „Wyślij do Immicha”, „Wysuń kartę” | `AdwSwitchRow` |
 | Szara notka pod przełącznikami | `GtkLabel` `.caption .dimmed` jako ostatni wiersz grupy (dozwolone od libadwaita 1.8) |
 | Żółte ostrzeżenie „1 plik ma 0 bajtów” | `AdwBanner` bez przycisku, ukryty, gdy takich plików nie ma |
@@ -174,12 +175,11 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Po imporcie�
 | „Zdjęcia”, „Używaj osobnego wzorca dla filmów”, „Filmy” | `AdwEntryRow` `.monospace`, `AdwExpanderRow` z przełącznikiem i `AdwEntryRow` `.monospace` w środku; pod każdym polem wiersz podglądu jak w panelu importu (02), z przykładowym plikiem i następnym numerem licznika | tytuł w trybie rozkazującym (na makiecie „Osobny wzorzec dla filmów”); podgląd pod polem, nie pod grupą, bo każdy wzorzec ma swój |
 | „Własne wzorce” | `AdwActionRow` na wzorzec z „Usuń” (`GtkButton` `.flat` `user-trash-symbolic`), kliknięcie wiersza ustawia wzorzec zdjęć; `AdwButtonRow` „Dodaj obecny wzorzec” pyta o nazwę w `AdwAlertDialog` z `AdwEntryRow` | pod tytułem grupy zdanie, co robi kliknięcie wzorca |
 | „Następny numer”, „Liczba cyfr” | `AdwSpinRow`; przy numerze niższym niż już użyte `.warning` i podtytuł „Numery od 412 mogły być już użyte” (D67); w trakcie importu następny numer nieaktywny | |
-| Szablon metadanych | `AdwSwitchRow` „Dodawaj plik .xmp” i pięć `AdwEntryRow`: autor, prawa autorskie, słowa kluczowe, miejsce, opis (D66) | |
+| Szablon metadanych | `AdwSwitchRow` „Dodawaj plik .xmp” i pięć `AdwEntryRow`: autor, prawa autorskie, słowa kluczowe, miejsce, opis (D66); przełącznik i ten z panelu importu to jedno ustawienie | tytuły pól „Słowa kluczowe, po przecinku” i „Opis, może zawierać {session}” |
 | Strona „Po imporcie” | trzy grupy `AdwSwitchRow`: „Karta”, „Automatyzacja”, „Powiadomienia” | |
 
 ## Czego na makietach nie ma, a ma być w programie
 
-- Szablon metadanych w panelu importu: `AdwExpanderRow` z przełącznikiem i polami `AdwEntryRow` (autor, prawa autorskie, słowa kluczowe, miejsce, opis z `{session}`), do czasu okna Preferencji.
 - Pytanie przy zamykaniu okna w trakcie importu (D38): `AdwAlertDialog` „Czy przerwać import?”, „Przerwij i zamknij” (`destructive`), „Kontynuuj import”.
 - Niedokończony import przy ponownym pokazaniu źródła (D40): `AdwAlertDialog` „Czy dokończyć import z LUMIX?”, a przy innej zawartości „Zawartość karty LUMIX się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Zakończ import”, „Nie teraz”.
 - Sesja „Bez daty” na końcu listy: ujęcia bez żadnego czasu, także bez daty pliku.

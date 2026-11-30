@@ -131,8 +131,11 @@ enum Target {
     Preset,
     /// The field of the pattern.
     PatternEntry,
-    /// The metadata template and its fields.
+    /// The metadata template in the import panel and its “Edit the
+    /// Template”; the template and its fields in the preferences.
     Template,
+    EditTemplate,
+    TemplateFields,
     /// A session name used lately.
     RecentName,
     /// “Start Import”.
@@ -1266,8 +1269,7 @@ impl Tour {
         if let Some(entry) = &first_name {
             entry.set_text("Hel");
         }
-        inner.template_row.set_enable_expansion(true);
-        inner.template_author.set_text("Anna");
+        self.template_of_the_preferences().await;
         self.forget_thumbnails();
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("date").await;
@@ -1321,7 +1323,7 @@ impl Tour {
         self.marked_after_import().await;
         // Imported again: “Select All” takes the shots imported already too.
         self.activate("win.select-all");
-        inner.template_row.set_enable_expansion(false);
+        inner.template_row.set_active(false);
         self.recent_names().await;
 
         slow::DELAY_MS.store(0, Ordering::Relaxed);
@@ -2162,7 +2164,14 @@ impl Tour {
         let panel = self.window.import_panel();
         let template = panel.imp().template_row.upcast_ref::<gtk::Widget>();
         if widget == template || widget.is_ancestor(template) {
-            return Some(Target::Template);
+            let button = widget
+                .dynamic_cast_ref::<gtk::Actionable>()
+                .is_some_and(|a| a.action_name().as_deref() == Some("win.preferences"));
+            return Some(if button {
+                Target::EditTemplate
+            } else {
+                Target::Template
+            });
         }
         if panel
             .recent_list()
@@ -2299,6 +2308,7 @@ impl Tour {
                 Target::Preset,
                 Target::PatternEntry,
                 Target::Template,
+                Target::EditTemplate,
                 Target::StartImport,
             ]);
         }
