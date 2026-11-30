@@ -21,7 +21,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::content::key_of;
-use super::journal::insert_card_text;
+use super::journal::absent_text;
 use crate::copy::{Fs, RealFs};
 use crate::db::{self, Database, Unfinished};
 use crate::import::{
@@ -443,10 +443,7 @@ impl HarvestWindow {
             Some((unfinished, source)) => {
                 self.compare_and_go_on(unfinished, source, Asked::ToFinish);
             }
-            None if card => self.toast(&insert_card_text(&label)),
-            None => self.toast(&gettext(
-                "The folder is not available. When it is back, the import can be finished.",
-            )),
+            None => self.toast(&absent_text(card, &label, false)),
         }
     }
 

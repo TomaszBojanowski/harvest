@@ -210,7 +210,7 @@ impl HarvestWindow {
             absent: self
                 .source_of(&import)
                 .is_none()
-                .then(|| absent_text(&import, try_again.is_some())),
+                .then(|| absent_text(import.card, &import.source_label, try_again.is_some())),
         });
         imp.journal_summary.show_in_log(
             &SummaryFacts {
@@ -454,22 +454,17 @@ fn is_its_card(import: &ImportListing, uuid: Option<&str>, label: &str) -> bool 
     import.card && import.source_uuid.as_deref() == uuid && import.source_label == label
 }
 
-/// What an import stopped waits for while its card is not there.
-pub(super) fn insert_card_text(label: &str) -> String {
-    // Translators: on a stopped import; {source} is the name of its card.
-    gettext("Insert card {source} to finish the import.").replace("{source}", label)
-}
-
-/// What stands instead of “Finish” or “Try 2 Files Again” while the source
-/// of `import` is not there.
-fn absent_text(import: &ImportListing, try_again: bool) -> String {
-    let text = match (import.card, try_again) {
-        (true, false) => return insert_card_text(&import.source_label),
+/// What an import waits for while its source, a card or a folder, is not
+/// there: to be finished or tried again.
+pub(super) fn absent_text(card: bool, source: &str, try_again: bool) -> String {
+    let text = match (card, try_again) {
+        // Translators: on a stopped import; {source} is the name of its card.
+        (true, false) => gettext("Insert card {source} to finish the import."),
         // Translators: on an import with files that could not be copied.
         (true, true) => gettext("Insert card {source} to try again."),
         (false, _) => gettext("Folder “{source}” is not available."),
     };
-    text.replace("{source}", &import.source_label)
+    text.replace("{source}", source)
 }
 
 /// “3 files were not copied”, when some were not.
@@ -789,20 +784,17 @@ mod tests {
 
     #[test]
     fn without_its_source_an_import_says_what_it_waits_for() {
-        let card = listing(ImportState::Interrupted, 8, 1, 2);
         assert_eq!(
-            absent_text(&card, false),
+            absent_text(true, "LUMIX", false),
             "Insert card LUMIX to finish the import."
         );
-        assert_eq!(absent_text(&card, true), "Insert card LUMIX to try again.");
-        let folder = ImportListing {
-            card: false,
-            source_label: "holidays".to_owned(),
-            ..card
-        };
+        assert_eq!(
+            absent_text(true, "LUMIX", true),
+            "Insert card LUMIX to try again."
+        );
         for try_again in [false, true] {
             assert_eq!(
-                absent_text(&folder, try_again),
+                absent_text(false, "holidays", try_again),
                 "Folder “holidays” is not available."
             );
         }
