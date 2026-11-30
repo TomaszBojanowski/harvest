@@ -130,7 +130,7 @@ Osiem okien, 1200 i 360 px; ciemny motyw po dopisaniu `#ciemny` do adresu, tak s
 | Grupa „Nie wysłano” w szczegółach | jak „Nie udało się skopiować” w 07 |
 | „Wyślij do Immicha”, „Wysuń kartę” w panelu importu | grupa „Po skopiowaniu”, dwa `AdwSwitchRow`; „Wyślij do Immicha” tylko, gdy serwer jest ustawiony, z adresem w podtytule |
 
-## 09 — Karta po imporcie (`09-karta`), niezatwierdzona
+## 09 — Karta po imporcie (`09-karta`)
 
 Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki pokazuje tylko to, co w tabeli.
 
@@ -147,7 +147,7 @@ Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki 
 | „Usunięto z karty 30 listopada, 18∶03” w szczegółach | `GtkLabel` `.success` pod podpisem |
 | Wysunięcie karty w panelu bocznym | `GtkButton` `.flat` `media-eject-symbolic` w sufiksie `AdwSidebarItem`; po wysunięciu `AdwToast` „Kartę LUMIX można wyjąć” |
 
-## 10 — Zmień nazwy (`10-zmien-nazwy`), niezatwierdzona
+## 10 — Zmień nazwy (`10-zmien-nazwy`)
 
 Osiem okien, uzupełnia 05: okno wąskie, konflikty, więcej opcji, Dziennik i cofanie.
 
