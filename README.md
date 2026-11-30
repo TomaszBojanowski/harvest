@@ -13,6 +13,21 @@ Rust 1.92 and Meson.
     ninja -C build
     meson devenv -C build ./src/harvest
 
+## Checking
+
+`build-aux/check.sh` runs every check; with `--quick`, what a commit needs.
+The tests also need, beyond the build:
+
+- PyGObject (`python3-gobject`): a Secret Service in memory, for the tests of
+  the keyring and the tour of the window;
+- openssl: a certificate nobody trusts, for the tests of the Immich client;
+- Xvfb, `dbus-run-session` (dbus-daemon) and `unshare` (util-linux): the tour
+  of the window, on an invisible screen and a private bus;
+- gettext, desktop-file-utils and appstream: the checks of the translations
+  and of the files in `data/`.
+
+With gdb, a crash in the tour leaves its stacks.
+
 ## License
 
 The program is licensed under the GNU General Public License, version 3 or

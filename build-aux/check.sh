@@ -8,7 +8,9 @@
 #
 # Usage: build-aux/check.sh [--quick]. The build folder is build/ in the
 # source tree; it is set up with the development profile when missing.
-# With KADR_DIR set to a clone of Kadr, the code taken from Kadr is checked
+# First it says which of the tools the tests need beyond the build are
+# missing (README.md), and stops. With KADR_DIR set to a clone of Kadr, the
+# code taken from Kadr is checked
 # against it too (build-aux/kadr-drift.py). At the end it says the slowest
 # run of the tour and the load of the system when the checks started: on a
 # busy computer the times of the tour say little.
@@ -29,6 +31,15 @@ esac
 step() {
     printf '\n== %s\n' "$1"
 }
+
+missing=
+command -v openssl > /dev/null || missing="$missing openssl"
+python3 -c 'import gi; gi.require_version("Gio", "2.0")' 2> /dev/null ||
+    missing="$missing PyGObject"
+if [ -n "$missing" ]; then
+    echo "Missing for the tests:$missing (see README.md)"
+    exit 1
+fi
 
 step "Formatting"
 cargo fmt --check
