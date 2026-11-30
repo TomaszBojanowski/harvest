@@ -4,7 +4,7 @@
 # A test of load, run on demand and not by `meson test`: a folder is
 # removed from the list while the thumbnail threads make the thumbnails of
 # its files, 50 times in a run (`stress` in src/ui/window/tour.rs), in
-# six variants, each run with another MALLOC_PERTURB_:
+# seven variants, each run with another MALLOC_PERTURB_:
 #   a) videos, decoded as GStreamer chooses (vah264dec with VA-API);
 #   b) videos, decoded in software (vah264dec ranked NONE);
 #   c) JPEG photos instead of videos;
@@ -17,7 +17,12 @@
 #      folders are removed, copied, renamed and made longer at random and
 #      the large card is imported meanwhile, three times a run; each time
 #      a quiet pass then leaves the photos on disk as the files are, with
-#      the sums of the copies, and the card recognized.
+#      the sums of the copies, and the card recognized;
+#   g) an upload to an Immich server of the tests (tests/fake_immich.py)
+#      while the large card is imported again and the photos on disk are
+#      looked through, three times a run: the upload is paused, its server
+#      changed and "Upload Now" used at random; it waits for the import, and
+#      in the end the server has every copy, in its album.
 # The files are copies of the test card of tests/fixtures: in a), b) and c)
 # a card of 40 and 50 folders of 40, on ramfs in a private namespace
 # (tests/tour.sh), so no card or folder of the computer takes part. A run
@@ -26,12 +31,12 @@
 # crash, the others still run. At the end, a table: variant, runs, crashes,
 # other failures, time.
 #
-# Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of "a b c d e f"
-# by default, with the debug build of build/.
+# Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of
+# "a b c d e f g" by default, with the debug build of build/.
 set -eu
 cd "$(dirname "$0")/.."
 runs=${1:-20}
-variants=${2:-a b c d e f}
+variants=${2:-a b c d e f g}
 binary=$PWD/build/src/harvest
 if ! [ -x "$binary" ]; then
     echo "no $binary: build it with ninja -C build"
@@ -87,7 +92,7 @@ done
 
 table=
 for variant in $variants; do
-    kind=video rank= as="en C.UTF-8 1210x800" stress_mode=stress delay=0
+    kind=video rank= as="en C.UTF-8 1210x800" stress_mode=stress delay=0 seconds=0
     case $variant in
         b) rank=vah264dec:NONE ;;
         c) kind=jpeg ;;
@@ -105,6 +110,13 @@ for variant in $variants; do
             # A pass of a thousand files takes 2 s, not a blink.
             delay=2
             ;;
+        g)
+            kind=disk
+            stress_mode=stress-upload
+            delay=2
+            # The upload of the card takes 5 s.
+            seconds=0.02
+            ;;
     esac
     done_runs=0 crashes=0 others=0
     started=$(date +%s)
@@ -116,7 +128,7 @@ for variant in $variants; do
         env ${rank:+GST_PLUGIN_FEATURE_RANK=$rank} MALLOC_PERTURB_="$perturb" \
             HARVEST_TOUR_STRESS="$work/$kind" HARVEST_TOUR_STRESS_AS="$as" \
             HARVEST_TOUR_STRESS_MODE="$stress_mode" \
-            HARVEST_DEBUG_BROWSE_DELAY="$delay" \
+            HARVEST_DEBUG_BROWSE_DELAY="$delay" HARVEST_TOUR_IMMICH_SECONDS="$seconds" \
             GSETTINGS_SCHEMA_DIR="$PWD/build/data" HARVEST_LOCALEDIR="$PWD/build/po" \
             tests/tour.sh "$binary" > "$log" 2>&1 || status=$?
         done_runs=$((done_runs + 1))

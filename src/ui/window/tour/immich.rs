@@ -4,7 +4,7 @@
 //! of `tests/fake_immich.py` and the keyring of `tests/fake_secrets.py`.
 
 use super::*;
-use crate::immich::{Address, ApiKey, keyring};
+use crate::immich::{Address, ApiKey, Client, Known, keyring};
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::preferences::Preferences;
 use crate::ui::upload_group::{Wait, wait_text};
@@ -627,6 +627,107 @@ impl Tour {
         until(2_000, || button.is_mapped()).await;
     }
 
+    /// Uploads under load: in each round the card is imported and uploaded,
+    /// and while that goes it is imported again and `HARVEST_TOUR_FOLDERS`
+    /// is looked through, with the upload paused, its server changed and
+    /// “Upload Now” pressed at random. No file goes during the import; in
+    /// the end the server has every copy, in its album, and none failed.
+    pub(super) async fn stress_upload(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        let shown = until(60_000, || self.page() == "files").await;
+        self.check(mapped && shown, "the large card is shown");
+        let (Some(server), Some(root), Some(folder)) = (
+            var("HARVEST_TOUR_IMMICH"),
+            self.window.shown_source_path(),
+            var("HARVEST_TOUR_FOLDERS").map(std::path::PathBuf::from),
+        ) else {
+            self.check(false, "the server, the card and the folder are there");
+            self.finish();
+            return;
+        };
+        let settings = self.window.settings().clone();
+        let set = settings
+            .set_boolean("immich-auto", true)
+            .and(settings.set_string("immich-album", "{YYYY}"));
+        self.check(set.is_ok(), "the files are to be uploaded into an album");
+        // Not in the folder: ramfs tells no free space.
+        let base = self.window.destination();
+        let mut random = Random::new();
+        for n in 0..STRESS_PASSES {
+            let account = format!("{server}/stress-{}-{n}", std::process::id());
+            self.set_server(&account, "good-key").await;
+            let first = self
+                .stress_import_to(&base.join(format!("first-{n}")))
+                .await;
+            let shown = until(60_000, || self.page() == "summary").await;
+            let some = until(30_000, || self.went(first).0 > 0).await;
+            let (went, all) = self.went(first);
+            self.check(
+                shown && some && went < all,
+                &format!("the upload {n} is under way: {went} of {all}"),
+            );
+            self.activate("win.close-summary");
+            until(5_000, || self.page() == "files").await;
+
+            let longer = media_under(&folder).into_keys();
+            let longer = longer
+                .map(|file| make_longer(&file).is_ok())
+                .filter(|ok| *ok);
+            self.check(
+                longer.count() > 100,
+                "the photos on disk are to be read again",
+            );
+            let told = self.window.look_through_again(vec![folder.clone()]);
+            let destination = base.join(format!("second-{n}"));
+            let second = self.stress_import_to(&destination).await;
+            self.change_the_upload(&mut random, &account, first).await;
+            let summary = until(60_000, || self.page() == "summary").await;
+            self.check(
+                summary && self.all_copies_right(&root, &destination),
+                &format!("import {n}: every copy is right and nothing is left"),
+            );
+            self.imp().uploading.pretended.set(None);
+            self.set_server(&account, "good-key").await;
+            self.window.upload_now(first);
+            let done = until(120_000, || {
+                [first, second].iter().all(|i| self.upload_is_whole(*i))
+            })
+            .await;
+            self.check(
+                done,
+                &format!(
+                    "upload {n} is whole: {}",
+                    self.upload_left(&[first, second])
+                ),
+            );
+            let on_server = self.all_on_server(&account, &[first, second]).await;
+            self.check(
+                on_server,
+                &format!("the server has every copy of round {n}"),
+            );
+            let _ = told.recv().await;
+            self.activate("win.close-summary");
+            let back = until(5_000, || self.page() == "files").await;
+            self.check(back, &format!("round {n}: back to the shots"));
+            eprintln!("harvest: tour: stress: {} uploads done", n + 1);
+        }
+        pause(SETTLE).await;
+        self.finish();
+    }
+
+    /// Starts an import of the card to `destination`; its number.
+    async fn stress_import_to(&self, destination: &std::path::Path) -> i64 {
+        let before = self.latest();
+        let settings = self.window.settings();
+        let set = settings.set_string("destination-folder", &destination.to_string_lossy());
+        slow::DELAY_MS.store(5, Ordering::Relaxed);
+        self.activate("win.select-all");
+        self.activate("win.start-import");
+        let started = until(10_000, || self.latest() > before).await;
+        self.check(set.is_ok() && started, "an import starts");
+        self.latest()
+    }
+
     fn latest(&self) -> i64 {
         let latest = self.window.with_database(|db| db.latest_import());
         latest.and_then(Result::ok).flatten().unwrap_or(0)
@@ -639,6 +740,17 @@ impl Tour {
         uploads.map_or((0, 0), |uploads| (uploads.done, uploads.total))
     }
 
+    /// How far the uploads of `imports` got, when not to their end.
+    fn upload_left(&self, imports: &[i64]) -> String {
+        let of = |import: &i64| {
+            let uploads = self.window.with_database(|db| db.uploads_of(*import));
+            uploads.and_then(Result::ok).unwrap_or_default()
+        };
+        let left: Vec<_> = imports.iter().map(of).collect();
+        let status = self.imp().uploading.status.borrow();
+        format!("{left:?} {status:?}")
+    }
+
     /// Every file of `import` went, and is in its album.
     fn upload_is_whole(&self, import: i64) -> bool {
         let uploads = self.window.with_database(|db| db.uploads_of(import));
@@ -648,6 +760,56 @@ impl Tour {
                 && uploads.others + uploads.to_album == 0
                 && uploads.failed.is_empty()
         })
+    }
+
+    /// Until the import under way ends: pauses and goes on with the upload,
+    /// changes its server and presses “Upload Now”, at random. Nothing goes
+    /// meanwhile, but the file that was under way.
+    async fn change_the_upload(&self, random: &mut Random, account: &str, import: i64) {
+        let uploading = &self.imp().uploading;
+        pause(500).await;
+        let before = self.went(import).0;
+        let (mut changes, mut after) = (0, before);
+        while self.window.import_is_running() {
+            match random.below(5) {
+                0 => uploading.pretended.set(Some(Wait::Power)),
+                1 => uploading.pretended.set(None),
+                2 => self.set_server("http://127.0.0.1:1", "good-key").await,
+                3 => self.set_server(account, "good-key").await,
+                _ => self.window.upload_now(import),
+            }
+            self.window.upload_again();
+            changes += 1;
+            if self.window.import_is_running() {
+                after = self.went(import).0;
+            }
+            pause(random.below(60)).await;
+        }
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        self.check(
+            changes > 10 && before == after,
+            &format!("{changes} changes; during the import nothing goes: {before} {after}"),
+        );
+    }
+
+    /// The server at `account` has the copies of these imports.
+    async fn all_on_server(&self, account: &str, imports: &[i64]) -> bool {
+        let files = |import: &i64| self.window.with_database(|db| db.files(*import));
+        let sums: Vec<String> = imports
+            .iter()
+            .filter_map(|import| files(import)?.ok())
+            .flatten()
+            .filter_map(|file| file.sha1)
+            .collect();
+        let (Ok(address), Some(key)) = (Address::parse(account), ApiKey::new("good-key")) else {
+            return false;
+        };
+        let known = gio::spawn_blocking(move || {
+            let sums: Vec<&str> = sums.iter().map(String::as_str).collect();
+            Client::new(address, key).known(&sums)
+        });
+        matches!(known.await, Ok(Ok(known)) if !known.is_empty()
+            && known.iter().all(|k| matches!(k, Known::There { .. })))
     }
 
     /// “Check Connection” ends with the page `shown` of the status.

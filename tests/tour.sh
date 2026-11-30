@@ -34,6 +34,7 @@
 # With HARVEST_TOUR_STRESS=DATA it runs only the test of load of the tour
 # (build-aux/obciazenie.sh), once: DATA/card is mounted as the card LUMIX,
 # and the folders of DATA/folders, on ramfs too, are added and removed;
+# HARVEST_TOUR_IMMICH_SECONDS is how long the server takes over an upload;
 # HARVEST_TOUR_STRESS_AS="LANGUAGE LOCALE SIZE" sets its language and size
 # ("en C.UTF-8 1210x800" by default).
 #
@@ -63,7 +64,7 @@ trap 'for x in "$work"/*.xvfb "$work"/immich.pid; do [ -f "$x" ] && kill "$(cat 
 
 # One server for every run: it keeps nothing.
 tests=$(cd "$(dirname "$0")" && pwd)
-python3 -I "$tests/fake_immich.py" > "$work/immich" &
+python3 -I "$tests/fake_immich.py" "${HARVEST_TOUR_IMMICH_SECONDS:-0}" > "$work/immich" &
 echo $! > "$work/immich.pid"
 for _ in $(seq 100); do
     [ -s "$work/immich" ] && break

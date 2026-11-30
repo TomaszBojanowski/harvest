@@ -40,7 +40,7 @@ pub struct Uploading {
     tries: Cell<usize>,
     /// When the next one starts by itself.
     retry: RefCell<Option<glib::SourceId>>,
-    status: RefCell<Status>,
+    pub(super) status: RefCell<Status>,
     /// The file under way, and how much of it went.
     under_way: Cell<(i64, u64)>,
     /// The files of the pass that went so far, and all of them.

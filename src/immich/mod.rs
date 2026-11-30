@@ -14,6 +14,8 @@ pub mod queue;
 use std::fmt;
 
 pub use address::{Address, AddressError};
+#[cfg(debug_assertions)]
+pub use client::Known;
 #[cfg(test)]
 pub use client::Version;
 pub use client::{Client, Connection, ImmichError};

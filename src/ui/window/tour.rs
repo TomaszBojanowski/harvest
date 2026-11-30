@@ -38,7 +38,9 @@
 //! at random moments until each import is done, and compares the copies.
 //! With `stress-disk` it looks through ROOT while the files in it change at
 //! random and the card is imported, then compares the photos on disk with
-//! the files.
+//! the files. With `stress-upload` it uploads the large card while it is
+//! imported again and ROOT is looked through, then asks the server for
+//! every copy.
 
 mod immich;
 mod preferences;
@@ -234,6 +236,7 @@ impl HarvestWindow {
                 "stress" => tour.stress().await,
                 "stress-import" => tour.stress_import().await,
                 "stress-disk" => tour.stress_disk().await,
+                "stress-upload" => tour.stress_upload().await,
                 _ => tour.run().await,
             }
         });
@@ -2661,7 +2664,7 @@ impl Tour {
         let right = !records.is_empty()
             && records.iter().all(|r| {
                 let (from, to) = (root.join(&r.source_path), destination.join(&r.target_path));
-                r.state == FileState::Verified
+                r.state.has_copy()
                     && time(&from).is_some()
                     && time(&from) == time(&to)
                     && std::fs::read(&from).ok() == std::fs::read(&to).ok()
