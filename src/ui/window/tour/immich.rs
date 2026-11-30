@@ -272,6 +272,7 @@ impl Tour {
         self.upload_that_waits(&server).await;
         self.uploads_in_log(&server).await;
         self.upload_paused(&server).await;
+        self.upload_asked_meanwhile(&server).await;
         settings.reset("immich-auto");
         settings.reset("immich-server");
         let forgotten = match Address::parse(&server) {
@@ -474,6 +475,35 @@ impl Tour {
         pause(SETTLE).await;
     }
 
+    /// An import queued while the files of another go is uploaded after it.
+    async fn upload_asked_meanwhile(&self, server: &str) {
+        self.set_server(server, "good-key").await;
+        let older = self.latest();
+        let slow = format!("{server}/slow-{}", std::process::id());
+        self.set_server(&slow, "good-key").await;
+        self.activate("win.select-all");
+        self.start_import("date").await;
+        until(15_000, || self.page() == "summary").await;
+        let import = self.latest();
+        let some = until(5_000, || self.went(import).0 > 0).await;
+        let (went, all) = self.went(import);
+        // Its files are on another server; here nothing is known of them.
+        let queued = self.window.with_database(|db| db.forget_uploads(older));
+        self.window.upload_now(older);
+        let done = until(15_000, || {
+            [import, older].iter().all(|i| self.upload_is_whole(*i))
+        })
+        .await;
+        self.check(
+            some && went < all && matches!(queued, Some(Ok(()))) && done,
+            &format!(
+                "an import queued at {went} of {all} goes after it: {:?}",
+                self.went(older)
+            ),
+        );
+        self.leave_summary().await;
+    }
+
     /// While the system saves power and on a metered network the uploads
     /// wait, one under way breaks off, and the reason is told (D52).
     async fn upload_paused(&self, server: &str) {
@@ -595,6 +625,29 @@ impl Tour {
         let back = until(2_000, || self.window.is_active()).await;
         self.check(back, "the window is active again");
         until(2_000, || button.is_mapped()).await;
+    }
+
+    fn latest(&self) -> i64 {
+        let latest = self.window.with_database(|db| db.latest_import());
+        latest.and_then(Result::ok).flatten().unwrap_or(0)
+    }
+
+    /// The files of `import` that went, and all that are to go.
+    fn went(&self, import: i64) -> (u64, u64) {
+        let uploads = self.window.with_database(|db| db.uploads_of(import));
+        let uploads = uploads.and_then(Result::ok);
+        uploads.map_or((0, 0), |uploads| (uploads.done, uploads.total))
+    }
+
+    /// Every file of `import` went, and is in its album.
+    fn upload_is_whole(&self, import: i64) -> bool {
+        let uploads = self.window.with_database(|db| db.uploads_of(import));
+        uploads.and_then(Result::ok).is_some_and(|uploads| {
+            uploads.total > 0
+                && uploads.done == uploads.total
+                && uploads.others + uploads.to_album == 0
+                && uploads.failed.is_empty()
+        })
     }
 
     /// “Check Connection” ends with the page `shown` of the status.

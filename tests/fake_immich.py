@@ -5,7 +5,8 @@
 # "good-key" may do everything, "weak-key" only read the account, "plain-key"
 # also upload, but fill no album, any other key is refused. It remembers the
 # sums of the files it took and its albums, nothing else; an address with
-# a path, as in …/other, has files of its own.
+# a path, as in …/other, has files of its own, and one as in …/slow takes its
+# time.
 # With SECONDS each upload takes that long, and the files NAME are too large.
 # It listens on a free port of this computer and prints its address.
 #
@@ -78,7 +79,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.headers.get("expect"):
             self.send_response_only(100)
             self.end_headers()
-        body = self.rfile.read(int(self.headers["content-length"]))
+        length = int(self.headers["content-length"])
+        body = self.rfile.read(length)
+        if len(body) < length:  # broken off by the app
+            return
         path, taken = self.route()
         if path == "/api/albums":
             if self.may("album.create"):
@@ -93,7 +97,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200, {"results": results})
         elif path == "/api/assets":
             boundary = self.headers["content-type"].split("boundary=")[1].encode()
-            time.sleep(float(sys.argv[1]) if len(sys.argv) > 1 else 0)
+            time.sleep(0.3 if "/slow" in self.path else float(sys.argv[1] if sys.argv[1:] else 0))
             if any(f'filename="{name}"'.encode() in body for name in sys.argv[2:]):
                 self.answer(413, {"message": "Payload Too Large", "statusCode": 413})
                 return

@@ -33,6 +33,9 @@ const REFRESH: Duration = Duration::from_millis(200);
 pub struct Uploading {
     /// Set, it stops the pass under way.
     stop: RefCell<Option<Arc<AtomicBool>>>,
+    /// A pass was asked for while one was under way: it may not know of all
+    /// the files, nor of another server.
+    again: Cell<bool>,
     /// The passes in a row that the server or the network broke off.
     tries: Cell<usize>,
     /// When the next one starts by itself.
@@ -216,10 +219,12 @@ impl HarvestWindow {
         }
     }
 
-    /// Starts a pass over the files that wait, unless one is under way.
+    /// Starts a pass over the files that wait, after the one under way if
+    /// there is one.
     fn upload(&self) {
         let imp = self.imp();
         if imp.uploading.stop.borrow().is_some() {
+            imp.uploading.again.set(true);
             return;
         }
         let waiting = self.immich_server().and_then(|server| {
@@ -293,6 +298,9 @@ impl HarvestWindow {
         glib::g_message!("harvest", "Immich: no key: {status:?}");
         self.imp().uploading.stop.replace(None);
         self.set_upload_status(status);
+        if self.imp().uploading.again.replace(false) {
+            self.upload();
+        }
     }
 
     /// A pass is over.
@@ -320,6 +328,10 @@ impl HarvestWindow {
             glib::g_message!("harvest", "Immich: not in their albums: {error}");
         }
         uploading.album.replace(pass.album);
+        if uploading.again.replace(false) {
+            self.upload();
+            return;
+        }
         match pass.ended {
             Ended::Done => {
                 uploading.tries.set(0);

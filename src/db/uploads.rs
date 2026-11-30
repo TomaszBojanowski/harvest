@@ -269,6 +269,21 @@ impl Database {
         Ok(())
     }
 
+    /// Nothing of `import` is uploaded or to be (debug builds, for the
+    /// tour).
+    #[cfg(debug_assertions)]
+    pub fn forget_uploads(&self, import: i64) -> Result<(), DbError> {
+        self.connection.execute(
+            "DELETE FROM uploads WHERE file_id IN (SELECT id FROM files WHERE import_id = ?1)",
+            [import],
+        )?;
+        self.connection.execute(
+            "UPDATE files SET state = 'verified' WHERE import_id = ?1 AND state = 'uploaded'",
+            [import],
+        )?;
+        Ok(())
+    }
+
     /// The file is one of `import`.
     pub fn has_file(&self, import: i64, file: i64) -> Result<bool, DbError> {
         let found: i64 = self.connection.query_row(
