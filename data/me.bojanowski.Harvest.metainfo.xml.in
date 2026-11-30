@@ -13,6 +13,10 @@
     <name translate="no">Tomasz Bojanowski</name>
   </developer>
   <launchable type="desktop-id">@app_id@.desktop</launchable>
+  <provides>
+    <binary>harvest</binary>
+  </provides>
+  <translation type="gettext">harvest</translation>
   <requires>
     <display_length compare="ge">360</display_length>
   </requires>
