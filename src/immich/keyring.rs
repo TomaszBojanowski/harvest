@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The keys of Immich servers in the keyring of the system: the Secret
+//! Service, or the portal of a sandbox (D53). The calls run on the loop of
+//! GLib and wait for the person when the keyring is locked.
+
+use std::fmt;
+
+use oo7::{Keyring, XDG_SCHEMA_ATTRIBUTE};
+
+use super::{Address, ApiKey};
+use crate::config::BASE_ID;
+
+/// What the keyring says when it fails: the service is not there, the
+/// person did not unlock it.
+#[derive(Debug)]
+pub struct KeyringError(String);
+
+impl fmt::Display for KeyringError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<oo7::Error> for KeyringError {
+    fn from(e: oo7::Error) -> Self {
+        Self(e.to_string())
+    }
+}
+
+/// What tells the key of `address` apart from the other items.
+fn attributes(address: &Address) -> [(&'static str, &str); 2] {
+    [
+        (XDG_SCHEMA_ATTRIBUTE, BASE_ID),
+        ("server", address.as_str()),
+    ]
+}
+
+async fn unlocked() -> Result<Keyring, KeyringError> {
+    let keyring = Keyring::new().await?;
+    keyring.unlock().await?;
+    Ok(keyring)
+}
+
+/// The key stored for `address`.
+pub async fn load(address: &Address) -> Result<Option<ApiKey>, KeyringError> {
+    let items = unlocked().await?.search_items(&attributes(address)).await?;
+    let Some(item) = items.first() else {
+        return Ok(None);
+    };
+    let secret = item.secret().await?;
+    Ok(std::str::from_utf8(&secret).ok().and_then(ApiKey::new))
+}
+
+/// Stores `key` for `address`, in place of another one.
+pub async fn store(address: &Address, key: &ApiKey) -> Result<(), KeyringError> {
+    // As the programs that show the keyring list it.
+    let label = format!("Harvest: {}", address.as_str());
+    unlocked()
+        .await?
+        .create_item(&label, &attributes(address), key.secret(), true)
+        .await?;
+    Ok(())
+}
+
+/// Takes the key of `address` out of the keyring.
+pub async fn forget(address: &Address) -> Result<(), KeyringError> {
+    unlocked().await?.delete(&attributes(address)).await?;
+    Ok(())
+}
+
+/// Each on a private bus with a Secret Service of its own
+/// (`tests/keyring.sh`), never with that of the person who runs them.
+#[cfg(test)]
+mod tests {
+    use gtk::glib;
+
+    use super::*;
+
+    const SECRET: &str = "key-that-must-not-show";
+
+    fn on_private_bus<T>(test: impl Future<Output = T>) -> T {
+        assert_eq!(
+            std::env::var("HARVEST_TEST_KEYRING").as_deref(),
+            Ok("private"),
+            "only tests/keyring.sh runs it: here it would ask your keyring"
+        );
+        glib::MainContext::new().block_on(test)
+    }
+
+    fn address(text: &str) -> Address {
+        Address::parse(text).unwrap()
+    }
+
+    #[test]
+    #[ignore = "needs a private bus: tests/keyring.sh"]
+    fn a_key_is_kept_for_its_server_until_it_is_forgotten() {
+        on_private_bus(async {
+            let home = address("https://photos.example.org");
+            let other = address("http://192.168.1.2:2283");
+            let key = |text: &str| ApiKey::new(text).unwrap();
+            assert_eq!(load(&home).await.unwrap(), None);
+            store(&home, &key("first")).await.unwrap();
+            store(&other, &key("second")).await.unwrap();
+            assert_eq!(load(&home).await.unwrap(), Some(key("first")));
+            assert_eq!(load(&other).await.unwrap(), Some(key("second")));
+            // Another key takes the place of the first.
+            store(&home, &key("third")).await.unwrap();
+            assert_eq!(load(&home).await.unwrap(), Some(key("third")));
+            forget(&home).await.unwrap();
+            assert_eq!(load(&home).await.unwrap(), None);
+            assert_eq!(load(&other).await.unwrap(), Some(key("second")));
+            // Nothing to forget is no error.
+            forget(&home).await.unwrap();
+        });
+    }
+
+    fn all_fail() -> Vec<String> {
+        on_private_bus(async {
+            let home = address("https://photos.example.org");
+            let key = ApiKey::new(SECRET).unwrap();
+            vec![
+                load(&home).await.unwrap_err().to_string(),
+                store(&home, &key).await.unwrap_err().to_string(),
+                forget(&home).await.unwrap_err().to_string(),
+            ]
+        })
+    }
+
+    #[test]
+    #[ignore = "needs a private bus: tests/keyring.sh"]
+    fn a_keyring_that_is_not_unlocked_says_so() {
+        let said = all_fail();
+        assert!(!said.iter().any(|s| s.contains(SECRET)), "{said:?}");
+    }
+
+    #[test]
+    #[ignore = "needs a private bus: tests/keyring.sh"]
+    fn without_a_keyring_the_error_says_so() {
+        let said = all_fail();
+        assert!(said.iter().all(|s| s.contains("secrets")), "{said:?}");
+        assert!(!said.iter().any(|s| s.contains(SECRET)), "{said:?}");
+    }
+}

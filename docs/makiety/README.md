@@ -120,7 +120,7 @@ Osiem okien, 1200 i 360 px; ciemny motyw po dopisaniu `#ciemny` do adresu, tak s
 
 | Element | Widżet |
 |---|---|
-| Strona „Immich” Preferencji, grupa „Serwer” | `AdwPreferencesPage` → `AdwPreferencesGroup`; „Adres serwera” `AdwEntryRow`, „Klucz API” `AdwPasswordEntryRow`, „Połączono · Immich 3.3.1 · konto Anna” `AdwActionRow` z `emblem-ok-symbolic` `.success` w prefiksie, „Sprawdź połączenie” `AdwButtonRow`; pod grupą zdanie o pęku kluczy i uprawnieniach (`GtkLabel` `.caption .dimmed`) |
+| Strona „Immich” Preferencji, grupa „Serwer” | `AdwPreferencesPage` → `AdwPreferencesGroup`; „Adres serwera” `AdwEntryRow`, „Klucz API” `AdwPasswordEntryRow`, „Połączono · Immich 3.3.1 · konto Anna” `AdwActionRow` z `object-select-symbolic` `.success` w prefiksie (w trakcie sprawdzania `AdwSpinner`, przy błędzie `dialog-warning-symbolic` `.error`), niewidoczny, dopóki nic nie wiadomo; „Sprawdź połączenie” `AdwButtonRow`; pod grupą zdanie o pęku kluczy i uprawnieniach (`GtkLabel` `.caption .dimmed`). Pola mają przycisk „Zastosuj”; „Sprawdź połączenie” zapisuje oba. Odstępstwa: `emblem-ok-symbolic` nie ma w motywie Adwaita; zdanie nie wymienia uprawnień albumu, dopóki nie ma albumu |
 | Błąd połączenia zamiast „Połączono” | `AdwActionRow`: `dialog-warning-symbolic` `.error` w prefiksie, tytuł = błąd, podtytuł = co zrobić; teksty w D52 i w tabeli błędów projektu |
 | Grupa „Wysyłka”: „Wysyłaj automatycznie po imporcie”, „Album” | `AdwSwitchRow` z podtytułem; `AdwEntryRow` (tokeny `{session}`, `{date}`, `{YYYY}`, puste pole: bez albumu) |
 | „Rozłącz” | `AdwButtonRow` `.destructive-action` w grupie bez tytułu |
@@ -138,7 +138,7 @@ Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki 
 | Element | Widżet |
 |---|---|
 | Karta bramki „Zwolnij miejsce na karcie” | `AdwPreferencesGroup` szerokości 360 po prawej stronie podsumowania, w oknie wąskim pod listami; ta sama w szczegółach importu w Dzienniku |
-| Bramka otwarta: „Kopie sprawdzone”, „140 kopii w ~/Obrazy” | jeden `AdwActionRow`: `emblem-ok-symbolic` `.success` w prefiksie, podtytuł = gdzie są kopie |
+| Bramka otwarta: „Kopie sprawdzone”, „140 kopii w ~/Obrazy” | jeden `AdwActionRow`: `object-select-symbolic` `.success` w prefiksie, podtytuł = gdzie są kopie |
 | Bramka zamknięta | `AdwActionRow` na każdy niespełniony warunek: `dialog-warning-symbolic` `.warning` w prefiksie, tytuł = warunek, podtytuł = powód; spełnionych warunków nie ma |
 | „Usuń 140 plików z karty” | `GtkButton` `.destructive-action .pill` na szerokość karty; w zamkniętej bramce `sensitive = false` i `tooltip-text` = pierwszy powód |
 | Zdanie pod przyciskiem | `GtkLabel` `.caption .dimmed`: „Usunięte zostaną tylko pliki z tego importu. Kartę najlepiej formatować w aparacie.” albo „Przycisk będzie aktywny, gdy wszystkie warunki będą spełnione.” |

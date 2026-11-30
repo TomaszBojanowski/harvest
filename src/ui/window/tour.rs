@@ -15,7 +15,8 @@
 //! it moves to the bottom; it imports the card into a temporary folder,
 //! checks the copies, asks before closing, stops an import half way and
 //! finishes it, and asks about a card whose contents changed;
-//! it changes the settings of the preferences (`tour/preferences.rs`); it
+//! it changes the settings of the preferences (`tour/preferences.rs`) and
+//! connects to an Immich server of the tests (`tour/immich.rs`); it
 //! removes the folder with the menu of the sidebar and closes the window
 //! last. It prints a line for each check and "harvest: tour done" when all
 //! of them passed.
@@ -39,6 +40,7 @@
 //! random and the card is imported, then compares the photos on disk with
 //! the files.
 
+mod immich;
 mod preferences;
 
 use std::cell::Cell;
@@ -174,6 +176,12 @@ enum Target {
     /// The next number of the counter and its digits.
     NextNumber,
     CounterDigits,
+    /// The address of the Immich server, its key, “Check Connection” and
+    /// “Disconnect”.
+    ServerAddress,
+    ApiKey,
+    CheckConnection,
+    Disconnect,
 }
 
 fn var(name: &str) -> Option<String> {

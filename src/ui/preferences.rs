@@ -5,7 +5,9 @@
 //! window and the import panel follow the settings. The next number of the
 //! counter is in the database: the window shows and sets it.
 
-use std::cell::{OnceCell, RefCell};
+mod immich;
+
+use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -61,6 +63,25 @@ mod imp {
         pub template_place: TemplateChild<adw::EntryRow>,
         #[template_child]
         pub template_description: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub server_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub key_row: TemplateChild<adw::PasswordEntryRow>,
+        #[template_child]
+        pub connection_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub connection_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub check_row: TemplateChild<adw::ButtonRow>,
+        #[template_child]
+        pub disconnect_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub disconnect_row: TemplateChild<adw::ButtonRow>,
+        /// The check of the connection whose result counts.
+        pub check_turn: Cell<u32>,
+        /// The person typed the key in the field; otherwise it is the one
+        /// of the keyring.
+        pub key_typed: Cell<bool>,
         pub settings: OnceCell<gio::Settings>,
         /// The rows of the saved patterns.
         pub pattern_rows: RefCell<Vec<adw::ActionRow>>,
@@ -75,6 +96,12 @@ mod imp {
         fn class_init(klass: &mut Self::Class) {
             PathPreview::ensure_type();
             klass.bind_template();
+            klass.install_action("preferences.check-connection", None, |dialog, _, _| {
+                dialog.check_connection();
+            });
+            klass.install_action("preferences.disconnect", None, |dialog, _, _| {
+                dialog.disconnect_server();
+            });
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
@@ -129,6 +156,7 @@ impl Preferences {
             settings.bind(key, &**row, "text").build();
         }
         dialog.setup_patterns();
+        dialog.setup_immich();
         dialog
     }
 

@@ -136,7 +136,8 @@ pub(crate) mod debug {
     /// `HARVEST_DEBUG_SCREENSHOT=/path/shot.png` saves the window to a PNG
     /// after `HARVEST_DEBUG_SCREENSHOT_DELAY` seconds (default 3) and quits;
     /// a second before, `HARVEST_DEBUG_ACTION=win.import,win.preferences::names`
-    /// activates those actions, 300 ms apart, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
+    /// activates those actions, 300 ms apart, in the dialog that is open or
+    /// the window, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
     /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots. The window is rendered at the scale of its surface, so the
     /// PNG has the pixels of the screen.
     pub fn screenshot(app: &adw::Application, window: &HarvestWindow) {
@@ -180,7 +181,10 @@ pub(crate) mod debug {
                         // The widget's lookup goes up to `app.` actions too.
                         let activated =
                             gio::Action::parse_detailed_name(&action).and_then(|(name, target)| {
-                                WidgetExt::activate_action(&window, &name, target.as_ref()).map_err(
+                                let dialog = window.visible_dialog().map(Cast::upcast);
+                                let from: gtk::Widget =
+                                    dialog.unwrap_or_else(|| window.clone().upcast());
+                                WidgetExt::activate_action(&from, &name, target.as_ref()).map_err(
                                     |e| glib::Error::new(gio::IOErrorEnum::Failed, &e.to_string()),
                                 )
                             });

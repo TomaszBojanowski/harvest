@@ -48,6 +48,7 @@ impl Tour {
         self.counter(&dialog);
         self.page_of(&dialog, "metadata", &[Target::TemplateFields])
             .await;
+        self.immich(&dialog).await;
         dialog.close();
         let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close");
@@ -97,7 +98,7 @@ impl Tour {
 
     /// Shows the page `name` of `dialog`, where `expected` can be clicked,
     /// with what is on every page.
-    async fn page_of(&self, dialog: &Preferences, name: &str, expected: &[Target]) {
+    pub(super) async fn page_of(&self, dialog: &Preferences, name: &str, expected: &[Target]) {
         dialog.set_visible_page_name(name);
         pause(SETTLE).await;
         let mut targets = vec![Target::Close, Target::PreferencesSearch];
@@ -400,7 +401,11 @@ impl Tour {
 /// What `widget` of the preferences is.
 pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Target> {
     let inner = dialog.imp();
-    let rows: [(&gtk::Widget, Target); 13] = [
+    let rows: [(&gtk::Widget, Target); 17] = [
+        (inner.server_row.upcast_ref(), Target::ServerAddress),
+        (inner.key_row.upcast_ref(), Target::ApiKey),
+        (inner.check_row.upcast_ref(), Target::CheckConnection),
+        (inner.disconnect_row.upcast_ref(), Target::Disconnect),
         (inner.import_raw.upcast_ref(), Target::ImportRaw),
         (inner.template_row.upcast_ref(), Target::TemplateFields),
         (inner.template_author.upcast_ref(), Target::TemplateFields),

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 21:28+0100\n"
+"POT-Creation-Date: 2026-11-30 21:31+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -159,23 +159,35 @@ msgid "May have {session}, the name of the session of the photo."
 msgstr "Może zawierać {session}, czyli nazwę sesji zdjęcia."
 
 #: data/me.bojanowski.Harvest.gschema.xml:76
+msgid "Immich server"
+msgstr "Serwer Immich"
+
+#: data/me.bojanowski.Harvest.gschema.xml:77
+msgid ""
+"The address of the Immich server to upload to, without “/api”. Empty means "
+"none. The key is in the keyring."
+msgstr ""
+"Adres serwera Immich, na który są wysyłane pliki, bez „/api”. Pusty oznacza "
+"brak serwera. Klucz jest w pęku kluczy."
+
+#: data/me.bojanowski.Harvest.gschema.xml:81
 msgid "Folders to import from"
 msgstr "Katalogi do importowania"
 
-#: data/me.bojanowski.Harvest.gschema.xml:77
+#: data/me.bojanowski.Harvest.gschema.xml:82
 msgid "Folders chosen to import from, listed in the sidebar under the cards."
 msgstr ""
 "Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:81
+#: data/me.bojanowski.Harvest.gschema.xml:86
 msgid "Window width"
 msgstr "Szerokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:85
+#: data/me.bojanowski.Harvest.gschema.xml:90
 msgid "Window height"
 msgstr "Wysokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:89
+#: data/me.bojanowski.Harvest.gschema.xml:94
 msgid "Window maximized"
 msgstr "Zmaksymalizowane okno"
 
@@ -277,7 +289,7 @@ msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
 #: src/ui/import-panel.ui:226 src/ui/import-progress.ui:106
-#: src/ui/import_progress.rs:256 src/ui/preferences.rs:253
+#: src/ui/import_progress.rs:256 src/ui/preferences.rs:275
 msgid "_Cancel"
 msgstr "_Anuluj"
 
@@ -768,24 +780,115 @@ msgstr "licznik ciągły między importami"
 msgid "Photos or Videos"
 msgstr "Zdjęcia albo Filmy"
 
-#: src/ui/preferences.rs:207
+#: src/ui/preferences/immich.rs:143
+msgid "Cannot read the key from the keyring"
+msgstr "Nie można odczytać klucza z pęku kluczy"
+
+#: src/ui/preferences/immich.rs:176
+msgid "Cannot save the key in the keyring"
+msgstr "Nie można zapisać klucza w pęku kluczy"
+
+#: src/ui/preferences/immich.rs:255
+msgid "Enter the API key"
+msgstr "Podaj klucz API"
+
+#: src/ui/preferences/immich.rs:259
+msgid "Cannot remove the key from the keyring"
+msgstr "Nie można usunąć klucza z pęku kluczy"
+
+#: src/ui/preferences/immich.rs:265
+msgid "Checking the connection…"
+msgstr "Sprawdzanie połączenia…"
+
+#: src/ui/preferences/immich.rs:279
+msgid "The connection was not checked"
+msgstr "Nie udało się sprawdzić połączenia"
+
+#. Translators: {name} is the name of the account on the server.
+#: src/ui/preferences/immich.rs:287
+#, rust-format
+msgid "account {name}"
+msgstr "konto {name}"
+
+#. Translators: the app can upload to the Immich server.
+#: src/ui/preferences/immich.rs:293
+msgid "Connected"
+msgstr "Połączono"
+
+#: src/ui/preferences/immich.rs:301
+msgid "Enter the address of the server"
+msgstr "Podaj adres serwera"
+
+#: src/ui/preferences/immich.rs:302
+msgid "This is not an address of a server"
+msgstr "To nie jest adres serwera"
+
+#: src/ui/preferences/immich.rs:304
+msgid "Use an https:// address, otherwise the key could be seen on the network"
+msgstr "Użyj adresu https://, inaczej klucz byłby widoczny w sieci"
+
+#: src/ui/preferences/immich.rs:313
+msgid "The Immich server does not answer"
+msgstr "Serwer Immich nie odpowiada"
+
+#: src/ui/preferences/immich.rs:316
+msgid "The certificate of the server is not trusted in this system"
+msgstr "Certyfikat serwera nie jest zaufany w tym systemie"
+
+#: src/ui/preferences/immich.rs:319
+msgid "The server sends to another address"
+msgstr "Serwer przekierowuje na inny adres"
+
+#: src/ui/preferences/immich.rs:321
+msgid "There is no Immich server at this address"
+msgstr "Pod tym adresem nie ma serwera Immich"
+
+#: src/ui/preferences/immich.rs:325
+msgid "Harvest needs Immich 3.0 or newer"
+msgstr "Aplikacja Harvest wymaga Immicha od wersji 3.0"
+
+#. Translators: {version} is like “2.7”.
+#: src/ui/preferences/immich.rs:327
+#, rust-format
+msgid "The server has version {version}"
+msgstr "Serwer ma wersję {version}"
+
+#: src/ui/preferences/immich.rs:329
+msgid "Immich did not accept the API key"
+msgstr "Immich nie przyjął klucza API"
+
+#. Translators: {name} is like “asset.upload”.
+#: src/ui/preferences/immich.rs:332
+#, rust-format
+msgid "The API key does not have the permission “{name}”"
+msgstr "Klucz API nie ma uprawnienia „{name}”"
+
+#: src/ui/preferences/immich.rs:333
+msgid "Grant it in Immich: Account Settings → API Keys"
+msgstr "Nadaj je w Immichu: Ustawienia konta → Klucze API"
+
+#: src/ui/preferences/immich.rs:336
+msgid "Immich refused the request"
+msgstr "Immich odrzucił żądanie"
+
+#: src/ui/preferences.rs:229
 msgid "Remove"
 msgstr "Usuń"
 
-#: src/ui/preferences.rs:245
+#: src/ui/preferences.rs:267
 msgid "Name"
 msgstr "Nazwa"
 
-#: src/ui/preferences.rs:251
+#: src/ui/preferences.rs:273
 msgid "Save Pattern"
 msgstr "Zapis wzorca"
 
-#: src/ui/preferences.rs:254
+#: src/ui/preferences.rs:276
 msgid "_Save"
 msgstr "_Zapisz"
 
 #. Translators: under the next number of the counter; {n} is it.
-#: src/ui/preferences.rs:317
+#: src/ui/preferences.rs:339
 #, rust-format
 msgid "Numbers from {n} on may have been used"
 msgstr "Numery od {n} mogły być już użyte"
@@ -793,7 +896,7 @@ msgstr "Numery od {n} mogły być już użyte"
 #. / The name of a session in the example of a path.
 #. Translators: in the example of a path, where the name of a session
 #. goes.
-#: src/ui/preferences.rs:348
+#: src/ui/preferences.rs:370
 msgid "Session name"
 msgstr "Nazwa sesji"
 
@@ -888,6 +991,34 @@ msgstr "Miejsce"
 #: src/ui/preferences.ui:199
 msgid "Description, May Use {session}"
 msgstr "Opis, może zawierać {session}"
+
+#: src/ui/preferences.ui:213
+msgid "Server"
+msgstr "Serwer"
+
+#: src/ui/preferences.ui:216
+msgid "Server Address"
+msgstr "Adres serwera"
+
+#: src/ui/preferences.ui:223
+msgid "API Key"
+msgstr "Klucz API"
+
+#: src/ui/preferences.ui:274
+msgid "_Check Connection"
+msgstr "_Sprawdź połączenie"
+
+#: src/ui/preferences.ui:280
+msgid ""
+"The API key is kept in the keyring of the system. It needs the permission "
+"asset.upload, and user.read to show the name of the account."
+msgstr ""
+"Klucz API jest w pęku kluczy systemu. Potrzebuje uprawnienia asset.upload, "
+"a user.read do wyświetlenia nazwy konta."
+
+#: src/ui/preferences.ui:296
+msgid "_Disconnect"
+msgstr "_Rozłącz"
 
 #: src/ui/shortcuts-dialog.ui:10
 msgctxt "shortcut window"

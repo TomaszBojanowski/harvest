@@ -22,15 +22,24 @@ gstreamer = "0.25.4"
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # posix_fadvise: no read-ahead while reading the head of each file on a card.
 libc = "0.2.191"
+# The key of the Immich server in the keyring of the system (D53), without
+# tokio: its calls run on the loop of GLib. 0.7 needs a newer Rust.
+oo7 = { version = "0.6.0", default-features = false, features = ["async-std", "native_crypto"] }
 # The log of imports, their state and the counter, in the SQLite of the
 # system (PLAN.md 3, D34).
 rusqlite = "0.43.0"
+# The answers of an Immich server (PLAN.md 4.9).
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 # The checksum of a copy, as Immich compares files (PLAN.md 4.5, 4.9).
 sha1 = "0.11.0"
 # The key of a cached thumbnail (as in Kadr).
 sha2 = "0.11.1"
 # A JPEG without a preview, decoded at a reduced DCT scale (as in Kadr).
 turbojpeg = { version = "1.5.1", default-features = false, features = ["pkg-config"] }
+# The requests to an Immich server, on a thread, with the certificates the
+# system trusts and no others (D52).
+ureq = { version = "3.5.2", default-features = false, features = ["native-tls-no-default"] }
 
 # Unsafe code only in the FFI modules, each of which opts in with
 # `#![allow(unsafe_code, reason = "…")]` and documents every block with

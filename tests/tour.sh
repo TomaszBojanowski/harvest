@@ -13,9 +13,10 @@
 #
 # The app touches neither the session nor the files of the user who runs
 # the tests: it runs on a private session bus on which nothing can be
-# activated (no portal, no volume monitor of GVfs), with its own home,
-# runtime, configuration, data and cache folders and the settings in
-# memory. The cards of the computer stay out too: in a mount namespace
+# activated (no portal, no volume monitor of GVfs), with a Secret Service
+# in memory (fake_secrets.py) and an Immich server of its own
+# (fake_immich.py), with its own home, runtime, configuration, data and
+# cache folders and the settings in memory. The cards of the computer stay out too: in a mount namespace
 # /run/media and /media get an empty file system of their own, and the test
 # card is mounted in /run/media/USER as LUMIX, on ramfs (GIO does not list
 # tmpfs). The app then runs as the user again, in a user namespace of its
@@ -52,12 +53,39 @@ skip() {
 for tool in Xvfb dbus-run-session timeout unshare; do
     command -v "$tool" > /dev/null || skip "$tool not found"
 done
+python3 -c 'import gi; gi.require_version("Gio", "2.0")' 2> /dev/null || skip "no PyGObject"
 unshare --user --map-root-user --mount true 2> /dev/null || skip "no user namespaces"
 [ -d /run/media ] || skip "no /run/media"
 
 work=$(mktemp -d)
 # shellcheck disable=SC2154 # set in the trap
-trap 'for x in "$work"/*.xvfb; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work"' EXIT
+trap 'for x in "$work"/*.xvfb "$work"/immich.pid; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work"' EXIT
+
+# One server for every run: it keeps nothing.
+tests=$(cd "$(dirname "$0")" && pwd)
+python3 -I "$tests/fake_immich.py" > "$work/immich" &
+echo $! > "$work/immich.pid"
+for _ in $(seq 100); do
+    [ -s "$work/immich" ] && break
+    sleep 0.05
+done
+[ -s "$work/immich" ] || skip "no Immich server for the tests"
+
+# with_secrets COMMAND...: runs it next to a Secret Service in memory, on
+# the same bus.
+cat > "$work/with-secrets.sh" << 'SECRETS'
+python3 -I "$1" > "$2" &
+secrets=$!
+for _ in $(seq 100); do
+    grep -q ready "$2" && break
+    sleep 0.05
+done
+shift 2
+status=0
+"$@" || status=$?
+kill "$secrets"
+exit $status
+SECRETS
 
 # xvfb_start NAME: an invisible X server of its own for the run NAME, in
 # $display. Xvfb writes the number of its display once it takes
@@ -274,10 +302,11 @@ tour() {
         LC_ALL="$locale" LANGUAGE="$language" FIXTURES="$fixtures" \
         HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR="$mode" \
         HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" \
-        HARVEST_TOUR_FOLDERS="$at" \
+        HARVEST_TOUR_FOLDERS="$at" HARVEST_TOUR_IMMICH="$(cat "$work/immich")" \
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
         "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \
+        sh "$work/with-secrets.sh" "$tests/fake_secrets.py" "$home/secrets" \
         timeout "$limit" $run > "$home/log" 2>&1 || status=$?
     xvfb_stop "$name"
     echo "== $name"
@@ -347,11 +376,17 @@ else
 fi
 lane "large en C.UTF-8 370x650" "none en C.UTF-8 1210x800" \
     ${polish:+"none pl pl_PL.UTF-8 370x650"} > "$work/lane-1.out" 2>&1 &
+lanes=$!
 lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" > "$work/lane-2.out" 2>&1 &
+lanes="$lanes $!"
 lane "card en C.UTF-8 1210x800" ${polish:+"card pl pl_PL.UTF-8 1210x800"} \
     > "$work/lane-3.out" 2>&1 &
+lanes="$lanes $!"
 lane ${polish:+"card pl pl_PL.UTF-8 370x650"} > "$work/lane-4.out" 2>&1 &
-wait
+lanes="$lanes $!"
+# Not for the Immich server, which goes on.
+# shellcheck disable=SC2086 # the numbers of four processes
+wait $lanes
 cat "$work/lane-1.out" "$work/lane-2.out" "$work/lane-3.out" "$work/lane-4.out"
 # The milliseconds of each run, with the load of the system at the start
 # of the tour, for build-aux/check.sh: a busy computer makes it slower.

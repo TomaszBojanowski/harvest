@@ -7,6 +7,7 @@ mod config;
 mod copy;
 mod dates;
 mod db;
+mod immich;
 mod import;
 mod jpeg;
 mod metadata;
