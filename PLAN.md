@@ -150,7 +150,7 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - Gdy serwer jest niedostępny przy imporcie: import kończy się normalnie, pliki zostają w kolejce w stanie `verified`, podsumowanie importu podaje, ile plików czeka na wysyłkę. Wysyłka rusza przy następnym uruchomieniu programu albo po ręcznym „Wyślij teraz”. Błąd trafia do dziennika.
 - Przy włączonym „usuwaj dopiero po wysłaniu do Immicha” pliki niewysłane nie przechodzą bramki usuwania i zostają na karcie.
 - Niewysłane pliki są w podsumowaniu informacją („N plików czeka na wysyłkę”), nie ostrzeżeniem importu.
-- Immich od wersji 2.0. Na początku M4: wersja serwera na NAS-ie i porównanie jej API ze specyfikacją (punkty końcowe sprawdzania i wysyłki, format sumy, pole sidecara).
+- Immich od wersji 3.0: punkty końcowe sprawdzania i wysyłki są od niej bez zmian, a pól `deviceAssetId` i `deviceId` nie ma (D52).
 - „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55).
 
 ### 4.10. Po imporcie
@@ -252,8 +252,8 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie zakończone w całości; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8); M3 — rozpoznawanie już zaimportowanych, przeglądanie zdjęć na dysku, Dziennik z „Dokończ”, „Spróbuj ponownie” i „Otwórz w Plikach” (D46–D51); miniatury HEIC; Preferencje ze stronami „Ogólne”, „Nazwy” i „Metadane” (D64–D67).
-- **W toku:** nic.
-- **Później:** M4–M7.
+- **W toku:** M4, kroki 1–3.
+- **Później:** M5–M7.
 - **Niesprawdzone na sprzęcie:** cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB; rozpoznanie zdjęć zgranych digiKamem i „Dokończ” na prawdziwej karcie.
 
 ### M1 — okno i podgląd karty
@@ -297,7 +297,6 @@ Przed M4, bo M4 potrzebuje okna na stronę „Immich” (D64):
 **Test:** zmiana każdego ustawienia widoczna od razu w panelu importu i w liście ujęć, bez ponownego uruchomienia; wartości domyślne nie zmieniają zachowania. Przegląd wyglądu wg 5.1.
 
 ### M4 — Immich
-Najpierw wersja Immicha na serwerze autora (D52).
 1. Strona „Immich” w Preferencjach: adres, klucz w pęku kluczy, „Sprawdź połączenie” (D53).
 2. Klient HTTP i fałszywy serwer do testów, bez okna.
 3. Kolejka w bazie i wątek wysyłki: pytanie o duplikaty, ponowienia, pauzy, kosz (D52, D54).
