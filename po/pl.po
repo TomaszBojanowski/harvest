@@ -27,7 +27,7 @@ msgstr "Harvest"
 #: data/me.bojanowski.Harvest.desktop.in:5
 #: data/me.bojanowski.Harvest.metainfo.xml.in:8 src/application.rs:75
 msgid "Import photos and videos from camera cards"
-msgstr "Importowanie zdjęć i filmów z kart pamięci aparatu"
+msgstr "Importowanie zdjęć i filmów z kart pamięci aparatu"
 
 #: data/me.bojanowski.Harvest.desktop.in:11
 msgid "photo;picture;video;import;camera;card;SD;"
@@ -42,7 +42,7 @@ msgid ""
 "Folder the photos and videos are imported to. Empty means the pictures "
 "folder of the user. A leading “~/” stands for the home folder."
 msgstr ""
-"Katalog, do którego są importowane zdjęcia i filmy. Pusta wartość oznacza "
+"Katalog, do którego są importowane zdjęcia i filmy. Pusta wartość oznacza "
 "katalog obrazów użytkownika. Początkowe „~/” oznacza katalog domowy."
 
 #: data/me.bojanowski.Harvest.gschema.xml:12
@@ -55,7 +55,7 @@ msgid ""
 "tokens of the import panel."
 msgstr ""
 "Miejsce zaimportowanego pliku względem katalogu docelowego, zapisane "
-"tokenami z panelu importu."
+"tokenami z panelu importu."
 
 #: data/me.bojanowski.Harvest.gschema.xml:17
 msgid "Write the metadata template"
@@ -63,19 +63,19 @@ msgstr "Zapisuj szablon metadanych"
 
 #: data/me.bojanowski.Harvest.gschema.xml:18
 msgid "Whether imported photos get an XMP sidecar with the template."
-msgstr "Czy importowane zdjęcia dostają plik poboczny XMP z szablonem."
+msgstr "Czy importowane zdjęcia dostają plik poboczny XMP z szablonem."
 
 #: data/me.bojanowski.Harvest.gschema.xml:22
 msgid "Author in the metadata template"
-msgstr "Autor w szablonie metadanych"
+msgstr "Autor w szablonie metadanych"
 
 #: data/me.bojanowski.Harvest.gschema.xml:26
 msgid "Copyright in the metadata template"
-msgstr "Prawa autorskie w szablonie metadanych"
+msgstr "Prawa autorskie w szablonie metadanych"
 
 #: data/me.bojanowski.Harvest.gschema.xml:30
 msgid "Keywords in the metadata template"
-msgstr "Słowa kluczowe w szablonie metadanych"
+msgstr "Słowa kluczowe w szablonie metadanych"
 
 #: data/me.bojanowski.Harvest.gschema.xml:31
 msgid "Separated by commas."
@@ -83,11 +83,11 @@ msgstr "Rozdzielone przecinkami."
 
 #: data/me.bojanowski.Harvest.gschema.xml:35
 msgid "Place in the metadata template"
-msgstr "Miejsce w szablonie metadanych"
+msgstr "Miejsce w szablonie metadanych"
 
 #: data/me.bojanowski.Harvest.gschema.xml:39
 msgid "Description in the metadata template"
-msgstr "Opis w szablonie metadanych"
+msgstr "Opis w szablonie metadanych"
 
 #: data/me.bojanowski.Harvest.gschema.xml:40
 msgid "May have {session}, the name of the session of the photo."
@@ -100,7 +100,7 @@ msgstr "Katalogi do importowania"
 #: data/me.bojanowski.Harvest.gschema.xml:45
 msgid "Folders chosen to import from, listed in the sidebar under the cards."
 msgstr ""
-"Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
+"Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
 
 #: data/me.bojanowski.Harvest.gschema.xml:49
 msgid "Window width"
@@ -120,8 +120,8 @@ msgid ""
 "pictures folder and checks every copy. The files stay exactly as the camera "
 "wrote them."
 msgstr ""
-"Aplikacja Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do "
-"katalogu z obrazami i sprawdza każdą kopię. Pliki pozostają dokładnie takie, "
+"Aplikacja Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do "
+"katalogu z obrazami i sprawdza każdą kopię. Pliki pozostają dokładnie takie, "
 "jakie zapisał aparat."
 
 #. Translators: your name and email, one translator per line.
@@ -192,7 +192,7 @@ msgstr "Szablon metadanych"
 #: src/ui/import-panel.ui:171
 msgid "Written to an XMP sidecar next to each photo, which stays as it is"
 msgstr ""
-"Zapisywany w pliku pobocznym XMP obok zdjęcia, które pozostaje bez zmian"
+"Zapisywany w pliku pobocznym XMP obok zdjęcia, które pozostaje bez zmian"
 
 #: src/ui/import-panel.ui:176
 msgid "Author"
@@ -354,7 +354,7 @@ msgstr "Brak otwierającego „{” przed „}”"
 
 #: src/ui/import_panel.rs:687
 msgid "The path must stay inside the destination folder"
-msgstr "Ścieżka musi pozostać w katalogu docelowym"
+msgstr "Ścieżka musi pozostać w katalogu docelowym"
 
 #: src/ui/import_panel.rs:689
 msgid "The pattern must end with a file name"
@@ -447,7 +447,7 @@ msgstr "Bieżący plik zostanie najpierw dokończony"
 #: src/ui/import_progress.rs:230 src/ui/window/job.rs:577
 #, rust-format
 msgid "Importing From {source}"
-msgstr "Importowanie z {source}"
+msgstr "Importowanie z {source}"
 
 #. / The import stops after the files under way.
 #: src/ui/import_progress.rs:327
@@ -458,7 +458,7 @@ msgstr "Zatrzymywanie…"
 #: src/ui/import_progress.rs:398 src/ui/import_progress.rs:494
 #, rust-format
 msgid "{done} of {total}"
-msgstr "{done} z {total}"
+msgstr "{done} z {total}"
 
 #. Translators: the speed of an import before it is measured.
 #: src/ui/import_progress.rs:416
@@ -524,7 +524,7 @@ msgstr "_Dokończ import"
 
 #: src/ui/import-summary.ui:154
 msgid "_Open in Files"
-msgstr "_Otwórz w Plikach"
+msgstr "_Otwórz w Plikach"
 
 #: src/ui/import_summary.rs:391
 #, rust-format
@@ -537,7 +537,7 @@ msgstr[2] "{n} już na dysku"
 #. Translators: the start of the line under “60 Files Imported”.
 #: src/ui/import_summary.rs:412
 msgid "Copied and verified"
-msgstr "Skopiowane i zweryfikowane"
+msgstr "Skopiowane i zweryfikowane"
 
 #: src/ui/import_summary.rs:434
 #, rust-format
@@ -551,9 +551,9 @@ msgstr[2] "Import przerwany: pozostało {n} plików"
 #, rust-format
 msgid "Copied {done} of {total} File"
 msgid_plural "Copied {done} of {total} Files"
-msgstr[0] "Skopiowano {done} z {total} pliku"
-msgstr[1] "Skopiowano {done} z {total} plików"
-msgstr[2] "Skopiowano {done} z {total} plików"
+msgstr[0] "Skopiowano {done} z {total} pliku"
+msgstr[1] "Skopiowano {done} z {total} plików"
+msgstr[2] "Skopiowano {done} z {total} plików"
 
 #: src/ui/import_summary.rs:455
 #, rust-format
@@ -574,7 +574,7 @@ msgstr[2] "Zaimportowano {n} plików"
 #: src/ui/import_summary.rs:471
 #, rust-format
 msgid "Card {source} was removed. Put it back and choose “Finish the Import”."
-msgstr "Karta {source} została wyjęta. Włóż ją i wybierz „Dokończ import”."
+msgstr "Karta {source} została wyjęta. Włóż ją i wybierz „Dokończ import”."
 
 #: src/ui/import_summary.rs:474
 #, rust-format
@@ -599,7 +599,7 @@ msgstr "Import przerwany"
 #. Translators: the title of the window, short enough for a phone.
 #: src/ui/import_summary.rs:495
 msgid "Finished With Errors"
-msgstr "Zakończono z błędami"
+msgstr "Zakończono z błędami"
 
 #: src/ui/import_summary.rs:497
 msgid "Import Finished"
@@ -639,11 +639,11 @@ msgstr "Kopii nie ma albo jest niepełna"
 #: src/ui/import_summary.rs:622
 #, rust-format
 msgid "Another file has this name next to {name}; saved as {path}"
-msgstr "Obok {name} jest już inny plik o tej nazwie; zapisany jako {path}"
+msgstr "Obok {name} jest już inny plik o tej nazwie; zapisany jako {path}"
 
 #: src/ui/import_summary.rs:643
 msgid "The file could not be read from the card"
-msgstr "Nie udało się odczytać pliku z karty"
+msgstr "Nie udało się odczytać pliku z karty"
 
 #: src/ui/import_summary.rs:644
 msgid "The file could not be read"
@@ -657,7 +657,7 @@ msgstr "Nie udało się zapisać pliku XMP"
 #: src/ui/import_summary.rs:650
 #, rust-format
 msgid "Remove the empty XMP file {path}, then finish the import"
-msgstr "Usuń pusty plik XMP {path}, a potem dokończ import"
+msgstr "Usuń pusty plik XMP {path}, a potem dokończ import"
 
 #: src/ui/import_summary.rs:653
 msgid "The copy could not be written"
@@ -699,7 +699,7 @@ msgstr "Kopia dwa razy różniła się od oryginału"
 
 #: src/ui/import_summary.rs:664
 msgid "A file with this name appeared"
-msgstr "Pojawił się plik o tej nazwie"
+msgstr "Pojawił się plik o tej nazwie"
 
 #: src/ui/import_summary.rs:666
 msgid "The destination cannot keep files from being overwritten"
@@ -792,13 +792,13 @@ msgstr "Przejście do pierwszego lub ostatniego ujęcia"
 #: src/ui/shortcuts-dialog.ui:104
 msgctxt "shortcut window"
 msgid "A Screen Up or Down"
-msgstr "Przejście o ekran w górę lub w dół"
+msgstr "Przejście o ekran w górę lub w dół"
 
 #. Translators: on the time of a photo or video that has no date of its
 #. own, so the time the file was modified stands in.
 #: src/ui/tile.rs:582
 msgid "Time from the file date — no date in the metadata"
-msgstr "Czas z daty pliku – brak daty w metadanych"
+msgstr "Czas z daty pliku – brak daty w metadanych"
 
 #. Translators: the button that opens the import panel, in a narrow
 #. window.
@@ -894,7 +894,7 @@ msgstr "Brakuje JPG, na dysku jest tylko {path}"
 #. modified, as the photo or video has no time of its own.
 #: src/ui/window/content.rs:493
 msgid "time from the file date"
-msgstr "czas z daty pliku"
+msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
 #: src/ui/window/content.rs:499
@@ -919,9 +919,9 @@ msgstr "Odczytywanie katalogu…"
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
-msgstr[0] "{done} z {total} pliku"
-msgstr[1] "{done} z {total} plików"
-msgstr[2] "{done} z {total} plików"
+msgstr[0] "{done} z {total} pliku"
+msgstr[1] "{done} z {total} plików"
+msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
@@ -948,9 +948,9 @@ msgstr[2] "{n} zdjęć"
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
-msgstr[0] "({n} z RAW)"
-msgstr[1] "({n} z RAW)"
-msgstr[2] "({n} z RAW)"
+msgstr[0] "({n} z RAW)"
+msgstr[1] "({n} z RAW)"
+msgstr[2] "({n} z RAW)"
 
 #: src/ui/window/content.rs:635
 #, rust-format
@@ -1027,7 +1027,7 @@ msgid ""
 "The file being copied will be finished. The rest stays on the card, and the "
 "import can be finished later."
 msgstr ""
-"Bieżący plik zostanie dokończony. Reszta zostaje na karcie i import można "
+"Bieżący plik zostanie dokończony. Reszta zostaje na karcie i import można "
 "dokończyć później."
 
 #: src/ui/window/job.rs:615
@@ -1035,7 +1035,7 @@ msgid ""
 "The file being copied will be finished. The rest stays in the folder, and "
 "the import can be finished later."
 msgstr ""
-"Bieżący plik zostanie dokończony. Reszta zostaje w katalogu i import można "
+"Bieżący plik zostanie dokończony. Reszta zostaje w katalogu i import można "
 "dokończyć później."
 
 #: src/ui/window/job.rs:618
@@ -1048,20 +1048,20 @@ msgstr "_Kontynuuj import"
 
 #: src/ui/window/job.rs:620
 msgid "_Stop and Close"
-msgstr "_Przerwij i zamknij"
+msgstr "_Przerwij i zamknij"
 
 #: src/ui/window/job.rs:654
 #, rust-format
 msgid "{left} of {total} file is left to copy."
 msgid_plural "{left} of {total} files are left to copy."
-msgstr[0] "Pozostało {left} z {total} pliku do skopiowania."
-msgstr[1] "Pozostało {left} z {total} plików do skopiowania."
-msgstr[2] "Pozostało {left} z {total} plików do skopiowania."
+msgstr[0] "Pozostało {left} z {total} pliku do skopiowania."
+msgstr[1] "Pozostało {left} z {total} plików do skopiowania."
+msgstr[2] "Pozostało {left} z {total} plików do skopiowania."
 
 #: src/ui/window/job.rs:661
 #, rust-format
 msgid "Finish the Import From {source}?"
-msgstr "Czy dokończyć import z {source}?"
+msgstr "Czy dokończyć import z {source}?"
 
 #: src/ui/window/job.rs:666
 #, rust-format
@@ -1080,13 +1080,13 @@ msgid ""
 msgid_plural ""
 "{n} of {total} files are gone or changed. The copied files stay on the disk."
 msgstr[0] ""
-"Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
+"Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
 "dysku."
 msgstr[1] ""
-"Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
+"Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
 "dysku."
 msgstr[2] ""
-"Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
+"Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
 "dysku."
 
 #: src/ui/window/job.rs:687
@@ -1101,15 +1101,15 @@ msgstr[2] "_Dokończ {n} niezmienionych"
 #, rust-format
 msgid "The pattern has {session}, and {n} shot has no session name."
 msgid_plural "The pattern has {session}, and {n} shots have no session name."
-msgstr[0] "Wzorzec zawiera {session}, a {n} ujęcie nie ma nazwy sesji."
-msgstr[1] "Wzorzec zawiera {session}, a {n} ujęcia nie mają nazwy sesji."
-msgstr[2] "Wzorzec zawiera {session}, a {n} ujęć nie ma nazwy sesji."
+msgstr[0] "Wzorzec zawiera {session}, a {n} ujęcie nie ma nazwy sesji."
+msgstr[1] "Wzorzec zawiera {session}, a {n} ujęcia nie mają nazwy sesji."
+msgstr[2] "Wzorzec zawiera {session}, a {n} ujęć nie ma nazwy sesji."
 
 #. Translators: the space an import needs, with its margin.
 #: src/ui/window/job.rs:736
 #, rust-format
 msgid "The import needs {needed}, and the disk has {free} free."
-msgstr "Import wymaga {needed}, a na dysku jest wolne {free}."
+msgstr "Import wymaga {needed}, a na dysku jest wolne {free}."
 
 #: src/ui/window/job.rs:743
 #, rust-format
@@ -1162,25 +1162,25 @@ msgstr "%-d %B"
 #, rust-format
 msgid "stopped: {done} of {n} file"
 msgid_plural "stopped: {done} of {n} files"
-msgstr[0] "przerwany: {done} z {n} pliku"
-msgstr[1] "przerwany: {done} z {n} plików"
-msgstr[2] "przerwany: {done} z {n} plików"
+msgstr[0] "przerwany: {done} z {n} pliku"
+msgstr[1] "przerwany: {done} z {n} plików"
+msgstr[2] "przerwany: {done} z {n} plików"
 
 #: src/ui/window/journal.rs:432
 #, rust-format
 msgid "importing: {done} of {n} file"
 msgid_plural "importing: {done} of {n} files"
-msgstr[0] "importowanie: {done} z {n} pliku"
-msgstr[1] "importowanie: {done} z {n} plików"
-msgstr[2] "importowanie: {done} z {n} plików"
+msgstr[0] "importowanie: {done} z {n} pliku"
+msgstr[1] "importowanie: {done} z {n} plików"
+msgstr[2] "importowanie: {done} z {n} plików"
 
 #: src/ui/window/journal.rs:437
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
-msgstr[0] "{done} z {n} pliku"
-msgstr[1] "{done} z {n} plików"
-msgstr[2] "{done} z {n} plików"
+msgstr[0] "{done} z {n} pliku"
+msgstr[1] "{done} z {n} plików"
+msgstr[2] "{done} z {n} plików"
 
 #. / What an import stopped waits for while its card is not there.
 #. Translators: on a stopped import; {source} is the name of its card.
@@ -1212,7 +1212,7 @@ msgstr "%-d %B %Y"
 #: src/ui/window/journal.rs:528
 #, rust-format
 msgid "Looking through the photos on disk: {done} of about {total}"
-msgstr "Przeglądanie zdjęć na dysku: {done} z ok. {total}"
+msgstr "Przeglądanie zdjęć na dysku: {done} z ok. {total}"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
@@ -1272,15 +1272,15 @@ msgstr[2] "{n} sesji"
 
 #: src/ui/window/sidebar.rs:264
 msgid "This folder is being imported"
-msgstr "Trwa import z tego katalogu"
+msgstr "Trwa import z tego katalogu"
 
 #: src/ui/window/sidebar.rs:372
 msgid "Cannot import from this location"
-msgstr "Nie można importować z tego położenia"
+msgstr "Nie można importować z tego położenia"
 
 #: src/ui/window/sidebar.rs:449
 msgid "Only folders can be imported from"
-msgstr "Można importować tylko z katalogów"
+msgstr "Można importować tylko z katalogów"
 
 #: src/ui/window/sidebar.rs:474
 msgid "Cannot import to this location"
@@ -1324,7 +1324,7 @@ msgstr "_O programie"
 
 #: src/ui/window.ui:28
 msgid "_Remove from List"
-msgstr "_Usuń z listy"
+msgstr "_Usuń z listy"
 
 #: src/ui/window.ui:36
 msgid "Select _All"
@@ -1372,7 +1372,7 @@ msgstr "Import"
 
 #: src/ui/window.ui:248
 msgid "Cards and Cameras"
-msgstr "Karty i aparaty"
+msgstr "Karty i aparaty"
 
 #: src/ui/window.ui:251
 msgid "Choose Folder…"
@@ -1384,7 +1384,7 @@ msgstr "Katalogi"
 
 #: src/ui/window.ui:296
 msgid "Insert a Camera Card"
-msgstr "Włóż kartę z aparatu"
+msgstr "Włóż kartę z aparatu"
 
 #: src/ui/window.ui:297
 msgid "Harvest detects it automatically. You can also choose a folder."
@@ -1396,7 +1396,7 @@ msgstr "_Wybierz katalog…"
 
 #: src/ui/window.ui:384
 msgid "No Photos or Videos"
-msgstr "Brak zdjęć i filmów"
+msgstr "Brak zdjęć i filmów"
 
 #: src/ui/window.ui:408
 msgid "Rename"
@@ -1411,7 +1411,7 @@ msgid ""
 "Name photos and videos after the date they were taken. Their contents stay "
 "the same."
 msgstr ""
-"Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
+"Zdjęciom i filmom można nadać nazwy według daty wykonania. Ich zawartość "
 "pozostaje bez zmian."
 
 #: src/ui/window.ui:422 src/ui/window.ui:432
