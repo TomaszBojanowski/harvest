@@ -311,7 +311,7 @@ Sprawa otwarta: miejsce na „Wyślij teraz” na makiecie podsumowania (04).
 4. Polskie tłumaczenie.
 5. Pierwsze wydanie.
 
-Miniatury HEIC: do rozstrzygnięcia przed M6.
+Niesprawdzone, do sprawdzenia przed wydaniem: miniatury HEIC we Flatpaku (GdkPixbuf z glycin) i ich kolory przy zdjęciach Display P3 (iPhone).
 
 ## 7. Zasady repozytorium
 
