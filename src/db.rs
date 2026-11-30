@@ -328,6 +328,8 @@ pub struct ImportListing {
     pub failed: u64,
     /// Of those, the ones to try again: not empty, left out or left (D51).
     pub to_try_again: u64,
+    /// The files that wait for their upload.
+    pub waiting: u64,
     /// Of all its files.
     pub size: u64,
     /// The first file copied, for a thumbnail.
@@ -514,8 +516,10 @@ impl Database {
                 coalesce(sum(f.state = 'error'), 0),
                 coalesce(sum(f.size), 0), i.source_uuid,
                 coalesce(sum(f.state = 'error' AND coalesce(f.error, '')
-                    NOT IN ('empty', 'source_changed', 'abandoned')), 0)
+                    NOT IN ('empty', 'source_changed', 'abandoned')), 0),
+                coalesce(sum(u.state = 'waiting'), 0)
              FROM imports i LEFT JOIN files f ON f.import_id = i.id
+                LEFT JOIN uploads u ON u.file_id = f.id
              GROUP BY i.id ORDER BY i.started_at DESC, i.id DESC",
         )?;
         let mut first = self.connection.prepare(
@@ -542,6 +546,7 @@ impl Database {
                 size: row.get::<_, i64>(11)?.cast_unsigned(),
                 source_uuid: row.get(12)?,
                 to_try_again: row.get::<_, i64>(13)?.cast_unsigned(),
+                waiting: row.get::<_, i64>(14)?.cast_unsigned(),
                 photo: None,
             })
         })?;

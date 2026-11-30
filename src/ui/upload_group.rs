@@ -64,6 +64,7 @@ pub struct UploadFacts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Button {
     UploadNow,
+    TryAgain,
     Preferences,
     None,
 }
@@ -209,7 +210,12 @@ impl UploadGroup {
                 imp.state_row.set_subtitle(subtitle);
                 imp.state_row.set_tooltip_text(detail.as_deref());
                 let upload = &imp.upload_button;
-                upload.set_visible(*button == Button::UploadNow);
+                upload.set_visible(matches!(button, Button::UploadNow | Button::TryAgain));
+                upload.set_label(&if *button == Button::TryAgain {
+                    gettext("_Try Again")
+                } else {
+                    gettext("_Upload Now")
+                });
                 upload.set_action_target_value(Some(&target));
                 upload.set_action_name(Some("win.upload-now"));
                 imp.preferences_button
@@ -271,7 +277,7 @@ fn state_of(facts: &UploadFacts) -> State {
             button: if uploads.failed.is_empty() {
                 Button::None
             } else {
-                Button::UploadNow
+                Button::TryAgain
             },
         };
     }
@@ -303,13 +309,6 @@ fn state_of(facts: &UploadFacts) -> State {
 
 /// Why files wait, the cause for a tooltip, and what can be done.
 fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
-    let joined = |(title, more): (String, String)| {
-        if more.is_empty() {
-            title
-        } else {
-            format!("{title}. {more}")
-        }
-    };
     if facts.server.is_none() {
         let text = gettext("No Immich server is set");
         return (text, None, Button::Preferences);
@@ -321,32 +320,72 @@ fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
             .replace("{server}", facts.uploads.server.as_deref().unwrap_or(""));
         return (text, None, Button::UploadNow);
     }
-    match &facts.status {
-        Status::Idle | Status::Running { .. } if facts.uploads.tried > 0 => {
-            (stumbled_text(facts.uploads.tried), None, Button::UploadNow)
-        }
-        Status::Idle | Status::Running { .. } => (String::new(), None, Button::UploadNow),
-        Status::Waiting(wait) => (wait_text(*wait), None, Button::None),
-        Status::Later(error) => (
-            gettext("The Immich server does not answer. The upload goes on when it does."),
-            Some(detail(error)),
-            Button::UploadNow,
-        ),
+    let status = &facts.status;
+    let mut text = status_text(status).unwrap_or_default();
+    if text.is_empty() && facts.uploads.tried > 0 {
+        text = stumbled_text(facts.uploads.tried);
+    }
+    let (detail, button) = match status {
+        Status::Idle | Status::Running { .. } => (None, Button::UploadNow),
+        Status::Waiting(_) => (None, Button::None),
+        Status::Later(error) => (Some(detail(error)), Button::UploadNow),
         Status::Blocked(error) => {
             let button = match error {
                 ImmichError::TooOld(_) => Button::None,
                 ImmichError::NoSpace | ImmichError::Refused { .. } => Button::UploadNow,
                 _ => Button::Preferences,
             };
-            (joined(error_texts(error)), Some(detail(error)), button)
+            (Some(detail(error)), button)
         }
-        Status::NoKey => (gettext("Enter the API key"), None, Button::Preferences),
-        Status::Keyring(why) => (
-            gettext("Cannot read the key from the keyring"),
-            Some(why.clone()),
-            Button::UploadNow,
-        ),
+        Status::NoKey => (None, Button::Preferences),
+        Status::Keyring(why) => (Some(why.clone()), Button::UploadNow),
+    };
+    (text, detail, button)
+}
+
+/// Why the files wait, when the uploads are not under way and something
+/// stands in their way.
+pub fn status_text(status: &Status) -> Option<String> {
+    match status {
+        Status::Idle | Status::Running { .. } => None,
+        Status::Waiting(wait) => Some(wait_text(*wait)),
+        Status::Later(_) => Some(gettext(
+            "The Immich server does not answer. The upload goes on when it does.",
+        )),
+        Status::Blocked(error) => {
+            let (title, more) = error_texts(error);
+            Some(if more.is_empty() {
+                title
+            } else {
+                format!("{title}. {more}")
+            })
+        }
+        Status::NoKey => Some(gettext("There is no API key for the Immich server")),
+        Status::Keyring(_) => Some(gettext("Cannot read the key from the keyring")),
     }
+}
+
+/// The text of a notification: of an error that stays until something is
+/// changed, unless the window is looked at or it was told (D55).
+pub fn notification(status: &Status, active: bool, told: Option<&Status>) -> Option<String> {
+    let stays = matches!(status, Status::Blocked(_) | Status::NoKey);
+    (stays && !active && told != Some(status))
+        .then(|| status_text(status))
+        .flatten()
+}
+
+/// The line over the Log: how far a pass got, or why files wait.
+pub fn line_text(status: &Status, (done, files): (usize, usize)) -> Option<String> {
+    if !matches!(status, Status::Running { .. }) {
+        return status_text(status);
+    }
+    // A pass has not asked yet.
+    (files > 0).then(|| {
+        // Translators: over the Log while files are uploaded.
+        gettext("Uploading to Immich: {done} of {n}")
+            .replace("{done}", &done.to_string())
+            .replace("{n}", &files.to_string())
+    })
 }
 
 /// Why the uploads wait.
@@ -518,7 +557,44 @@ mod tests {
             target_path: "2026/a.JPG".to_owned(),
             error: "missing".to_owned(),
         });
-        assert_eq!(told(&failed).2, Button::UploadNow);
+        assert_eq!(told(&failed).2, Button::TryAgain);
+    }
+
+    /// The line over the Log, and the notification of an error that stays.
+    #[test]
+    fn a_status_is_told_over_the_log_and_an_error_that_stays_once() {
+        let bad = Status::Blocked(ImmichError::BadKey);
+        let later = Status::Later(ImmichError::Unreachable("x".to_owned()));
+        let running = Status::Running { speed: None };
+        let line = |status: &Status| line_text(status, (128, 140));
+        assert_eq!(
+            line(&running).as_deref(),
+            Some("Uploading to Immich: 128 of 140")
+        );
+        assert_eq!(line_text(&running, (0, 0)), None);
+        assert_eq!(line(&Status::Idle), None);
+        assert_eq!(
+            line(&Status::Waiting(Wait::Power)),
+            Some(wait_text(Wait::Power))
+        );
+        assert_eq!(line(&bad), status_text(&bad));
+        let quiet = [
+            Status::Idle,
+            Status::Keyring("locked".to_owned()),
+            Status::Waiting(Wait::Import),
+            later,
+            running,
+        ];
+        for status in &quiet {
+            assert_eq!(notification(status, false, None), None);
+        }
+        assert_eq!(
+            notification(&bad, false, None).as_deref(),
+            Some("Immich did not accept the API key")
+        );
+        assert_eq!(notification(&bad, true, None), None);
+        assert_eq!(notification(&bad, false, Some(&bad)), None);
+        assert!(notification(&Status::NoKey, false, Some(&bad)).is_some());
     }
 
     #[test]

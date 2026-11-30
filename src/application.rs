@@ -136,10 +136,13 @@ pub(crate) mod debug {
 
     /// `HARVEST_DEBUG_SCREENSHOT=/path/shot.png` saves the window to a PNG
     /// after `HARVEST_DEBUG_SCREENSHOT_DELAY` seconds (default 3) and quits;
-    /// a second before (or `HARVEST_DEBUG_ACTION_LEAD` seconds), `HARVEST_DEBUG_ACTION=win.import,win.preferences::names`
-    /// activates those actions, 300 ms apart, in the dialog that is open or
-    /// the window, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
-    /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots. The window is rendered at the scale of its surface, so the
+    /// a second before (or `HARVEST_DEBUG_ACTION_LEAD` seconds),
+    /// `HARVEST_DEBUG_ACTION=win.import,win.preferences::names` activates
+    /// those actions, 300 ms apart, in the dialog that is open or the
+    /// window, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
+    /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots, `HARVEST_DEBUG_LOG=0`
+    /// opens the details of that import of the Log, `HARVEST_DEBUG_LOG=list`
+    /// the Log. The window is rendered at the scale of its surface, so the
     /// PNG has the pixels of the screen.
     pub fn screenshot(app: &adw::Application, window: &HarvestWindow) {
         let Some(path) = var("HARVEST_DEBUG_SCREENSHOT") else {
@@ -166,6 +169,21 @@ pub(crate) mod debug {
                     #[weak]
                     window,
                     move || window.clear_shots(&shots)
+                ),
+            );
+        }
+        if let Some(import) = var("HARVEST_DEBUG_LOG") {
+            glib::timeout_add_seconds_local_once(
+                delay.saturating_sub(1),
+                glib::clone!(
+                    #[weak]
+                    window,
+                    move || {
+                        window.show_view("log");
+                        if let Ok(import) = import.parse() {
+                            window.open_import_at(import);
+                        }
+                    }
                 ),
             );
         }

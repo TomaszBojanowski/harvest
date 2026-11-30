@@ -95,6 +95,12 @@ mod imp {
         #[template_child]
         pub browsing_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub upload_line: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub upload_spinner: TemplateChild<adw::Spinner>,
+        #[template_child]
+        pub upload_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub journal_stack: TemplateChild<gtk::Stack>,
         #[template_child]
         pub journal_list: TemplateChild<gtk::ListView>,

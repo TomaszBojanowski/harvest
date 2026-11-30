@@ -3,7 +3,8 @@
 #
 # What the app asks of an Immich server, for the tour and the screenshots:
 # "good-key" may do everything, "weak-key" only read the account, any other
-# key is refused. It remembers the sums of the files it took, nothing else.
+# key is refused. It remembers the sums of the files it took, nothing else; an
+# address with a path, as in …/other, has files of its own.
 # With SECONDS each upload takes that long, and the files NAME are too large.
 # It listens on a free port of this computer and prints its address.
 #
@@ -17,22 +18,28 @@ import time
 
 PERMISSIONS = {"good-key": ["all"], "weak-key": ["user.read"]}
 
-taken = {}  # sum: the name of the asset
+accounts = {}  # path: {sum: the name of the asset}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def route(self):
+        """The path of the API, and the files of the account."""
+        account, _, path = self.path.partition("/api/")
+        return f"/api/{path}", accounts.setdefault(account, {})
+
     def do_GET(self):
         key = self.headers.get("x-api-key")
-        if self.path == "/api/server/ping":
+        path, _ = self.route()
+        if path == "/api/server/ping":
             self.answer(200, {"res": "pong"})
-        elif self.path == "/api/server/version":
+        elif path == "/api/server/version":
             version = {"major": 3, "minor": 4, "patch": 2, "prerelease": None, "featureLevel": 2}
             self.answer(200, version)
         elif key not in PERMISSIONS:
             self.answer(401, {"message": "Invalid API key", "statusCode": 401})
-        elif self.path == "/api/api-keys/me":
+        elif path == "/api/api-keys/me":
             self.answer(200, {"id": "1", "permissions": PERMISSIONS[key]})
-        elif self.path == "/api/users/me":
+        elif path == "/api/users/me":
             self.answer(200, {"id": "1", "name": "Anna"})
         else:
             self.answer(404, {"message": "Not Found", "statusCode": 404})
@@ -42,11 +49,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response_only(100)
             self.end_headers()
         body = self.rfile.read(int(self.headers["content-length"]))
+        path, taken = self.route()
         if "all" not in PERMISSIONS.get(self.headers.get("x-api-key"), []):
             self.answer(401, {"message": "Invalid API key", "statusCode": 401})
-        elif self.path == "/api/assets/bulk-upload-check":
-            self.answer(200, {"results": [known(f) for f in json.loads(body)["assets"]]})
-        elif self.path == "/api/assets":
+        elif path == "/api/assets/bulk-upload-check":
+            results = [known(taken, f) for f in json.loads(body)["assets"]]
+            self.answer(200, {"results": results})
+        elif path == "/api/assets":
             boundary = self.headers["content-type"].split("boundary=")[1].encode()
             time.sleep(float(sys.argv[1]) if len(sys.argv) > 1 else 0)
             if any(f'filename="{name}"'.encode() in body for name in sys.argv[2:]):
@@ -73,7 +82,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def known(file):
+def known(taken, file):
     if file["checksum"] not in taken:
         return {"id": file["id"], "action": "accept"}
     there = {"action": "reject", "reason": "duplicate", "isTrashed": False}

@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use gtk::glib;
+
 use super::client::{Known, NotSent, Sent};
 use super::multipart::{Broken, Watch};
 use super::{Address, ApiKey, Client, ImmichError};
@@ -39,7 +41,9 @@ const TOLD_EVERY: Duration = Duration::from_millis(200);
 /// How a pass goes on.
 #[derive(Debug)]
 pub enum Event {
-    /// The state of a file changed in the database.
+    /// So many files are due.
+    Started(usize),
+    /// One of them went, or could not.
     File,
     /// So many bytes went since the pass started, in this time, and so
     /// many of them of the file under way.
@@ -236,6 +240,7 @@ fn upload_due(
     if uploads.is_empty() {
         return Ok(Ended::Done);
     }
+    (reporter.tell)(Event::Started(uploads.len()));
     // It may be another one than when it was set.
     if let Err(error) = client.version() {
         return Ok(ended_by(error));
@@ -283,6 +288,7 @@ fn settle(
 ) -> Result<Option<Ended>, DbError> {
     let mut fail = |why: &str| {
         pass.failed += 1;
+        glib::g_message!("harvest", "Immich: a file is not uploaded: {why}");
         database.upload_failed(upload.file, why)
     };
     let (sent, trashed) = match known {

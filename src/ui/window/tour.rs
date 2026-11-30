@@ -3034,6 +3034,7 @@ impl Tour {
                     if imp.journal_summary.resume_button().is_visible() {
                         targets.push(Target::JournalGoOn);
                     }
+                    targets.extend(upload_targets(&imp.journal_summary));
                 } else if !rows.is_empty() {
                     targets.push(Target::JournalRow);
                     if !self.finish_buttons().is_empty() {

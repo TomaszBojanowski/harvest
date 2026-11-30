@@ -13,14 +13,17 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use gettextrs::gettext;
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use crate::db::{self, DbError};
 use crate::immich::queue::{self, Ended, Event, Pass};
 use crate::immich::{Address, keyring};
-use crate::ui::upload_group::{Status, UploadFacts, Wait};
+use crate::ui::upload_group::{Status, UploadFacts, Wait, line_text, notification};
 
+/// The name of the notification of the uploads: another one replaces it.
+const NOTIFICATION: &str = "immich";
 /// How often what the window shows of the uploads is read again at most.
 const REFRESH: Duration = Duration::from_millis(200);
 
@@ -36,8 +39,12 @@ pub struct Uploading {
     status: RefCell<Status>,
     /// The file under way, and how much of it went.
     under_way: Cell<(i64, u64)>,
+    /// The files of the pass that went so far, and all of them.
+    files: Cell<(usize, usize)>,
     /// What the window shows is about to be read again.
     refresh: Cell<bool>,
+    /// The error the last notification told.
+    pub(super) notified: RefCell<Option<Status>>,
 }
 
 impl Uploading {
@@ -147,8 +154,39 @@ impl HarvestWindow {
     }
 
     fn set_upload_status(&self, status: Status) {
-        self.imp().uploading.status.replace(status);
+        self.notify_of(&status);
+        let uploading = &self.imp().uploading;
+        if !matches!(status, Status::Running { .. }) {
+            uploading.files.set((0, 0));
+        }
+        uploading.status.replace(status);
         self.show_uploads_soon();
+    }
+
+    /// An error that stays is told once when nobody looks at the window.
+    fn notify_of(&self, status: &Status) {
+        let uploading = &self.imp().uploading;
+        let text = notification(
+            status,
+            self.is_active(),
+            uploading.notified.borrow().as_ref(),
+        );
+        let (Some(text), Some(app)) = (text, self.application()) else {
+            return;
+        };
+        let notification = gio::Notification::new(&gettext("The upload to Immich stopped"));
+        notification.set_body(Some(&text));
+        app.send_notification(Some(NOTIFICATION), &notification);
+        uploading.notified.replace(Some(status.clone()));
+    }
+
+    /// The uploads go: what was told of them is over.
+    fn withdraw_notification(&self) {
+        if self.imp().uploading.notified.take().is_some()
+            && let Some(app) = self.application()
+        {
+            app.withdraw_notification(NOTIFICATION);
+        }
     }
 
     /// Starts a pass over the files that wait, unless one is under way.
@@ -196,8 +234,15 @@ impl HarvestWindow {
                     break;
                 };
                 match event {
+                    Event::Started(files) => {
+                        window.imp().uploading.files.set((0, files));
+                        window.show_uploads_soon();
+                    }
                     Event::File => {
-                        window.imp().uploading.under_way.set((0, 0));
+                        let uploading = &window.imp().uploading;
+                        uploading.under_way.set((0, 0));
+                        let (done, files) = uploading.files.get();
+                        uploading.files.set((done + 1, files));
                         window.show_uploads_soon();
                     }
                     Event::Sent {
@@ -245,6 +290,7 @@ impl HarvestWindow {
         match pass.ended {
             Ended::Done => {
                 uploading.tries.set(0);
+                self.withdraw_notification();
                 self.set_upload_status(Status::Idle);
                 self.retry_upload(pass.next);
             }
@@ -262,7 +308,6 @@ impl HarvestWindow {
                 self.set_upload_status(Status::Later(error));
             }
         }
-        self.show_journal();
     }
 
     /// Starts another pass after `delay`, if any.
@@ -301,11 +346,19 @@ impl HarvestWindow {
         );
     }
 
-    /// Shows the uploads of the import on the summary, and of the one whose
-    /// details the Log shows.
+    /// Shows the uploads of the import on the summary, of the one whose
+    /// details the Log shows, and over the list of the Log.
     pub(super) fn show_uploads(&self) {
         let imp = self.imp();
         imp.uploading.refresh.set(false);
+        let status = imp.uploading.status.borrow();
+        let line = line_text(&status, imp.uploading.files.get());
+        imp.upload_spinner
+            .set_visible(matches!(*status, Status::Running { .. }));
+        drop(status);
+        imp.upload_line.set_visible(line.is_some());
+        imp.upload_label.set_label(&line.unwrap_or_default());
+        self.show_waiting();
         if let Some(facts) = self
             .summary_import()
             .and_then(|i| self.upload_facts(i, false))

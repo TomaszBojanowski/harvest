@@ -226,6 +226,7 @@ impl Tour {
         );
         self.leave_summary().await;
         self.upload_that_waits(&server).await;
+        self.uploads_in_log(&server).await;
         settings.reset("immich-auto");
         settings.reset("immich-server");
         let forgotten = match Address::parse(&server) {
@@ -264,6 +265,11 @@ impl Tour {
             upload_targets(&summary) == [Target::UploadPreferences]
         })
         .await;
+        let told = self.imp().uploading.notified.borrow().is_some();
+        self.check(
+            told != self.window.is_active(),
+            &format!("an error that stays is told unless the window is active: {told}"),
+        );
         pause(SETTLE).await;
         self.survey("the summary with a wrong key", &self.import_targets());
         self.check(
@@ -290,7 +296,185 @@ impl Tour {
             done,
             &format!("with the right key the files go: {:?}", self.uploads()),
         );
+        let quiet = until(2_000, || {
+            self.imp().uploading.notified.borrow().is_none() && !self.imp().upload_line.is_visible()
+        })
+        .await;
+        self.check(quiet, "once the files went, nothing is told any more");
         self.leave_summary().await;
+    }
+
+    /// The uploads of imports in the Log (D55): how many files wait under
+    /// the row and why over the list, “Upload Now” and the files that were
+    /// not uploaded on the details, and an import made before there was
+    /// a server.
+    async fn uploads_in_log(&self, server: &str) {
+        let imp = self.imp();
+        let details = imp.journal_summary.get();
+        self.activate("win.select-all");
+        self.set_server("http://127.0.0.1:1", "good-key").await;
+        self.start_import("date").await;
+        until(15_000, || self.page() == "summary").await;
+        self.leave_summary().await;
+        self.window.show_view("log");
+        let list = imp.journal_list.upcast_ref::<gtk::Widget>();
+        let wait = crate::ui::upload_group::waiting_text(5);
+        let row = until(5_000, || {
+            find_all::<gtk::Label>(list)
+                .iter()
+                .any(|l| l.label() == wait.as_str() && l.is_mapped())
+        })
+        .await;
+        let line = until(5_000, || imp.upload_line.is_mapped()).await;
+        // Counted again while the list is shown, and scrolled to.
+        let (one, kept) = self.one_goes(list).await;
+        self.check(
+            one && kept,
+            &format!("a file that goes is counted in its row, in its place: {one} {kept}"),
+        );
+        pause(SETTLE).await;
+        self.survey("the Log with files that wait", &self.current_targets());
+        self.check(
+            row && line && !imp.upload_spinner.is_visible(),
+            &format!(
+                "the Log tells that they wait and why: {}",
+                imp.upload_label.label()
+            ),
+        );
+
+        // A copy changed since: it is not uploaded.
+        let copy = self
+            .window
+            .with_database(|db| {
+                let import = db.latest_import().ok().flatten()?;
+                let file = db.files(import).ok()?.into_iter().next_back()?;
+                Some(self.window.destination().join(file.target_path))
+            })
+            .flatten()
+            .unwrap_or_default();
+        let whole = std::fs::read(&copy).unwrap_or_default();
+        let changed = std::fs::write(&copy, b"changed").is_ok();
+        self.open_latest().await;
+        self.survey(
+            "the details of an import that waits",
+            &self.current_targets(),
+        );
+        let offers = upload_targets(&details) == [Target::UploadNow];
+        // A server that has none of the files.
+        let empty = format!("{server}/{}", std::process::id());
+        let button = details.imp().upload_group.imp().upload_button.get();
+        self.upload_stops_unseen(&empty, &button).await;
+        self.set_server(&empty, "good-key").await;
+        button.activate();
+        let failed = until(10_000, || {
+            self.uploads().iter().filter(|s| *s == "failed").count() == 1
+                && self.uploads().iter().filter(|s| *s == "done").count() == 4
+                && upload_targets(&details) == [Target::UploadNow]
+        })
+        .await;
+        pause(SETTLE).await;
+        let group = details.imp().upload_group.imp();
+        let rows = group.failed_list.observe_children().n_items();
+        self.survey(
+            "the details with a file not uploaded",
+            &self.current_targets(),
+        );
+        self.check(
+            changed && offers && failed && rows == 1 && group.failed_group.is_mapped(),
+            &format!("a copy that changed is listed as not uploaded: {rows}"),
+        );
+        let again = std::fs::write(&copy, &whole).is_ok();
+        group.upload_button.activate();
+        let done = until(10_000, || self.uploads() == ["done"; 5]).await;
+        let gone = until(2_000, || !group.failed_group.is_mapped()).await;
+        self.check(
+            again && done && gone,
+            &format!("put back, it goes on \"Try Again\": {:?}", self.uploads()),
+        );
+        self.set_server(server, "good-key").await;
+
+        // An import that is not to be uploaded.
+        self.window.show_view("import");
+        self.activate("win.select-all");
+        self.activate("win.import");
+        until(2_000, || self.window.import_is_open()).await;
+        self.window
+            .import_panel()
+            .imp()
+            .upload_row
+            .set_active(false);
+        self.start_import("date").await;
+        until(15_000, || self.page() == "summary").await;
+        let silent = !self.imp().summary_page.imp().upload_group.get_visible();
+        self.leave_summary().await;
+        self.open_latest().await;
+        self.survey("the details of an older import", &self.current_targets());
+        let offered = upload_targets(&details) == [Target::UploadAll] && self.uploads().is_empty();
+        let pressed = group.upload_all_row.activate();
+        let sent = until(10_000, || self.uploads() == ["done"; 5]).await;
+        self.check(
+            silent && offered && pressed && sent,
+            &format!(
+                "an older import is uploaded from its details: {silent} {offered} {:?}",
+                self.uploads()
+            ),
+        );
+        self.back_to_the_list().await;
+        let waits = find_all::<gtk::Label>(list)
+            .iter()
+            .any(|l| l.label() == wait.as_str() && l.is_mapped());
+        self.check(!waits, "under the row nothing waits any more");
+        self.window.show_view("import");
+        pause(SETTLE).await;
+    }
+
+    /// Marks a file of the latest import as uploaded: its row in the Log
+    /// counts four that wait, and the model of the list is the same.
+    async fn one_goes(&self, list: &gtk::Widget) -> (bool, bool) {
+        let model = self.imp().journal_list.model();
+        let sent = self.window.with_database(|db| {
+            let import = db.latest_import().ok().flatten()?;
+            let file = db.files(import).ok()?.first()?.id;
+            let there = crate::db::Uploaded {
+                asset: "asset-1",
+                already: false,
+                trashed: false,
+            };
+            db.upload_done(file, &there).ok()
+        });
+        self.window.show_uploads();
+        let four = crate::ui::upload_group::waiting_text(4);
+        let counted = until(2_000, || {
+            find_all::<gtk::Label>(list)
+                .iter()
+                .any(|l| l.label() == four.as_str() && l.is_mapped())
+        })
+        .await;
+        (
+            counted && sent.flatten().is_some(),
+            model == self.imp().journal_list.model(),
+        )
+    }
+
+    /// An error that stays is told by a notification when another window is
+    /// the active one, and once.
+    async fn upload_stops_unseen(&self, server: &str, button: &gtk::Button) {
+        let uploading = &self.imp().uploading;
+        self.set_server(server, "wrong-key").await;
+        let other = gtk::Window::new();
+        other.present();
+        let away = until(2_000, || !self.window.is_active()).await;
+        button.activate();
+        let told = until(5_000, || uploading.notified.borrow().is_some()).await;
+        self.check(
+            away && told,
+            &format!("an error that stays is told when another window is active: {away} {told}"),
+        );
+        other.destroy();
+        self.window.present();
+        let back = until(2_000, || self.window.is_active()).await;
+        self.check(back, "the window is active again");
+        until(2_000, || button.is_mapped()).await;
     }
 
     /// “Check Connection” ends with the page `shown` of the status.

@@ -23,6 +23,7 @@ use crate::import;
 use crate::sources::{self, Source};
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
+use crate::ui::upload_group::waiting_text;
 
 /// A row of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,10 +109,10 @@ impl HarvestWindow {
                 import,
             })
             .collect();
-        if *imp.journal_rows.borrow() == rows {
+        let shown = imp.journal_rows.replace(rows.clone());
+        if shown == rows || self.replace_rows(&shown, &rows) {
             return;
         }
-        imp.journal_rows.replace(rows.clone());
         imp.journal_stack
             .set_visible_child_name(if rows.is_empty() { "empty" } else { "imports" });
         let months = gio::ListStore::new::<gio::ListStore>();
@@ -136,8 +137,61 @@ impl HarvestWindow {
             .set_model(Some(&gtk::NoSelection::new(Some(flat))));
     }
 
+    /// Counts the files that wait for their upload again, under the rows.
+    pub(super) fn show_waiting(&self) {
+        let Some(Ok(waiting)) = self.with_database(|db| db.waiting_by_import()) else {
+            return;
+        };
+        let shown = self.imp().journal_rows.borrow().clone();
+        let mut rows = shown.clone();
+        for row in &mut rows {
+            row.import.waiting = waiting.get(&row.import.id).copied().unwrap_or(0);
+        }
+        if rows != shown && self.replace_rows(&shown, &rows) {
+            self.imp().journal_rows.replace(rows);
+        }
+    }
+
+    /// Puts the rows that changed in the place of those `shown`, so that
+    /// the list stays where it was scrolled to; false unless the imports
+    /// are the same.
+    fn replace_rows(&self, shown: &[JournalRow], rows: &[JournalRow]) -> bool {
+        let same = shown.iter().map(|row| row.import.id);
+        if shown.is_empty() || !same.eq(rows.iter().map(|row| row.import.id)) {
+            return false;
+        }
+        let Some(flat) = self
+            .imp()
+            .journal_list
+            .model()
+            .and_downcast::<gtk::NoSelection>()
+            .and_then(|model| model.model())
+            .and_downcast::<gtk::FlattenListModel>()
+        else {
+            return false;
+        };
+        // The months the rows are under, and how many of a month were so far.
+        let mut month: Option<(gio::ListModel, u32)> = None;
+        for (position, (old, new)) in (0..).zip(shown.iter().zip(rows)) {
+            let Some(store) = flat.model_for_item(position) else {
+                return false;
+            };
+            let at = match month.take() {
+                Some((current, at)) if current == store => at + 1,
+                _ => 0,
+            };
+            if old != new
+                && let Some(store) = store.downcast_ref::<gio::ListStore>()
+            {
+                store.splice(at, 1, &[glib::BoxedAnyObject::new(new.clone())]);
+            }
+            month = Some((store, at));
+        }
+        true
+    }
+
     /// Shows the details of the import at `position` of the list.
-    pub(super) fn open_import_at(&self, position: u32) {
+    pub fn open_import_at(&self, position: u32) {
         let imp = self.imp();
         let Some(import) = imp
             .journal_list
@@ -562,6 +616,11 @@ fn row_widget() -> gtk::Grid {
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
+    let waiting = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["dimmed"])
+        .build();
     let failed = gtk::Label::builder()
         .xalign(0.0)
         .css_classes(["warning"])
@@ -580,6 +639,7 @@ fn row_widget() -> gtk::Grid {
     let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
     names.append(&title);
     names.append(&subtitle);
+    names.append(&waiting);
     names.append(&attention);
     let finish = gtk::Button::builder()
         .valign(gtk::Align::Center)
@@ -668,6 +728,10 @@ fn row_factory() -> gtk::SignalListItemFactory {
             .as_ref()
             .and_then(|t| t.next_sibling())
             .and_downcast::<gtk::Label>();
+        let waiting = subtitle
+            .as_ref()
+            .and_then(|s| s.next_sibling())
+            .and_downcast::<gtk::Label>();
         let Some(attention) = names.last_child() else {
             return;
         };
@@ -676,6 +740,7 @@ fn row_factory() -> gtk::SignalListItemFactory {
             subtitle_parts(import),
             failed_text(import),
         );
+        let uploads = (import.waiting > 0).then(|| waiting_text(import.waiting));
         if let Some(label) = title {
             label.set_label(&title_text);
         }
@@ -683,14 +748,18 @@ fn row_factory() -> gtk::SignalListItemFactory {
             // A line does not start with the dot.
             label.set_label(&parts.join("\u{a0}· "));
         }
+        if let Some(label) = waiting {
+            label.set_visible(uploads.is_some());
+            label.set_label(uploads.as_deref().unwrap_or_default());
+        }
         attention.set_visible(failed.is_some());
         if let Some(label) = attention.last_child().and_downcast::<gtk::Label>() {
             label.set_label(failed.as_deref().unwrap_or_default());
         }
         let mut spoken = format!("{title_text}, {}", parts.join(", "));
-        if let Some(failed) = &failed {
+        for more in [&uploads, &failed].into_iter().flatten() {
             spoken.push_str(", ");
-            spoken.push_str(failed);
+            spoken.push_str(more);
         }
         item.set_accessible_label(&spoken);
         item.set_activatable(import.state != ImportState::Running);
@@ -734,6 +803,7 @@ mod tests {
             copied,
             failed,
             to_try_again: failed,
+            waiting: 0,
             size: 16_100_000_000,
             photo: None,
         }

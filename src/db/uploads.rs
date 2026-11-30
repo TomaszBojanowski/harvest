@@ -4,6 +4,7 @@
 //! file of an import that is to be uploaded waits from the transaction that
 //! verified it on.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, params};
@@ -236,6 +237,18 @@ impl Database {
             |row| row.get(0),
         )?;
         Ok(found > 0)
+    }
+
+    /// How many files of each import wait for their upload.
+    pub fn waiting_by_import(&self) -> Result<HashMap<i64, u64>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT f.import_id, count(*) FROM uploads u JOIN files f ON f.id = u.file_id
+             WHERE u.state = 'waiting' GROUP BY f.import_id",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok((row.get(0)?, row.get::<_, i64>(1)?.cast_unsigned()))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// How many files wait for `server`.
@@ -488,6 +501,11 @@ mod tests {
             .collect();
         assert_eq!(waiting, files[2..4]);
         assert_eq!(database.waiting_for("https://old.example.org").unwrap(), 0);
+        // The Log lists how many wait.
+        let listed = database.imports().unwrap();
+        assert_eq!((listed[0].files, listed[0].waiting), (5, 2));
+        let waiting = database.waiting_by_import().unwrap();
+        assert_eq!(waiting, HashMap::from([(id, 2)]));
     }
 
     #[test]

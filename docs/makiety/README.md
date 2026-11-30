@@ -127,9 +127,11 @@ Osiem okien, 1200 i 360 px; ciemny motyw po dopisaniu `#ciemny` do adresu, tak s
 | Grupa „Immich” w podsumowaniu: „Wysyłanie 128 z 140”, „12 serwer już miał · 11 MB/s”, pasek | `AdwPreferencesGroup` → wiersz `GtkListBox` `.boxed-list` z dwoma `GtkLabel` i `GtkProgressBar`; po końcu `AdwActionRow` „Wysłano 128 plików”, „12 serwer już miał”. Grupa jest pod listami i w szczegółach importu w Dzienniku |
 | „140 plików czeka na wysyłkę” z „Wyślij teraz” | `AdwActionRow` z powodem w podtytule (szczegół techniczny w podpowiedzi) i `GtkButton` w sufiksie (D55): „Wyślij teraz”, a gdy trzeba coś zmienić w Preferencjach, „Otwórz Preferencje”; bez przycisku, gdy czeka na koniec importu, zasilanie albo inną sieć |
 | „3 pliki są w koszu Immicha” | `AdwActionRow` z `user-trash-symbolic` `.dimmed` w prefiksie (D54) |
-| Linia „Wysyłanie do Immicha: 128 z 140” nad Dziennikiem | jak linia przeglądania w 07: `AdwSpinner` + `GtkLabel` `.dimmed .numeric` |
+| Linia „Wysyłanie do Immicha: 128 z 140” nad Dziennikiem | jak linia przeglądania w 07, osobno od niej: `AdwSpinner` + `GtkLabel` `.dimmed .numeric`; gdy wysyłka stoi, zamiast tego powód (import, oszczędzanie energii, sieć z limitem danych, błąd) bez `AdwSpinner` |
 | „12 plików czeka na wysyłkę” w wierszu importu | trzecia linia `GtkLabel` `.dimmed` pod podtytułem |
-| Grupa „Nie wysłano” w szczegółach | jak „Nie udało się skopiować” w 07 |
+| „Wyślij N plików do Immicha” w szczegółach importu, którego plików nie wysłano ani nie ma w kolejce, gdy serwer jest ustawiony | `AdwButtonRow` w grupie „Immich” |
+| Grupa „Nie wysłano” w szczegółach | jak „Nie udało się skopiować” w 07; „Spróbuj ponownie” w sufiksie wiersza grupy „Immich” |
+| Powiadomienie o błędzie, który sam nie minie, gdy okno nie jest aktywne | `GNotification` „Wysyłka do Immicha zatrzymana” z tekstem błędu; jedno na błąd, wycofane, gdy wysyłka ruszy |
 | „Wyślij do Immicha”, „Wysuń kartę” w panelu importu | grupa „Po skopiowaniu”, dwa `AdwSwitchRow`; „Wyślij do Immicha” tylko, gdy serwer jest ustawiony, z adresem w podtytule |
 
 ## 09 — Karta po imporcie (`09-karta`)

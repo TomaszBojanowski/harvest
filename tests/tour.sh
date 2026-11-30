@@ -14,8 +14,8 @@
 # The app touches neither the session nor the files of the user who runs
 # the tests: it runs on a private session bus on which nothing can be
 # activated (no portal, no volume monitor of GVfs), with a Secret Service
-# in memory (fake_secrets.py) and an Immich server of its own
-# (fake_immich.py), with its own home, runtime, configuration, data and
+# in memory (fake_secrets.py), a list of the notifications
+# (fake_notifications.py) and an Immich server of its own (fake_immich.py), with its own home, runtime, configuration, data and
 # cache folders and the settings in memory. The cards of the computer stay out too: in a mount namespace
 # /run/media and /media get an empty file system of their own, and the test
 # card is mounted in /run/media/USER as LUMIX, on ramfs (GIO does not list
@@ -71,21 +71,23 @@ for _ in $(seq 100); do
 done
 [ -s "$work/immich" ] || skip "no Immich server for the tests"
 
-# with_secrets COMMAND...: runs it next to a Secret Service in memory, on
-# the same bus.
-cat > "$work/with-secrets.sh" << 'SECRETS'
-python3 -I "$1" > "$2" &
+# with-services.sh TESTS HOME COMMAND...: runs it next to a Secret Service in
+# memory and what takes the notifications, on the same bus.
+cat > "$work/with-services.sh" << 'SERVICES'
+python3 -I "$1/fake_secrets.py" > "$2/secrets" &
 secrets=$!
+python3 -I "$1/fake_notifications.py" > "$2/notifications" &
+notifications=$!
 for _ in $(seq 100); do
-    grep -q ready "$2" && break
+    grep -q ready "$2/secrets" && grep -q ready "$2/notifications" && break
     sleep 0.05
 done
 shift 2
 status=0
 "$@" || status=$?
-kill "$secrets"
+kill "$secrets" "$notifications"
 exit $status
-SECRETS
+SERVICES
 
 # xvfb_start NAME: an invisible X server of its own for the run NAME, in
 # $display. Xvfb writes the number of its display once it takes
@@ -306,7 +308,7 @@ tour() {
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
         "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \
-        sh "$work/with-secrets.sh" "$tests/fake_secrets.py" "$home/secrets" \
+        sh "$work/with-services.sh" "$tests" "$home" \
         timeout "$limit" $run > "$home/log" 2>&1 || status=$?
     xvfb_stop "$name"
     echo "== $name"
@@ -333,6 +335,13 @@ tour() {
     [ "$status" -eq 0 ] || problems="$problems exit status $status;"
     # The key of fake_immich.py, in the log or in a file of the app (D53).
     grep -rqF good-key "$home" && problems="$problems the key of Immich is in a file;"
+    # One for the error that stays while another window is the active one.
+    if grep -q 'told when another window is active' "$home/log" &&
+        ! { [ "$(grep -c ': ' "$home/notifications")" -eq 1 ] &&
+            grep -q '^closed$' "$home/notifications"; }; then
+        problems="$problems the notifications are not one, taken back;"
+        cat "$home/notifications"
+    fi
     grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' "$home/log" &&
         problems="$problems warnings of GTK or GLib;"
     grep -q '^harvest: tour done$' "$home/log" ||
