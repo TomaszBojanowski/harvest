@@ -346,6 +346,7 @@ impl Database {
     }
 
     /// The number the counter gives next.
+    #[cfg(test)]
     pub fn next_number(&self) -> Result<u64, DbError> {
         let next: i64 =
             self.connection
@@ -486,6 +487,8 @@ impl Database {
         Ok(imports)
     }
 
+    /// The state of `import` (tests and, in debug builds, the tour).
+    #[cfg(any(test, debug_assertions))]
     pub fn import_state(&self, import: i64) -> Result<Option<ImportState>, DbError> {
         let state: Option<String> = self
             .connection

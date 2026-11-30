@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The tour of the window (src/ui/window/tour.rs, debug builds) on an
-# invisible X server, one for every run, three runs at a time: with the
+# invisible X server, one for every run, four runs at a time: with the
 # test card of tests/fixtures/karta, which is also added as a folder, with
 # no source at all, and with a large card made of copies of the test card,
 # alone, which the tour scrolls through; at 1200 and 360 px, in English and
