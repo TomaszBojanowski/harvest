@@ -128,8 +128,9 @@ enum Target {
     ClosePanel,
     /// “Change…” of the destination in the import panel.
     ChangeDestination,
-    /// A preset of the pattern.
+    /// A preset of the pattern, and a saved pattern in the import panel.
     Preset,
+    SavedChoice,
     /// The field of the pattern.
     PatternEntry,
     /// The metadata template in the import panel and its “Edit the
@@ -856,6 +857,7 @@ impl Tour {
         );
 
         self.tokens_of(&inner.preview_row).await;
+        self.saved_choices().await;
 
         self.crosses_the_width().await;
 
@@ -2181,6 +2183,9 @@ impl Tour {
         {
             return Some(Target::RecentName);
         }
+        if widget.is_ancestor(&*panel.imp().saved_box) {
+            return Some(Target::SavedChoice);
+        }
         if let Some(row) = widget.downcast_ref::<adw::EntryRow>() {
             return row.is_ancestor(panel).then_some(Target::PatternEntry);
         }
@@ -2302,6 +2307,11 @@ impl Tour {
         }
         if self.window.import_is_open() && self.has_recent_names() {
             targets.push(Target::RecentName);
+        }
+        if self.window.import_is_open()
+            && !self.window.import_panel().imp().saved.borrow().is_empty()
+        {
+            targets.push(Target::SavedChoice);
         }
         if self.window.import_is_open() {
             targets.extend([

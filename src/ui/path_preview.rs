@@ -92,6 +92,14 @@ impl PathPreview {
     }
 }
 
+/// The saved patterns of `settings`, each with its name before it.
+pub fn saved_patterns(settings: &gio::Settings) -> Vec<(String, String)> {
+    settings
+        .value("patterns")
+        .get()
+        .expect("the type of the key")
+}
+
 /// The pattern in the field `row`, marked when it cannot work; one that
 /// can is saved in `key`.
 pub fn read_pattern(

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 21:05+0100\n"
+"POT-Creation-Date: 2026-11-30 21:28+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -238,73 +238,82 @@ msgstr "Licznik"
 msgid "Custom"
 msgstr "Własny"
 
-#: src/ui/import-panel.ui:116
+#: src/ui/import-panel.ui:120 src/ui/preferences.ui:119
+msgid "Saved Patterns"
+msgstr "Własne wzorce"
+
+#. Translators: before the names of the saved patterns.
+#: src/ui/import-panel.ui:131
+msgid "Saved:"
+msgstr "Własne:"
+
+#: src/ui/import-panel.ui:145
 msgid "Pattern"
 msgstr "Wzorzec"
 
-#: src/ui/import-panel.ui:129
+#: src/ui/import-panel.ui:158
 msgid "Session Names"
 msgstr "Nazwy sesji"
 
-#: src/ui/import-panel.ui:136
+#: src/ui/import-panel.ui:165
 msgid "Add Metadata From the Template"
 msgstr "Dodaj metadane z szablonu"
 
-#: src/ui/import-panel.ui:137
+#: src/ui/import-panel.ui:166
 msgid "Written to an XMP sidecar next to each photo, which stays as it is"
 msgstr ""
 "Zapisywany w pliku pobocznym XMP obok zdjęcia, które pozostaje bez zmian"
 
-#: src/ui/import-panel.ui:141
+#: src/ui/import-panel.ui:170
 msgid "Edit the Template"
 msgstr "Modyfikuj szablon"
 
-#: src/ui/import-panel.ui:156
+#: src/ui/import-panel.ui:185
 msgid "Every copy is verified with a checksum."
 msgstr "Każda kopia jest weryfikowana sumą kontrolną."
 
-#: src/ui/import-panel.ui:186
+#: src/ui/import-panel.ui:215
 msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
-#: src/ui/import-panel.ui:197 src/ui/import-progress.ui:106
-#: src/ui/import_progress.rs:256 src/ui/preferences.rs:260
+#: src/ui/import-panel.ui:226 src/ui/import-progress.ui:106
+#: src/ui/import_progress.rs:256 src/ui/preferences.rs:253
 msgid "_Cancel"
 msgstr "_Anuluj"
 
-#: src/ui/import_panel.rs:320 src/ui/import_panel.rs:329
+#: src/ui/import_panel.rs:368 src/ui/import_panel.rs:377
 msgid "Recent:"
 msgstr "Ostatnie:"
 
-#: src/ui/import_panel.rs:347
+#: src/ui/import_panel.rs:395
 msgid "Use This Name"
 msgstr "Użyj tej nazwy"
 
 #. Translators: the empty field of a session name, when the
 #. pattern of the path has {session}.
-#: src/ui/import_panel.rs:405
+#: src/ui/import_panel.rs:453
 msgid "Name (required by this pattern)"
 msgstr "Nazwa (wymagana przez ten wzorzec)"
 
 #. Translators: the empty field of a session name.
-#: src/ui/import_panel.rs:408
+#: src/ui/import_panel.rs:456
 msgid "Name (optional)"
 msgstr "Nazwa (opcjonalnie)"
 
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:597 src/ui/preferences.ui:88 src/ui/window/job.rs:260
+#: src/ui/import_panel.rs:655 src/ui/preferences.ui:88 src/ui/window/job.rs:260
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:601 src/ui/preferences.ui:104
+#: src/ui/import_panel.rs:659 src/ui/preferences.ui:104
 #: src/ui/window/job.rs:261
 msgid "Videos"
 msgstr "Filmy"
 
-#: src/ui/import_panel.rs:613
+#: src/ui/import_panel.rs:671
 #, rust-format
 msgid ""
 "{n} file has 0 bytes ({files}). This is usually a sign of a damaged card: it "
@@ -324,7 +333,7 @@ msgstr[2] ""
 
 #. Translators: the title of the import panel, a noun phrase (in Polish
 #. “Import 141 plików”).
-#: src/ui/import_panel.rs:626
+#: src/ui/import_panel.rs:684
 #, rust-format
 msgid "Import of {n} File"
 msgid_plural "Import of {n} Files"
@@ -333,37 +342,37 @@ msgstr[1] "Import {n} plików"
 msgstr[2] "Import {n} plików"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/import_panel.rs:644
+#: src/ui/import_panel.rs:702
 #, rust-format
 msgid "{free} free, enough"
 msgstr "{free} wolne, wystarczy"
 
 #. Translators: the free space on the disk of the destination
 #. folder, and the space the import needs with a margin.
-#: src/ui/import_panel.rs:648
+#: src/ui/import_panel.rs:706
 #, rust-format
 msgid "{free} free, {needed} needed"
 msgstr "{free} wolne, potrzeba {needed}"
 
 #. Translators: how long an import takes, after “Estimated time:”.
-#: src/ui/import_panel.rs:661
+#: src/ui/import_panel.rs:719
 msgid "under a minute"
 msgstr "poniżej minuty"
 
 #. Translators: how long an import takes, in minutes.
-#: src/ui/import_panel.rs:666 src/ui/import_progress.rs:527
+#: src/ui/import_panel.rs:724 src/ui/import_progress.rs:527
 #, rust-format
 msgid "{minutes} min"
 msgstr "{minutes} min"
 
 #. Translators: how long an import takes, in hours and minutes.
-#: src/ui/import_panel.rs:669 src/ui/import_progress.rs:535
+#: src/ui/import_panel.rs:727 src/ui/import_progress.rs:535
 #, rust-format
 msgid "{hours} h {minutes} min"
 msgstr "{hours} h {minutes} min"
 
 #. Translators: in the bar of the import panel.
-#: src/ui/import_panel.rs:675
+#: src/ui/import_panel.rs:733
 #, rust-format
 msgid "Estimated time: {time}"
 msgstr "Szacowany czas: {time}"
@@ -653,130 +662,130 @@ msgstr "lista tokenów"
 
 #. Translators: under the pattern of a path; {path} is an example of
 #. the path it gives.
-#: src/ui/path_preview.rs:122
+#: src/ui/path_preview.rs:130
 #, rust-format
 msgid "Preview: {path}"
 msgstr "Podgląd: {path}"
 
-#: src/ui/path_preview.rs:128
+#: src/ui/path_preview.rs:136
 msgid "Enter a pattern"
 msgstr "Należy wpisać wzorzec"
 
 #. Translators: {token} is what was typed between the braces.
-#: src/ui/path_preview.rs:131
+#: src/ui/path_preview.rs:139
 #, rust-format
 msgid "There is no token {token}"
 msgstr "Nie ma tokenu {token}"
 
-#: src/ui/path_preview.rs:133
+#: src/ui/path_preview.rs:141
 msgid "A “{” has no closing “}”"
 msgstr "Brak zamykającego „}” po „{”"
 
-#: src/ui/path_preview.rs:134
+#: src/ui/path_preview.rs:142
 msgid "A “}” has no opening “{”"
 msgstr "Brak otwierającego „{” przed „}”"
 
-#: src/ui/path_preview.rs:136
+#: src/ui/path_preview.rs:144
 msgid "The path must stay inside the destination folder"
 msgstr "Ścieżka musi pozostać w katalogu docelowym"
 
-#: src/ui/path_preview.rs:138
+#: src/ui/path_preview.rs:146
 msgid "The pattern must end with a file name"
 msgstr "Wzorzec musi kończyć się nazwą pliku"
 
 #. Translators: {ext} is a token of the pattern, keep it as it is.
-#: src/ui/path_preview.rs:140
+#: src/ui/path_preview.rs:148
 #, rust-format
 msgid "The file name must have {ext}"
 msgstr "Nazwa pliku musi zawierać {ext}"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:149
+#: src/ui/path_preview.rs:157
 msgid "year"
 msgstr "rok"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:151
+#: src/ui/path_preview.rs:159
 msgid "year, two digits"
 msgstr "rok, dwie cyfry"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:153
+#: src/ui/path_preview.rs:161
 msgid "month"
 msgstr "miesiąc"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:155
+#: src/ui/path_preview.rs:163
 msgid "day"
 msgstr "dzień"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:157
+#: src/ui/path_preview.rs:165
 msgid "hour"
 msgstr "godzina"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:159
+#: src/ui/path_preview.rs:167
 msgid "minute"
 msgstr "minuta"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:161
+#: src/ui/path_preview.rs:169
 msgid "second"
 msgstr "sekunda"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:163
+#: src/ui/path_preview.rs:171
 msgid "date, as 2026-10-25"
 msgstr "data, np. 2026-10-25"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:165
+#: src/ui/path_preview.rs:173
 msgid "name of the session"
 msgstr "nazwa sesji"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:167
+#: src/ui/path_preview.rs:175
 msgid "camera model"
 msgstr "model aparatu"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:169
+#: src/ui/path_preview.rs:177
 msgid "original name, without the extension"
 msgstr "oryginalna nazwa bez rozszerzenia"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:171
+#: src/ui/path_preview.rs:179
 msgid "original extension"
 msgstr "oryginalne rozszerzenie"
 
-#: src/ui/path_preview.rs:175
+#: src/ui/path_preview.rs:183
 msgid "counter that continues between imports"
 msgstr "licznik ciągły między importami"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:178
+#: src/ui/path_preview.rs:186
 msgid "Photos or Videos"
 msgstr "Zdjęcia albo Filmy"
 
-#: src/ui/preferences.rs:214
+#: src/ui/preferences.rs:207
 msgid "Remove"
 msgstr "Usuń"
 
-#: src/ui/preferences.rs:252
+#: src/ui/preferences.rs:245
 msgid "Name"
 msgstr "Nazwa"
 
-#: src/ui/preferences.rs:258
+#: src/ui/preferences.rs:251
 msgid "Save Pattern"
 msgstr "Zapis wzorca"
 
-#: src/ui/preferences.rs:261
+#: src/ui/preferences.rs:254
 msgid "_Save"
 msgstr "_Zapisz"
 
 #. Translators: under the next number of the counter; {n} is it.
-#: src/ui/preferences.rs:316
+#: src/ui/preferences.rs:317
 #, rust-format
 msgid "Numbers from {n} on may have been used"
 msgstr "Numery od {n} mogły być już użyte"
@@ -784,7 +793,7 @@ msgstr "Numery od {n} mogły być już użyte"
 #. / The name of a session in the example of a path.
 #. Translators: in the example of a path, where the name of a session
 #. goes.
-#: src/ui/preferences.rs:347
+#: src/ui/preferences.rs:348
 msgid "Session name"
 msgstr "Nazwa sesji"
 
@@ -827,10 +836,6 @@ msgstr "Nazwy"
 #: src/ui/preferences.ui:99
 msgid "Use a Separate Pattern for Videos"
 msgstr "Używaj osobnego wzorca dla filmów"
-
-#: src/ui/preferences.ui:119
-msgid "Saved Patterns"
-msgstr "Własne wzorce"
 
 #: src/ui/preferences.ui:120
 msgid "A click on a pattern makes it the pattern of the photos."

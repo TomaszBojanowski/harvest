@@ -18,7 +18,7 @@ use crate::import::{Patterns, space_needed, target_path};
 use crate::pattern::{self, Pattern, PatternError};
 use crate::scan::{Kind, MediaFile};
 use crate::sidecar::Template;
-use crate::ui::path_preview::{PathPreview, read_pattern};
+use crate::ui::path_preview::{PathPreview, read_pattern, saved_patterns};
 
 /// The name of the toggle for a pattern that is not a preset.
 const CUSTOM: &str = "custom";
@@ -87,6 +87,10 @@ mod imp {
         #[template_child]
         pub presets: TemplateChild<adw::ToggleGroup>,
         #[template_child]
+        pub saved_row: TemplateChild<adw::PreferencesRow>,
+        #[template_child]
+        pub saved_box: TemplateChild<adw::WrapBox>,
+        #[template_child]
         pub pattern_row: TemplateChild<adw::EntryRow>,
         #[template_child]
         pub preview_row: TemplateChild<PathPreview>,
@@ -105,6 +109,8 @@ mod imp {
         /// The pattern in the field and that of the videos, when they can
         /// work.
         pub patterns: RefCell<Option<Patterns>>,
+        /// The saved patterns, each with its button.
+        pub saved: RefCell<Vec<(String, gtk::ToggleButton)>>,
         /// The rows of the sessions, with their keys.
         pub session_rows: RefCell<Vec<SessionRow>>,
         /// The names given to sessions, by their keys.
@@ -184,6 +190,7 @@ impl ImportPanel {
             .bind("template-enabled", &*imp.template_row, "active")
             .build();
         self.follow_settings();
+        self.show_saved();
         let saved = self.settings().string("path-pattern");
         imp.pattern_row.set_text(&saved);
         // An empty field gives no signal.
@@ -199,12 +206,12 @@ impl ImportPanel {
                 self,
                 move |settings, key| match key {
                     "path-pattern" => {
-                        let row = &panel.imp().pattern_row;
                         let saved = settings.string("path-pattern");
-                        if row.text() != saved {
-                            row.set_text(&saved);
+                        if panel.imp().pattern_row.text() != saved {
+                            panel.set_pattern(&saved);
                         }
                     }
+                    "patterns" => panel.show_saved(),
                     "video-pattern-enabled" | "video-pattern" | "counter-digits" => {
                         panel.pattern_changed();
                     }
@@ -212,6 +219,47 @@ impl ImportPanel {
                 }
             ),
         );
+    }
+
+    /// A button for each saved pattern (D64).
+    fn show_saved(&self) {
+        let imp = self.imp();
+        for (_, button) in imp.saved.take() {
+            imp.saved_box.remove(&button);
+        }
+        let mut saved = Vec::new();
+        for (name, pattern) in saved_patterns(self.settings()) {
+            let label = gtk::Label::builder()
+                .label(&name)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(24)
+                .css_classes(["caption"])
+                .build();
+            let button = gtk::ToggleButton::builder()
+                .child(&label)
+                .tooltip_text(&pattern)
+                .build();
+            let chosen = pattern.clone();
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = panel)]
+                self,
+                move |_| panel.set_pattern(&chosen)
+            ));
+            imp.saved_box.append(&button);
+            saved.push((pattern, button));
+        }
+        imp.saved_row.set_visible(!saved.is_empty());
+        imp.saved.replace(saved);
+        self.mark_saved();
+    }
+
+    /// Marks the saved pattern that is in the field.
+    fn mark_saved(&self) {
+        let saved = self.imp().saved.borrow();
+        let chosen = saved_choice(saved.iter().map(|(p, _)| p.as_str()), &self.pattern_text());
+        for (index, (_, button)) in saved.iter().enumerate() {
+            button.set_active(chosen == Some(index));
+        }
     }
 
     /// Shows `facts`, the selection as it is now.
@@ -421,8 +469,18 @@ impl ImportPanel {
         imp.syncing.set(true);
         imp.presets.set_active_name(Some(preset_of(&text)));
         imp.syncing.set(false);
+        self.mark_saved();
         self.update_name_hints();
         self.update_preview();
+    }
+
+    fn set_pattern(&self, pattern: &str) {
+        let imp = self.imp();
+        // Setting a text empties the field first: one change.
+        imp.syncing.set(true);
+        imp.pattern_row.set_text(pattern);
+        imp.syncing.set(false);
+        self.pattern_changed();
     }
 
     fn preset_chosen(&self) {
@@ -435,13 +493,7 @@ impl ImportPanel {
             .iter()
             .find(|p| Some(p.id) == name.as_deref())
         {
-            Some(preset) => {
-                // Setting a text empties the field first: one change.
-                imp.syncing.set(true);
-                imp.pattern_row.set_text(preset.pattern);
-                imp.syncing.set(false);
-                self.pattern_changed();
-            }
+            Some(preset) => self.set_pattern(preset.pattern),
             None => {
                 imp.pattern_row.grab_focus();
             }
@@ -581,6 +633,12 @@ fn needs_name(patterns: &Patterns, session: &SessionFacts) -> bool {
         || (session.videos && patterns.of(Kind::Video).uses_session())
 }
 
+/// Which of the saved `patterns` is `text`: the first, when some are the
+/// same.
+fn saved_choice<'a>(mut patterns: impl Iterator<Item = &'a str>, text: &str) -> Option<usize> {
+    patterns.position(|pattern| pattern == text)
+}
+
 /// The path `pattern` gives `file` in a session named `session`, with the
 /// number `counter` in at least `digits` digits.
 pub fn preview_path(
@@ -716,6 +774,16 @@ mod tests {
             path("{camera}/{type}/{counter}{ext}", ""),
             "DC-S5M2/Photos/0001.JPG"
         );
+    }
+
+    #[test]
+    fn the_saved_pattern_in_the_field_is_marked() {
+        let saved = ["{name}{ext}", "{date}{ext}", "{name}{ext}"];
+        let choice = |text: &str| saved_choice(saved.into_iter(), text);
+        assert_eq!(choice("{date}{ext}"), Some(1));
+        assert_eq!(choice("{name}{ext}"), Some(0));
+        assert_eq!(choice("{YYYY}/{name}{ext}"), None);
+        assert_eq!(saved_choice([].into_iter(), "{name}{ext}"), None);
     }
 
     #[test]

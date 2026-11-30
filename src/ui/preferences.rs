@@ -17,7 +17,7 @@ use crate::on_disk::OnDisk;
 use crate::pattern::PatternError;
 use crate::scan::{DateSource, Kind, MediaFile, Taken};
 use crate::ui::import_panel::preview_path;
-use crate::ui::path_preview::{PathPreview, read_pattern};
+use crate::ui::path_preview::{PathPreview, read_pattern, saved_patterns};
 
 mod imp {
     use super::*;
@@ -183,14 +183,6 @@ impl Preferences {
         show(videos, "video-pattern", &imp.video_preview_row, Kind::Video);
     }
 
-    /// The saved patterns, with their names.
-    fn patterns(&self) -> Vec<(String, String)> {
-        self.settings()
-            .value("patterns")
-            .get()
-            .expect("the type of the key")
-    }
-
     fn save_patterns(&self, patterns: &[(String, String)]) {
         if let Err(e) = self.settings().set("patterns", patterns) {
             glib::g_warning!("harvest", "cannot save the patterns: {e}");
@@ -208,7 +200,8 @@ impl Preferences {
         // Under them the row that adds one.
         imp.patterns_group.remove(&*imp.save_pattern_row);
         let mut rows = Vec::new();
-        for (index, (name, pattern)) in self.patterns().into_iter().enumerate() {
+        let saved = saved_patterns(self.settings());
+        for (index, (name, pattern)) in saved.into_iter().enumerate() {
             let remove = gtk::Button::builder()
                 .icon_name("user-trash-symbolic")
                 .tooltip_text(gettext("Remove"))
@@ -239,7 +232,7 @@ impl Preferences {
     }
 
     fn remove_pattern(&self, index: usize) {
-        let mut patterns = self.patterns();
+        let mut patterns = saved_patterns(self.settings());
         if index < patterns.len() {
             patterns.remove(index);
             self.save_patterns(&patterns);
@@ -275,8 +268,8 @@ impl Preferences {
                 #[weak(rename_to = preferences)]
                 self,
                 move |_, _| {
-                    let mut patterns = preferences.patterns();
-                    patterns.push((name.text().trim().to_owned(), pattern.clone()));
+                    let mut patterns = saved_patterns(preferences.settings());
+                    put_pattern(&mut patterns, name.text().trim(), &pattern);
                     preferences.save_patterns(&patterns);
                 }
             ),
@@ -306,6 +299,14 @@ impl Preferences {
         } else {
             row.remove_css_class("warning");
         }
+    }
+}
+
+/// Saves `pattern` as `name`: in place of the one of that name, or last.
+fn put_pattern(patterns: &mut Vec<(String, String)>, name: &str, pattern: &str) {
+    match patterns.iter_mut().find(|(n, _)| n == name) {
+        Some((_, old)) => pattern.clone_into(old),
+        None => patterns.push((name.to_owned(), pattern.to_owned())),
     }
 }
 
@@ -350,6 +351,22 @@ fn example_session() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pattern_saved_under_a_name_in_use_takes_its_place() {
+        let mut patterns = Vec::new();
+        put_pattern(&mut patterns, "Trips", "{date}{ext}");
+        put_pattern(&mut patterns, "Family", "{name}{ext}");
+        put_pattern(&mut patterns, "Trips", "{YYYY}/{name}{ext}");
+        let saved: Vec<(&str, &str)> = patterns
+            .iter()
+            .map(|(name, pattern)| (name.as_str(), pattern.as_str()))
+            .collect();
+        assert_eq!(
+            saved,
+            [("Trips", "{YYYY}/{name}{ext}"), ("Family", "{name}{ext}")]
+        );
+    }
 
     #[test]
     fn a_counter_set_lower_warns_of_the_numbers_used() {

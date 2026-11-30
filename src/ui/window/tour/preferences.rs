@@ -231,6 +231,60 @@ impl Tour {
         self.check(rows().is_empty(), "\"Remove\" forgets a saved pattern");
     }
 
+    /// The import panel, which is open, offers the saved patterns by name
+    /// (D64): a click uses one, and the one in the field is marked.
+    pub(super) async fn saved_choices(&self) {
+        let panel = self.window.import_panel();
+        let settings = self.window.settings();
+        let before = panel.pattern_text();
+        let saved = vec![
+            ("Trips".to_owned(), "{YYYY}/{name}{ext}".to_owned()),
+            ("Family".to_owned(), "{date}/{name}{ext}".to_owned()),
+        ];
+        self.check(
+            settings.set("patterns", &saved).is_ok(),
+            "two patterns are saved",
+        );
+        pause(SETTLE).await;
+        self.survey("the panel with saved patterns", &self.import_targets());
+        let buttons: Vec<gtk::ToggleButton> = panel
+            .imp()
+            .saved
+            .borrow()
+            .iter()
+            .map(|(_, button)| button.clone())
+            .collect();
+        let names: Vec<String> = buttons.iter().flat_map(|b| texts(b.upcast_ref())).collect();
+        let active = || -> Vec<bool> { buttons.iter().map(|b| b.is_active()).collect() };
+        self.check(
+            names == ["Trips", "Family"] && active() == [false, false],
+            &format!("the panel offers the saved patterns by name: {names:?}"),
+        );
+        // The second click leaves the one in the field marked.
+        for _ in 0..2 {
+            if let Some(button) = buttons.get(1) {
+                button.emit_clicked();
+            }
+            self.check(
+                panel.pattern_text() == "{date}/{name}{ext}"
+                    && settings.string("path-pattern") == "{date}/{name}{ext}"
+                    && active() == [false, true],
+                &format!("a saved pattern is chosen in the panel: {:?}", active()),
+            );
+        }
+        panel.imp().presets.set_active_name(Some("date"));
+        self.check(
+            active() == [false, false] && panel.pattern_text() == before,
+            &format!("a preset takes the mark away: {:?}", active()),
+        );
+        settings.reset("patterns");
+        self.check(
+            !panel.imp().saved_row.is_visible(),
+            "with nothing saved the panel offers nothing",
+        );
+        pause(SETTLE).await;
+    }
+
     /// The digits of the counter, and its next number, also lower, with a
     /// warning when numbers may have been used (D67).
     fn counter(&self, dialog: &Preferences) {
