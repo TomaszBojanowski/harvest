@@ -326,7 +326,7 @@ Przed M4, bo M4 potrzebuje okna na stronę „Immich” (D64):
 **Test:** zmiana nazw katalogu z kilkuset zdjęciami na `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}` — nazwy zgodne z datą wykonania, sidecary .xmp przemianowane razem, Kadr pokazuje zdjęcia pod nowymi nazwami, „Cofnij” przywraca wszystko; sumy plików przed i po identyczne. Przegląd wyglądu wg 5.1.
 
 ### M7 — wydanie
-1. Flatpak: dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service; exiv2 i gexiv2 jako moduły manifestu (jak w Loupe), bo `org.gnome.Platform` ich nie ma; exiv2 budowany z obsługą BMFF (daty z HEIC).
+1. Flatpak (sam manifest zaraz po M4, przed M5, bez wydawania): dostęp do `/run/media` (odczyt i zapis — usuwanie z karty), `xdg-pictures`, sieć (Immich), Secret Service; exiv2 i gexiv2 jako moduły manifestu (jak w Loupe), bo `org.gnome.Platform` ich nie ma; exiv2 budowany z obsługą BMFF (daty z HEIC).
 2. Dystrybucja przez wspólne repozytorium Flatpak flatpak.bojanowski.me (razem z openExpress, Vumi i Baseboard; D19).
 3. Metainfo: `url` (strona, zgłoszenia, repozytorium, wsparcie), `translation`, `provides`/`binary`, `screenshots`, `branding`, `releases`; zrzuty ekranu, README.
 4. Polskie tłumaczenie.
