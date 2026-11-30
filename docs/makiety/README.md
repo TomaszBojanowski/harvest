@@ -70,7 +70,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | Immich: „Wysyłanie 128 z 140 · 12 serwer już miał · 11 MB/s” + pasek | `AdwPreferencesGroup` „Immich” → `.card` z `GtkLabel` i `GtkProgressBar` |
 | Listy „Nie udało się skopiować”, „Ostrzeżenia”, „Pominięte” i „Porzucone” (D50), każda tylko, gdy nie jest pusta | `AdwPreferencesGroup` z `GtkListBox` `.boxed-list`, `AdwActionRow`: ikona `dialog-warning-symbolic` `.warning` (błędy, ostrzeżenia) albo `action-unavailable-symbolic` `.dimmed` (pominięte, porzucone), tytuł = nazwa pliku, podtytuł = powód prostym językiem, błąd systemu w podpowiedzi i w opisie dla czytnika. Odstępstwo od makiety: osobne listy zamiast jednej (D44) |
 | Przyciski | `.pill`, wyśrodkowane: „Gotowe”, a po przerwaniu także „Dokończ import” albo, gdy zostały tylko pliki nieodczytane z karty, „Spróbuj ponownie N plików” (D43), w `AdwWrapBox`; fokus na głównym. „Otwórz w Plikach” i „Wysuń kartę” dojdą w M5 |
-| Karta bramki po prawej (od M5, do tego czasu jej nie ma; Immich od M4): tytuł „Zwolnij miejsce na karcie”, cztery warunki ze znacznikami, nieaktywny przycisk „Usuń 140 plików z karty”, wyjaśnienie | `GtkBox` pionowy `.card` szerokości 360; warunki to `GtkBox` poziome: `GtkImage` 20 px w kółku (`emblem-ok-symbolic` `.success`, `dialog-warning-symbolic` `.warning`, `content-loading-symbolic` `.dimmed`) + `GtkLabel`; przycisk `GtkButton` `.destructive-action .pill` z `sensitive = false` i `tooltip-text` = powód blokady; wyjaśnienie `.caption .dimmed` |
+| Karta bramki po prawej (od M5, do tego czasu jej nie ma; Immich od M4): tytuł „Zwolnij miejsce na karcie”, warunki ze znacznikami, nieaktywny przycisk „Usuń 140 plików z karty”, wyjaśnienie | według 09 (D56): otwarta bramka ma jeden wiersz, zamknięta tylko niespełnione warunki |
 | Po kliknięciu aktywnego przycisku | `AdwAlertDialog` z `destructive` appearance, treść: liczba plików i rozmiar |
 
 ## 05 — Zmień nazwy (`05-zmien-nazwy`)
@@ -81,7 +81,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | „Katalog · ~/Obrazy/2024/Rower — Kaszuby · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie |
 | „Z podkatalogami” | `AdwSwitchRow` |
 | „Typy: Zdjęcia · Filmy · Wszystko” | `AdwActionRow` z `AdwToggleGroup` w sufiksie |
-| Presety: Data i godzina · Data, sesja, licznik · **Do pokazu slajdów (Kdenlive)** · Oryginalna z aparatu · Własny… | `AdwToggleGroup` z zawijaniem (w `AdwWrapBox`) |
+| Presety: Data i godzina · Data, sesja, licznik · **Do pokazu slajdów (Kdenlive)** · Oryginalna z aparatu · Własny… | `AdwComboRow` „Preset” zamiast grupy przycisków (D60, makieta 10) |
 | Pole wzorca + „Przykład: 2024-08-17_073012_0001.jpg · lista tokenów” | `AdwEntryRow` monospace + `GtkLabel` `.caption` |
 | Szara notka o presecie Kdenlive (zegary, HEIC) | `GtkLabel` `.caption .dimmed` z marginesem, bez własnego tła (na makiecie tło jest tylko rysunkowe) |
 | „Uporządkuj też katalogi” | `AdwSwitchRow` |
@@ -112,9 +112,70 @@ Jeden plik dla obu motywów: `07-dziennik.html`, a ciemny po dopisaniu `#ciemny`
 | „Spróbuj ponownie 2 pliki” (w szczegółach importu przerwanego „Dokończ”), „Otwórz w Plikach” (D51) | `GtkButton` `.pill` (pierwszy `.suggested-action`) w `AdwWrapBox`; w trakcie importu pierwszy nieaktywny; bez źródła zamiast niego, pod liczbami, `GtkLabel` `.dimmed` „Włóż kartę LUMIX, żeby spróbować ponownie.”, „Włóż kartę LUMIX, żeby dokończyć import.” albo „Katalog „zdjęcia” jest niedostępny.” |
 | Pusty stan: „Brak importów”, „Tutaj pojawią się importy.” | `AdwStatusPage` jak dziś, opis bez zmian nazw (dojdą w M6) |
 
-## 08–11 — projekty niezatwierdzone
+## 08 — Immich (`08-immich`)
 
-`08-immich` (M4), `09-karta` (M5), `10-zmien-nazwy` (M6, uzupełnia 05), `11-preferencje`: po osiem okien, 1200 i 360 px, ciemny motyw po dopisaniu `#ciemny` do adresu. Do czasu decyzji autora nic z nich nie wynika; tabele widżetów powstaną po przyjęciu.
+Osiem okien, 1200 i 360 px; ciemny motyw po dopisaniu `#ciemny` do adresu, tak samo w 09–11 (zrzuty `….png` i `…-ciemny.png`).
+
+| Element | Widżet |
+|---|---|
+| Strona „Immich” Preferencji, grupa „Serwer” | `AdwPreferencesPage` → `AdwPreferencesGroup`; „Adres serwera” `AdwEntryRow`, „Klucz API” `AdwPasswordEntryRow`, „Połączono · Immich 3.3.1 · konto Anna” `AdwActionRow` z `emblem-ok-symbolic` `.success` w prefiksie, „Sprawdź połączenie” `AdwButtonRow`; pod grupą zdanie o pęku kluczy i uprawnieniach (`GtkLabel` `.caption .dimmed`) |
+| Błąd połączenia zamiast „Połączono” | `AdwActionRow`: `dialog-warning-symbolic` `.error` w prefiksie, tytuł = błąd, podtytuł = co zrobić; teksty w D52 i w tabeli błędów projektu |
+| Grupa „Wysyłka”: „Wysyłaj automatycznie po imporcie”, „Album” | `AdwSwitchRow` z podtytułem; `AdwEntryRow` (tokeny `{session}`, `{date}`, `{YYYY}`, puste pole: bez albumu) |
+| „Rozłącz” | `AdwButtonRow` `.destructive-action` w grupie bez tytułu |
+| Grupa „Immich” w podsumowaniu: „Wysyłanie 128 z 140”, „12 serwer już miał · 11 MB/s”, pasek | `AdwPreferencesGroup` → wiersz `GtkListBox` `.boxed-list` z dwoma `GtkLabel` i `GtkProgressBar` |
+| „140 plików czeka na wysyłkę” z „Wyślij teraz” | ten sam wiersz jako `AdwActionRow` z powodem w podtytule i `GtkButton` w sufiksie (D55) |
+| Linia „Wysyłanie do Immicha: 128 z 140” nad Dziennikiem | jak linia przeglądania w 07: `AdwSpinner` + `GtkLabel` `.dimmed .numeric` |
+| „12 plików czeka na wysyłkę” w wierszu importu | trzecia linia `GtkLabel` `.dimmed` pod podtytułem |
+| Grupa „Nie wysłano” w szczegółach | jak „Nie udało się skopiować” w 07 |
+| „Wyślij do Immicha”, „Wysuń kartę” w panelu importu | grupa „Po skopiowaniu”, dwa `AdwSwitchRow`; „Wyślij do Immicha” tylko, gdy serwer jest ustawiony, z adresem w podtytule |
+
+## 09 — Karta po imporcie (`09-karta`), niezatwierdzona
+
+Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki pokazuje tylko to, co w tabeli.
+
+| Element | Widżet |
+|---|---|
+| Karta bramki „Zwolnij miejsce na karcie” | `AdwPreferencesGroup` szerokości 360 po prawej stronie podsumowania, w oknie wąskim pod listami; ta sama w szczegółach importu w Dzienniku |
+| Bramka otwarta: „Kopie sprawdzone”, „140 kopii w ~/Obrazy” | jeden `AdwActionRow`: `emblem-ok-symbolic` `.success` w prefiksie, podtytuł = gdzie są kopie |
+| Bramka zamknięta | `AdwActionRow` na każdy niespełniony warunek: `dialog-warning-symbolic` `.warning` w prefiksie, tytuł = warunek, podtytuł = powód; spełnionych warunków nie ma |
+| „Usuń 140 plików z karty” | `GtkButton` `.destructive-action .pill` na szerokość karty; w zamkniętej bramce `sensitive = false` i `tooltip-text` = pierwszy powód |
+| Zdanie pod przyciskiem | `GtkLabel` `.caption .dimmed`: „Usunięte zostaną tylko pliki z tego importu. Kartę najlepiej formatować w aparacie.” albo „Przycisk będzie aktywny, gdy wszystkie warunki będą spełnione.” |
+| Okno potwierdzenia | `AdwAlertDialog`: „Anuluj” (domyślny i `close`), „Usuń z karty” (`destructive`); linia „12 plików RAW zostanie na karcie.” tylko, gdy z pary importowano sam JPG (D57, D65) |
+| „Usuwanie z karty: 60 z 140” | wiersz z `GtkLabel` i `GtkProgressBar` zamiast warunków, „Anuluj” zamiast przycisku usuwania; „Gotowe” i „Wysuń kartę” nieaktywne |
+| Usuwanie zatrzymane | `AdwActionRow` z `dialog-warning-symbolic` `.warning`: przyczyna w tytule, „Usunięto 60 z 140 plików…” w podtytule |
+| „Usunięto z karty 30 listopada, 18∶03” w szczegółach | `GtkLabel` `.success` pod podpisem |
+| Wysunięcie karty w panelu bocznym | `GtkButton` `.flat` `media-eject-symbolic` w sufiksie `AdwSidebarItem`; po wysunięciu `AdwToast` „Kartę LUMIX można wyjąć” |
+
+## 10 — Zmień nazwy (`10-zmien-nazwy`), niezatwierdzona
+
+Osiem okien, uzupełnia 05: okno wąskie, konflikty, więcej opcji, Dziennik i cofanie.
+
+| Element | Widżet |
+|---|---|
+| „Preset” | `AdwComboRow` w grupie „Wzorzec nazwy”, przy każdej szerokości (D60) |
+| „Z podkatalogami”, „Usuń puste katalogi”, „Preset” | zapamiętane z ostatniego użycia (D60) |
+| Panel w oknie do 1000 px i do 600 px | `AdwOverlaySplitView` zwinięty pod przyciskiem; poniżej 600 px `AdwBottomSheet`, otwierany przyciskiem `preferences-other-symbolic` w dolnym pasku |
+| Lista zamiast tabeli przy 360 px | `GtkListView`: miniatura 48 × 32, stara nazwa `.dimmed`, nowa nazwa, uwaga `.caption` z klasą jak w tabeli; pole wyboru na końcu wiersza |
+| „Więcej opcji” | `AdwNavigationPage` w panelu: „Licznik” (`AdwToggleGroup` „Ciągły · W katalogu · W dniu”, `AdwSpinRow` „Początek”, „Krok”, „Liczba cyfr”), „Znajdź i zamień” (dwa `AdwEntryRow`, `AdwSwitchRow`), „Katalogi” (`AdwSwitchRow`) |
+| Dolny pasek | `GtkActionBar`: ostrzeżenie z `dialog-warning-symbolic` `.error`, „312 plików · zawartość plików nietknięta”, „Zmień nazwy 310 plików” `.suggested-action .pill` nieaktywny przy konflikcie |
+| Zmiana nazw w Dzienniku | wiersz jak import, z `document-edit-symbolic` zamiast miniatury; szczegóły: lista „nowa nazwa, pod nią stara”, „Cofnij zmianę nazw” i „Otwórz w Plikach” `.pill` (D63) |
+| Pusty stan | `AdwStatusPage` z „Wybierz katalog…”; przyjmuje upuszczone katalogi i pliki |
+
+## 11 — Preferencje (`11-preferencje`)
+
+Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Po imporcie”, każda przy 1200 i 360 px; strona „Immich” jest na 08. Strony „Zmień nazwy” nie ma (D64).
+
+| Element | Widżet | Odstępstwo |
+|---|---|---|
+| Okno | `AdwPreferencesDialog` z menu ☰ („Preferencje”, Ctrl+,), wyszukiwanie włączone; przełącznik stron i układ wąski są z okna | strony „Immich” i „Po imporcie” dochodzą z M4 i M5, bo ustawienie pojawia się z funkcją (D64) |
+| „Katalog · ~/Obrazy · 718 GB wolne · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie, jak w panelu importu | |
+| „Nowa sesja po przerwie dłuższej niż” | `AdwSpinRow` 5–720 co 5, podtytuł „Minuty między kolejnymi ujęciami” | |
+| „Importuj RAW” | `AdwSwitchRow` z podtytułem; pod grupą „Sam RAW, bez JPG, jest importowany zawsze.” (D65) | |
+| „Zdjęcia”, „Osobny wzorzec dla filmów”, „Filmy” | `AdwEntryRow` `.monospace`, `AdwExpanderRow` z przełącznikiem i `AdwEntryRow` `.monospace` w środku; podgląd ścieżki pod grupą | |
+| „Własne wzorce” | `AdwActionRow` na wzorzec z „Usuń” (`GtkButton` `.flat`) i `AdwButtonRow` „Dodaj obecny wzorzec” | |
+| „Następny numer”, „Liczba cyfr” | `AdwSpinRow`; przy numerze niższym niż już użyte podtytuł „Numery od 412 mogły być już użyte” (D67) | |
+| Szablon metadanych | `AdwSwitchRow` „Dodawaj plik .xmp” i pięć `AdwEntryRow`: autor, prawa autorskie, słowa kluczowe, miejsce, opis (D66) | |
+| Strona „Po imporcie” | trzy grupy `AdwSwitchRow`: „Karta”, „Automatyzacja”, „Powiadomienia” | |
 
 ## Czego na makietach nie ma, a ma być w programie
 
@@ -123,7 +184,6 @@ Jeden plik dla obu motywów: `07-dziennik.html`, a ciemny po dopisaniu `#ciemny`
 - Niedokończony import przy ponownym pokazaniu źródła (D40): `AdwAlertDialog` „Czy dokończyć import z LUMIX?”, a przy innej zawartości „Zawartość karty LUMIX się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Zakończ import”, „Nie teraz”.
 - Sesja „Bez daty” na końcu listy: ujęcia bez żadnego czasu, także bez daty pliku.
 - Pusty stan (brak karty): `AdwStatusPage` z ikoną `media-flash-symbolic`, tytuł „Włóż kartę z aparatu”, opis „Harvest wykryje ją automatycznie. Możesz też wybrać katalog.”, przycisk „Wybierz katalog…”.
-- Preferencje: `AdwPreferencesDialog` ze stronami „Ogólne” (katalog, wzorce, presety, próg sesji, licznik), „Immich” (serwer, klucz, album, auto), „Po imporcie” (wysuwanie, usuwanie dopiero po Immichu, szablon .xmp).
 - Skróty: `AdwShortcutsDialog` z `shortcuts-dialog.ui` — Ctrl+I import, Ctrl+A zaznacz wszystko, Ctrl+Shift+A odznacz, Ctrl+E wysuń kartę, Ctrl+Z cofnij zmianę nazw, Ctrl+, preferencje; na liście ujęć strzałki, Home/End, PgUp/PgDn, Spacja (ujęcie), Shift+Spacja (zakres od ostatnio przełączonego), Ctrl+Spacja (sesja).
 - Okno „O programie”: `AdwAboutDialog` z `other-apps-title` „Inne programy autora” → Kadr; pozostałe programy dojdą, gdy dostaną identyfikator AppStream.
 - Wąskie okno (< 900 px): boczny panel chowa się (`AdwOverlaySplitView` collapsed, przycisk w nagłówku), panel importu staje się `AdwBottomSheet`; przy 360 px 3 kafelki w rzędzie.
