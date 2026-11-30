@@ -1237,6 +1237,33 @@ pub fn start<F: Fs + Send + 'static>(
     database: PathBuf,
     stop: Arc<AtomicBool>,
 ) -> async_channel::Receiver<Event> {
+    on_thread(move |report| {
+        let checked = match check(&fs, &request) {
+            Ok(checked) => checked,
+            Err(refused) => return Event::Refused(refused),
+        };
+        ended(Database::open(&database).and_then(|mut database| {
+            let id = plan(&mut database, &request, &checked, unix_now())?;
+            let outcome = run(
+                &fs,
+                &database,
+                id,
+                &request.source.path,
+                &request.destination,
+                copy::CHUNK,
+                &stop,
+                report,
+            )?;
+            Ok((id, outcome))
+        }))
+    })
+}
+
+/// Runs `work` on the thread of an import; what it reports and, at the
+/// end, what it returns come through the receiver.
+fn on_thread(
+    work: impl FnOnce(Report<'_>) -> Event + Send + 'static,
+) -> async_channel::Receiver<Event> {
     let (sender, receiver) = async_channel::unbounded();
     let spawned = thread::Builder::new().name("import".into()).spawn({
         let sender = sender.clone();
@@ -1244,34 +1271,21 @@ pub fn start<F: Fs + Send + 'static>(
             let report = |event| {
                 let _ = sender.send_blocking(event);
             };
-            let checked = match check(&fs, &request) {
-                Ok(checked) => checked,
-                Err(refused) => return report(Event::Refused(refused)),
-            };
-            let result = Database::open(&database).and_then(|mut database| {
-                let id = plan(&mut database, &request, &checked, unix_now())?;
-                let outcome = run(
-                    &fs,
-                    &database,
-                    id,
-                    &request.source.path,
-                    &request.destination,
-                    copy::CHUNK,
-                    &stop,
-                    &report,
-                )?;
-                Ok((id, outcome))
-            });
-            report(match result {
-                Ok((import, outcome)) => Event::Finished { import, outcome },
-                Err(e) => Event::Failed(e.to_string()),
-            });
+            report(work(&report));
         }
     });
     if let Err(e) = spawned {
         let _ = sender.try_send(Event::Failed(e.to_string()));
     }
     receiver
+}
+
+/// The event an import ends with.
+fn ended(result: Result<(i64, Outcome), DbError>) -> Event {
+    match result {
+        Ok((import, outcome)) => Event::Finished { import, outcome },
+        Err(e) => Event::Failed(e.to_string()),
+    }
 }
 
 fn unix_now() -> i64 {
@@ -1466,42 +1480,27 @@ pub fn resume<F: Fs + Send + 'static>(
     database: PathBuf,
     stop: Arc<AtomicBool>,
 ) -> async_channel::Receiver<Event> {
-    let (sender, receiver) = async_channel::unbounded();
-    let spawned = thread::Builder::new().name("import".into()).spawn({
-        let sender = sender.clone();
-        move || {
-            let report = |event| {
-                let _ = sender.send_blocking(event);
+    on_thread(move |report| {
+        ended(Database::open(&database).and_then(|database| {
+            apply_comparison(&database, &comparison)?;
+            let import = comparison.import;
+            let destination = &comparison.destination;
+            let outcome = match how {
+                Resume::Finish => run(
+                    &fs,
+                    &database,
+                    import,
+                    &root,
+                    destination,
+                    copy::CHUNK,
+                    &stop,
+                    report,
+                )?,
+                Resume::End => end_import(&database, import, destination)?,
             };
-            let result = Database::open(&database).and_then(|database| {
-                apply_comparison(&database, &comparison)?;
-                let import = comparison.import;
-                let destination = &comparison.destination;
-                let outcome = match how {
-                    Resume::Finish => run(
-                        &fs,
-                        &database,
-                        import,
-                        &root,
-                        destination,
-                        copy::CHUNK,
-                        &stop,
-                        &report,
-                    )?,
-                    Resume::End => end_import(&database, import, destination)?,
-                };
-                Ok((import, outcome))
-            });
-            report(match result {
-                Ok((import, outcome)) => Event::Finished { import, outcome },
-                Err(e) => Event::Failed(e.to_string()),
-            });
-        }
-    });
-    if let Err(e) = spawned {
-        let _ = sender.try_send(Event::Failed(e.to_string()));
-    }
-    receiver
+            Ok((import, outcome))
+        }))
+    })
 }
 
 /// Ends an import with its files left marked as not copied. The numbers

@@ -240,19 +240,12 @@ pub fn write_part<F: Fs>(
         named: false,
     };
     let mut sum = Sha1::new();
-    loop {
-        let read = match fs.read_source(&mut input, buffer) {
-            Ok(0) => break,
-            Ok(read) => read,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(CopyError::Source(e)),
-        };
-        sum.update(&buffer[..read]);
-        fs.write_part(&mut part.file, &buffer[..read])
-            .map_err(target_error)?;
-        part.size += read as u64;
-        on_read(read as u64);
-    }
+    part.size = read_whole(fs, &mut input, buffer, &mut |data| {
+        sum.update(data);
+        fs.write_part(&mut part.file, data).map_err(target_error)?;
+        on_read(data.len() as u64);
+        Ok(())
+    })?;
     if part.size != source.size {
         return Err(CopyError::SourceChanged {
             expected: source.size,
@@ -266,6 +259,26 @@ pub fn write_part<F: Fs>(
     Ok(part)
 }
 
+/// Reads `input` to its end, each piece to `take`; how much it was.
+fn read_whole<F: Fs>(
+    fs: &F,
+    input: &mut File,
+    buffer: &mut [u8],
+    take: &mut dyn FnMut(&[u8]) -> Result<(), CopyError>,
+) -> Result<u64, CopyError> {
+    let mut size = 0;
+    loop {
+        let read = match fs.read_source(input, buffer) {
+            Ok(0) => return Ok(size),
+            Ok(read) => read,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(CopyError::Source(e)),
+        };
+        take(&buffer[..read])?;
+        size += read as u64;
+    }
+}
+
 /// The SHA-1 of `source`, read once and written nowhere: for a file that
 /// may already be at the destination (D33).
 pub fn sum_source<F: Fs>(
@@ -277,18 +290,11 @@ pub fn sum_source<F: Fs>(
     let mut input = fs.open_source(source.path).map_err(CopyError::Source)?;
     sys::advise_sequential(&input);
     let mut sum = Sha1::new();
-    let mut size = 0;
-    loop {
-        let read = match fs.read_source(&mut input, buffer) {
-            Ok(0) => break,
-            Ok(read) => read,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(CopyError::Source(e)),
-        };
-        sum.update(&buffer[..read]);
-        size += read as u64;
-        on_read(read as u64);
-    }
+    let size = read_whole(fs, &mut input, buffer, &mut |data| {
+        sum.update(data);
+        on_read(data.len() as u64);
+        Ok(())
+    })?;
     sys::drop_cache(&input);
     if size != source.size {
         return Err(CopyError::SourceChanged {
