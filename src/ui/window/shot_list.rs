@@ -87,8 +87,9 @@ impl ShotList {
     }
 
     /// The shots of a source, selected unless imported already (D46);
-    /// after a refresh, as they were in `previous` (by their paths).
-    pub fn new(shots: Vec<Shot>, previous: Option<&Self>) -> Self {
+    /// after a refresh, as they were in `previous` (by their paths). A
+    /// break of more than `pause` seconds starts a session.
+    pub fn new(shots: Vec<Shot>, pause: i64, previous: Option<&Self>) -> Self {
         let shots: Rc<[Shot]> = shots.into();
         let at_first = shots.iter().map(|s| (s.main.path.as_path(), !s.imported()));
         let selection = match previous {
@@ -99,26 +100,26 @@ impl ShotList {
             ),
             None => Selection::new(at_first.map(|(_, selected)| selected).collect()),
         };
-        Self::with_selection(shots, selection)
+        Self::with_selection(shots, pause, selection)
     }
 
-    /// The shots of `old` recognized again after the photos on disk were
-    /// looked through (D46): selected as at first unless the user changed
-    /// the selection of `old`.
-    pub fn again(shots: Vec<Shot>, old: &Self) -> Self {
+    /// The shots of `old` made again, after the photos on disk were looked
+    /// through or a setting changed (D46): selected as at first unless the
+    /// user changed the selection of `old`.
+    pub fn again(shots: Vec<Shot>, pause: i64, old: &Self) -> Self {
         let shots: Rc<[Shot]> = shots.into();
         let selection = Selection::again(
             shots.iter().map(|s| (s.main.path.as_path(), !s.imported())),
             old.shots.iter().map(|s| s.main.path.as_path()),
             &old.selection.borrow(),
         );
-        let list = Self::with_selection(shots, selection);
+        let list = Self::with_selection(shots, pause, selection);
         list.focus.set(old.focus.get());
         list
     }
 
-    fn with_selection(shots: Rc<[Shot]>, selection: Selection) -> Self {
-        let sessions: Rc<[Session]> = sessions::sessions(&shots).into();
+    fn with_selection(shots: Rc<[Shot]>, pause: i64, selection: Selection) -> Self {
+        let sessions: Rc<[Session]> = sessions::sessions(&shots, pause).into();
         let selection = Rc::new(RefCell::new(selection));
         let focus: Rc<Cell<Option<usize>>> = Rc::default();
         let sections = gio::ListStore::new::<gio::ListStore>();

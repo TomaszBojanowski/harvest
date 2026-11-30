@@ -241,7 +241,8 @@ impl HarvestWindow {
                         _ => None,
                     };
                     let shots = shots::shots(&contents.files);
-                    let list = Rc::new(ShotList::new(shots, previous.as_deref()));
+                    let pause = self.session_break();
+                    let list = Rc::new(ShotList::new(shots, pause, previous.as_deref()));
                     #[cfg(debug_assertions)]
                     if let Some(limit) = crate::application::debug::import_limit() {
                         list.limit_selection(limit);
@@ -287,7 +288,8 @@ impl HarvestWindow {
         if noted.is_empty() {
             return;
         }
-        let marked = ShotList::new(shots::shots(&contents.files), Some(list));
+        let shots = shots::shots(&contents.files);
+        let marked = ShotList::new(shots, self.session_break(), Some(list));
         {
             let mut selection = marked.selection_mut();
             for (index, shot) in marked.shots().iter().enumerate() {
@@ -356,32 +358,60 @@ impl HarvestWindow {
             self.imp().recognize_later.set(true);
             return;
         }
-        let shown = self.shown_list();
         for (old, files) in lists.iter().zip(files) {
-            let is_shown = shown.as_ref().is_some_and(|s| Rc::ptr_eq(s, old));
-            // A drag goes on with the selection as it is now.
-            if is_shown {
-                self.drag_end();
-            }
-            let new = {
-                let mut sources = self.imp().sources.borrow_mut();
-                let Some(Some(Scan::Done { contents, list })) = sources
-                    .iter_mut()
-                    .map(|e| &mut e.scan)
-                    .find(|scan| matches!(scan, Some(Scan::Done { list, .. }) if Rc::ptr_eq(list, old)))
-                else {
-                    continue;
-                };
-                contents.files = files;
-                let new = Rc::new(ShotList::again(shots::shots(&contents.files), old));
-                *list = new.clone();
-                new
-            };
-            if is_shown {
-                self.show_again(old, &new);
-            }
+            self.make_again(old, Some(files));
         }
         self.update_content();
+    }
+
+    /// The shots of every source scanned are made again after a change of a
+    /// setting, with their selection kept as when they are recognized again
+    /// (D46); during an import that waits for its end.
+    pub(super) fn list_again(&self) {
+        if self.import_is_running() {
+            self.imp().recognize_later.set(true);
+            return;
+        }
+        let lists: Vec<Rc<ShotList>> = (self.imp().sources.borrow().iter())
+            .filter_map(|e| match &e.scan {
+                Some(Scan::Done { list, .. }) => Some(list.clone()),
+                _ => None,
+            })
+            .collect();
+        for old in &lists {
+            self.make_again(old, None);
+        }
+        self.update_content();
+    }
+
+    /// Puts the shots of `old`, if a source still has it, made again in its
+    /// place: from `files`, or from those the source has.
+    fn make_again(&self, old: &Rc<ShotList>, files: Option<Vec<MediaFile>>) {
+        let is_shown = self.shown_list().is_some_and(|s| Rc::ptr_eq(&s, old));
+        // A drag goes on with the selection as it is now.
+        if is_shown {
+            self.drag_end();
+        }
+        let new = {
+            let mut sources = self.imp().sources.borrow_mut();
+            let Some(Some(Scan::Done { contents, list })) =
+                sources.iter_mut().map(|e| &mut e.scan).find(
+                    |scan| matches!(scan, Some(Scan::Done { list, .. }) if Rc::ptr_eq(list, old)),
+                )
+            else {
+                return;
+            };
+            if let Some(files) = files {
+                contents.files = files;
+            }
+            let shots = shots::shots(&contents.files);
+            let new = Rc::new(ShotList::again(shots, self.session_break(), old));
+            *list = new.clone();
+            new
+        };
+        if is_shown {
+            self.show_again(old, &new);
+        }
     }
 
     /// Scrolls the list to `fraction` of its height (debug builds).

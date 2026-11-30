@@ -542,6 +542,7 @@ impl HarvestWindow {
                 let subtitle = free.map(|free| space_text(None, free));
                 imp.destination_item.set_subtitle(subtitle.as_deref());
                 window.update_bar();
+                window.update_preferences();
             }
         ));
     }
@@ -619,7 +620,7 @@ fn show_space(item: &adw::SidebarItem, path: &Path) {
 /// “63.9 GB · 42.1 GB free”, or without the size “42.1 GB free”. Outside
 /// the `glib::clone!` above: xgettext does not look into macros called by
 /// a path.
-fn space_text(size: Option<u64>, free: u64) -> String {
+pub(super) fn space_text(size: Option<u64>, free: u64) -> String {
     let free = glib::format_size(free);
     match size {
         Some(size) => {

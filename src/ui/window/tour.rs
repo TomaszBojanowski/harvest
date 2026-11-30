@@ -15,7 +15,8 @@
 //! it moves to the bottom; it imports the card into a temporary folder,
 //! checks the copies, asks before closing, stops an import half way and
 //! finishes it, and asks about a card whose contents changed;
-//! it removes the folder with the menu of the sidebar and closes the window
+//! it changes the settings of the preferences (`tour/preferences.rs`); it
+//! removes the folder with the menu of the sidebar and closes the window
 //! last. It prints a line for each check and "harvest: tour done" when all
 //! of them passed.
 //!
@@ -37,6 +38,8 @@
 //! With `stress-disk` it looks through ROOT while the files in it change at
 //! random and the card is imported, then compares the photos on disk with
 //! the files.
+
+mod preferences;
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -149,6 +152,10 @@ enum Target {
     JournalGoOn,
     /// “Open in Files” there.
     JournalOpen,
+    /// The search of the preferences.
+    PreferencesSearch,
+    /// The break between sessions in the preferences.
+    SessionBreak,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -1628,7 +1635,8 @@ impl Tour {
     /// moves from the side to the bottom, and back.
     async fn crosses_the_width(&self) {
         let imp = self.imp();
-        let (width, height) = (self.window.width(), self.window.height());
+        // With its shadow on X11, as it is set back.
+        let (width, height) = self.window.default_size();
         let collapsed = imp.split_view.is_collapsed();
         let other = if collapsed { 1200 } else { 800 };
         self.window.set_default_size(other, height);
@@ -2090,8 +2098,18 @@ impl Tour {
     /// The clickable elements of the window, each with what it is; fails
     /// on one without an expectation and on a missing expected one.
     fn survey(&self, place: &str, expected: &[Target]) -> Vec<(Target, gtk::Widget)> {
+        self.survey_in(self.window.upcast_ref(), place, expected)
+    }
+
+    /// The same for what can be clicked in `root`.
+    fn survey_in(
+        &self,
+        root: &gtk::Widget,
+        place: &str,
+        expected: &[Target],
+    ) -> Vec<(Target, gtk::Widget)> {
         let mut found = Vec::new();
-        for widget in clickables(self.window.upcast_ref()) {
+        for widget in clickables(root) {
             match self.target(&widget) {
                 Some(target) => found.push((target, widget)),
                 None => self.check(
@@ -2117,6 +2135,11 @@ impl Tour {
 
     fn target(&self, widget: &gtk::Widget) -> Option<Target> {
         let imp = self.imp();
+        if let Some(dialog) = self.window.open_preferences()
+            && widget.is_ancestor(&dialog)
+        {
+            return preferences::target(widget, &dialog);
+        }
         let panel = self.window.import_panel();
         let template = panel.imp().template_row.upcast_ref::<gtk::Widget>();
         if widget == template || widget.is_ancestor(template) {
@@ -2762,7 +2785,12 @@ impl Tour {
             .menu_model()
             .map(|m| menu_actions(&m))
             .unwrap_or_default();
-        let expected = ["win.refresh", "app.shortcuts", "app.about"];
+        let expected = [
+            "win.refresh",
+            "win.preferences",
+            "app.shortcuts",
+            "app.about",
+        ];
         self.check(
             actions == expected,
             &format!("the main menu has {expected:?}: {actions:?}"),
@@ -2772,6 +2800,7 @@ impl Tour {
         for action in actions {
             match action.as_str() {
                 "win.refresh" => self.refresh().await,
+                "win.preferences" => self.preferences().await,
                 _ => self.dialog(&action).await,
             }
         }

@@ -10,6 +10,7 @@ mod import;
 mod job;
 mod journal;
 mod keyboard;
+mod preferences;
 mod rows;
 mod selecting;
 mod shot_list;
@@ -162,6 +163,9 @@ mod imp {
             klass.install_action("win.refresh", None, |window, _, _| {
                 window.refresh();
             });
+            klass.install_action("win.preferences", None, |window, _, _| {
+                window.show_preferences();
+            });
             klass.install_action("win.remove-folder", None, |window, _, _| {
                 window.remove_folder_of_menu();
             });
@@ -254,6 +258,7 @@ mod imp {
             obj.setup_keyboard();
             obj.setup_import();
             obj.setup_bar();
+            obj.setup_preferences();
             obj.setup_sources();
             obj.setup_journal();
             #[cfg(debug_assertions)]

@@ -12,6 +12,12 @@
       <summary>Path pattern</summary>
       <description>Where an imported file goes, relative to the destination folder, in the tokens of the import panel.</description>
     </key>
+    <key name="session-break" type="i">
+      <range min="5" max="720"/>
+      <default>90</default>
+      <summary>Break between sessions</summary>
+      <description>A longer break between one shot and the next, in minutes, starts a session.</description>
+    </key>
     <key name="template-enabled" type="b">
       <default>false</default>
       <summary>Write the metadata template</summary>
