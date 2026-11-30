@@ -702,6 +702,42 @@ fn a_file_goes_to_the_server_it_waits_for_only() {
     assert_eq!(queue.states(), ["waiting"; 3]);
 }
 
+/// Queued for another server while a pass is under way, a file waits for
+/// that one: what this pass does with it counts for nothing.
+#[test]
+fn a_file_queued_for_another_server_meanwhile_waits_for_it() {
+    let queue = three();
+    let other = "https://other.example.org";
+    let moved = Cell::new(false);
+    let tell = |event| {
+        if matches!(event, Event::File) && !moved.replace(true) {
+            let to = UploadTo {
+                server: other.to_owned(),
+                album: None,
+            };
+            queue.database().queue_import(queue.import, &to).unwrap();
+        }
+    };
+    let address = queue.server.address();
+    let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
+    let stop = AtomicBool::new(false);
+    let reporter = Reporter::new(&stop, &tell);
+    let fault = Fault::Status(413, "");
+    queue.server.fail_at(UPLOAD, Fault::Slow(Duration::ZERO));
+    queue.server.fail_at(UPLOAD, fault);
+    run(&queue.database(), &client, &address, &reporter, 0).unwrap();
+    assert_eq!(queue.states(), ["done", "waiting", "waiting"]);
+    assert_eq!(
+        queue.files(),
+        [
+            FileState::Uploaded,
+            FileState::Verified,
+            FileState::Verified
+        ]
+    );
+    assert_eq!(queue.database().waiting_for(other).unwrap(), 2);
+}
+
 #[test]
 fn a_pass_is_tried_again_later_each_time_and_then_no_more() {
     let broken = ImmichError::Unreachable(String::new());

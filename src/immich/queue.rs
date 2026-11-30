@@ -264,7 +264,7 @@ fn upload_due(
         return Ok(ended);
     }
     for portion in uploads.chunks(ASKED) {
-        let ended = upload_portion(database, client, portion, reporter, now, pass)?;
+        let ended = upload_portion(database, client, server, portion, reporter, now, pass)?;
         // Full, the server can still sort what it has.
         if !matches!(ended, None | Some(Ended::Blocked(ImmichError::NoSpace))) {
             return Ok(ended.unwrap_or(Ended::Done));
@@ -285,6 +285,7 @@ fn upload_due(
 fn upload_portion(
     database: &Database,
     client: &Client,
+    server: &Address,
     portion: &[Upload],
     reporter: &Reporter<'_>,
     now: i64,
@@ -303,12 +304,12 @@ fn upload_portion(
             return Ok(Some(Ended::Stopped));
         }
         reporter.begin(upload.file);
-        let ended = settle(database, client, upload, known, reporter, pass)?;
+        let ended = settle(database, client, server, upload, known, reporter, pass)?;
         (reporter.tell)(Event::File);
         if let Some(Ended::Later(_)) = &ended {
             // One that the server or the way to it cannot take must not
             // hold back the others, nor be tried without end.
-            database.upload_tried(upload.file, now)?;
+            database.upload_tried(server.as_str(), upload.file, now)?;
         }
         match ended {
             // The server stumbles over this file; the others may go.
@@ -437,6 +438,7 @@ fn add(
 fn settle(
     database: &Database,
     client: &Client,
+    server: &Address,
     upload: &Upload,
     known: Known,
     reporter: &Reporter<'_>,
@@ -445,7 +447,7 @@ fn settle(
     let mut fail = |why: &str| {
         pass.failed += 1;
         glib::g_message!("harvest", "Immich: a file is not uploaded: {why}");
-        database.upload_failed(upload.file, why)
+        database.upload_failed(server.as_str(), upload.file, why)
     };
     let (sent, trashed) = match known {
         Known::Unsupported => {
@@ -483,6 +485,7 @@ fn settle(
         pass.sent += 1;
     }
     database.upload_done(
+        server.as_str(),
         upload.file,
         &Uploaded {
             asset: &sent.asset,

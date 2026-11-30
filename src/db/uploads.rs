@@ -130,14 +130,16 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The file could not go at `now`, and waits on.
-    pub fn upload_tried(&self, file: i64, now: i64) -> Result<(), DbError> {
-        self.change(
-            file,
-            "UPDATE uploads SET tries = tries + 1, tried_at = ?2
-             WHERE file_id = ?1 AND state = 'waiting'",
-            params![file, now],
-        )
+    /// The file could not go to `server` at `now`, and waits on. As with
+    /// [`Self::upload_done`] and [`Self::upload_failed`], one that waits for
+    /// another server by now stays as it is.
+    pub fn upload_tried(&self, server: &str, file: i64, now: i64) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE uploads SET tries = tries + 1, tried_at = ?3
+             WHERE file_id = ?1 AND server = ?2 AND state = 'waiting'",
+            params![file, server, now],
+        )?;
+        Ok(())
     }
 
     /// The files that wait for `server` are tried again as if they never
@@ -151,18 +153,28 @@ impl Database {
         Ok(())
     }
 
-    /// The server has the file. Unless it is in the trash there, its state
+    /// `server` has the file. Unless it is in the trash there, its state
     /// says so too.
-    pub fn upload_done(&self, file: i64, uploaded: &Uploaded<'_>) -> Result<(), DbError> {
+    pub fn upload_done(
+        &self,
+        server: &str,
+        file: i64,
+        uploaded: &Uploaded<'_>,
+    ) -> Result<(), DbError> {
         let transaction = self.connection.unchecked_transaction()?;
-        self.change(
-            file,
-            "UPDATE uploads SET state = 'done', asset_id = ?2, already = ?3, trashed = ?4,
+        let changed = transaction.execute(
+            "UPDATE uploads SET state = 'done', asset_id = ?3, already = ?4, trashed = ?5,
                 error = NULL
-             WHERE file_id = ?1 AND state = 'waiting'",
-            params![file, uploaded.asset, uploaded.already, uploaded.trashed],
+             WHERE file_id = ?1 AND server = ?2 AND state = 'waiting'",
+            params![
+                file,
+                server,
+                uploaded.asset,
+                uploaded.already,
+                uploaded.trashed
+            ],
         )?;
-        if !uploaded.trashed {
+        if changed > 0 && !uploaded.trashed {
             transaction.execute(
                 "UPDATE files SET state = 'uploaded' WHERE id = ?1 AND state = 'verified'",
                 [file],
@@ -172,14 +184,14 @@ impl Database {
         Ok(())
     }
 
-    /// The file cannot be uploaded, for this reason.
-    pub fn upload_failed(&self, file: i64, error: &str) -> Result<(), DbError> {
-        self.change(
-            file,
-            "UPDATE uploads SET state = 'failed', error = ?2
-             WHERE file_id = ?1 AND state = 'waiting'",
-            params![file, error],
-        )
+    /// The file cannot be uploaded to `server`, for this reason.
+    pub fn upload_failed(&self, server: &str, file: i64, error: &str) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE uploads SET state = 'failed', error = ?3
+             WHERE file_id = ?1 AND server = ?2 AND state = 'waiting'",
+            params![file, server, error],
+        )?;
+        Ok(())
     }
 
     /// How far the uploads of `import` got.
@@ -354,6 +366,7 @@ mod tests {
     use crate::testutil::TestDir;
 
     const SERVER: &str = "https://photos.example.org";
+    const OLD: &str = "https://old.example.org";
 
     fn database(dir: &TestDir) -> Database {
         Database::open(&dir.path().join("harvest.sqlite3")).unwrap()
@@ -417,7 +430,7 @@ mod tests {
             waiting.iter().map(|u| u.file).collect()
         };
         assert_eq!(order(&database), [files[0].id, files[1].id]);
-        database.upload_tried(files[0].id, 77).unwrap();
+        database.upload_tried(SERVER, files[0].id, 77).unwrap();
         assert_eq!(order(&database), [files[1].id, files[0].id]);
         let tried = &database.waiting_uploads(SERVER).unwrap()[1];
         assert_eq!((tried.tries, tried.tried_at), (1, Some(77)));
@@ -478,15 +491,15 @@ mod tests {
             already: false,
             trashed: false,
         };
-        database.upload_done(files[0], &sent).unwrap();
+        database.upload_done(SERVER, files[0], &sent).unwrap();
         // One in the trash of the server is not uploaded (D54).
         let trashed = Uploaded {
             asset: "asset-2",
             already: true,
             trashed: true,
         };
-        database.upload_done(files[1], &trashed).unwrap();
-        database.upload_failed(files[2], "missing").unwrap();
+        database.upload_done(SERVER, files[1], &trashed).unwrap();
+        database.upload_failed(SERVER, files[2], "missing").unwrap();
         assert_eq!(
             states(&database, id),
             [
@@ -504,8 +517,11 @@ mod tests {
             ]
         );
         assert_eq!(database.waiting_for(SERVER).unwrap(), 0);
-        assert!(database.upload_done(files[2], &sent).is_err());
-        assert!(database.upload_failed(files[0], "missing").is_err());
+        // Not again, and not for another server.
+        let before = database.upload_states(id).unwrap();
+        database.upload_done(SERVER, files[2], &sent).unwrap();
+        database.upload_failed(SERVER, files[0], "missing").unwrap();
+        assert_eq!(database.upload_states(id).unwrap(), before);
     }
 
     /// An import is queued on a click: its verified files, those that
@@ -529,22 +545,20 @@ mod tests {
         assert_eq!((uploads.total, uploads.others), (0, 4));
         assert_eq!(uploads.server, None);
 
-        database
-            .queue_import(id, &to("https://old.example.org"))
-            .unwrap();
+        database.queue_import(id, &to(OLD)).unwrap();
         let sent = Uploaded {
             asset: "asset-1",
             already: false,
             trashed: false,
         };
-        database.upload_done(files[0], &sent).unwrap();
+        database.upload_done(OLD, files[0], &sent).unwrap();
         let there = Uploaded {
             asset: "asset-2",
             already: true,
             trashed: true,
         };
-        database.upload_done(files[1], &there).unwrap();
-        database.upload_failed(files[2], "changed").unwrap();
+        database.upload_done(OLD, files[1], &there).unwrap();
+        database.upload_failed(OLD, files[2], "changed").unwrap();
         let uploads = database.uploads_of(id).unwrap();
         let failed = FailedUpload {
             target_path: format!("2026/{}.JPG", files[2]),
@@ -553,7 +567,7 @@ mod tests {
         assert_eq!(
             uploads,
             ImportUploads {
-                server: Some("https://old.example.org".to_owned()),
+                server: Some(OLD.to_owned()),
                 total: 4,
                 done: 2,
                 already: 1,
@@ -580,7 +594,7 @@ mod tests {
             .map(|u| u.file)
             .collect();
         assert_eq!(waiting, files[2..4]);
-        assert_eq!(database.waiting_for("https://old.example.org").unwrap(), 0);
+        assert_eq!(database.waiting_for(OLD).unwrap(), 0);
         // The Log lists how many wait.
         let listed = database.imports().unwrap();
         assert_eq!((listed[0].files, listed[0].waiting), (5, 2));
@@ -609,7 +623,7 @@ mod tests {
                 trashed: i == 1,
             };
             if i < 2 {
-                database.upload_done(*file, &there).unwrap();
+                database.upload_done(SERVER, *file, &there).unwrap();
             }
         }
         let expected = ForAlbum {

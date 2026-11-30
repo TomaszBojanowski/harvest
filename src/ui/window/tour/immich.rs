@@ -560,7 +560,7 @@ impl Tour {
                 already: false,
                 trashed: false,
             };
-            db.upload_done(file, &there).ok()
+            db.upload_done("http://127.0.0.1:1", file, &there).ok()
         });
         self.window.show_uploads();
         let four = crate::ui::upload_group::waiting_text(4);
