@@ -13,3 +13,10 @@ of it as the card LUMIX and adds it as a folder) and for the tests of the code.
 `build-aux/test-card.py tests/fixtures/karta/DCIM/100TEST` makes the card again: gradients of
 ImageMagick and the test pattern `testsrc2` of FFmpeg, the EXIF written by ExifTool, the MPF
 segment and the RW2 laid out as in `src/jpeg/testutil.rs`.
+
+# HEIC
+
+`heic/IMG_0001.HEIC` is a photo of 640×400, red on the left and blue on the right, stored on its
+side (`irot`), so 400×640 once shown: red above blue. It is not on the test card.
+`build-aux/test-heic.py tests/fixtures/heic/IMG_0001.HEIC` makes it again, with an encoder of HEVC
+for libheif.

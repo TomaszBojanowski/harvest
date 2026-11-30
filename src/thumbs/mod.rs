@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/thumbs/mod.rs (e79beaa), adapted: previews of RW2 files and videos, cover instead of fit, a thumbnail taken from the cache marked as used for its cleaning.
+// From Kadr: src/thumbs/mod.rs (e79beaa), adapted: previews of RW2 files and videos, HEIC through GdkPixbuf, cover instead of fit, a thumbnail taken from the cache marked as used for its cleaning.
 
 //! Thumbnails, from Kadr: generation, a disk cache and a pool of threads.
 //! Returns pixels; turning them into textures is the job of the window.
@@ -7,12 +7,13 @@
 //! A photo's thumbnail is the preview its camera embedded: the MPF preview
 //! of a JPEG (1620×1080 from the S5II), the JPEG inside an RW2, the largest
 //! preview Exiv2 finds in another RAW; a JPEG without one is decoded at a
-//! reduced DCT scale. A video's is its first frame, through GStreamer
-//! (PLAN.md 4.2). They are cached in `~/.cache` by path, size and mtime, so
-//! a card inserted again shows at once; those unused for 30 days go
-//! (`age`).
+//! reduced DCT scale, a HEIC whole. A video's is its first frame, through
+//! GStreamer (PLAN.md 4.2). They are cached in `~/.cache` by path, size and
+//! mtime, so a card inserted again shows at once; those unused for 30 days
+//! go (`age`).
 
 mod age;
+mod heif;
 mod lru;
 mod pool;
 mod video;
@@ -92,6 +93,7 @@ pub enum ThumbError {
     Decode(image::ImageError),
     Turbo(turbojpeg::Error),
     Meta(metadata::Error),
+    Heif(gtk::glib::Error),
     Video(String),
     /// An earlier attempt for this version of the file failed (marker in
     /// the cache); not tried again until the file changes.
@@ -108,6 +110,7 @@ impl fmt::Display for ThumbError {
             Self::Decode(e) => write!(f, "{e}"),
             Self::Turbo(e) => write!(f, "{e}"),
             Self::Meta(e) => write!(f, "{e}"),
+            Self::Heif(e) => write!(f, "{e}"),
             Self::Video(e) => write!(f, "{e}"),
             Self::FailedBefore => write!(f, "failed before"),
             Self::NoPreview => write!(f, "no embedded preview"),
@@ -155,7 +158,7 @@ fn failure_marker(cached: &Path) -> PathBuf {
 /// Returns the cached thumbnail, or generates and caches it. A failure
 /// leaves a marker, so that the next request (e.g. at the next start) does
 /// not try again; a changed file has another key and is tried again. A
-/// video leaves none: a decoder installed later may read it.
+/// video or a HEIC leaves none: a decoder installed later may read it.
 pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, ThumbError> {
     let cached = cache_path(cache_root, key);
     if let Ok(data) = fs::read(&cached) {
@@ -178,8 +181,9 @@ pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, 
         Err(e) => {
             // A missing file is not a broken one: no marker.
             let missing = matches!(&e, ThumbError::Io(io) if io.kind() == io::ErrorKind::NotFound);
-            let video = scan::kind_of(&key.path) == Some(Kind::Video);
-            if !missing && !video {
+            let decoder =
+                matches!(&e, ThumbError::Heif(_)) || scan::kind_of(&key.path) == Some(Kind::Video);
+            if !missing && !decoder {
                 let _ = fs::create_dir_all(marker.parent().expect("cache path has a parent"));
                 let _ = File::create(&marker);
             }
@@ -217,7 +221,10 @@ fn generate(path: &Path) -> Result<DynamicImage, ThumbError> {
         Some(Kind::Video) => (video::first_frame(path)?, 1),
         Some(Kind::Raw) => raw_source(path)?,
         _ => match jpeg_source(path) {
-            Err(ThumbError::Jpeg(jpeg::JpegError::NotJpeg)) => exiv2_preview(path)?,
+            Err(ThumbError::Jpeg(jpeg::JpegError::NotJpeg)) => match heif::picture(path)? {
+                Some(picture) => (picture, 1),
+                None => exiv2_preview(path)?,
+            },
             other => other?,
         },
     };
@@ -527,6 +534,40 @@ mod tests {
             Err(ThumbError::FailedBefore)
         ));
     }
+
+    #[test]
+    fn a_heic_is_shown_turned_once() {
+        let test = "a_heic_is_shown_turned_once";
+        let decodes = gtk::gdk_pixbuf::Pixbuf::formats()
+            .iter()
+            .any(|f| f.mime_types().iter().any(|t| t == "image/heic"));
+        if !decodes {
+            crate::test_env::skip(test, "GdkPixbuf has no decoder of HEIC");
+            return;
+        }
+        // 640×400 on its side, red on the left: red above blue once turned.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/heic/IMG_0001.HEIC");
+        let dir = TestDir::new();
+        let thumb = load_or_generate(&dir.path().join("cache"), &key_for(&path)).unwrap();
+        assert_eq!((thumb.width, thumb.height), (320, 512));
+        let at = |y: usize| &thumb.rgb[3 * (y * 320 + 160)..][..3];
+        assert!(at(100)[0] > 150 && at(100)[2] < 80, "{:?}", at(100));
+        assert!(at(400)[0] < 80 && at(400)[2] > 150, "{:?}", at(400));
+    }
+
+    #[test]
+    fn a_heic_that_cannot_be_decoded_is_tried_again() {
+        let dir = TestDir::new();
+        let path = dir.write("broken.heic", b"\0\0\0\x18ftypheic\0\0\0\0mif1heic");
+        let cache = dir.path().join("cache");
+        for _ in 0..2 {
+            assert!(matches!(
+                load_or_generate(&cache, &key_for(&path)),
+                Err(ThumbError::Heif(_))
+            ));
+        }
+    }
+
     #[test]
     fn a_thumbnail_taken_from_the_cache_counts_as_used() {
         let dir = TestDir::new();

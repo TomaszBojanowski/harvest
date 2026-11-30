@@ -22,7 +22,7 @@ HISTORY = re.compile(
 )
 DATE = re.compile(r"\b20\d\d-\d\d-\d\d\b")
 INLINE_CODE = re.compile(r"`[^`]*`")
-BINARY = {".png", ".jpg", ".svg", ".lock", ".mp4", ".rw2"}
+BINARY = {".png", ".jpg", ".svg", ".lock", ".mp4", ".rw2", ".heic"}
 # The decisions are dated; mock data of the mockups is content.
 DECISIONS = "docs/DECYZJE.md"
 MOCKUPS = "docs/makiety/"
