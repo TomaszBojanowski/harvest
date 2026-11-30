@@ -75,10 +75,7 @@ impl ShotList {
     /// builds, for a trial import).
     #[cfg(debug_assertions)]
     pub fn limit_selection(&self, limit: u64) {
-        let sizes = self
-            .shots
-            .iter()
-            .map(|s| s.main.size + s.raw.as_ref().map_or(0, |raw| raw.size));
+        let sizes = self.shots.iter().map(|s| s.files().map(|f| f.size).sum());
         let within = shots_within(sizes, limit);
         let mut selection = self.selection.borrow_mut();
         for shot in within..self.shots.len() {
@@ -928,7 +925,7 @@ mod tests {
                 500_000,
             ),
         ];
-        let shots = shots::shots(&files);
+        let shots = shots::shots(&files, true);
         assert_eq!(
             session_detail(&shots),
             "07:52–~11:18 · 2 photos (1 with RAW), 1 video · 6.5\u{a0}MB"
@@ -954,7 +951,7 @@ mod tests {
             on_disk("P2.JPG", "2026:10:25 07:53:10", there()),
             on_disk("P3.JPG", "2026:10:25 07:54:10", OnDisk::New),
         ];
-        let shots = shots::shots(&files);
+        let shots = shots::shots(&files, true);
         assert_eq!(
             session_detail(&shots),
             "07:52–07:54 · 3 photos · 3.0\u{a0}MB · 2 imported already"

@@ -58,10 +58,10 @@ fn a_whole_pass_over_a_card() {
         destination: work.join("imported"),
         pattern: "{YYYY}/{date}/{name}{ext}".to_owned(),
         video_pattern: None,
-        shots: shots::shots(&contents.files)
-            .into_iter()
+        shots: shots::shots(&contents.files, true)
+            .iter()
             .map(|shot| ShotRequest {
-                files: std::iter::once(shot.main).chain(shot.raw).collect(),
+                files: shot.files().cloned().collect(),
                 session: String::new(),
             })
             .collect(),
@@ -164,10 +164,10 @@ fn a_card_pulled_out_and_put_back() {
         destination: destination.clone(),
         pattern: "{name}{ext}".to_owned(),
         video_pattern: None,
-        shots: shots::shots(&contents.files)
-            .into_iter()
+        shots: shots::shots(&contents.files, true)
+            .iter()
             .map(|shot| ShotRequest {
-                files: std::iter::once(shot.main).chain(shot.raw).collect(),
+                files: shot.files().cloned().collect(),
                 session: String::new(),
             })
             .collect(),

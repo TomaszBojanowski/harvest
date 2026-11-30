@@ -30,6 +30,8 @@ mod imp {
         #[template_child]
         pub session_break: TemplateChild<adw::SpinRow>,
         #[template_child]
+        pub import_raw: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub pattern_row: TemplateChild<adw::EntryRow>,
         #[template_child]
         pub preview_row: TemplateChild<PathPreview>,
@@ -100,6 +102,9 @@ impl Preferences {
         let imp = dialog.imp();
         settings
             .bind("session-break", &*imp.session_break, "value")
+            .build();
+        settings
+            .bind("import-raw", &*imp.import_raw, "active")
             .build();
         settings
             .bind("counter-digits", &*imp.counter_digits, "value")

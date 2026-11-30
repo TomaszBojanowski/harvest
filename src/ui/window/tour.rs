@@ -50,6 +50,7 @@ use adw::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
+use super::bar::selected_files;
 use super::content::tile_content;
 use super::job::slow;
 use super::keyboard::bound_tiles;
@@ -159,8 +160,9 @@ enum Target {
     /// The search of the preferences, and a page of them, by its title.
     PreferencesSearch,
     PreferencesPage(String),
-    /// The break between sessions in the preferences.
+    /// The break between sessions in the preferences, and “Import RAW”.
     SessionBreak,
+    ImportRaw,
     /// The patterns of the photos and the videos there.
     PhotoPattern,
     VideoPattern,

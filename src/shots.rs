@@ -17,6 +17,8 @@ pub struct Shot {
     pub main: MediaFile,
     /// The RAW file of a pair.
     pub raw: Option<MediaFile>,
+    /// The RAW file of a pair is not imported (D65); one on its own is.
+    pub leaves_raw: bool,
 }
 
 /// What the photos on disk say of a shot (D46).
@@ -34,7 +36,23 @@ pub enum Known {
 }
 
 impl Shot {
-    /// What the photos on disk say of it.
+    /// Its files that are imported.
+    pub fn files(&self) -> impl Iterator<Item = &MediaFile> {
+        let raw = self.raw.as_ref().filter(|_| !self.leaves_raw);
+        std::iter::once(&self.main).chain(raw)
+    }
+
+    /// Its RAW file is not imported, and is not on disk either.
+    pub fn loses_raw(&self) -> bool {
+        self.leaves_raw
+            && self
+                .raw
+                .as_ref()
+                .is_some_and(|raw| !matches!(raw.on_disk, OnDisk::There(_)))
+    }
+
+    /// What the photos on disk say of it; a RAW file that is not imported
+    /// is not missing (D65).
     pub fn known(&self) -> Known {
         let there = |file: &MediaFile| match &file.on_disk {
             OnDisk::There(copy) => Some(copy.clone()),
@@ -46,12 +64,13 @@ impl Shot {
         };
         match (&self.raw, there(&self.main)) {
             (None, Some(copy)) => Known::Imported(copy),
+            (Some(_), Some(copy)) if self.leaves_raw => Known::Imported(copy),
             (Some(raw), Some(copy)) if there(raw).is_some() => Known::Imported(copy),
             (Some(_), Some(copy)) => Known::Missing { copy, raw: true },
             (Some(raw), None) => match there(raw) {
                 Some(copy) => Known::Missing { copy, raw: false },
                 None => gone(&self.main)
-                    .or_else(|| gone(raw))
+                    .or_else(|| gone(raw).filter(|_| !self.leaves_raw))
                     .map_or(Known::New, Known::Gone),
             },
             (None, None) => gone(&self.main).map_or(Known::New, Known::Gone),
@@ -81,7 +100,8 @@ fn is_jpeg(file: &MediaFile) -> bool {
 }
 
 /// `files` as shots, in the order of `files`: a pair where its JPEG is.
-pub fn shots(files: &[MediaFile]) -> Vec<Shot> {
+/// Without `import_raw` the RAW files of the pairs are not imported (D65).
+pub fn shots(files: &[MediaFile], import_raw: bool) -> Vec<Shot> {
     let mut raws: HashMap<(PathBuf, String), &MediaFile> = HashMap::new();
     let mut jpegs = HashSet::new();
     for file in files {
@@ -112,6 +132,7 @@ pub fn shots(files: &[MediaFile]) -> Vec<Shot> {
         };
         shots.push(Shot {
             main: file.clone(),
+            leaves_raw: raw.is_some() && !import_raw,
             raw,
         });
     }
@@ -121,6 +142,7 @@ pub fn shots(files: &[MediaFile]) -> Vec<Shot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::selection::Selection;
 
     fn file(path: &str, kind: Kind) -> MediaFile {
         MediaFile {
@@ -161,7 +183,7 @@ mod tests {
             on_disk("/c/P4.MP4", Kind::Video, gone()),
             on_disk("/c/P5.MP4", Kind::Video, OnDisk::New),
         ];
-        let imported: Vec<bool> = shots(&files).iter().map(Shot::imported).collect();
+        let imported: Vec<bool> = shots(&files, true).iter().map(Shot::imported).collect();
         // A pair with only its JPEG on disk is not.
         assert_eq!(imported, [true, false, true, false, false]);
     }
@@ -188,7 +210,7 @@ mod tests {
             on_disk("/c/P5.MP4", Kind::Video, gone("e.MP4")),
             on_disk("/c/P6.MP4", Kind::Video, OnDisk::New),
         ];
-        let known: Vec<Known> = shots(&files).iter().map(Shot::known).collect();
+        let known: Vec<Known> = shots(&files, true).iter().map(Shot::known).collect();
         let path = |name: &str| PathBuf::from(format!("/h/Obrazy/{name}"));
         assert_eq!(
             known,
@@ -210,6 +232,103 @@ mod tests {
         );
     }
 
+    /// Without its RAW file a pair is imported once its JPEG is, and new,
+    /// gone or with its JPEG missing as the JPEG is (D65); with it the same
+    /// files are as ever.
+    #[test]
+    fn a_pair_that_leaves_its_raw_is_known_by_its_jpeg() {
+        let on_disk = |path: &str, kind, on_disk| MediaFile {
+            on_disk,
+            ..file(path, kind)
+        };
+        let there = |name: &str| OnDisk::There(format!("/h/{name}").into());
+        let gone = |name: &str| OnDisk::Gone(format!("/h/{name}").into());
+        let files = [
+            on_disk("/c/P1.JPG", Kind::Photo, there("a.JPG")),
+            on_disk("/c/P1.RW2", Kind::Raw, OnDisk::New),
+            on_disk("/c/P2.JPG", Kind::Photo, OnDisk::New),
+            on_disk("/c/P2.RW2", Kind::Raw, gone("b.RW2")),
+            on_disk("/c/P3.JPG", Kind::Photo, gone("c.JPG")),
+            on_disk("/c/P3.RW2", Kind::Raw, OnDisk::New),
+            on_disk("/c/P4.JPG", Kind::Photo, OnDisk::New),
+            on_disk("/c/P4.RW2", Kind::Raw, there("d.RW2")),
+            on_disk("/c/P5.RW2", Kind::Raw, OnDisk::New),
+        ];
+        let path = |name: &str| PathBuf::from(format!("/h/{name}"));
+        let jpeg_missing = Known::Missing {
+            copy: path("d.RW2"),
+            raw: false,
+        };
+        let with: Vec<Known> = shots(&files, true).iter().map(Shot::known).collect();
+        assert_eq!(
+            with,
+            [
+                Known::Missing {
+                    copy: path("a.JPG"),
+                    raw: true
+                },
+                Known::Gone(path("b.RW2")),
+                Known::Gone(path("c.JPG")),
+                jpeg_missing.clone(),
+                Known::New,
+            ]
+        );
+        let without = shots(&files, false);
+        let known: Vec<Known> = without.iter().map(Shot::known).collect();
+        assert_eq!(
+            known,
+            [
+                Known::Imported(path("a.JPG")),
+                Known::New,
+                Known::Gone(path("c.JPG")),
+                jpeg_missing,
+                Known::New,
+            ]
+        );
+        // Said of a RAW file that is nowhere but on the card.
+        let loses: Vec<bool> = without.iter().map(Shot::loses_raw).collect();
+        assert_eq!(loses, [true, true, true, false, false]);
+        assert!(!shots(&files, true).iter().any(Shot::loses_raw));
+    }
+
+    /// Both ways of the switch, the shots are selected as at first while
+    /// the user changed nothing, and otherwise stay as they were (D46).
+    #[test]
+    fn the_switch_of_raw_selects_as_at_first_until_the_user_changes_something() {
+        let files = [
+            MediaFile {
+                on_disk: OnDisk::There("/h/a.JPG".into()),
+                ..file("/c/P1.JPG", Kind::Photo)
+            },
+            file("/c/P1.RW2", Kind::Raw),
+            file("/c/P2.JPG", Kind::Photo),
+        ];
+        let at_first = |shots: &[Shot]| -> Vec<(PathBuf, bool)> {
+            let state = |s: &Shot| (s.main.path.clone(), !s.imported());
+            shots.iter().map(state).collect()
+        };
+        let again = |import_raw: bool, old: &Selection| -> Selection {
+            let states = at_first(&shots(&files, import_raw));
+            Selection::again(
+                states.iter().map(|(path, s)| (path.as_path(), *s)),
+                states.iter().map(|(path, _)| path.as_path()),
+                old,
+            )
+        };
+        let selected = |s: &Selection| [s.is_selected(0), s.is_selected(1)];
+        let with = again(true, &Selection::all(2));
+        assert_eq!(selected(&with), [true, true]);
+        let without = again(false, &with);
+        assert_eq!(selected(&without), [false, true]);
+        assert_eq!(selected(&again(true, &without)), [true, true]);
+        // Changed by the user on either side, it stays.
+        let mut changed = again(true, &without);
+        changed.toggle(1);
+        let kept = again(false, &changed);
+        assert_eq!(selected(&kept), [true, false]);
+        assert_eq!(selected(&again(true, &kept)), [true, false]);
+    }
+
     #[test]
     fn a_jpeg_and_its_raw_are_one_shot() {
         let files = [
@@ -220,7 +339,7 @@ mod tests {
             file("/c/103_PANA/P1034580.MP4", Kind::Video),
         ];
         assert_eq!(
-            names(&shots(&files)),
+            names(&shots(&files, true)),
             [
                 (
                     "/c/103_PANA/P1034577.JPG".into(),
@@ -241,7 +360,7 @@ mod tests {
             file("/c/a/IMG_1.jpg", Kind::Photo),
         ];
         assert_eq!(
-            names(&shots(&files)),
+            names(&shots(&files, true)),
             [("/c/a/IMG_1.jpg".into(), Some("/c/a/IMG_1.cr3".into()))]
         );
     }
@@ -254,7 +373,7 @@ mod tests {
             file("/c/100/P2.PNG", Kind::Photo),
             file("/c/100/P2.RW2", Kind::Raw),
         ];
-        assert!(shots(&files).iter().all(|s| s.raw.is_none()));
-        assert_eq!(shots(&files).len(), 4);
+        assert!(shots(&files, true).iter().all(|s| s.raw.is_none()));
+        assert_eq!(shots(&files, true).len(), 4);
     }
 }

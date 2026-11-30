@@ -846,6 +846,58 @@ fn a_pair_with_one_file_on_disk_gets_the_other_next_to_its_copy() {
     }
 }
 
+/// Without the RAW files of pairs only their JPEGs are planned, also next
+/// to a JPEG on disk; a RAW file on its own is imported either way (D65).
+#[test]
+fn the_switch_of_raw_leaves_the_raw_files_of_pairs_on_the_card() {
+    for import_raw in [true, false] {
+        let dir = TestDir::new();
+        let mut card = card(
+            &dir,
+            &[
+                ("P1.JPG", 1000),
+                ("P1.RW2", 2000),
+                ("P2.JPG", 3000),
+                ("P2.RW2", 4000),
+                ("P3.RW2", 5000),
+            ],
+        );
+        let destination = dir.path().join("out");
+        let mut db = database(&dir);
+        // The JPEG of one is on disk, under another name.
+        let jpeg = destination.join("2024/IMG_0002.JPG");
+        known_copy(&mut db, &card.files[2], &jpeg, card.files[2].size);
+        on_disk::recognize(&db, &mut card.files).unwrap();
+        let shots = crate::shots::shots(&card.files, import_raw);
+        let imported: Vec<bool> = shots.iter().map(|s| s.imported()).collect();
+        assert_eq!(imported, [false, !import_raw, false]);
+        // As selected at first.
+        let mut request = request(&card, &destination, "{name}{ext}");
+        request.shots = shots
+            .iter()
+            .filter(|s| !s.imported())
+            .map(|shot| ShotRequest {
+                files: shot.files().cloned().collect(),
+                session: String::new(),
+            })
+            .collect();
+        let (_, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+        assert!(outcome.is_clean(), "{outcome:?}");
+        let expected: &[&str] = if import_raw {
+            &[
+                "2024/IMG_0002.JPG",
+                "2024/IMG_0002.RW2",
+                "P1.JPG",
+                "P1.RW2",
+                "P3.RW2",
+            ]
+        } else {
+            &["2024/IMG_0002.JPG", "P1.JPG", "P3.RW2"]
+        };
+        assert_eq!(tree(&destination), expected, "import_raw {import_raw}");
+    }
+}
+
 /// Another file under the name next to the copy stays as it is: the RAW
 /// goes where the pattern says, with a suffix of its own when that name is
 /// taken too, and the JPEG stays its copy (D46).

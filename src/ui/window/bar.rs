@@ -85,13 +85,13 @@ impl HarvestWindow {
     }
 }
 
-/// The files of the selected shots, and their size.
+/// The files imported of the selected shots, and their size.
 pub(super) fn selected_files(shots: &[Shot], selection: &Selection) -> (usize, u64) {
     shots
         .iter()
         .enumerate()
         .filter(|(i, _)| selection.is_selected(*i))
-        .flat_map(|(_, shot)| std::iter::once(&shot.main).chain(shot.raw.as_ref()))
+        .flat_map(|(_, shot)| shot.files())
         .fold((0, 0), |(files, size), file| (files + 1, size + file.size))
 }
 
@@ -162,12 +162,15 @@ mod tests {
             file("P2.MP4", Kind::Video, 30_000_000),
             file("P3.JPG", Kind::Photo, 500_000),
         ];
-        let shots = shots::shots(&files);
+        let shots = shots::shots(&files, true);
         let mut selection = Selection::all(shots.len());
         assert_eq!(selected_files(&shots, &selection), (4, 33_500_000));
         // The pair is two files; the video is cleared.
         selection.toggle(1);
         assert_eq!(selected_files(&shots, &selection), (3, 3_500_000));
+        // Without its RAW file it is one (D65).
+        let shots = shots::shots(&files, false);
+        assert_eq!(selected_files(&shots, &selection), (2, 1_500_000));
         assert_eq!(
             bar_text(3, 3_500_000, Some(718_000_000_000)),
             "3 files selected · 3.5\u{a0}MB · 718.0\u{a0}GB free on disk"

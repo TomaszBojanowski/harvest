@@ -147,7 +147,7 @@ impl HarvestWindow {
                     .iter()
                     .enumerate()
                     .filter(|(i, _)| selection.is_selected(*i))
-                    .flat_map(|(_, shot)| std::iter::once(&shot.main).chain(shot.raw.as_ref())),
+                    .flat_map(|(_, shot)| shot.files()),
             ),
         })
     }

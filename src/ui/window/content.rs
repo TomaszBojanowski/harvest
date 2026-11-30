@@ -240,7 +240,7 @@ impl HarvestWindow {
                         Some(Scan::Running { previous, .. }) => previous,
                         _ => None,
                     };
-                    let shots = shots::shots(&contents.files);
+                    let shots = shots::shots(&contents.files, self.imports_raw());
                     let pause = self.session_break();
                     let list = Rc::new(ShotList::new(shots, pause, previous.as_deref()));
                     #[cfg(debug_assertions)]
@@ -288,7 +288,7 @@ impl HarvestWindow {
         if noted.is_empty() {
             return;
         }
-        let shots = shots::shots(&contents.files);
+        let shots = shots::shots(&contents.files, self.imports_raw());
         let marked = ShotList::new(shots, self.session_break(), Some(list));
         {
             let mut selection = marked.selection_mut();
@@ -404,7 +404,7 @@ impl HarvestWindow {
             if let Some(files) = files {
                 contents.files = files;
             }
-            let shots = shots::shots(&contents.files);
+            let shots = shots::shots(&contents.files, self.imports_raw());
             let new = Rc::new(ShotList::again(shots, self.session_break(), old));
             *list = new.clone();
             new
@@ -461,6 +461,15 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
         tooltip.push_str(hint);
         accessible.push_str(", ");
         accessible.push_str(hint);
+    }
+    if shot.loses_raw() {
+        // Translators: on a RAW+JPEG pair whose RAW file the preferences
+        // leave on the card.
+        let hint = gettext("The RAW file will not be imported");
+        tooltip.push('\n');
+        tooltip.push_str(&hint);
+        accessible.push_str(", ");
+        accessible.push_str(&hint);
     }
     TileContent {
         shot: index,
@@ -766,7 +775,7 @@ mod tests {
             file("P3.MP4", Kind::Video, OnDisk::Gone(copy("c.MP4"))),
             file("P4.JPG", Kind::Photo, OnDisk::New),
         ];
-        let shown: Vec<(Option<String>, bool, bool)> = shots::shots(&files)
+        let shown: Vec<(Option<String>, bool, bool)> = shots::shots(&files, true)
             .iter()
             .enumerate()
             .map(|(i, shot)| {
@@ -809,7 +818,7 @@ mod tests {
                 (None, false, false),
             ]
         );
-        let new = tile_content(3, &shots::shots(&files)[3]);
+        let new = tile_content(3, &shots::shots(&files, true)[3]);
         assert_eq!(new.accessible, "P4.JPG, photo");
     }
 

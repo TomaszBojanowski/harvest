@@ -238,9 +238,7 @@ impl HarvestWindow {
             for i in range.filter(|i| selection.is_selected(*i)) {
                 let shot = &shots[i];
                 requested.push(ShotRequest {
-                    files: std::iter::once(shot.main.clone())
-                        .chain(shot.raw.clone())
-                        .collect(),
+                    files: shot.files().cloned().collect(),
                     session: name.clone(),
                 });
             }

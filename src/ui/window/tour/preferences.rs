@@ -24,10 +24,17 @@ impl Tour {
         self.page_of(
             &dialog,
             "general",
-            &[Target::ChangeDestination, Target::SessionBreak],
+            &[
+                Target::ChangeDestination,
+                Target::SessionBreak,
+                Target::ImportRaw,
+            ],
         )
         .await;
         self.general(&dialog).await;
+        if self.page() == "files" {
+            self.import_raw(&dialog).await;
+        }
         let names = [
             Target::PhotoPattern,
             Target::VideoPattern,
@@ -254,6 +261,41 @@ impl Tour {
         }
     }
 
+    /// “Import RAW” (D65): without it the pair is one file in the bar and
+    /// in the import panel at once, and its tile keeps its badge; the
+    /// selection the user changed stays, both ways.
+    async fn import_raw(&self, dialog: &Preferences) {
+        let row = &dialog.imp().import_raw;
+        self.activate("win.select-all");
+        for (on, files) in [(false, 4), (true, 5)] {
+            row.set_active(on);
+            let counted = || {
+                self.window
+                    .shown_list()
+                    .map(|l| selected_files(l.shots(), &l.selection()).0)
+            };
+            let made = until(2_000, || {
+                counted() == Some(files) && self.selected() == "x".repeat(SHOTS)
+            })
+            .await;
+            let badges = find_all::<Tile>(self.imp().shot_list.upcast_ref())
+                .iter()
+                .flat_map(|t| texts(t.upcast_ref()))
+                .filter(|t| t == RAW_BADGE)
+                .count();
+            self.check(
+                made && badges == 1
+                    && Some(self.window.bar_label()) == self.window.expected_bar_label(),
+                &format!(
+                    "\"Import RAW\" {on}: {:?} files, {} in the bar, {badges} pair, {}",
+                    counted(),
+                    self.window.bar_label(),
+                    self.selected()
+                ),
+            );
+        }
+    }
+
     /// The destination as the sidebar shows it, and the break between
     /// sessions, which lists the shots again.
     async fn general(&self, dialog: &Preferences) {
@@ -304,7 +346,8 @@ impl Tour {
 /// What `widget` of the preferences is.
 pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Target> {
     let inner = dialog.imp();
-    let rows: [(&gtk::Widget, Target); 12] = [
+    let rows: [(&gtk::Widget, Target); 13] = [
+        (inner.import_raw.upcast_ref(), Target::ImportRaw),
         (inner.template_row.upcast_ref(), Target::TemplateFields),
         (inner.template_author.upcast_ref(), Target::TemplateFields),
         (inner.template_rights.upcast_ref(), Target::TemplateFields),

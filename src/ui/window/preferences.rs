@@ -15,14 +15,21 @@ use crate::ui::preferences::Preferences;
 
 impl HarvestWindow {
     pub(super) fn setup_preferences(&self) {
-        self.settings().connect_changed(
-            Some("session-break"),
-            glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |_, _| window.list_again()
-            ),
-        );
+        for key in ["session-break", "import-raw"] {
+            self.settings().connect_changed(
+                Some(key),
+                glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |_, _| window.list_again()
+                ),
+            );
+        }
+    }
+
+    /// The RAW files of RAW+JPEG pairs are imported (D65).
+    pub(super) fn imports_raw(&self) -> bool {
+        self.settings().boolean("import-raw")
     }
 
     /// The longest break inside a session, in seconds (D21).

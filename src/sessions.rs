@@ -176,7 +176,7 @@ mod tests {
             .enumerate()
             .map(|(i, t)| file(&format!("P{i:07}.JPG"), Kind::Photo, *t))
             .collect();
-        shots::shots(&files)
+        shots::shots(&files, true)
     }
 
     fn ranges(sessions: &[Session]) -> Vec<Range<usize>> {
@@ -236,7 +236,7 @@ mod tests {
             file("P1.RW2", Kind::Raw, Some("2026:10:25 08:00:00")),
             file("P2.MP4", Kind::Video, Some("2026:10:25 08:05:00")),
         ];
-        let shots = shots::shots(&files);
+        let shots = shots::shots(&files, true);
         let found = sessions(&shots, PAUSE);
         assert_eq!((found.len(), &found[0].shots), (1, &(0..2)));
     }

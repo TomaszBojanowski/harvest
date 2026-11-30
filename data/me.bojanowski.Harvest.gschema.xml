@@ -33,6 +33,11 @@
       <summary>Digits of the counter</summary>
       <description>The least number of digits of the counter in a path; a larger number takes more.</description>
     </key>
+    <key name="import-raw" type="b">
+      <default>true</default>
+      <summary>Import the RAW files of pairs</summary>
+      <description>Whether the RAW file of a RAW+JPG pair is imported with the JPG. A RAW file on its own always is.</description>
+    </key>
     <key name="session-break" type="i">
       <range min="5" max="720"/>
       <default>90</default>
