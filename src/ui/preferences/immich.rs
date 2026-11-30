@@ -296,9 +296,9 @@ fn address_text(error: AddressError) -> String {
     match error {
         AddressError::Empty => gettext("Enter the address of the server"),
         AddressError::NotAnAddress => gettext("This is not an address of a server"),
-        AddressError::NotEncrypted => {
-            gettext("Use an https:// address, otherwise the key could be seen on the network")
-        }
+        AddressError::NotEncrypted => gettext(
+            "Use https://, or the IP address of the server on your network: otherwise the key could be seen by others",
+        ),
     }
 }
 
@@ -356,6 +356,18 @@ mod tests {
         );
         connection.account = None;
         assert_eq!(connected(&connection).subtitle, "Immich 3.4.2");
+    }
+
+    /// A name without a dot is not told from one on the Internet: the IP
+    /// address or https:// is said to help.
+    #[test]
+    fn a_name_of_the_network_is_answered_with_what_works() {
+        let error = Address::parse("http://nas:2283").unwrap_err();
+        assert_eq!(error, AddressError::NotEncrypted);
+        let text = address_text(error);
+        assert!(text.contains("https://") && text.contains("IP"), "{text}");
+        assert!(Address::parse("http://192.168.1.10:2283").is_ok());
+        assert!(Address::parse("https://nas:2283").is_ok());
     }
 
     #[test]

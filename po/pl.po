@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 22:09+0100\n"
+"POT-Creation-Date: 2026-11-30 22:22+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -834,8 +834,12 @@ msgid "This is not an address of a server"
 msgstr "To nie jest adres serwera"
 
 #: src/ui/preferences/immich.rs:300
-msgid "Use an https:// address, otherwise the key could be seen on the network"
-msgstr "Użyj adresu https://, inaczej klucz byłby widoczny w sieci"
+msgid ""
+"Use https://, or the IP address of the server on your network: otherwise the "
+"key could be seen by others"
+msgstr ""
+"Użyj adresu https:// albo adresu IP serwera w sieci lokalnej, inaczej klucz "
+"byłby widoczny w sieci"
 
 #: src/ui/preferences/immich.rs:309
 msgid "The Immich server does not answer"
