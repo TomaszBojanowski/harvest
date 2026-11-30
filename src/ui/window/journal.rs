@@ -21,10 +21,8 @@ use crate::dates::LocalTime;
 use crate::db::{ImportListing, ImportState};
 use crate::import;
 use crate::sources::{self, Source};
-use crate::thumbs::ThumbKey;
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
-use crate::ui::thumbnails;
 
 /// A row of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -701,22 +699,8 @@ fn row_factory() -> gtk::SignalListItemFactory {
         item.set_activatable(import.state != ImportState::Running);
         match &import.photo {
             Some(file) => {
-                let key = ThumbKey {
-                    path: Path::new(&import.source_path).join(&file.source_path),
-                    size: file.size,
-                    mtime_ns: i128::from(file.mtime_ns),
-                };
-                let name = file
-                    .source_path
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(&file.source_path);
-                photo.show(
-                    &thumbnails::cache_root(),
-                    key,
-                    Path::new(&import.destination).join(&file.target_path),
-                    name,
-                );
+                let copy = Path::new(&import.destination).join(&file.target_path);
+                photo.show(file, Path::new(&import.source_path), copy);
             }
             None => photo.clear(),
         }

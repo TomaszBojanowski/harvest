@@ -12,10 +12,8 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
 use super::preview::Preview;
-use super::thumbnails;
-use crate::db::{FileRecord, FileState};
+use crate::db::{FileRecord, FileState, file_name};
 use crate::import::Outcome;
-use crate::thumbs::ThumbKey;
 
 /// The photos of the import shown at most.
 const PHOTOS: usize = 5;
@@ -244,7 +242,7 @@ impl ImportSummary {
         while let Some(child) = imp.thumbs.first_child() {
             imp.thumbs.remove(&child);
         }
-        let cache = thumbnails::cache_root();
+
         let copied: Vec<&FileRecord> = files
             .iter()
             .filter(|f| f.state == FileState::Verified)
@@ -252,19 +250,9 @@ impl ImportSummary {
         let picked = spread(&copied, PHOTOS);
         imp.thumbs.set_visible(!picked.is_empty());
         for file in picked {
-            let key = ThumbKey {
-                path: root.join(&file.source_path),
-                size: file.size,
-                mtime_ns: i128::from(file.mtime_ns),
-            };
-            let name = file
-                .source_path
-                .rsplit('/')
-                .next()
-                .unwrap_or(&file.source_path);
             let photo = Preview::default();
             photo.set_natural_width(104);
-            photo.show(&cache, key, destination.join(&file.target_path), name);
+            photo.show(file, root, destination.join(&file.target_path));
             imp.thumbs.append(&photo);
         }
     }
@@ -577,12 +565,7 @@ fn problems(
             let (text, detail) = issue_text(issue, card);
             Problem {
                 group: group_of(f.state, issue),
-                name: f
-                    .source_path
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(&f.source_path)
-                    .to_owned(),
+                name: f.name().to_owned(),
                 text,
                 detail,
             }
@@ -620,7 +603,6 @@ fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
             FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard
         )
     };
-    let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
     let mut found = Vec::new();
     for file in files.iter().filter(copied).filter(|f| !f.duplicate) {
         let Some(on_disk) = files
@@ -638,11 +620,11 @@ fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
         // disk already; {name} is the name of that other file, {path} where
         // this one went in the destination folder.
         let text = gettext("Another file has this name next to {name}; saved as {path}")
-            .replace("{name}", &name(&on_disk.target_path))
+            .replace("{name}", file_name(&on_disk.target_path))
             .replace("{path}", &file.target_path);
         found.push(Problem {
             group: Group::Warnings,
-            name: name(&file.source_path),
+            name: file.name().to_owned(),
             text,
             detail: None,
         });

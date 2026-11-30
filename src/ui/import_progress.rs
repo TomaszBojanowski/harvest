@@ -25,10 +25,8 @@ use gtk::glib;
 
 use super::import_panel::ASSUMED_SPEED;
 use super::preview::Preview;
-use super::thumbnails;
 use crate::db::{FileRecord, FileState};
 use crate::import::Stage;
-use crate::thumbs::ThumbKey;
 
 /// How often the numbers change at most.
 const REFRESH: Duration = Duration::from_millis(250);
@@ -388,17 +386,7 @@ impl ImportProgress {
             return;
         };
         imp.shown.set(Some((position, Instant::now())));
-        let key = ThumbKey {
-            path: imp.root.borrow().join(&file.source_path),
-            size: file.size,
-            mtime_ns: i128::from(file.mtime_ns),
-        };
-        imp.preview.show(
-            &thumbnails::cache_root(),
-            key,
-            copy,
-            file_name(&file.source_path),
-        );
+        imp.preview.show(file, &imp.root.borrow(), copy);
     }
 
     fn show_numbers(&self) {
@@ -499,11 +487,6 @@ impl ImportProgress {
 /// build with `HARVEST_DEBUG_NO_PREVIEW=1`, to measure what it costs.
 fn previews_shown() -> bool {
     !cfg!(debug_assertions) || std::env::var_os("HARVEST_DEBUG_NO_PREVIEW").is_none()
-}
-
-/// The last part of a path.
-fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
 }
 
 /// “244 of 310”: the files copied and verified so far, as the title.
@@ -669,11 +652,5 @@ mod tests {
         assert_eq!(first, same);
         let later = pace.left(Duration::from_millis(1100), 100_000_000, 40_000_000);
         assert!(later < first);
-    }
-
-    #[test]
-    fn a_file_name_is_the_end_of_its_path() {
-        assert_eq!(file_name("DCIM/100/P1.JPG"), "P1.JPG");
-        assert_eq!(file_name("P1.JPG"), "P1.JPG");
     }
 }

@@ -360,18 +360,9 @@ impl HarvestWindow {
     }
 
     pub(super) async fn choose_folder(&self) {
-        let dialog = gtk::FileDialog::builder()
-            .title(choose_folder_title())
-            .modal(true)
-            .build();
-        let file = match dialog.select_folder_future(Some(self)).await {
-            Ok(file) => file,
-            Err(e) => {
-                if !e.matches(gtk::DialogError::Dismissed) {
-                    glib::g_warning!("harvest", "cannot choose a folder: {e}");
-                }
-                return;
-            }
+        let dialog = gtk::FileDialog::builder().title(choose_folder_title());
+        let Some(file) = self.pick_folder(dialog).await else {
+            return;
         };
         match local_path(&file) {
             Some(path) => {
@@ -458,20 +449,26 @@ impl HarvestWindow {
         self.toast(&gettext("Only folders can be imported from"));
     }
 
-    pub(super) async fn choose_destination(&self) {
-        let dialog = gtk::FileDialog::builder()
-            .title(choose_destination_title())
-            .initial_folder(&gio::File::for_path(self.destination()))
-            .modal(true)
-            .build();
-        let file = match dialog.select_folder_future(Some(self)).await {
-            Ok(file) => file,
+    /// The folder picked in `dialog`, `None` when it was dismissed.
+    async fn pick_folder(&self, dialog: gtk::builders::FileDialogBuilder) -> Option<gio::File> {
+        let picked = dialog.modal(true).build().select_folder_future(Some(self));
+        match picked.await {
+            Ok(file) => Some(file),
             Err(e) => {
                 if !e.matches(gtk::DialogError::Dismissed) {
                     glib::g_warning!("harvest", "cannot choose a folder: {e}");
                 }
-                return;
+                None
             }
+        }
+    }
+
+    pub(super) async fn choose_destination(&self) {
+        let dialog = gtk::FileDialog::builder()
+            .title(choose_destination_title())
+            .initial_folder(&gio::File::for_path(self.destination()));
+        let Some(file) = self.pick_folder(dialog).await else {
+            return;
         };
         let Some(path) = local_path(&file) else {
             self.toast(&gettext("Cannot import to this location"));

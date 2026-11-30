@@ -14,6 +14,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 
+use crate::db::FileRecord;
 use crate::scan::{self, Kind};
 use crate::thumbs::{self, ThumbKey, Thumbnail};
 
@@ -127,18 +128,23 @@ impl Preview {
         self.queue_resize();
     }
 
-    /// Shows the thumbnail of `key` from the cache at `cache`, or made from
-    /// `copy`, its copy on the disk; `name` is its tooltip and is told to a
-    /// screen reader.
-    pub fn show(&self, cache: &Path, key: ThumbKey, copy: PathBuf, name: &str) {
+    /// Shows the thumbnail of `file`, of the source in `root`, from the
+    /// cache, or made from `copy`, its copy on the disk; its name is the
+    /// tooltip and is told to a screen reader.
+    pub fn show(&self, file: &FileRecord, root: &Path, copy: PathBuf) {
         let imp = self.imp();
+        let key = ThumbKey {
+            path: root.join(&file.source_path),
+            size: file.size,
+            mtime_ns: i128::from(file.mtime_ns),
+        };
         if imp.key.borrow().as_ref() == Some(&key) {
             return;
         }
-        self.set_tooltip_text(Some(name));
-        self.update_property(&[gtk::accessible::Property::Description(name)]);
+        self.set_tooltip_text(Some(file.name()));
+        self.update_property(&[gtk::accessible::Property::Description(file.name())]);
         let video = scan::kind_of(&key.path) == Some(Kind::Video);
-        let cache = cache.to_owned();
+        let cache = super::thumbnails::cache_root();
         imp.key.replace(Some(key.clone()));
         imp.loading.set(true);
         let preview = self.downgrade();

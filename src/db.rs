@@ -257,6 +257,18 @@ pub struct FileRecord {
     pub session: Option<String>,
 }
 
+impl FileRecord {
+    /// Its name on the card.
+    pub fn name(&self) -> &str {
+        file_name(&self.source_path)
+    }
+}
+
+/// The last part of a path of the database, which has slashes.
+pub fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
 /// An import as the Journal lists it (D50).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportListing {
@@ -1470,6 +1482,12 @@ mod tests {
         assert_eq!(files[0].sha1, None);
         assert!(!files[0].duplicate);
         assert_eq!(database.files(first).unwrap()[0].state, FileState::Verified);
+    }
+
+    #[test]
+    fn a_file_name_is_the_end_of_its_path() {
+        assert_eq!(file_name("DCIM/100/P1.JPG"), "P1.JPG");
+        assert_eq!(file_name("P1.JPG"), "P1.JPG");
     }
 
     #[test]
