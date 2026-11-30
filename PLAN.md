@@ -50,7 +50,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 Dwa mechanizmy, oba w wersji 1:
 - **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Działa tak samo dla aparatu po USB (PTP) w przyszłości.
 - **Monitor woluminów GIO w otwartym programie**: `GVolumeMonitor` reaguje na zamontowanie nośnika z `DCIM/` i dodaje je jako źródło / przełącza na nie okno.
-- Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import rusza sam z ostatnimi ustawieniami, niezależnie od tego, czy program uruchomił system, czy był już otwarty.
+- Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import tylko nowych ujęć rusza sam z ostatnimi ustawieniami, gdy nie trzeba o nic pytać (D59), niezależnie od tego, czy program uruchomił system, czy był już otwarty.
 - Bez pracy w tle i bez portalu Background — zamknięty program nic nie obserwuje; od tego jest mechanizm systemowy.
 - Flatpak: `--filesystem=/run/media` i `--filesystem=/media`, inaczej karta będzie widoczna jako pusta (znany błąd gnome-photos na Flathubie).
 - Ręcznie: przycisk „Wybierz katalog…”.
@@ -59,7 +59,8 @@ Dwa mechanizmy, oba w wersji 1:
 ### 4.2. Podgląd zawartości karty
 - Miniatury z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki. Ujęcia w sesjach jako lista rzędów kafelków z nagłówkami sesji (D17).
 - **Para RAW+JPG** (JPG i RW2 o tej samej nazwie bazowej w tym samym katalogu) to w siatce jeden kafelek z plakietką „RAW+JPG”, z miniaturą z JPG. Sam RAW ma miniaturę z osadzonego podglądu JPEG (exiv2), a gdy go brak — ikonę zastępczą. Import i zmiana nazw traktują parę razem.
-- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg (90 min; ustawienie razem z oknem Preferencji, D21). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba ujęć (D29).
+- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg z Preferencji (5–720 min, domyślnie 90; D21, D64). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba ujęć (D29).
+- **„Importuj RAW”** (Preferencje, domyślnie włączone, D65): wyłączone zostawia RAW każdej pary RAW+JPG na karcie, bez dogrywania do JPG leżącego na dysku; sam RAW bez JPG jest importowany zawsze.
 - Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30), domyślnie wszystko zaznaczone (D22).
 - **Ujęcia już zaimportowane** rozpoznane po kluczu (4.7, D46): szara miniatura z ikoną w lewym górnym rogu, domyślnie odznaczone; pole wyboru zostaje, a zaznaczone ręcznie wraca do koloru i zachowuje ikonę. Klucz trafia, a kopii nie ma na miejscu: ujęcie zaznaczone, z podpowiedzią. Para RAW+JPG, z której na dysku jest tylko JPG: zaznaczona z podpowiedzią „brakuje RAW”; import dogrywa RAW, a JPG wychodzi jako duplikat, bez zapisu. Liczba już zaimportowanych jest w nagłówku sesji, nie w pasku. „Zaznacz wszystko” zaznacza też już zaimportowane, „Zaznacz tylko nowe” wraca do stanu po skanie (D48).
 - Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
@@ -76,7 +77,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Domyślny wzorzec: `{YYYY}/{date}/{name}{ext}`.
 - Podgląd na żywo: przykładowa ścieżka wynikowa dla zaznaczonego pliku.
 - Zapisywane szablony (presety) wzorców.
-- **Licznik ciągły**: nie zeruje się między importami; trzymany w bazie i rezerwowany w tej samej transakcji co plan importu. Preferencje pokazują go i zmieniają, czytając z bazy (D35).
+- **Licznik ciągły**: nie zeruje się między importami; trzymany w bazie i rezerwowany w tej samej transakcji co plan importu. Preferencje pokazują go i zmieniają, także w dół, z ostrzeżeniem, i czytają z bazy; tam jest też liczba cyfr (D35, D67).
 - Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie). Na kartach z exFAT/FAT czas modyfikacji jest przesunięty o strefę czasową (system plików nie zapisuje strefy; na karcie z Lumixa S5II +2 h względem EXIF), więc to tylko ostateczny fallback.
 - Czas z daty pliku jest używany bez korekty. Na kartach exFAT może być przesunięty o różnicę strefy czasowej, więc plik bez daty w metadanych może trafić do innej sesji; jest oznaczony „~”. Korekta przesunięcia wejdzie, gdy pojawi się rzeczywista karta z takimi plikami (D27).
 - Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
@@ -105,7 +106,7 @@ Oraz:
 - **Porównanie planu z kartą przed wznowieniem** (D40): każdy plik planu musi mieć na karcie tę samą ścieżkę, rozmiar i czas; przesunięcie czasu o pełne kwadranse do ±14 h jest zgodne, bo FAT zapisuje czas lokalny. Pliki `copied` są czytane z karty jeszcze raz i porównane z zapisaną sumą. Przy tej samej etykiecie i UUID, ale innej zawartości: okno „Zawartość karty się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Zakończ import” i „Nie teraz”. Istniejąca kopia starej treści zostaje na dysku.
 
 ### 4.6. Szablon metadanych (sidecar)
-- Opcjonalny szablon: autor, prawa autorskie, słowa kluczowe, miejsce/opis.
+- Opcjonalny szablon: autor, prawa autorskie, słowa kluczowe, miejsce/opis; w Preferencjach, a w panelu importu tylko przełącznik z przyciskiem do nich (D66).
 - Zapis **wyłącznie do pliku .xmp obok zdjęcia**, ta sama konwencja nazwy co tryb sidecar w Kadrze. JPEG i MP4 nietknięte.
 - Pole na nazwę sesji jako zmienną w opisie (np. `{session}`).
 
@@ -119,32 +120,41 @@ Oraz:
 - Widok Dziennik (D50): lista importów bez limitu, szczegóły w układzie podsumowania z błędami, ostrzeżeniami, pominiętymi i porzuconymi, stan przeglądania zdjęć na dysku. „Dokończ” dokańcza dokładnie ten przerwany import, „Spróbuj ponownie N plików” ponawia pliki, których nie udało się skopiować, z wynikiem w tym samym imporcie; oba po porównaniu z kartą jak przy wznowieniu, tylko gdy źródło jest dostępne i nie trwa inny import. „Otwórz w Plikach” otwiera katalog docelowy (D51).
 
 ### 4.8. Usuwanie z karty — bramka
-Przycisk **„Usuń z karty”** jest aktywny tylko, gdy jednocześnie:
-- wszystkie pliki do usunięcia mają zweryfikowaną kopię (stan `verified` lub dalszy); duplikat w miejscu docelowym liczy się tylko wtedy, gdy obie sumy policzono w tym imporcie z faktycznego odczytu (karta i istniejący plik), nigdy z samej bazy (D37),
-- import zakończył się bez żadnego ostrzeżenia ani błędu; różnica między planem a kartą przy wznowieniu zamyka bramkę dla całego zadania (D40),
-- jeśli w Preferencjach włączono „usuwaj dopiero po wysłaniu do Immicha” — pliki mają stan `uploaded`.
+Przycisk **„Usuń N plików z karty”** jest aktywny tylko, gdy jednocześnie (D56), dla całego importu:
+1. import jest zakończony, bez plików czekających,
+2. bez błędów, także bez plików 0 B i porzuconych,
+3. bez ostrzeżeń,
+4. każdy plik ma sumę z odczytu karty w tym imporcie, zgodną z sumą kopii z dysku; duplikat w miejscu docelowym liczy się tylko wtedy, gdy obie sumy policzono w tym imporcie z faktycznego odczytu, nigdy z samej bazy (D37),
+5. zawartość karty nie różniła się od planu (D40),
+6. karta tego importu jest w czytniku i można na niej pisać,
+7. każda kopia jest na miejscu,
+8. jeśli w Preferencjach włączono „usuwaj dopiero po wysłaniu do Immicha” — każdy plik jest wysłany i nie jest w koszu serwera (D54).
+
+Katalog jako źródło nie ma bramki. Otwarta bramka pokazuje jeden wiersz „Kopie sprawdzone” i gdzie są kopie; zamknięta tylko niespełnione warunki, każdy z powodem, i nieaktywny przycisk.
 
 Rozpoznanie „już zaimportowane” przy skanie (4.7) jest oceną po kluczu, bez porównania treści: takie pliki nigdy nie liczą się do bramki. Liczy się wyłącznie zgodność sum z odczytu w tym imporcie (D37, D47).
 
 Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. W dymku podpowiedź, że karta najlepiej formatować w aparacie.
-Gdy bramka jest zamknięta, przycisk pokazuje powód (np. „2 pliki nie przeszły weryfikacji”).
+Przed usunięciem każdego pliku kopia jest czytana z dysku jeszcze raz i porównywana z sumą z importu; niezgodna zatrzymuje całe usuwanie i zamyka bramkę na stałe (D57). Usuwanie nigdy nie jest automatyczne (D58). Bramka jest w podsumowaniu i w szczegółach importu w Dzienniku.
 Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero po wysłaniu do Immicha” jest wyłączone: bramka dotyczy kopii i weryfikacji (D28).
 
 ### 4.9. Immich
 - Preferencje: adres serwera, klucz API (w keyringu), opcjonalny album docelowy, „wysyłaj automatycznie po imporcie”.
-- Przed wysyłką: sprawdzenie, które pliki serwer już ma (po SHA-1) — tych nie wysyła.
+- Przed wysyłką: sprawdzenie, które pliki serwer już ma (po SHA-1) — tych nie wysyła; pliku z kosza serwera nie wysyła ani nie przywraca (D54).
 - Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
-- Kolejka wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu.
+- Kolejka w bazie, wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu; czeka w trakcie importu, przy oszczędzaniu energii i w sieci mierzonej (D52).
+- Klucz tylko w pęku kluczy; adres `http://` tylko w sieci lokalnej; certyfikaty tylko z magazynu systemu, bez omijania błędów (D53).
 - Postęp w oknie, błędy w dzienniku.
 - Wysyłane są wyłącznie pliki w stanie `verified`. Ustawienie „wysyłaj automatycznie po imporcie” oznacza: po weryfikacji kopii (D28).
 - Wysyłka idzie z kopii w katalogu docelowym, nie z karty; kartę można wyjąć po zakończeniu importu. Sidecar .xmp brany jest z tego samego katalogu.
 - Gdy serwer jest niedostępny przy imporcie: import kończy się normalnie, pliki zostają w kolejce w stanie `verified`, podsumowanie importu podaje, ile plików czeka na wysyłkę. Wysyłka rusza przy następnym uruchomieniu programu albo po ręcznym „Wyślij teraz”. Błąd trafia do dziennika.
 - Przy włączonym „usuwaj dopiero po wysłaniu do Immicha” pliki niewysłane nie przechodzą bramki usuwania i zostają na karcie.
 - Niewysłane pliki są w podsumowaniu informacją („N plików czeka na wysyłkę”), nie ostrzeżeniem importu.
-- **Przed M4: sprawdzić aktualną dokumentację API Immicha** (punkty końcowe sprawdzania i wysyłki, format sumy, pole sidecara) i wersję serwera na NAS-ie.
+- Immich od wersji 2.0. Na początku M4: wersja serwera na NAS-ie i porównanie jej API ze specyfikacją (punkty końcowe sprawdzania i wysyłki, format sumy, pole sidecara).
+- „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55).
 
 ### 4.10. Po imporcie
-- Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”.
+- Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”, która nie działa, gdy bramka jest otwarta i nic jeszcze nie usunięto (D58).
 - Powiadomienie systemowe z podsumowaniem (ile plików, ile pominiętych, ewentualne problemy).
 - Przycisk „Otwórz w Plikach” dla katalogu z importem.
 
@@ -175,12 +185,13 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - Dwa zdjęcia z tą samą sekundą (seria) rozróżniane ułamkiem sekundy, a gdy go brak — przyrostkiem `-1`, `-2`.
 
 **Podgląd i bezpieczeństwo**
+- Tryb zapamiętuje ostatnio użyte ustawienia: preset, „Z podkatalogami”, „Usuń puste katalogi” (D60).
 - Tabela „stara nazwa → nowa nazwa” aktualizowana na żywo przy zmianie wzorca; konflikty i pliki bez daty podświetlone, przycisk „Zmień nazwy” nieaktywny, dopóki jest konflikt.
 - Nigdy nie nadpisuje istniejącego pliku.
 - Zmiana dwufazowa (najpierw nazwy tymczasowe, potem docelowe), żeby zamiany typu A→B i B→A działały poprawnie.
-- **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem**: sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. RW2 obok JPG, 4.2).
+- **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem** albo wcale (D60): sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. RW2 obok JPG, 4.2).
 - **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów.
-- Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu dokańczana albo cofana — nigdy nie zostaje pół na pół.
+- Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu cofana (D62) — nigdy nie zostaje pół na pół.
 
 **Zgodność z resztą systemu**
 - Kadr: śledzi katalogi monitorem plików, więc zmianę nazwy wyłapie sam (to samo co przeniesienie w Nautilusie).
@@ -190,14 +201,14 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 ## 5. Interfejs (szkic)
 
 - **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” z menu „Zaznacz tylko nowe” (D48), „Odznacz wszystko” (D30), przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
-- **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, szablon metadanych, przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
+- **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, „Dodaj metadane z szablonu” (D66), przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
 - **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd ostatnio zweryfikowanego zdjęcia, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
 - **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, jedną linią liczby, których nie mówi nagłówek ani listy, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
-- **Preferencje**: katalog docelowy, wzorce i presety, próg sesji, licznik, automatyczny import, Immich, zachowanie po imporcie.
-- **Zmień nazwy**: wybór plików lub katalogu, pole wzorca z presetami i listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
+- **Preferencje** (D64): Ogólne (katalog docelowy, próg sesji, „Importuj RAW”), Nazwy (wzorce, licznik), Metadane (szablon .xmp), Immich, Po imporcie (karta, automatyczny import, powiadomienia).
+- **Zmień nazwy**: wybór plików lub katalogu, „Preset”, pole wzorca z listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik** (D50): lista importów (od M6 także zmian nazw), szczegóły importu, stan przeglądania zdjęć na dysku w trakcie.
 
-Makiety (7 ekranów, jasny i ciemny motyw) leżą w `docs/makiety/` (pliki `.html` i `.png`; mapowanie elementów na widżety libadwaita i odstępstwa w `docs/makiety/README.md`). Przed każdym krokiem interfejsu makiety są czytane i oglądane.
+Makiety (11 ekranów, jasny i ciemny motyw) leżą w `docs/makiety/` (pliki `.html` i `.png`; mapowanie elementów na widżety libadwaita i odstępstwa w `docs/makiety/README.md`). Przed każdym krokiem interfejsu makiety są czytane i oglądane.
 
 ### 5.1. Spójność wizualna i nowe widżety libadwaita
 
@@ -219,7 +230,7 @@ Widżety z najnowszych wydań, które mają być użyte (zamiast składania z Gt
 | Przełącznik Import · Zmień nazwy · Dziennik w pasku nagłówka | `AdwInlineViewSwitcher` + `AdwViewStack` | 1.7 |
 | Pasek nagłówka i dolny pasek z przyciskiem „Importuj” | `AdwToolbarView` (styl `raised` dla dolnego paska) | 1.4 |
 | Panel importu i tryb „Zmień nazwy” (ustawienia obok treści) | `AdwOverlaySplitView`; przy wąskim oknie `AdwBottomSheet` | 1.4 / 1.6 |
-| Presety wzorca, tryby licznika, filtr typów | `AdwToggleGroup` | 1.7 |
+| Presety wzorca w panelu importu, tryby licznika, filtr typów | `AdwToggleGroup` | 1.7 |
 | Podpowiedzi nazw sesji („Ostatnie: …”) | `AdwWrapBox` z przyciskami `.pill` | 1.7 |
 | Preferencje, lista presetów związana z modelem | `AdwPreferencesDialog`, `AdwPreferencesGroup::bind_model` | 1.5 / 1.8 |
 | Skanowanie karty, liczenie sum | `AdwSpinner` / `AdwSpinnerPaintable` w pasku stanu, nie modalne | 1.6 |
@@ -241,9 +252,8 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie zakończone w całości; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8); M3 — rozpoznawanie już zaimportowanych, przeglądanie zdjęć na dysku, Dziennik z „Dokończ”, „Spróbuj ponownie” i „Otwórz w Plikach” (D46–D51).
-- **W toku:** nic.
+- **W toku:** Preferencje (D64–D67).
 - **Później:** M4–M7.
-- **Otwarte po M3:** przełącznik „importuj RAW” (okno Preferencji); „Pokaż dziennik” w podsumowaniu (makieta 04).
 - **Niesprawdzone na sprzęcie:** cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB; rozpoznanie zdjęć zgranych digiKamem i „Dokończ” na prawdziwej karcie.
 
 ### M1 — okno i podgląd karty
@@ -277,30 +287,42 @@ Na tabelach z M2 (D34):
 
 **Test:** ponowne włożenie tej samej karty — wszystko oznaczone jako już zaimportowane i odznaczone; zdjęcia zgrane wcześniej digiKamem też rozpoznane; bramka usuwania liczy tylko pliki z sumami z tego importu (D47). Przegląd wyglądu wg 5.1.
 
-Sprawa otwarta: przełącznik „importuj RAW” dla par, z których na dysku jest tylko JPG (domyślnie RAW jest dogrywany, D46) — przy oknie Preferencji.
+### Preferencje
+Przed M4, bo M4 potrzebuje okna na stronę „Immich” (D64):
+1. Okno i strona „Ogólne”: katalog docelowy, próg sesji.
+2. Strona „Nazwy”: wzorzec zdjęć i osobny wzorzec filmów, własne wzorce, licznik (D67).
+3. Strona „Metadane”; szablon znika z panelu importu, zostaje przełącznik z przyciskiem do strony (D66).
+4. „Importuj RAW” (D65): plan importu, pasek, rozpoznanie i zaznaczenie po obu stronach przełącznika.
+
+**Test:** zmiana każdego ustawienia widoczna od razu w panelu importu i w liście ujęć, bez ponownego uruchomienia; wartości domyślne nie zmieniają zachowania. Przegląd wyglądu wg 5.1.
 
 ### M4 — Immich
-1. Ustawienia serwera, klucz w keyringu, test połączenia.
-2. Sprawdzanie, co serwer już ma; wysyłka z kolejką wznawialną.
-3. Sidecar .xmp w wysyłce, album docelowy.
-
-Sprawa otwarta: miejsce na „Wyślij teraz” na makiecie podsumowania (04).
+Najpierw wersja Immicha na serwerze autora (D52).
+1. Strona „Immich” w Preferencjach: adres, klucz w pęku kluczy, „Sprawdź połączenie” (D53).
+2. Klient HTTP i fałszywy serwer do testów, bez okna.
+3. Kolejka w bazie i wątek wysyłki: pytanie o duplikaty, ponowienia, pauzy, kosz (D52, D54).
+4. Panel importu („Wyślij do Immicha”) i podsumowanie z „Wyślij teraz” (D55).
+5. Dziennik: pliki czekające i niewysłane, linia stanu.
+6. Album z tokenami i plik .xmp w wysyłce.
 
 **Test:** import + wysyłka; ponowna wysyłka niczego nie dubluje; w Immichu ani jednego duplikatu względem wcześniejszych wysyłek przez immich-cli. Przegląd wyglądu wg 5.1.
 
 ### M5 — karta po imporcie i automatyzacja
-1. Bramka i „Usuń z karty”.
-2. „Wysuń kartę”, opcja automatycznego wysuwania.
-3. Powiadomienia, wpis `x-content/image-dcf` w `.desktop` i uruchamianie z argumentem, automatyczny import po włożeniu karty.
+1. Osiem warunków i karta bramki, z nieaktywnym przyciskiem (D56).
+2. Silnik usuwania z testami na obrazach kart, z ponownym odczytem kopii (D57).
+3. Przycisk, okno potwierdzenia, postęp, Dziennik.
+4. „Wysuń kartę”, opcja automatycznego wysuwania (D58); strona „Po imporcie” w Preferencjach.
+5. Powiadomienia, wpis `x-content/image-dcf` w `.desktop` i uruchamianie z argumentem, automatyczny import po włożeniu karty (D59).
 
 **Test:** bramka blokuje usuwanie przy jakimkolwiek błędzie; usunięte są tylko pliki z tego importu; Lumix czyta kartę bez problemu. Przegląd wyglądu wg 5.1.
 
 ### M6 — zmiana nazw plików na dysku
-1. Wydzielenie silnika wzorców z M2 jako wspólnego modułu; dodatkowe tokeny, modyfikatory, tryby licznika, znajdź i zamień.
-2. Tryb „Zmień nazwy”: wybór plików/katalogu, odczyt dat, tabela podglądu z konfliktami.
-3. Zmiana dwufazowa z plikami towarzyszącymi, zapis w bazie, dokończenie lub cofnięcie przerwanej operacji.
-4. „Cofnij”, dziennik zmian nazw, aktualizacja ścieżek w dzienniku importu.
-5. Opcja „Uporządkuj też katalogi”, otwieranie plików z Plików.
+1. Wspólny silnik wzorców: dodatkowe tokeny, modyfikatory, tryby licznika, znajdź i zamień (D60).
+2. Plan zmian jako czysta funkcja, z kompletami plików i konfliktami (D60, D61).
+3. Zmiana dwufazowa, zapis w bazie, cofanie, cofnięcie przerwanej operacji przy starcie (D62).
+4. Ekran „Zmień nazwy”: wybór plików i katalogu, „Preset”, tabela podglądu, zapamiętane ustawienia.
+5. Dziennik zmian nazw, ścieżki w dzienniku importu i w tabeli zdjęć na dysku (D63).
+6. Opcja „Uporządkuj też katalogi”, otwieranie plików z Plików.
 
 **Test:** zmiana nazw katalogu z kilkuset zdjęciami na `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}` — nazwy zgodne z datą wykonania, sidecary .xmp przemianowane razem, Kadr pokazuje zdjęcia pod nowymi nazwami, „Cofnij” przywraca wszystko; sumy plików przed i po identyczne. Przegląd wyglądu wg 5.1.
 
@@ -322,7 +344,7 @@ Niesprawdzone, do sprawdzenia przed wydaniem: miniatury HEIC we Flatpaku (GdkPix
 
 - Jedno polecenie sprawdza wszystko: `build-aux/check.sh` — formatowanie, clippy w buildzie debug i release z `-D warnings`, `meson test`. Z `--quick` (formatowanie, clippy debug, testy) przed każdym commitem.
 - Linty jako błąd (`[lints]` w `Cargo.toml`): `unsafe_code`, `unused_qualifications`, a z clippy `undocumented_unsafe_blocks`, `too_many_lines` (próg 150 linii w `clippy.toml`), `allow_attributes_without_reason`, `match_same_arms`, `option_option`, `ref_option`, `needless_pass_by_value`, `unnecessary_wraps`, `unused_self`, `redundant_else`. Świadomy wyjątek to `#[expect(…, reason = "…")]` przy kodzie. `unsafe` tylko w modułach FFI, każdy blok z komentarzem `// SAFETY:`.
-- Bez nieużywanych zależności (`unused_crate_dependencies`) i bez martwego kodu; kod tylko dla buildu debug sprawdza clippy w buildzie release.
+- Bez nieużywanych zależności (`unused_crate_dependencies`) i bez martwego kodu, także nieużywanych metod (`unused-methods`); kod tylko dla buildu debug sprawdza clippy w buildzie release.
 - Zmiana układu usuwa w tym samym commicie stary kod, testy, teksty, zasoby i wiersze makiet; wiadomość commita wymienia je w części „Removed:”.
 - Nowa opcja, klucz ustawień, parametr albo abstrakcja dopiero przy drugim użyciu. Test `options`: każdy klucz schematu jest czytany, każda cecha Cargo i każda akcja są używane.
 - Każdy nowy test raz nie przechodzi na zepsutym kodzie; wiadomość commita mówi jak („Fails without the change:”).
@@ -330,7 +352,7 @@ Niesprawdzone, do sprawdzenia przed wydaniem: miniatury HEIC we Flatpaku (GdkPix
 - Przed zamknięciem kamienia milowego przechodzi test obciążeniowy usuwania źródła w trakcie robienia miniatur.
 - Czytanie źródła nie zmienia na nim ani bajtu; sprawdza to test na obrazie karty.
 - Żaden test nie pomija się po cichu: `meson test` ustawia `HARVEST_TESTS_STRICT=1`, wtedy brak narzędzia albo biblioteki to błąd.
-- Tłumaczenia kompletne, bez wpisów fuzzy i przestarzałych (`translations`); każdy tekst z kodu trafia do szablonu tłumaczeń (`gettext-extract`).
+- Tłumaczenia kompletne, bez wpisów fuzzy i przestarzałych (`translations`); każdy tekst z kodu trafia do szablonu tłumaczeń (`gettext-extract`); w polskim po słowie jednoliterowym jest spacja nierozdzielająca (`pl-spaces`).
 - Zasoby bez sierot, bez własnego arkusza stylów, tylko klasy GTK i libadwaita, bez kolorów w kodzie (`resources`).
 - Zgodność z makietami: element jak w `docs/makiety/README.md` albo odstępstwo zapisane tam w kolumnie „Odstępstwo”; zrzuty `build-aux/zrzuty.sh` przy 1200 i 360 px, w jasnym i ciemnym motywie.
 - Kod wzięty z Kadru ma w drugiej linii źródło i commit Kadru: „unchanged” albo „adapted” z powodem; `build-aux/kadr-drift.py` porównuje go z Kadrem.
