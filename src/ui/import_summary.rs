@@ -22,6 +22,12 @@ use crate::ui::window::day_and_time;
 
 /// The photos of the import shown at most.
 const PHOTOS: usize = 5;
+/// The widths of the column, of the gate next to it, of what is between
+/// them and of the margins of both (import-summary.ui).
+const COLUMN: i32 = 560;
+const GATE: i32 = 360;
+const BETWEEN: i32 = 48;
+const MARGINS: i32 = 24;
 
 /// What the window knows of a finished import.
 #[derive(Clone, Debug)]
@@ -127,7 +133,13 @@ mod imp {
         #[template_child]
         pub narrow: TemplateChild<adw::Breakpoint>,
         #[template_child]
+        pub both_clamp: TemplateChild<adw::Clamp>,
+        #[template_child]
         pub columns: TemplateChild<gtk::Grid>,
+        #[template_child]
+        pub column_clamp: TemplateChild<adw::Clamp>,
+        #[template_child]
+        pub buttons: TemplateChild<adw::WrapBox>,
         #[template_child]
         pub gate_clamp: TemplateChild<adw::Clamp>,
         #[template_child]
@@ -177,6 +189,8 @@ mod imp {
                 obj,
                 move |_| obj.place_gate(1, 0)
             ));
+            // Its font is known then.
+            obj.connect_map(Self::Type::fit);
         }
     }
     impl WidgetImpl for ImportSummary {}
@@ -216,6 +230,7 @@ impl ImportSummary {
                     "win.finish-import"
                 }));
         }
+        self.fit();
     }
 
     /// Shows the uploads of the import.
@@ -226,6 +241,26 @@ impl ImportSummary {
     /// “Eject Card” is there while the card of the import is.
     pub fn show_eject(&self, shown: bool) {
         self.imp().eject_button.set_visible(shown);
+        self.fit();
+    }
+
+    /// The gate is next to the column only where both fit with the buttons
+    /// in one line; the column is as wide as they need.
+    fn fit(&self) {
+        let imp = self.imp();
+        let (_, buttons, _, _) = imp.buttons.measure(gtk::Orientation::Horizontal, -1);
+        let (column, both, least) = widths(buttons);
+        // At their full width: a clamp narrows its child before that.
+        for (clamp, width) in [(&imp.column_clamp, column), (&imp.both_clamp, both)] {
+            clamp.set_maximum_size(width);
+            clamp.set_tightening_threshold(width);
+        }
+        let narrower = adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            f64::from(least - 1),
+            adw::LengthUnit::Px,
+        );
+        imp.narrow.set_condition(Some(&narrower));
     }
 
     /// The gate is next to the column of the summary, or under it.
@@ -348,6 +383,7 @@ impl ImportSummary {
             }
             box_.set_visible(any);
         }
+        self.fit();
     }
 
     /// Up to [`PHOTOS`] of the files copied, spread over the import: their
@@ -463,6 +499,14 @@ impl ImportSummary {
     }
 }
 
+/// The widths of the column with buttons this wide in one line, of both the
+/// column and the gate, and the least of the summary for both.
+fn widths(buttons: i32) -> (i32, i32, i32) {
+    let column = buttons.max(COLUMN);
+    let both = column + BETWEEN + GATE;
+    (column, both, both + MARGINS)
+}
+
 /// The row of a file with a problem.
 fn problem_row(problem: &Problem) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
@@ -531,13 +575,11 @@ fn details_parts(outcome: &Outcome, details: &SummaryDetails) -> (Vec<String>, u
     parts.push(format!("{} →", details.source));
     let destination = parts.len();
     parts.push(format!("{} ·", details.shown_destination));
-    match &details.time {
-        Some(time) => {
-            parts.push(format!("{} ·", details.size));
-            parts.push(time.clone());
-        }
-        None => parts.push(details.size.clone()),
-    }
+    // In one part: the time is never a line of its own.
+    parts.push(match &details.time {
+        Some(time) => format!("{} · {time}", details.size),
+        None => details.size.clone(),
+    });
     (parts, destination)
 }
 
@@ -981,8 +1023,7 @@ mod tests {
                     "Copied and verified ·".to_owned(),
                     "LUMIX →".to_owned(),
                     "~/Pictures ·".to_owned(),
-                    "511 MB ·".to_owned(),
-                    "29 s".to_owned(),
+                    "511 MB · 29 s".to_owned(),
                 ],
                 2
             )
@@ -1021,6 +1062,14 @@ mod tests {
         pulled.card_gone = true;
         let body = "Import Stopped: 284 Files Left".to_owned();
         assert_eq!(told(&pulled), ("Import Stopped".to_owned(), Some(body)));
+    }
+
+    /// The gate is next to the column only when the buttons fit in a line.
+    #[test]
+    fn the_column_is_as_wide_as_its_buttons_need() {
+        assert_eq!(widths(120), (560, 968, 992));
+        assert_eq!(widths(560), (560, 968, 992));
+        assert_eq!(widths(640), (640, 1048, 1072));
     }
 
     #[test]

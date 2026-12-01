@@ -201,6 +201,9 @@ impl Tour {
             })
             .await;
             pause(500).await;
+            if !set {
+                self.gate_beside_or_below().await;
+            }
             let before = self.toast_texts();
             self.imp().summary_page.done_button().activate();
             until(2_000, || self.page() == "files").await;
@@ -272,6 +275,58 @@ impl Tour {
             "the button says how many files",
         );
         self.survey("the summary with the gate open", &self.import_targets());
+    }
+
+    /// With the sidebar of a window of 1200 px the gate is under the buttons,
+    /// without it next to them; the buttons are in one line in both, and the
+    /// time it took is not a line of its own. In a narrow window it is under
+    /// them.
+    async fn gate_beside_or_below(&self) {
+        let imp = self.imp();
+        let summary = imp.summary_page.imp();
+        let place = |widget: &gtk::Widget| widget.compute_bounds(&self.window);
+        let buttons = [
+            &*summary.done_button,
+            &*summary.eject_button,
+            &*summary.open_button,
+        ];
+        let narrow = imp.split_view.is_collapsed();
+        for sidebar in [true, false] {
+            if narrow && sidebar {
+                continue;
+            }
+            if !narrow {
+                imp.split_view.set_show_sidebar(sidebar);
+                pause(3 * SETTLE).await;
+            }
+            let at: Vec<_> = buttons
+                .iter()
+                .filter_map(|b| place(b.upcast_ref()))
+                .collect();
+            let gate = place(summary.gate_card.upcast_ref());
+            let (Some(gate), [first, second, third]) = (gate, &at[..]) else {
+                self.check(false, "the buttons and the gate are on screen");
+                return;
+            };
+            let line = first.y() == second.y() && second.y() == third.y();
+            let below = gate.y() >= third.y() + third.height();
+            let beside = gate.x() >= third.x() + third.width() && gate.y() < first.y();
+            let parts = find_all::<gtk::Label>(summary.details.upcast_ref());
+            let last = parts.last().map(|l| l.label()).unwrap_or_default();
+            self.check(
+                (line || narrow)
+                    && if narrow || sidebar { below } else { beside }
+                    && last.contains(" · "),
+                &format!(
+                    "the gate with the sidebar {sidebar}, narrow {narrow}: below {below}, \
+                     beside {beside}, the buttons in a line {line}, {last}"
+                ),
+            );
+        }
+        if !narrow {
+            imp.split_view.set_show_sidebar(true);
+            pause(3 * SETTLE).await;
+        }
     }
 
     /// The question before a deletion: “Cancel” is the default, and leaves

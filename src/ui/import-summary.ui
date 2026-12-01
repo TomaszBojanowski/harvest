@@ -14,7 +14,9 @@
         <child>
           <!-- The gate goes under the column (import_summary.rs). -->
           <object class="AdwBreakpoint" id="narrow">
-            <condition>max-width: 800sp</condition>
+            <!-- The least width for both, which import_summary.rs sets to what
+                 the buttons need. -->
+            <condition>max-width: 991px</condition>
             <setter object="gate_clamp" property="width-request">-1</setter>
             <setter object="gate_clamp" property="maximum-size">560</setter>
           </object>
@@ -23,7 +25,7 @@
           <object class="GtkScrolledWindow">
             <property name="hscrollbar-policy">never</property>
             <property name="child">
-              <object class="AdwClamp">
+              <object class="AdwClamp" id="both_clamp">
                 <property name="maximum-size">968</property>
                 <property name="valign">center</property>
                 <property name="margin-top">18</property>
@@ -38,7 +40,7 @@
                     <property name="column-spacing">48</property>
                     <property name="row-spacing">24</property>
                     <child>
-                      <object class="AdwClamp">
+                      <object class="AdwClamp" id="column_clamp">
                         <property name="maximum-size">560</property>
                         <property name="hexpand">True</property>
                         <property name="valign">start</property>
@@ -169,7 +171,7 @@
                               <object class="HarvestUploadGroup" id="upload_group"/>
                             </child>
                             <child>
-                              <object class="AdwWrapBox">
+                              <object class="AdwWrapBox" id="buttons">
                                 <property name="align">0.5</property>
                                 <property name="halign">center</property>
                                 <property name="child-spacing">12</property>
