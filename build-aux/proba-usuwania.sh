@@ -6,7 +6,8 @@
 # a debug build delete from a real card (src/deletion/guard.rs).
 #
 # The card needs a file HARVEST-PROBA.TXT at its root, put there by hand, and
-# its label typed at the start. The development build opens on that mounted
+# its label typed at the start; no other card or disk may be mounted next to
+# it. The development build opens on that mounted
 # card with settings, a database, thumbnails and a destination of its own in
 # ~/.cache/harvest/robocze/proba-usuwania.*, and on a session bus of its own
 # with only the volume monitor of the system and the accessibility bus.
@@ -23,6 +24,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 card=${1:-}
+card=${card%/}
 if [ -z "$card" ] || ! [ -d "$card/DCIM" ] || ! findmnt -n --mountpoint "$card" > /dev/null; then
     echo "podaj zamontowaną kartę z katalogiem DCIM, na przykład /run/media/$(id -un)/PROBA" >&2
     exit 2
@@ -33,6 +35,11 @@ if ! [ -f "$card/HARVEST-PROBA.TXT" ]; then
 fi
 if pgrep -x harvest > /dev/null; then
     echo "Harvest już działa: zamknij go przed próbą" >&2
+    exit 2
+fi
+others=$(findmnt -rn -o TARGET | grep -E "^(/run/media|/media)/" | grep -vxF "$card" || true)
+if [ -n "$others" ]; then
+    echo "wyjmij inne nośniki, żeby w oknie była tylko ta karta: $others" >&2
     exit 2
 fi
 label=$(basename "$card")

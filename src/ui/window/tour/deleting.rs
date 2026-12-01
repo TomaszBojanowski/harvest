@@ -602,7 +602,8 @@ impl Tour {
     async fn delete_and_stop(&self, random: &mut Random, account: &str) -> Option<u32> {
         let (delete, cancel) = Self::gate_buttons(&self.imp().summary_page);
         let uploading = &self.imp().uploading;
-        slow::DELAY_MS.store(3, Ordering::Relaxed);
+        // Some seconds for all of them.
+        slow::DELAY_MS.store(15, Ordering::Relaxed);
         for stops in 0..STRESS_STOPS {
             if !until(30_000, || delete.is_mapped() && delete.is_sensitive()).await {
                 return None;
@@ -619,8 +620,8 @@ impl Tour {
             if !self.delete("delete").await {
                 return None;
             }
-            pause(random.below(700)).await;
-            if random.below(4) > 0 {
+            pause(random.below(900)).await;
+            if random.below(6) > 0 {
                 cancel.activate();
             }
             if !until(60_000, || !self.window.deletion_is_running()).await {

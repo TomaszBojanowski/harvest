@@ -120,7 +120,19 @@ impl Tour {
     async fn imported_by_itself(&self, card: &Source) {
         let imports = self.imports();
         let files = std::fs::read_dir(card.path.join("DCIM/100TEST")).map_or(0, Iterator::count);
+        slow::DELAY_MS.store(400, Ordering::Relaxed);
         self.insert_again(card).await;
+        until(10_000, || self.window.import_is_running()).await;
+        // The system tells of the card too, meanwhile and later.
+        let app = self.window.application();
+        let tell = || {
+            if let Some(app) = &app {
+                app.open(&[gio::File::for_path(&card.path)], "");
+            }
+        };
+        tell();
+        pause(SETTLE).await;
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
         let done = until(15_000, || {
             self.page() == "summary" && self.imports() == imports + 1
         })
@@ -130,17 +142,20 @@ impl Tour {
             done && names.len() == 1 && names[0].ends_with("P1000004.JPG"),
             &format!("the new shot of a card that is inserted is imported: {names:?}"),
         );
-        // The system tells of the card too.
-        if let Some(app) = self.window.application() {
-            app.open(&[gio::File::for_path(&card.path)], "");
-        }
+        tell();
         pause(1_000).await;
+        self.shown_from_a_notification().await;
         let now = std::fs::read_dir(card.path.join("DCIM/100TEST")).map_or(0, Iterator::count);
         self.check(
-            self.imports() == imports + 1 && self.banner().is_none() && now == files,
-            "a card is imported from once, and nothing is deleted from it",
+            self.imports() == imports + 1
+                && self.page() == "files"
+                && self.banner().is_none()
+                && now == files,
+            &format!(
+                "a card is imported from once, and nothing is deleted from it: {:?}",
+                self.banner()
+            ),
         );
-        self.shown_from_a_notification().await;
     }
 
     /// A click on a notification shows its import: the summary, or once that
