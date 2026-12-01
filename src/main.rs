@@ -7,6 +7,9 @@ mod config;
 mod copy;
 mod dates;
 mod db;
+// Only in the tests: the app has nothing yet that deletes.
+#[cfg(test)]
+mod deletion;
 mod immich;
 mod import;
 mod jpeg;
