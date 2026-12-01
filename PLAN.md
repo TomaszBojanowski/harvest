@@ -204,7 +204,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, „Dodaj metadane z szablonu” (D66), przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
 - **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd ostatnio zweryfikowanego zdjęcia, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
 - **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, jedną linią liczby, których nie mówi nagłówek ani listy, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
-- **Preferencje** (D64): Ogólne (katalog docelowy, próg sesji, „Importuj RAW”), Nazwy (wzorce, licznik), Metadane (szablon .xmp), Immich, Po imporcie (karta, automatyczny import, powiadomienia).
+- **Preferencje** (D64): Ogólne (katalog docelowy, próg sesji, „Importuj RAW”, powiadomienia), Nazwy (wzorce, licznik), Metadane (szablon .xmp), Immich, Karta (wysuwanie, usuwanie dopiero po wysłaniu, automatyczny import).
 - **Zmień nazwy**: wybór plików lub katalogu, „Preset”, pole wzorca z listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik** (D50): lista importów (od M6 także zmian nazw), szczegóły importu, stan przeglądania zdjęć na dysku w trakcie.
 
@@ -251,10 +251,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie zakończone w całości; ikony (D18); minimum GNOME 51 (D16); sprawdzenia jakości (§8); M3 — rozpoznawanie już zaimportowanych, przeglądanie zdjęć na dysku, Dziennik z „Dokończ”, „Spróbuj ponownie” i „Otwórz w Plikach” (D46–D51); miniatury HEIC; Preferencje ze stronami „Ogólne”, „Nazwy” i „Metadane” (D64–D67); M4, kroki 1–3 — połączenie z Immichem, klient, kolejka i wysyłka w tle (D52–D54).
-- **W toku:** M4, kroki 4–6.
-- **Później:** M5–M7.
-- **Niesprawdzone na sprzęcie:** cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB; rozpoznanie zdjęć zgranych digiKamem i „Dokończ” na prawdziwej karcie.
+- **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie; ikony (D18); minimum GNOME 51 (D16); M3 — rozpoznawanie już zaimportowanych, przeglądanie zdjęć na dysku, Dziennik (D46–D51); miniatury HEIC; Preferencje (D64–D67); M4 — wysyłka do Immicha w tle, album i plik `.xmp` (D52–D55); wysyłka sprawdzona na serwerze 3.4.2; manifest Flatpaka; M5 — bramka i usuwanie z karty, wysuwanie, automatyczny import, powiadomienia (D56–D59).
+- **W toku:** nic; następny M6.
+- **Później:** M6, M7.
+- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i plik `.xmp` na prawdziwym serwerze; cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB; rozpoznanie zdjęć zgranych digiKamem i „Dokończ” na prawdziwej karcie.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
@@ -310,7 +310,7 @@ Przed M4, bo M4 potrzebuje okna na stronę „Immich” (D64):
 1. Osiem warunków i karta bramki, z nieaktywnym przyciskiem (D56).
 2. Silnik usuwania z testami na obrazach kart, z ponownym odczytem kopii (D57).
 3. Przycisk, okno potwierdzenia, postęp, Dziennik.
-4. „Wysuń kartę”, opcja automatycznego wysuwania (D58); strona „Po imporcie” w Preferencjach.
+4. „Wysuń kartę”, opcja automatycznego wysuwania (D58); strona „Karta” w Preferencjach.
 5. Powiadomienia, wpis `x-content/image-dcf` w `.desktop` i uruchamianie z argumentem, automatyczny import po włożeniu karty (D59).
 
 **Test:** bramka blokuje usuwanie przy jakimkolwiek błędzie; usunięte są tylko pliki z tego importu; Lumix czyta kartę bez problemu. Przegląd wyglądu wg 5.1.
