@@ -63,6 +63,7 @@ use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
+use crate::config::app_name;
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::path_preview::PathPreview;
 use crate::ui::thumbnails::after_next_frame;
@@ -3018,7 +3019,7 @@ impl Tour {
                 }
             } else {
                 self.check(
-                    self.title() == "Harvest",
+                    self.title() == app_name(),
                     &format!("{title} has the title of the application"),
                 );
             }
@@ -3125,7 +3126,7 @@ impl Tour {
         })
         .await;
         self.check(
-            back && self.title() == "Harvest" && !imp.journal_back.is_visible(),
+            back && self.title() == app_name() && !imp.journal_back.is_visible(),
             "\"Back\" goes back to the list of imports",
         );
     }

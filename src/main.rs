@@ -55,7 +55,7 @@ fn main() -> glib::ExitCode {
         eprintln!("harvest: cannot read EXIF: {e}");
     }
 
-    glib::set_application_name("Harvest");
+    glib::set_application_name(config::app_name());
     let code = application::run();
     // Before the exit handlers of Mesa take down what a decoder still uses.
     thumbs::stop_all();

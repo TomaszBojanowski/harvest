@@ -30,6 +30,15 @@ pub fn is_development() -> bool {
     APP_ID != BASE_ID
 }
 
+/// What a person calls the app.
+pub fn app_name() -> &'static str {
+    if is_development() {
+        "Harvest (Devel)"
+    } else {
+        "Harvest"
+    }
+}
+
 /// The folder with the translations. Debug builds run under `meson devenv`
 /// read the ones in the build directory, which `HARVEST_LOCALEDIR` names
 /// there, so that they can be checked without installing.

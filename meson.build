@@ -15,8 +15,10 @@ base_id = 'me.bojanowski.Harvest'
 # later its own database. The settings stay shared.
 if get_option('profile') == 'development'
   app_id = base_id + '.Devel'
+  app_name = 'Harvest (Devel)'
 else
   app_id = base_id
+  app_name = 'Harvest'
 endif
 
 # GNOME 51 is the minimum.

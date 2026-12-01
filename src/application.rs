@@ -4,7 +4,7 @@ use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
 
-use crate::config::{APP_ID, BASE_ID, RESOURCE_BASE_PATH, VERSION};
+use crate::config::{APP_ID, BASE_ID, RESOURCE_BASE_PATH, VERSION, app_name};
 use crate::ui::HarvestWindow;
 
 pub fn run() -> glib::ExitCode {
@@ -70,7 +70,7 @@ fn setup_actions(app: &adw::Application) {
 
 fn show_about(app: &adw::Application) {
     let dialog = adw::AboutDialog::builder()
-        .application_name("Harvest")
+        .application_name(app_name())
         .application_icon(APP_ID)
         .developer_name("Tomasz Bojanowski")
         .version(VERSION)

@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The desktop file and the metainfo carry the application ID of the profile.
-id_conf = configuration_data()
-id_conf.set('app_id', app_id)
+# The desktop file and the metainfo carry the application ID of the profile
+# and its name, which is not translated.
+of_profile = [
+  find_program('sed'),
+  '-e', 's|@app_id@|@0@|'.format(app_id),
+  '-e', 's|^Name=Harvest$|Name=@0@|'.format(app_name),
+  '-e', 's|<name>Harvest</name>|<name>@0@</name>|'.format(app_name),
+  '@INPUT@',
+]
 
 desktop_file = i18n.merge_file(
   input: configure_file(
     input: base_id + '.desktop.in',
     output: app_id + '.desktop.in',
-    configuration: id_conf,
+    command: of_profile,
+    capture: true,
   ),
   output: app_id + '.desktop',
   type: 'desktop',
@@ -26,7 +33,8 @@ metainfo_file = i18n.merge_file(
   input: configure_file(
     input: base_id + '.metainfo.xml.in',
     output: app_id + '.metainfo.xml.in',
-    configuration: id_conf,
+    command: of_profile,
+    capture: true,
   ),
   output: app_id + '.metainfo.xml',
   po_dir: '../po',

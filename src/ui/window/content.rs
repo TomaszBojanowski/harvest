@@ -23,6 +23,7 @@ use super::HarvestWindow;
 use super::clock::{clock_text, seconds_clock_text, tile_clock_text};
 use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
+use crate::config::app_name;
 use crate::db::{self, FileRecord};
 use crate::import;
 use crate::on_disk;
@@ -118,7 +119,7 @@ impl HarvestWindow {
         let journal = self.update_journal_header();
         if imp.view_stack.visible_child_name().as_deref() != Some("import") {
             imp.window_title
-                .set_title(journal.as_deref().unwrap_or("Harvest"));
+                .set_title(journal.as_deref().unwrap_or(app_name()));
             imp.window_title.set_subtitle("");
             return;
         }
@@ -135,7 +136,7 @@ impl HarvestWindow {
         }
         let Some(index) = index else {
             imp.source_stack.set_visible_child_name("empty");
-            imp.window_title.set_title("Harvest");
+            imp.window_title.set_title(app_name());
             imp.window_title.set_subtitle("");
             return;
         };
