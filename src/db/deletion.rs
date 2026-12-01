@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the database says of deleting the files of an import from its card
+//! (D56, D57). A deletion is written down before its first file, and a file
+//! only once it is gone, so that after a crash it is known that some may be
+//! gone without a word.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::params;
+
+use super::{Database, DbError, FileState, ImportState};
+use crate::deletion::gate::COPY_CHANGED;
+
+/// A file of an import, as its deletion needs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardFile {
+    pub id: i64,
+    pub state: FileState,
+    /// Relative to the root of the card.
+    pub source_path: String,
+    pub size: u64,
+    /// The time of the file on the card, as planned.
+    pub mtime_ns: i64,
+    pub sha1: Option<String>,
+    /// Its error or warning.
+    pub issue: Option<String>,
+    pub source_changed: bool,
+    pub copy: PathBuf,
+    /// The time of the copy when it was verified; none when the copy is
+    /// known to be another by now.
+    pub copy_mtime_ns: Option<i64>,
+    /// The server has it, not in its trash.
+    pub uploaded: bool,
+}
+
+impl CardFile {
+    /// Its copy was verified, and it was not deleted yet.
+    pub fn is_left(&self) -> bool {
+        self.state.has_copy() && self.state != FileState::DeletedFromCard
+    }
+}
+
+/// An import whose files may be deleted from its card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardImport {
+    pub id: i64,
+    /// It is from a card, not a folder.
+    pub card: bool,
+    pub finished: bool,
+    pub files: Vec<CardFile>,
+}
+
+impl Database {
+    /// The files of `import`, with what `server` has of them.
+    pub fn card_import(&self, import: i64, server: Option<&str>) -> Result<CardImport, DbError> {
+        let (kind, state, destination): (String, String, String) = self.connection.query_row(
+            "SELECT source_kind, state, destination FROM imports WHERE id = ?1",
+            [import],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        let mut on_disk = self
+            .connection
+            .prepare("SELECT size, mtime_ns, sha1 FROM on_disk WHERE path = ?1")?;
+        let mut query = self.connection.prepare(
+            "SELECT f.id, f.state, f.source_path, f.size, f.mtime_ns, f.sha1, f.error,
+                f.source_changed, f.target_path,
+                coalesce(u.state = 'done' AND u.trashed = 0 AND u.server = ?2, 0)
+             FROM files f LEFT JOIN uploads u ON u.file_id = f.id
+             WHERE f.import_id = ?1 ORDER BY f.position",
+        )?;
+        let rows = query.query_map(params![import, server], |row| {
+            let state: String = row.get(1)?;
+            let target: String = row.get(8)?;
+            Ok(CardFile {
+                id: row.get(0)?,
+                state: FileState::parse(&state).unwrap_or(FileState::Error),
+                source_path: row.get(2)?,
+                size: row.get::<_, i64>(3)?.cast_unsigned(),
+                mtime_ns: row.get(4)?,
+                sha1: row.get(5)?,
+                issue: row.get(6)?,
+                source_changed: row.get(7)?,
+                copy: Path::new(&destination).join(target),
+                copy_mtime_ns: None,
+                uploaded: row.get(9)?,
+            })
+        })?;
+        let mut files = rows.collect::<Result<Vec<_>, _>>()?;
+        for file in &mut files {
+            let mut rows = on_disk.query([file.copy.to_string_lossy()])?;
+            let Some(row) = rows.next()? else { continue };
+            let (size, time): (i64, Option<i64>) = (row.get(0)?, row.get(1)?);
+            let sum: Option<String> = row.get(2)?;
+            if size.cast_unsigned() == file.size && sum.is_some() && sum == file.sha1 {
+                file.copy_mtime_ns = time;
+            }
+        }
+        Ok(CardImport {
+            id: import,
+            card: kind == "card",
+            finished: ImportState::parse(&state) == Some(ImportState::Finished),
+            files,
+        })
+    }
+
+    /// Files of `import` are about to be deleted from its card.
+    pub fn deletion_starts(&self, import: i64, now: i64) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE imports SET deleting_at = ?2 WHERE id = ?1",
+            params![import, now],
+        )?;
+        Ok(())
+    }
+
+    /// The file is not on the card any more.
+    pub fn deleted_from_card(&self, file: i64, now: i64) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET state = 'deleted_from_card', deleted_at = ?2
+             WHERE id = ?1 AND state IN ('verified', 'uploaded')",
+            params![file, now],
+        )
+    }
+
+    /// The copy of the file is not the one of the import any more: the gate
+    /// stays closed.
+    pub fn copy_changed(&self, file: i64) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET error = ?2 WHERE id = ?1 AND state IN ('verified', 'uploaded')",
+            params![file, COPY_CHANGED],
+        )
+    }
+
+    /// The deletion ended with each file written down; its time is kept once
+    /// all of them are gone.
+    pub fn deletion_ends(&self, import: i64, now: i64) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE imports SET deleting_at = NULL, deleted_at = CASE WHEN NOT EXISTS
+                (SELECT 1 FROM files WHERE import_id = ?1 AND state <> 'deleted_from_card')
+                THEN ?2 ELSE deleted_at END
+             WHERE id = ?1",
+            params![import, now],
+        )?;
+        Ok(())
+    }
+
+    /// The imports whose deletion did not end: some of their files may be
+    /// gone without being written down.
+    pub fn deletions_broken_off(&self) -> Result<Vec<i64>, DbError> {
+        let mut query = self
+            .connection
+            .prepare("SELECT id FROM imports WHERE deleting_at IS NOT NULL ORDER BY id")?;
+        let rows = query.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// When the files of `import` were all deleted.
+    pub fn deleted_at(&self, import: i64) -> Result<Option<i64>, DbError> {
+        Ok(self.connection.query_row(
+            "SELECT deleted_at FROM imports WHERE id = ?1",
+            [import],
+            |row| row.get(0),
+        )?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{file, import, verified};
+    use super::super::{NewImport, UploadTo, Uploaded};
+    use super::*;
+    use crate::testutil::TestDir;
+
+    const SERVER: &str = "https://photos.example.org";
+
+    /// An import of two files, the first of them verified.
+    fn database(dir: &TestDir) -> (Database, i64) {
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let new = NewImport {
+            upload: Some(UploadTo {
+                server: SERVER.to_owned(),
+                album: None,
+            }),
+            ..import()
+        };
+        let plan = |_| vec![file(0, "a.JPG"), file(1, "b.JPG")];
+        let id = database.plan_import(&new, 0, plan).unwrap();
+        let first = database.files(id).unwrap()[0].id;
+        let mut copy = verified("2026/a.JPG", "aa", false, None);
+        copy.copy = Path::new("/home/u/Obrazy/2026/a.JPG");
+        database.mark_verified(first, &copy).unwrap();
+        (database, id)
+    }
+
+    #[test]
+    fn the_files_of_a_card_have_their_copies_as_they_were_verified() {
+        let dir = TestDir::new();
+        let (database, id) = database(&dir);
+        let found = database.card_import(id, None).unwrap();
+        assert!(found.card && !found.finished);
+        let copies: Vec<_> = found.files.iter().map(|f| f.copy_mtime_ns).collect();
+        assert_eq!(copies, [Some(7), None]);
+        let first = &found.files[0];
+        assert_eq!(first.source_path, "DCIM/100/a.JPG");
+        assert_eq!(first.copy, Path::new("/home/u/Obrazy/2026/a.JPG"));
+        assert_eq!((first.state, first.size), (FileState::Verified, 1000));
+        // Looked through since, it is another file by now.
+        database
+            .connection
+            .execute("UPDATE on_disk SET sha1 = NULL, mtime_ns = 9", [])
+            .unwrap();
+        let found = database.card_import(id, None).unwrap();
+        assert_eq!(found.files[0].copy_mtime_ns, None);
+    }
+
+    #[test]
+    fn a_file_counts_as_uploaded_on_this_server_and_not_in_its_trash() {
+        let dir = TestDir::new();
+        let (database, id) = database(&dir);
+        let file = database.files(id).unwrap()[0].id;
+        let uploaded = |server| database.card_import(id, server).unwrap().files[0].uploaded;
+        assert!(!uploaded(Some(SERVER)));
+        let there = |trashed| Uploaded {
+            asset: "asset-1",
+            already: false,
+            trashed,
+        };
+        database.upload_done(SERVER, file, &there(false)).unwrap();
+        assert!(uploaded(Some(SERVER)));
+        assert!(!uploaded(Some("https://other.example.org")));
+        assert!(!uploaded(None));
+        database
+            .connection
+            .execute("UPDATE uploads SET state = 'waiting'", [])
+            .unwrap();
+        database.upload_done(SERVER, file, &there(true)).unwrap();
+        assert!(!uploaded(Some(SERVER)));
+    }
+
+    #[test]
+    fn a_deletion_that_did_not_end_is_known() {
+        let dir = TestDir::new();
+        let (database, id) = database(&dir);
+        let files: Vec<i64> = database.files(id).unwrap().iter().map(|f| f.id).collect();
+        assert!(database.deletions_broken_off().unwrap().is_empty());
+        database.deletion_starts(id, 100).unwrap();
+        assert_eq!(database.deletions_broken_off().unwrap(), [id]);
+        database.deleted_from_card(files[0], 101).unwrap();
+        // Only a file with its copy, and once.
+        assert!(database.deleted_from_card(files[0], 102).is_err());
+        assert!(database.deleted_from_card(files[1], 102).is_err());
+        assert!(database.copy_changed(files[1]).is_err());
+        database.deletion_ends(id, 103).unwrap();
+        assert!(database.deletions_broken_off().unwrap().is_empty());
+        assert_eq!(database.deleted_at(id).unwrap(), None);
+        let mut copy = verified("2026/b.JPG", "bb", false, None);
+        copy.copy = Path::new("/home/u/Obrazy/2026/b.JPG");
+        database.mark_verified(files[1], &copy).unwrap();
+        database.copy_changed(files[1]).unwrap();
+        let issue = &database.card_import(id, None).unwrap().files[1].issue;
+        assert_eq!(issue.as_deref(), Some(COPY_CHANGED));
+        database.deletion_starts(id, 200).unwrap();
+        database.deleted_from_card(files[1], 201).unwrap();
+        database.deletion_ends(id, 202).unwrap();
+        assert_eq!(database.deleted_at(id).unwrap(), Some(202));
+    }
+}

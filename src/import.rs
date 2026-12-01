@@ -1347,7 +1347,7 @@ pub fn outcome_of(
 
 /// The time of a file on the card is what the plan says, or that time
 /// moved by a time zone (D40).
-fn same_time(planned: i64, now: i64) -> bool {
+pub fn same_time(planned: i64, now: i64) -> bool {
     let apart = planned.abs_diff(now);
     apart == 0 || (apart <= LARGEST_ZONE_NS && apart.is_multiple_of(QUARTER_NS))
 }

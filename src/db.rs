@@ -10,6 +10,8 @@
 //! version of the program is left alone. Commits are synchronous: a state
 //! or a reserved number that was committed survives a power cut.
 
+#[cfg(test)]
+mod deletion;
 mod uploads;
 
 use std::collections::HashMap;
@@ -21,11 +23,13 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
+#[cfg(test)]
+pub use deletion::{CardFile, CardImport};
 pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 11] = [
+const MIGRATIONS: [&str; 12] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -117,6 +121,11 @@ const MIGRATIONS: [&str; 11] = [
     // and whether a file is in it, or has none to go to.
     "ALTER TABLE imports ADD COLUMN upload_album TEXT;
     ALTER TABLE uploads ADD COLUMN in_album INTEGER NOT NULL DEFAULT 0;",
+    // A deletion from the card under way, when all the files were deleted,
+    // and when each of them was.
+    "ALTER TABLE imports ADD COLUMN deleting_at INTEGER;
+    ALTER TABLE imports ADD COLUMN deleted_at INTEGER;
+    ALTER TABLE files ADD COLUMN deleted_at INTEGER;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -963,6 +972,12 @@ impl Database {
              WHERE id = ?1 AND state IN ('pending', 'copied')",
             params![file, message],
         )
+    }
+
+    /// Runs `sql` as it is (tests).
+    #[cfg(test)]
+    pub fn execute_for_test(&self, sql: &str) {
+        self.connection.execute_batch(sql).unwrap();
     }
 
     fn change(&self, file: i64, sql: &str, values: impl rusqlite::Params) -> Result<(), DbError> {

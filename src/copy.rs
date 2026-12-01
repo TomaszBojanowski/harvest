@@ -431,9 +431,13 @@ pub fn read_start<F: Fs>(fs: &F, path: &Path) -> io::Result<()> {
 /// `fsync` of `folder`, or of its whole file system where a folder cannot
 /// be synced.
 pub fn sync_folder<F: Fs>(fs: &F, folder: &Path) -> io::Result<()> {
-    let handle = File::open(folder)?;
-    match fs.sync_folder(&handle) {
-        Err(e) if unsupported(&e) => fs.sync_file_system(&handle),
+    sync_open_folder(fs, &File::open(folder)?)
+}
+
+/// The same of a folder that is open.
+pub fn sync_open_folder<F: Fs>(fs: &F, folder: &File) -> io::Result<()> {
+    match fs.sync_folder(folder) {
+        Err(e) if unsupported(&e) => fs.sync_file_system(folder),
         other => other,
     }
 }
