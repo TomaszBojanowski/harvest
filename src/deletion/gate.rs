@@ -23,6 +23,8 @@ pub struct FileFacts {
     /// The copy is a plain file of the size and time of its verification,
     /// on another file system than the card.
     pub copy_in_place: bool,
+    /// What is in its place on the card is not the file of the plan.
+    pub stays: bool,
     /// The server of the settings has it, not in its trash (D54).
     pub uploaded: bool,
 }
@@ -79,14 +81,16 @@ pub enum Unmet {
 pub enum Gate {
     /// Why not, in the order of the conditions.
     Closed(Vec<Unmet>),
-    /// So many files of so many bytes can be deleted; some may have been.
+    /// So many files of so many bytes can be deleted; some may have been,
+    /// and some stay, as they changed on the card.
     Open {
         files: usize,
         bytes: u64,
         deleted: usize,
+        stay: usize,
     },
-    /// All of them were.
-    Done { deleted: usize },
+    /// None is left to delete.
+    Done { deleted: usize, stay: usize },
 }
 
 type Condition = fn(&Facts) -> Option<Unmet>;
@@ -105,19 +109,29 @@ const CONDITIONS: [Condition; 8] = [
 
 /// The gate of an import with these facts.
 pub fn gate(facts: &Facts) -> Gate {
+    let count = |is: fn(&FileFacts) -> bool| facts.files.iter().filter(|f| is(f)).count();
+    let deleted = count(|f| f.state == FileState::DeletedFromCard);
+    let stay = count(|f| f.is_left() && f.stays);
+    let done = Gate::Done { deleted, stay };
+    // There is nothing left to ask for, with the card away too.
+    if deleted > 0 && deleted + stay == facts.files.len() {
+        return done;
+    }
     let unmet: Vec<Unmet> = CONDITIONS.iter().filter_map(|c| c(facts)).collect();
     if !unmet.is_empty() {
         return Gate::Closed(unmet);
     }
-    let left: Vec<&FileFacts> = facts.files.iter().filter(|f| f.is_left()).collect();
-    let deleted = facts.files.len() - left.len();
+    let left: Vec<&FileFacts> = (facts.files.iter())
+        .filter(|f| f.is_left() && !f.stays)
+        .collect();
     if left.is_empty() {
-        return Gate::Done { deleted };
+        return done;
     }
     Gate::Open {
         files: left.len(),
         bytes: left.iter().map(|f| f.size).sum(),
         deleted,
+        stay,
     }
 }
 
@@ -207,6 +221,7 @@ mod tests {
             issue: None,
             source_changed: false,
             copy_in_place: true,
+            stays: false,
             uploaded: false,
         }
     }
@@ -244,6 +259,7 @@ mod tests {
             files: 140,
             bytes: 14_000,
             deleted: 0,
+            stay: 0,
         };
         assert_eq!(gate(&facts()), open);
         // With a file uploaded and one found on the disk already too.
@@ -262,6 +278,7 @@ mod tests {
             files: 80,
             bytes: 8_000,
             deleted: 60,
+            stay: 0,
         };
         assert_eq!(gate(&facts), open);
         facts.after_upload = true;
@@ -272,7 +289,57 @@ mod tests {
         for file in &mut facts.files {
             file.state = FileState::DeletedFromCard;
         }
-        assert_eq!(gate(&facts), Gate::Done { deleted: 140 });
+        let done = Gate::Done {
+            deleted: 140,
+            stay: 0,
+        };
+        assert_eq!(gate(&facts), done);
+        // It asks for nothing then, nor for the card.
+        facts.card = Card::Away;
+        assert_eq!(gate(&facts), done);
+    }
+
+    /// A file that changed on the card is not one to delete; its copy is
+    /// asked for like any other.
+    #[test]
+    fn a_file_that_stays_is_not_counted() {
+        let stays = |f: &mut FileFacts| f.stays = true;
+        let open = Gate::Open {
+            files: 138,
+            bytes: 13_800,
+            deleted: 0,
+            stay: 2,
+        };
+        assert_eq!(with(&[0, 139], stays), open);
+        let all: Vec<usize> = (0..140).collect();
+        let none = Gate::Done {
+            deleted: 0,
+            stay: 140,
+        };
+        assert_eq!(with(&all, stays), none);
+        // Nothing was deleted: the conditions are told all the same.
+        let mut facts = facts();
+        facts.files.iter_mut().for_each(stays);
+        facts.card = Card::Away;
+        closed(&gate(&facts), Unmet::CardAway);
+        let away = |f: &mut FileFacts| {
+            f.stays = true;
+            f.copy_in_place = false;
+        };
+        closed(&with(&[3], away), Unmet::CopiesMissing(1));
+        // With the others deleted there is nothing left, card or not.
+        for file in &mut facts.files[1..] {
+            file.state = FileState::DeletedFromCard;
+        }
+        stays(&mut facts.files[0]);
+        facts.card = Card::Away;
+        let done = Gate::Done {
+            deleted: 139,
+            stay: 1,
+        };
+        assert_eq!(gate(&facts), done);
+        facts.files[0].stays = false;
+        closed(&gate(&facts), Unmet::CardAway);
     }
 
     #[test]

@@ -151,9 +151,12 @@ pub enum Why {
     Cancelled,
     /// The card is away: the rest can be deleted once it is back.
     CardRemoved,
-    /// The copy of this file is not the one of the import, or not there: no
+    /// The copy of this file has another sum than that of the import: no
     /// file of the import is deleted any more.
     CopyChanged(PathBuf),
+    /// The copy of this file is not in its place, or another file is: the
+    /// rest can be deleted once it is back.
+    CopyAway(PathBuf),
     /// The copy of this file could not be read.
     CopyUnreadable(PathBuf, io::Error),
     /// The card does not let the file go.
@@ -217,7 +220,20 @@ fn facts(file: &CardFile, root: Option<&Root>) -> FileFacts {
         issue: file.issue.clone(),
         source_changed: file.source_changed,
         copy_in_place: copy_in_place(file, root).is_some(),
+        stays: file.is_left() && stays(file, root),
         uploaded: file.uploaded,
+    }
+}
+
+/// What is in the place of `file` on the card is not the file of the plan;
+/// with the card away, or one that does not answer, as it was when it was
+/// last looked at.
+fn stays(file: &CardFile, root: Option<&Root>) -> bool {
+    match root.map(|root| on_card(&RealSteps, root, file)) {
+        Some(Ok(found)) => !found.is_planned(file),
+        Some(Err(e)) if is_missing(&e) => false,
+        Some(Err(e)) if is_astray(&e) => true,
+        Some(Err(_)) | None => file.stays,
     }
 }
 
@@ -275,7 +291,7 @@ pub fn run(
         let recorded = match result {
             Ok(Fate::Left) => {
                 outcome.left.push(file.id);
-                Ok(())
+                database.stays_on_card(file.id)
             }
             Ok(fate) => {
                 let written = database.deleted_from_card(file.id, now());
@@ -324,7 +340,7 @@ fn delete(
     buffer: &mut [u8],
 ) -> Result<Fate, Why> {
     let found = match on_card(steps, root, file) {
-        Ok(found) => found,
+        Ok(found) => Some(found),
         Err(e) if is_missing(&e) => None,
         Err(e) if is_astray(&e) => return Ok(Fate::Left),
         Err(e) => return Err(card_error(steps, root, e)),
@@ -370,18 +386,14 @@ impl Found<'_> {
     }
 }
 
-fn on_card<'a>(
-    steps: &impl Steps,
-    root: &Root,
-    file: &'a CardFile,
-) -> io::Result<Option<Found<'a>>> {
+fn on_card<'a>(steps: &impl Steps, root: &Root, file: &'a CardFile) -> io::Result<Found<'a>> {
     let (folder, name) = root.folder_of(Path::new(&file.source_path))?;
     let stat = steps.stat(&folder, name)?;
-    Ok(Some(Found { folder, name, stat }))
+    Ok(Found { folder, name, stat })
 }
 
-/// Reads the copy of `file` from the disk: it is in its place, has the sum
-/// of the import, and is not the file on the card itself.
+/// Reads the copy of `file` from the disk: it has the sum of the import, is
+/// in its place before and after, and is not the file on the card itself.
 fn read_copy(
     steps: &impl Steps,
     root: &Root,
@@ -389,19 +401,26 @@ fn read_copy(
     found: Option<&Found<'_>>,
     buffer: &mut [u8],
 ) -> Result<(), Why> {
-    let changed = || Why::CopyChanged(file.copy.clone());
-    let before = copy_in_place(file, Some(root)).ok_or_else(changed)?;
-    if found.is_some_and(|f| (f.stat.device, f.stat.inode) == before) {
-        return Err(changed());
-    }
-    let (sum, size) = match steps.sum_of_copy(&file.copy, buffer) {
+    let away = || Why::CopyAway(file.copy.clone());
+    let before = copy_in_place(file, Some(root));
+    // Only another sum tells that it changed, whatever its size and time.
+    let read = match fs::symlink_metadata(&file.copy) {
+        Ok(meta) if meta.is_file() => steps.sum_of_copy(&file.copy, buffer),
+        // A link, a folder, a pipe.
+        Ok(_) => return Err(away()),
+        Err(e) => Err(e),
+    };
+    let (sum, size) = match read {
         Ok(read) => read,
-        Err(e) if is_missing(&e) => return Err(changed()),
+        Err(e) if is_missing(&e) => return Err(away()),
         Err(e) => return Err(Why::CopyUnreadable(file.copy.clone(), e)),
     };
-    let same = file.sha1.as_deref() == Some(sum.as_str()) && size == file.size;
-    if !same || copy_in_place(file, Some(root)) != Some(before) {
-        return Err(changed());
+    if file.sha1.as_deref() != Some(sum.as_str()) || size != file.size {
+        return Err(Why::CopyChanged(file.copy.clone()));
+    }
+    let itself = found.is_some_and(|f| Some((f.stat.device, f.stat.inode)) == before);
+    if before.is_none() || itself || copy_in_place(file, Some(root)) != before {
+        return Err(away());
     }
     Ok(())
 }

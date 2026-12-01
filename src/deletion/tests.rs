@@ -36,6 +36,12 @@ fn set_time(path: &Path, seconds: i64) {
     file.set_modified(time).unwrap();
 }
 
+fn set_time_ns(path: &Path, ns: i64) {
+    let since = std::time::Duration::from_nanos(u64::try_from(ns).unwrap());
+    let file = File::options().write(true).open(path).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + since).unwrap();
+}
+
 fn mtime(path: &Path) -> i64 {
     crate::on_disk::mtime_ns(&fs::symlink_metadata(path).unwrap()).unwrap()
 }
@@ -293,7 +299,11 @@ fn the_files_of_the_plan_are_deleted_and_nothing_else() {
     assert!(more.exists() && empty.is_dir());
     assert!(import.copies_whole());
     assert_eq!(import.states(), [DELETED; 3]);
-    assert_eq!(import.gate(), Gate::Done { deleted: 3 });
+    let done = Gate::Done {
+        deleted: 3,
+        stay: 0,
+    };
+    assert_eq!(import.gate(), done);
     let database = import.database();
     assert_eq!(database.deleted_at(import.id).unwrap(), Some(NOW));
     assert!(database.deletions_broken_off().unwrap().is_empty());
@@ -360,13 +370,53 @@ fn a_file_that_is_not_the_one_of_the_plan_stays() {
             "{what}"
         );
         assert_eq!(import.states(), [DELETED, VERIFIED, DELETED], "{what}");
-        // The rest can be looked at another time.
-        assert!(
-            matches!(import.gate(), Gate::Open { files: 1, .. }),
-            "{what}"
-        );
-        assert_eq!(import.database().deleted_at(import.id).unwrap(), None);
+        // It is none of those left to delete, with the card away too.
+        let done = Gate::Done {
+            deleted: 2,
+            stay: 1,
+        };
+        assert_eq!(import.gate(), done, "{what}");
+        let known = import.database().card_import(import.id, None).unwrap();
+        assert_eq!(gate_of(&known, None, false), Some(done), "{what}");
+        let deleted = import.database().deleted_at(import.id).unwrap();
+        assert_eq!(deleted, Some(NOW), "{what}");
     }
+}
+
+/// What changed on the card is told before anything is deleted, and is not
+/// counted; what is missing there is.
+#[test]
+fn the_gate_knows_what_changed_on_the_card() {
+    let import = Import::new(&THREE);
+    let size = |names: &[&str]| names.iter().map(|n| bytes_of(n).len() as u64).sum();
+    set_time(&import.on_card("P1.RW2"), 1_790_000_001);
+    let open = |files, bytes, stay| Gate::Open {
+        files,
+        bytes,
+        deleted: 0,
+        stay,
+    };
+    let two = size(&["P1.JPG", "P2.MP4"]);
+    assert_eq!(import.gate(), open(2, two, 1));
+    fs::remove_file(import.on_card("P2.MP4")).unwrap();
+    assert_eq!(import.gate(), open(2, two, 1));
+    // As it was planned again, it is one to delete, whatever was found
+    // at an earlier deletion.
+    let database = import.database();
+    let file = database.files(import.id).unwrap()[1].id;
+    database.stays_on_card(file).unwrap();
+    set_time(&import.on_card("P1.RW2"), 1_790_000_000);
+    assert_eq!(import.gate(), open(3, size(&THREE), 0));
+    // A way there that leaves the card is another file.
+    let folder = import.dir.path().join("card/DCIM/100TEST");
+    let away = import.dir.path().join("away");
+    fs::rename(&folder, &away).unwrap();
+    std::os::unix::fs::symlink(&away, &folder).unwrap();
+    let none = Gate::Done {
+        deleted: 0,
+        stay: 3,
+    };
+    assert_eq!(import.gate(), none);
 }
 
 /// A time moved by a time zone is the one of the plan (D40).
@@ -383,11 +433,20 @@ fn the_way_to_a_file_stays_on_the_card() {
     let import = Import::new(&THREE);
     let folder = import.dir.path().join("card/DCIM/100TEST");
     let away = import.dir.path().join("away");
-    fs::rename(&folder, &away).unwrap();
-    std::os::unix::fs::symlink(&away, &folder).unwrap();
-    let outcome = import.run(&RealSteps);
-    assert_eq!((outcome.deleted, outcome.left.len()), (0, 3));
-    assert!(THREE.iter().all(|name| away.join(name).exists()));
+    // While the copy of the first is read, which was found before.
+    let link = |name: &str| {
+        if name == "P1.JPG" {
+            fs::rename(&folder, &away).unwrap();
+            std::os::unix::fs::symlink(&away, &folder).unwrap();
+        }
+    };
+    let steps = Failing {
+        before_read: Some(&link),
+        ..Failing::default()
+    };
+    let outcome = import.run(&steps);
+    assert_eq!((outcome.deleted, outcome.left.len()), (1, 2));
+    assert!(THREE[1..].iter().all(|name| away.join(name).exists()));
 
     for path in [
         "../photos/P1.JPG",
@@ -405,27 +464,24 @@ fn the_way_to_a_file_stays_on_the_card() {
     }
 }
 
-/// A copy that is not the one of the import stops the whole deletion and
-/// closes the gate for good, with a sum of one bit apart too.
+/// A copy with another sum than that of the import stops the whole deletion
+/// and closes the gate for good, with one bit apart too.
 #[test]
 fn a_copy_that_changed_stops_the_deletion_for_good() {
     type Change = fn(&Path);
-    let changes: [(&str, Change); 4] = [
-        ("one byte", |path| {
+    let changes: [(&str, Change); 3] = [
+        ("one bit", |path| {
             let time = mtime(path);
             let mut bytes = fs::read(path).unwrap();
             bytes[4000] ^= 1;
             fs::write(path, bytes).unwrap();
-            let file = File::options().write(true).open(path).unwrap();
-            let since = std::time::Duration::from_nanos(u64::try_from(time).unwrap());
-            file.set_modified(std::time::UNIX_EPOCH + since).unwrap();
+            set_time_ns(path, time);
         }),
         ("its size", |path| fs::write(path, b"short").unwrap()),
-        ("it is gone", |path| fs::remove_file(path).unwrap()),
-        ("a link", |path| {
-            let away = path.with_extension("away");
-            fs::rename(path, &away).unwrap();
-            std::os::unix::fs::symlink(&away, path).unwrap();
+        ("its bytes and time", |path| {
+            let mut bytes = fs::read(path).unwrap();
+            bytes[0] ^= 1;
+            fs::write(path, bytes).unwrap();
         }),
     ];
     for (what, change) in changes {
@@ -463,6 +519,76 @@ fn a_copy_that_changed_stops_the_deletion_for_good() {
     }
 }
 
+/// A copy that is not in its place stops the deletion, and the rest can be
+/// deleted once it is back: a disk of the network that was away.
+#[test]
+fn a_copy_that_is_away_stops_the_deletion_until_it_is_back() {
+    type Change = fn(&Path);
+    let changes: [(&str, Change); 4] = [
+        ("it is gone", |path| fs::remove_file(path).unwrap()),
+        ("a link", |path| {
+            let away = path.with_extension("away");
+            fs::rename(path, &away).unwrap();
+            std::os::unix::fs::symlink(&away, path).unwrap();
+        }),
+        ("a folder", |path| {
+            fs::remove_file(path).unwrap();
+            fs::create_dir(path).unwrap();
+        }),
+        ("its time, not its bytes", |path| {
+            set_time(path, 1_790_000_007)
+        }),
+    ];
+    for (what, change) in changes {
+        let import = Import::new(&THREE);
+        let copy = import.copy("P1.RW2");
+        let time = mtime(&copy);
+        let before = |name: &str| {
+            if name == "P1.JPG" {
+                change(&copy);
+            }
+        };
+        let steps = Failing {
+            before_read: Some(&before),
+            ..Failing::default()
+        };
+        let outcome = import.run(&steps);
+        assert_eq!(outcome.deleted, 1, "{what}");
+        assert!(
+            matches!(&outcome.stopped, Some(Why::CopyAway(path)) if *path == copy),
+            "{what}: {:?}",
+            outcome.stopped
+        );
+        assert_eq!(import.left_on_card(), ["P1.RW2", "P2.MP4"], "{what}");
+        let closed = Gate::Closed(vec![Unmet::CopiesMissing(1)]);
+        assert_eq!(import.gate(), closed, "{what}");
+        // Put back as it was, the rest can be deleted.
+        let _ = fs::remove_file(&copy);
+        let _ = fs::remove_dir(&copy);
+        fs::write(&copy, bytes_of("P1.RW2")).unwrap();
+        set_time_ns(&copy, time);
+        assert!(
+            matches!(import.gate(), Gate::Open { files: 2, .. }),
+            "{what}"
+        );
+        assert_eq!(import.run(&RealSteps).deleted, 2, "{what}");
+    }
+    // The whole disk of the copies.
+    let import = Import::new(&THREE);
+    let photos = import.dir.path().join("photos");
+    let away = import.dir.path().join("away");
+    let unmount = |_: &str| drop(fs::rename(&photos, &away));
+    let steps = Failing {
+        before_read: Some(&unmount),
+        ..Failing::default()
+    };
+    let outcome = import.run(&steps);
+    assert!(matches!(outcome.stopped, Some(Why::CopyAway(_))));
+    assert_eq!(import.left_on_card(), THREE);
+    fs::rename(&away, &photos).unwrap();
+    assert_eq!(import.run(&RealSteps).deleted, 3);
+}
+
 /// The copy that was read is the one that stays: another in its place, with
 /// the same bytes too, is not it, nor is one written to since.
 #[test]
@@ -474,9 +600,7 @@ fn a_copy_put_in_its_place_after_it_was_read_is_not_the_copy() {
             let time = mtime(&copy);
             let new = copy.with_extension("new");
             fs::write(&new, bytes_of("P1.JPG")).unwrap();
-            let file = File::options().write(true).open(&new).unwrap();
-            let since = std::time::Duration::from_nanos(u64::try_from(time).unwrap());
-            file.set_modified(std::time::UNIX_EPOCH + since).unwrap();
+            set_time_ns(&new, time);
             fs::rename(&new, &copy).unwrap();
         }
     };
@@ -485,8 +609,9 @@ fn a_copy_put_in_its_place_after_it_was_read_is_not_the_copy() {
         ..Failing::default()
     };
     let outcome = import.run(&steps);
-    assert!(matches!(outcome.stopped, Some(Why::CopyChanged(_))));
+    assert!(matches!(outcome.stopped, Some(Why::CopyAway(_))));
     assert_eq!(import.left_on_card(), THREE);
+    assert!(matches!(import.gate(), Gate::Open { files: 3, .. }));
 
     let import = Import::new(&THREE);
     set_time(&import.copy("P1.JPG"), 1_790_000_007);
@@ -550,7 +675,7 @@ fn a_copy_on_the_card_is_not_a_copy() {
     );
     import.database().execute_for_test(&set);
     let outcome = import.run(&RealSteps);
-    assert!(matches!(outcome.stopped, Some(Why::CopyChanged(_))));
+    assert!(matches!(outcome.stopped, Some(Why::CopyAway(_))));
     assert_eq!(import.left_on_card(), THREE);
 }
 
@@ -609,6 +734,7 @@ fn an_error_of_the_card_stops_the_deletion() {
         files: 1,
         bytes: bytes_of("P2.MP4").len() as u64,
         deleted: 2,
+        stay: 0,
     };
     assert_eq!(import.gate(), expected);
     assert_eq!(import.run(&RealSteps).deleted, 1);
@@ -706,7 +832,7 @@ fn a_file_that_is_not_on_the_card_any_more_is_written_down_with_its_copy() {
         ..Failing::default()
     };
     let outcome = import.run(&steps);
-    assert!(matches!(outcome.stopped, Some(Why::CopyChanged(_))));
+    assert!(matches!(outcome.stopped, Some(Why::CopyAway(_))));
     assert_eq!(import.states(), [VERIFIED; 3]);
 }
 

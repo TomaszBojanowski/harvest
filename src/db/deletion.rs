@@ -26,6 +26,8 @@ pub struct CardFile {
     /// Its error or warning.
     pub issue: Option<String>,
     pub source_changed: bool,
+    /// At its deletion the file on the card was not the one of the plan.
+    pub stays: bool,
     pub copy: PathBuf,
     /// The time of the copy when it was verified; none when the copy is
     /// known to be another by now.
@@ -64,7 +66,7 @@ impl Database {
             .prepare("SELECT size, mtime_ns, sha1 FROM on_disk WHERE path = ?1")?;
         let mut query = self.connection.prepare(
             "SELECT f.id, f.state, f.source_path, f.size, f.mtime_ns, f.sha1, f.error,
-                f.source_changed, f.target_path,
+                f.source_changed, f.target_path, f.stays,
                 coalesce(u.state = 'done' AND u.trashed = 0 AND u.server = ?2, 0)
              FROM files f LEFT JOIN uploads u ON u.file_id = f.id
              WHERE f.import_id = ?1 ORDER BY f.position",
@@ -83,7 +85,8 @@ impl Database {
                 source_changed: row.get(7)?,
                 copy: Path::new(&destination).join(target),
                 copy_mtime_ns: None,
-                uploaded: row.get(9)?,
+                stays: row.get(9)?,
+                uploaded: row.get(10)?,
             })
         })?;
         let mut files = rows.collect::<Result<Vec<_>, _>>()?;
@@ -123,8 +126,17 @@ impl Database {
         )
     }
 
-    /// The copy of the file is not the one of the import any more: the gate
-    /// stays closed.
+    /// The file on the card is not the one of the plan: it stays there.
+    pub fn stays_on_card(&self, file: i64) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET stays = 1 WHERE id = ?1 AND state IN ('verified', 'uploaded')",
+            params![file],
+        )
+    }
+
+    /// The copy of the file has another sum than that of the import: the
+    /// gate stays closed.
     pub fn copy_changed(&self, file: i64) -> Result<(), DbError> {
         self.change(
             file,
@@ -134,11 +146,14 @@ impl Database {
     }
 
     /// The deletion ended with each file written down; its time is kept once
-    /// all of them are gone.
+    /// all of them are gone, but those that stay.
     pub fn deletion_ends(&self, import: i64, now: i64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE imports SET deleting_at = NULL, deleted_at = CASE WHEN NOT EXISTS
-                (SELECT 1 FROM files WHERE import_id = ?1 AND state <> 'deleted_from_card')
+                (SELECT 1 FROM files
+                    WHERE import_id = ?1 AND state <> 'deleted_from_card' AND stays = 0)
+                AND EXISTS
+                (SELECT 1 FROM files WHERE import_id = ?1 AND state = 'deleted_from_card')
                 THEN ?2 ELSE deleted_at END
              WHERE id = ?1",
             params![import, now],
@@ -156,7 +171,7 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// When the files of `import` were all deleted.
+    /// When the files of `import` were deleted, all but those that stay.
     pub fn deleted_at(&self, import: i64) -> Result<Option<i64>, DbError> {
         Ok(self.connection.query_row(
             "SELECT deleted_at FROM imports WHERE id = ?1",
@@ -265,5 +280,34 @@ mod tests {
         database.deleted_from_card(files[1], 201).unwrap();
         database.deletion_ends(id, 202).unwrap();
         assert_eq!(database.deleted_at(id).unwrap(), Some(202));
+    }
+
+    /// A file that stays on the card is no reason to wait for it.
+    #[test]
+    fn a_file_that_stays_does_not_keep_the_deletion_open() {
+        let dir = TestDir::new();
+        let (database, id) = database(&dir);
+        let files: Vec<i64> = database.files(id).unwrap().iter().map(|f| f.id).collect();
+        let mut copy = verified("2026/b.JPG", "bb", false, None);
+        copy.copy = Path::new("/home/u/Obrazy/2026/b.JPG");
+        // Only a file with its copy stays.
+        assert!(database.stays_on_card(files[1]).is_err());
+        database.mark_verified(files[1], &copy).unwrap();
+        for file in &files {
+            database.stays_on_card(*file).unwrap();
+        }
+        database.deletion_ends(id, 100).unwrap();
+        assert_eq!(
+            database.deleted_at(id).unwrap(),
+            None,
+            "nothing was deleted"
+        );
+        database.deleted_from_card(files[0], 101).unwrap();
+        database.deletion_ends(id, 102).unwrap();
+        assert_eq!(database.deleted_at(id).unwrap(), Some(102));
+        let stay: Vec<bool> = (database.card_import(id, None).unwrap().files.iter())
+            .map(|f| f.stays)
+            .collect();
+        assert_eq!(stay, [true, true]);
     }
 }

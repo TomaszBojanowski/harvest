@@ -29,7 +29,7 @@ pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploa
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 12] = [
+const MIGRATIONS: [&str; 13] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -126,6 +126,8 @@ const MIGRATIONS: [&str; 12] = [
     "ALTER TABLE imports ADD COLUMN deleting_at INTEGER;
     ALTER TABLE imports ADD COLUMN deleted_at INTEGER;
     ALTER TABLE files ADD COLUMN deleted_at INTEGER;",
+    // A file that stays on the card: there it is not the one of the plan.
+    "ALTER TABLE files ADD COLUMN stays INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
