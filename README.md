@@ -26,6 +26,13 @@ the Rust extension of `org.freedesktop.Sdk//26.08`; with
 The crates come from `cargo-sources.yml`, without the network during the
 build; `cargo-sources.py` makes it again when `Cargo.lock` changes.
 
+Known limits of the sandbox: in a folder chosen through the portal the times
+of access of the folders change, those of the files do not; the Flatpak has
+a database of its own, so its Log starts empty and does not know the imports
+of another installation; and it trusts the certificates of its runtime, so
+an Immich server with a certificate of an own authority, added to the
+system, is not trusted.
+
 ## Checking
 
 `build-aux/check.sh` runs every check; with `--quick`, what a commit needs.
@@ -36,6 +43,7 @@ The tests also need, beyond the build:
 - openssl: a certificate nobody trusts, for the tests of the Immich client;
 - Xvfb, `dbus-run-session` (dbus-daemon) and `unshare` (util-linux): the tour
   of the window, on an invisible screen and a private bus;
+- xdg-document-portal and FUSE: the test of the folders of the portal;
 - gettext, desktop-file-utils and appstream: the checks of the translations
   and of the files in `data/`.
 
