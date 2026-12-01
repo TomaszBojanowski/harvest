@@ -192,7 +192,7 @@
                     <child>
                       <object class="AdwSwitchRow" id="eject_row">
                         <property name="title" translatable="yes">Eject the Card</property>
-                        <property name="subtitle" translatable="yes">After an import without errors; with files that can be deleted from the card, only once they are</property>
+                        <property name="subtitle" translatable="yes">After an import without errors; with files that can be deleted from the card, once they are or with “Done”</property>
                       </object>
                     </child>
                   </object>

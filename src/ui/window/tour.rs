@@ -210,9 +210,10 @@ enum Target {
     StopDeleting,
     /// “Eject the Card” in the import panel and in the preferences.
     EjectSwitch,
-    /// The other switches of the page “After Import”.
+    /// The other switches of the page “Card” of the preferences.
     AfterUpload,
     AutoImport,
+    /// “Notify When the Window Is Not in Front” there, on “General”.
     Notify,
     /// The button of a card in the sidebar, and “Eject Card” on the summary.
     EjectInSidebar,

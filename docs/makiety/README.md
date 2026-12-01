@@ -172,11 +172,11 @@ Osiem okien, uzupełnia 05: okno wąskie, konflikty, więcej opcji, Dziennik i c
 
 ## 11 — Preferencje (`11-preferencje`)
 
-Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Po imporcie”, każda przy 1200 i 360 px; strona „Immich” jest na 08. Strony „Zmień nazwy” nie ma (D64).
+Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Karta”, każda przy 1200 i 360 px; strona „Immich” jest na 08. Strony „Zmień nazwy” nie ma (D64).
 
 | Element | Widżet | Odstępstwo |
 |---|---|---|
-| Okno | `AdwPreferencesDialog` z menu ☰ („Preferencje”, Ctrl+,), wyszukiwanie włączone; przełącznik stron, jego miejsce na dole przy 360 px i układ wąski są z okna | z pięcioma stronami przełącznik jest na dole także przy 1200 px, a przy 360 px tytuł „Po imporcie” jest skrócony: miejsce i szerokość ustala okno |
+| Okno | `AdwPreferencesDialog` z menu ☰ („Preferencje”, Ctrl+,), wyszukiwanie włączone; przełącznik stron, jego miejsce na dole przy 360 px i układ wąski są z okna | z pięcioma stronami przełącznik jest na dole także przy 1200 px: miejsce ustala okno |
 | „Katalog · ~/Obrazy · 718 GB wolne · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie, jak w panelu importu | |
 | „Nowa sesja po przerwie dłuższej niż” | `AdwSpinRow` 5–720 co 5, podtytuł „Minuty między kolejnymi ujęciami” | |
 | „Importuj RAW” | `AdwSwitchRow` z podtytułem; pod wierszem w tej samej grupie `GtkLabel` `.caption .dimmed` „Sam RAW, bez JPG, jest importowany zawsze.”; wyłączony dopisuje do podpowiedzi kafelka pary (i do opisu dla czytnika) „RAW nie będzie importowany”, gdy RAW nie ma na dysku (D65) | |
@@ -184,7 +184,8 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Po imporcie�
 | „Własne wzorce” | `AdwActionRow` na wzorzec z „Usuń” (`GtkButton` `.flat` `user-trash-symbolic`), kliknięcie wiersza ustawia wzorzec zdjęć; `AdwButtonRow` „Dodaj obecny wzorzec” pyta o nazwę w `AdwAlertDialog` z `AdwEntryRow`; nazwa, która już jest, dostaje nowy wzorzec | pod tytułem grupy zdanie, co robi kliknięcie wzorca |
 | „Następny numer”, „Liczba cyfr” | `AdwSpinRow`; przy numerze niższym niż już użyte `.warning` i podtytuł „Numery od 412 mogły być już użyte” (D67); w trakcie importu następny numer nieaktywny | |
 | Szablon metadanych | `AdwSwitchRow` „Dodawaj plik .xmp” i pięć `AdwEntryRow`: autor, prawa autorskie, słowa kluczowe, miejsce, opis (D66); przełącznik i ten z panelu importu to jedno ustawienie | tytuły pól „Słowa kluczowe, po przecinku” i „Opis, może zawierać {session}” |
-| Strona „Po imporcie” | trzy grupy `AdwSwitchRow`: „Karta”, „Automatyzacja”, „Powiadomienia”; pod „Importuj automatycznie po włożeniu karty” `GtkLabel` `.caption .dimmed` o Ustawieniach systemu; „Usuwaj dopiero po wysłaniu do Immicha” nieaktywne bez serwera, z podtytułem „Wymaga połączenia z Immichem”, chyba że jest włączone (żeby dało się je wyłączyć) | podtytuł „Wysuwaj kartę automatycznie” mówi też, kiedy karta zostaje (D58); ścieżka w Ustawieniach GNOME 51: Aplikacje → Domyślne aplikacje → Nośniki wymienne; „nic nie jest usuwane” przy automatycznym imporcie |
+| „Powiadamiaj, gdy okno nie jest na wierzchu” | `AdwSwitchRow` w grupie „Powiadomienia” na stronie „Ogólne” | |
+| Strona „Karta” | grupy „Po imporcie” („Wysuwaj kartę automatycznie”, „Usuwaj dopiero po wysłaniu do Immicha”) i „Automatyzacja” („Importuj automatycznie po włożeniu karty”), trzy `AdwSwitchRow`; pod ostatnim `GtkLabel` `.caption .dimmed` o Ustawieniach systemu; „Usuwaj dopiero po wysłaniu do Immicha” nieaktywne bez serwera, z podtytułem „Wymaga połączenia z Immichem”, chyba że jest włączone (żeby dało się je wyłączyć) | podtytuł „Wysuwaj kartę automatycznie” mówi też, kiedy karta zostaje (D58) |
 
 ## Czego na makietach nie ma, a ma być w programie
 

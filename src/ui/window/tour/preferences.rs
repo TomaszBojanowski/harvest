@@ -28,6 +28,7 @@ impl Tour {
                 Target::ChangeDestination,
                 Target::SessionBreak,
                 Target::ImportRaw,
+                Target::Notify,
             ],
         )
         .await;
@@ -49,14 +50,9 @@ impl Tour {
         self.page_of(&dialog, "metadata", &[Target::TemplateFields])
             .await;
         self.immich(&dialog).await;
-        let after = [
-            Target::EjectSwitch,
-            Target::AfterUpload,
-            Target::AutoImport,
-            Target::Notify,
-        ];
-        self.page_of(&dialog, "after-import", &after).await;
-        self.after_import(&dialog).await;
+        let card = [Target::EjectSwitch, Target::AfterUpload, Target::AutoImport];
+        self.page_of(&dialog, "card", &card).await;
+        self.card_page(&dialog).await;
         dialog.close();
         let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close");
@@ -64,7 +60,7 @@ impl Tour {
 
     /// “Delete Only After the Upload” needs a server, but can be turned off
     /// without one.
-    async fn after_import(&self, dialog: &Preferences) {
+    async fn card_page(&self, dialog: &Preferences) {
         let settings = self.window.settings();
         let row = &dialog.imp().after_upload_row;
         let server = settings.string("immich-server");

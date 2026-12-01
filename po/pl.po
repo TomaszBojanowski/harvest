@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 07:55+0100\n"
+"POT-Creation-Date: 2026-12-01 21:25+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -589,7 +589,7 @@ msgstr "Katalog"
 msgid "_Change…"
 msgstr "_Zmień…"
 
-#: src/ui/import-panel.ui:67 src/ui/import-panel.ui:78 src/ui/preferences.ui:85
+#: src/ui/import-panel.ui:67 src/ui/import-panel.ui:78 src/ui/preferences.ui:95
 msgid "Path Pattern"
 msgstr "Wzorzec ścieżki"
 
@@ -601,7 +601,7 @@ msgstr "Data"
 msgid "Session"
 msgstr "Sesja"
 
-#: src/ui/import-panel.ui:99 src/ui/preferences.ui:132
+#: src/ui/import-panel.ui:99 src/ui/preferences.ui:142
 msgid "Counter"
 msgstr "Licznik"
 
@@ -609,7 +609,7 @@ msgstr "Licznik"
 msgid "Custom"
 msgstr "Własny"
 
-#: src/ui/import-panel.ui:120 src/ui/preferences.ui:119
+#: src/ui/import-panel.ui:120 src/ui/preferences.ui:129
 msgid "Saved Patterns"
 msgstr "Własne wzorce"
 
@@ -651,13 +651,13 @@ msgstr "Wyślij do Immicha"
 msgid "Eject the Card"
 msgstr "Wysuń kartę"
 
-#: src/ui/import-panel.ui:195 src/ui/preferences.ui:336
+#: src/ui/import-panel.ui:195 src/ui/preferences.ui:346
 msgid ""
 "After an import without errors; with files that can be deleted from the "
-"card, only once they are"
+"card, once they are or with “Done”"
 msgstr ""
-"Po imporcie bez błędów; gdy pliki można usunąć z karty, dopiero po ich "
-"usunięciu"
+"Po imporcie bez błędów; gdy pliki można usunąć z karty, po ich usunięciu "
+"albo po „Gotowe”"
 
 #: src/ui/import-panel.ui:202
 msgid "Every copy is verified with a checksum."
@@ -688,14 +688,14 @@ msgstr "Nazwa (opcjonalnie)"
 
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:704 src/ui/preferences.ui:88 src/ui/window/job.rs:327
+#: src/ui/import_panel.rs:704 src/ui/preferences.ui:98 src/ui/window/job.rs:330
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:708 src/ui/preferences.ui:104
-#: src/ui/window/job.rs:328
+#: src/ui/import_panel.rs:708 src/ui/preferences.ui:114
+#: src/ui/window/job.rs:331
 msgid "Videos"
 msgstr "Filmy"
 
@@ -772,7 +772,7 @@ msgstr "Postęp importu"
 msgid "The current file will be finished first"
 msgstr "Bieżący plik zostanie najpierw dokończony"
 
-#: src/ui/import_progress.rs:230 src/ui/window/job.rs:673
+#: src/ui/import_progress.rs:230 src/ui/window/job.rs:680
 #, rust-format
 msgid "Importing From {source}"
 msgstr "Importowanie z {source}"
@@ -800,14 +800,14 @@ msgstr "Szybkość: {speed}"
 
 #. Translators: how long an import still takes.
 #. Translators: how long an import took.
-#: src/ui/import_progress.rs:521 src/ui/window/job.rs:813
+#: src/ui/import_progress.rs:521 src/ui/window/job.rs:820
 #, rust-format
 msgid "{seconds} s"
 msgstr "{seconds} s"
 
 #. Translators: how long an import still takes.
 #. Translators: how long an import took.
-#: src/ui/import_progress.rs:526 src/ui/window/job.rs:816
+#: src/ui/import_progress.rs:526 src/ui/window/job.rs:823
 #, rust-format
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} min {seconds} s"
@@ -947,7 +947,7 @@ msgstr[2] "Zaimportowano {n} plików z {source}"
 
 #. / “Finish”, or “Try 2 Files Again”, of an import in the Log.
 #. Translators: the button of a stopped import in the Log.
-#: src/ui/import_summary.rs:669 src/ui/window/job.rs:783
+#: src/ui/import_summary.rs:669 src/ui/window/job.rs:790
 msgid "_Finish"
 msgstr "_Dokończ"
 
@@ -1305,83 +1305,91 @@ msgstr "Gdy na karcie jest RAW i JPG tego samego ujęcia"
 msgid "A RAW file without a JPG is always imported."
 msgstr "Sam RAW, bez JPG, jest importowany zawsze."
 
+#: src/ui/preferences.ui:78
+msgid "Notifications"
+msgstr "Powiadomienia"
+
 #: src/ui/preferences.ui:81
+msgid "Notify When the Window Is Not in Front"
+msgstr "Powiadamiaj, gdy okno nie jest na wierzchu"
+
+#: src/ui/preferences.ui:91
 msgid "Names"
 msgstr "Nazwy"
 
-#: src/ui/preferences.ui:99
+#: src/ui/preferences.ui:109
 msgid "Use a Separate Pattern for Videos"
 msgstr "Używaj osobnego wzorca dla filmów"
 
-#: src/ui/preferences.ui:120
+#: src/ui/preferences.ui:130
 msgid "A click on a pattern makes it the pattern of the photos."
 msgstr "Kliknięcie wzorca ustawia go jako wzorzec zdjęć."
 
-#: src/ui/preferences.ui:123
+#: src/ui/preferences.ui:133
 msgid "_Add Current Pattern"
 msgstr "_Dodaj obecny wzorzec"
 
-#: src/ui/preferences.ui:135
+#: src/ui/preferences.ui:145
 msgid "Next Number"
 msgstr "Następny numer"
 
-#: src/ui/preferences.ui:148
+#: src/ui/preferences.ui:158
 msgid "Number of Digits"
 msgstr "Liczba cyfr"
 
-#: src/ui/preferences.ui:166
+#: src/ui/preferences.ui:176
 msgid "Metadata"
 msgstr "Metadane"
 
-#: src/ui/preferences.ui:170
+#: src/ui/preferences.ui:180
 msgid "Metadata Template"
 msgstr "Szablon metadanych"
 
-#: src/ui/preferences.ui:173
+#: src/ui/preferences.ui:183
 msgid "Add an XMP File"
 msgstr "Dodawaj plik .xmp"
 
-#: src/ui/preferences.ui:174
+#: src/ui/preferences.ui:184
 msgid "Next to each photo, which stays as it is"
 msgstr "Obok każdego zdjęcia; zdjęcie pozostaje bez zmian"
 
-#: src/ui/preferences.ui:179
+#: src/ui/preferences.ui:189
 msgid "Author"
 msgstr "Autor"
 
-#: src/ui/preferences.ui:184
+#: src/ui/preferences.ui:194
 msgid "Copyright"
 msgstr "Prawa autorskie"
 
-#: src/ui/preferences.ui:189
+#: src/ui/preferences.ui:199
 msgid "Keywords, Separated by Commas"
 msgstr "Słowa kluczowe, po przecinku"
 
-#: src/ui/preferences.ui:194
+#: src/ui/preferences.ui:204
 msgid "Place"
 msgstr "Miejsce"
 
-#: src/ui/preferences.ui:199
+#: src/ui/preferences.ui:209
 msgid "Description, May Use {session}"
 msgstr "Opis, może zawierać {session}"
 
-#: src/ui/preferences.ui:213
+#: src/ui/preferences.ui:223
 msgid "Server"
 msgstr "Serwer"
 
-#: src/ui/preferences.ui:216
+#: src/ui/preferences.ui:226
 msgid "Server Address"
 msgstr "Adres serwera"
 
-#: src/ui/preferences.ui:223
+#: src/ui/preferences.ui:233
 msgid "API Key"
 msgstr "Klucz API"
 
-#: src/ui/preferences.ui:274
+#: src/ui/preferences.ui:284
 msgid "_Check Connection"
 msgstr "_Sprawdź połączenie"
 
-#: src/ui/preferences.ui:281
+#: src/ui/preferences.ui:291
 msgid ""
 "The API key is kept in the keyring of the system. It needs the permission "
 "asset.upload, and user.read to show the name of the account."
@@ -1389,69 +1397,61 @@ msgstr ""
 "Klucz API jest w pęku kluczy systemu. Potrzebuje uprawnienia asset.upload, "
 "a user.read do wyświetlenia nazwy konta."
 
-#: src/ui/preferences.ui:295
+#: src/ui/preferences.ui:305
 msgid "Upload"
 msgstr "Wysyłka"
 
-#: src/ui/preferences.ui:298
+#: src/ui/preferences.ui:308
 msgid "Upload Automatically After an Import"
 msgstr "Wysyłaj automatycznie po imporcie"
 
-#: src/ui/preferences.ui:299
+#: src/ui/preferences.ui:309
 msgid "Once the copies are verified, from the disk, not from the card"
 msgstr "Po sprawdzeniu kopii, z dysku, nie z karty"
 
-#: src/ui/preferences.ui:304
+#: src/ui/preferences.ui:314
 msgid "Album"
 msgstr "Album"
 
-#: src/ui/preferences.ui:313
+#: src/ui/preferences.ui:323
 msgid "_Disconnect"
 msgstr "_Rozłącz"
 
-#: src/ui/preferences.ui:328
-msgid "After Import"
-msgstr "Po imporcie"
-
-#: src/ui/preferences.ui:332
+#: src/ui/preferences.ui:338
 msgid "Card"
 msgstr "Karta"
 
-#: src/ui/preferences.ui:335
+#: src/ui/preferences.ui:342
+msgid "After Import"
+msgstr "Po imporcie"
+
+#: src/ui/preferences.ui:345
 msgid "Eject the Card Automatically"
 msgstr "Wysuwaj kartę automatycznie"
 
-#: src/ui/preferences.ui:341
+#: src/ui/preferences.ui:351
 msgid "Delete Only After the Upload to Immich"
 msgstr "Usuwaj dopiero po wysłaniu do Immicha"
 
-#: src/ui/preferences.ui:348
+#: src/ui/preferences.ui:358
 msgid "Automation"
 msgstr "Automatyzacja"
 
-#: src/ui/preferences.ui:351
+#: src/ui/preferences.ui:361
 msgid "Import Automatically When a Card Is Inserted"
 msgstr "Importuj automatycznie po włożeniu karty"
 
-#: src/ui/preferences.ui:352
+#: src/ui/preferences.ui:362
 msgid "Only new shots, with the latest settings; nothing is deleted"
 msgstr "Tylko nowe ujęcia, z ostatnimi ustawieniami; nic nie jest usuwane"
 
-#: src/ui/preferences.ui:357
+#: src/ui/preferences.ui:367
 msgid ""
 "To start when a card is inserted: Settings → Apps → Default Apps → Removable "
 "Media."
 msgstr ""
 "Uruchamianie przy włożeniu karty: Ustawienia → Aplikacje → Domyślne "
 "aplikacje → Nośniki wymienne."
-
-#: src/ui/preferences.ui:371
-msgid "Notifications"
-msgstr "Powiadomienia"
-
-#: src/ui/preferences.ui:374
-msgid "Notify When the Window Is Not in Front"
-msgstr "Powiadamiaj, gdy okno nie jest na wierzchu"
 
 #: src/ui/shortcuts-dialog.ui:10
 msgctxt "shortcut window"
@@ -1953,32 +1953,32 @@ msgstr[0] "{n} pliku nie wysłano do Immicha."
 msgstr[1] "{n} plików nie wysłano do Immicha."
 msgstr[2] "{n} plików nie wysłano do Immicha."
 
-#: src/ui/window/ejecting.rs:105
+#: src/ui/window/ejecting.rs:106
 msgid "Eject Card"
 msgstr "Wysuń kartę"
 
-#: src/ui/window/ejecting.rs:234 src/ui/window/import.rs:215
-#: src/ui/window/job.rs:743
+#: src/ui/window/ejecting.rs:235 src/ui/window/import.rs:215
+#: src/ui/window/job.rs:750
 msgid "_Close"
 msgstr "_Zamknij"
 
 #. / “Card LUMIX can be removed”.
-#: src/ui/window/ejecting.rs:294
+#: src/ui/window/ejecting.rs:315
 #, rust-format
 msgid "Card {source} can be removed"
 msgstr "Kartę {source} można wyjąć"
 
-#: src/ui/window/ejecting.rs:300 src/ui/window/ejecting.rs:310
+#: src/ui/window/ejecting.rs:321 src/ui/window/ejecting.rs:331
 #, rust-format
 msgid "Card {source} Cannot Be Ejected"
 msgstr "Karty {source} nie można wysunąć"
 
-#: src/ui/window/ejecting.rs:302
+#: src/ui/window/ejecting.rs:323
 msgid "Another program uses it."
 msgstr "Używa jej inny program."
 
 #. Translators: {names} are names of programs.
-#: src/ui/window/ejecting.rs:305
+#: src/ui/window/ejecting.rs:326
 #, rust-format
 msgid "Another program uses it: {names}."
 msgstr "Używa jej inny program: {names}."
@@ -1988,27 +1988,27 @@ msgstr "Używa jej inny program: {names}."
 msgid "Path Tokens"
 msgstr "Tokeny ścieżki"
 
-#: src/ui/window/job.rs:183
+#: src/ui/window/job.rs:185
 msgid "Files are being deleted from a card"
 msgstr "Trwa usuwanie plików z karty"
 
-#: src/ui/window/job.rs:360
+#: src/ui/window/job.rs:363
 msgid "Cannot Start the Import"
 msgstr "Nie można rozpocząć importu"
 
-#: src/ui/window/job.rs:366
+#: src/ui/window/job.rs:369
 msgid "The Import Failed"
 msgstr "Import się nie powiódł"
 
-#: src/ui/window/job.rs:596
+#: src/ui/window/job.rs:603
 msgid "_Not Now"
 msgstr "_Nie teraz"
 
-#: src/ui/window/job.rs:597
+#: src/ui/window/job.rs:604
 msgid "_End the Import"
 msgstr "_Zakończ import"
 
-#: src/ui/window/job.rs:710
+#: src/ui/window/job.rs:717
 msgid ""
 "The file being copied will be finished. The rest stays on the card, and the "
 "import can be finished later."
@@ -2016,7 +2016,7 @@ msgstr ""
 "Bieżący plik zostanie dokończony. Reszta zostaje na karcie i import można "
 "dokończyć później."
 
-#: src/ui/window/job.rs:714
+#: src/ui/window/job.rs:721
 msgid ""
 "The file being copied will be finished. The rest stays in the folder, and "
 "the import can be finished later."
@@ -2024,19 +2024,19 @@ msgstr ""
 "Bieżący plik zostanie dokończony. Reszta zostaje w katalogu i import można "
 "dokończyć później."
 
-#: src/ui/window/job.rs:717
+#: src/ui/window/job.rs:724
 msgid "Stop the Import?"
 msgstr "Czy przerwać import?"
 
-#: src/ui/window/job.rs:718
+#: src/ui/window/job.rs:725
 msgid "_Keep Importing"
 msgstr "_Kontynuuj import"
 
-#: src/ui/window/job.rs:719
+#: src/ui/window/job.rs:726
 msgid "_Stop and Close"
 msgstr "_Przerwij i zamknij"
 
-#: src/ui/window/job.rs:753
+#: src/ui/window/job.rs:760
 #, rust-format
 msgid "{left} of {total} file is left to copy."
 msgid_plural "{left} of {total} files are left to copy."
@@ -2044,22 +2044,22 @@ msgstr[0] "Pozostało {left} z {total} pliku do skopiowania."
 msgstr[1] "Pozostało {left} z {total} plików do skopiowania."
 msgstr[2] "Pozostało {left} z {total} plików do skopiowania."
 
-#: src/ui/window/job.rs:760
+#: src/ui/window/job.rs:767
 #, rust-format
 msgid "Finish the Import From {source}?"
 msgstr "Czy dokończyć import z {source}?"
 
-#: src/ui/window/job.rs:765
+#: src/ui/window/job.rs:772
 #, rust-format
 msgid "The Contents of Card {source} Changed"
 msgstr "Zawartość karty {source} się zmieniła"
 
-#: src/ui/window/job.rs:767
+#: src/ui/window/job.rs:774
 #, rust-format
 msgid "The Contents of Folder {source} Changed"
 msgstr "Zawartość katalogu {source} się zmieniła"
 
-#: src/ui/window/job.rs:771
+#: src/ui/window/job.rs:778
 #, rust-format
 msgid ""
 "{n} of {total} file is gone or changed. The copied files stay on the disk."
@@ -2075,7 +2075,7 @@ msgstr[2] ""
 "Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
 "dysku."
 
-#: src/ui/window/job.rs:786
+#: src/ui/window/job.rs:793
 #, rust-format
 msgid "_Finish {n} Unchanged"
 msgid_plural "_Finish {n} Unchanged"
@@ -2083,7 +2083,7 @@ msgstr[0] "_Dokończ {n} niezmieniony"
 msgstr[1] "_Dokończ {n} niezmienione"
 msgstr[2] "_Dokończ {n} niezmienionych"
 
-#: src/ui/window/job.rs:827
+#: src/ui/window/job.rs:834
 #, rust-format
 msgid "The pattern has {session}, and {n} shot has no session name."
 msgid_plural "The pattern has {session}, and {n} shots have no session name."
@@ -2092,12 +2092,12 @@ msgstr[1] "Wzorzec zawiera {session}, a {n} ujęcia nie mają nazwy sesji."
 msgstr[2] "Wzorzec zawiera {session}, a {n} ujęć nie ma nazwy sesji."
 
 #. Translators: the space an import needs, with its margin.
-#: src/ui/window/job.rs:834
+#: src/ui/window/job.rs:841
 #, rust-format
 msgid "The import needs {needed}, and the disk has {free} free."
 msgstr "Import wymaga {needed}, a na dysku jest wolne {free}."
 
-#: src/ui/window/job.rs:841
+#: src/ui/window/job.rs:848
 #, rust-format
 msgid ""
 "The destination is a FAT disk, which cannot hold files of 4 GiB or more: "
@@ -2105,7 +2105,7 @@ msgid ""
 msgstr ""
 "Miejsce docelowe to dysk FAT, który nie pomieści plików od 4 GiB: {files}"
 
-#: src/ui/window/job.rs:846
+#: src/ui/window/job.rs:853
 msgid ""
 "The destination cannot refuse to overwrite a file, so nothing was copied."
 msgstr ""
@@ -2113,7 +2113,7 @@ msgstr ""
 "skopiowano."
 
 #. Translators: {reason} is an error of the system.
-#: src/ui/window/job.rs:850
+#: src/ui/window/job.rs:857
 #, rust-format
 msgid "Cannot use the destination: {reason}"
 msgstr "Nie można użyć miejsca docelowego: {reason}"
