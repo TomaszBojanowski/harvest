@@ -1,0 +1,74 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The tour of the window (src/ui/window/tour.rs) with the development
+# variant in its sandbox: the test card on ramfs, the cards of the computer
+# hidden, an invisible X server, a private session bus with the portals of
+# tests/fake_portal.py and the Immich server of tests/fake_immich.py, and
+# a home of its own. It uses the installation of FLATPAK_USER_DIR with the
+# runtimes of FLATPAK_SYSTEM_DIR, as they are; nothing is installed.
+#
+# Usage: FLATPAK_USER_DIR=… FLATPAK_SYSTEM_DIR=… build-aux/flatpak/tour.sh WORK
+# WORK is made anew; the log is in WORK/log.
+set -eu
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+id=me.bojanowski.Harvest.Devel
+: "${FLATPAK_USER_DIR:?}" "${FLATPAK_SYSTEM_DIR:?}"
+export FLATPAK_USER_DIR FLATPAK_SYSTEM_DIR
+WORK=$1
+rm -rf "$WORK"
+settings=$WORK/home/.var/app/$id/config/gtk-4.0
+mkdir -p "$WORK/home/.config" "$WORK/home/Pictures" "$settings" "$WORK/runtime"
+chmod 700 "$WORK/runtime"
+printf 'XDG_PICTURES_DIR="$HOME/Pictures"\n' > "$WORK/home/.config/user-dirs.dirs"
+printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' 'gtk-decoration-layout=:close' \
+    > "$settings/settings.ini"
+printf '%s\n' '<busconfig>' '  <type>session</type>' '  <listen>unix:tmpdir=/tmp</listen>' \
+    '  <auth>EXTERNAL</auth>' '  <policy context="default">' \
+    '    <allow send_destination="*" eavesdrop="true"/>' '    <allow eavesdrop="true"/>' \
+    '    <allow own="*"/>' '  </policy>' '</busconfig>' > "$WORK/bus.conf"
+Xvfb -displayfd 3 -screen 0 3840x2400x24 -nolisten tcp 3> "$WORK/display" 2> /dev/null &
+xvfb=$!
+python3 -I "$repo/tests/fake_immich.py" > "$WORK/immich" &
+immich=$!
+trap 'kill $xvfb $immich 2> /dev/null || true' EXIT
+while ! [ -s "$WORK/display" ] || ! [ -s "$WORK/immich" ]; do sleep 0.1; done
+cat > "$WORK/in-bus.sh" << 'RUN'
+python3 -I "$repo/tests/fake_portal.py" > "$WORK/portal" 2>&1 & portal=$!
+while ! grep -q ready "$WORK/portal"; do sleep 0.05; done
+status=0
+timeout 280 "$@" > "$WORK/log" 2>&1 || status=$?
+kill $portal
+echo "harvest: the app ended with $status" >> "$WORK/log"
+exit $status
+RUN
+cat > "$WORK/hidden.sh" << 'HIDDEN'
+mount -t tmpfs tmpfs /run/media
+if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
+mkdir -p "/run/media/$3/LUMIX"
+mount -t ramfs LUMIX "/run/media/$3/LUMIX"
+cp -R "$4/DCIM" "/run/media/$3/LUMIX/"
+u=$1 g=$2; shift 4
+exec unshare --user --map-user="$u" --map-group="$g" "$@"
+HIDDEN
+export WORK repo
+status=0
+env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$WORK/display")" \
+    HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/runtime" XDG_CONFIG_HOME="$WORK/home/.config" \
+    XDG_DATA_HOME="$WORK/home/.local/share" XDG_CACHE_HOME="$WORK/home/.cache" \
+    XDG_STATE_HOME="$WORK/home/.local/state" LC_ALL=pl_PL.UTF-8 LANGUAGE=pl \
+    unshare --user --map-root-user --mount sh "$WORK/hidden.sh" \
+    "$(id -u)" "$(id -g)" "$(id -un)" "$repo/tests/fixtures/karta" \
+    dbus-run-session --config-file="$WORK/bus.conf" -- sh "$WORK/in-bus.sh" \
+    flatpak run --user --filesystem="$repo/tests/fixtures:ro" --filesystem="$WORK/portal:ro" \
+    --env=GSK_RENDERER=cairo --env=GTK_A11Y=none --env=FIXTURES="$repo/tests/fixtures" \
+    --env=HARVEST_DEBUG_SIZE=1210x810 --env=HARVEST_DEBUG_TOUR=1 \
+    --env=HARVEST_DEBUG_FOLDERS="$repo/tests/fixtures/karta" --env=HARVEST_TOUR_CARD=LUMIX \
+    --env=HARVEST_TOUR_PORTAL="$WORK/portal" \
+    --env=HARVEST_TOUR_IMMICH="$(cat "$WORK/immich")" $id || status=$?
+grep "FAILED\|tour failed" "$WORK/log" || true
+grep -E -- '-(WARNING|CRITICAL|ERROR) \*\*' "$WORK/log" && status=1
+grep -rlE "good-key|plain-key" "$WORK/home/.var" && status=1
+echo "$(grep -c 'tour: ok' "$WORK/log") checks"
+grep -q '^harvest: tour done$' "$WORK/log" || { tail -n 1 "$WORK/log"; status=1; }
+exit $status

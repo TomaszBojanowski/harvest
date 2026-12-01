@@ -61,9 +61,9 @@ use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
 use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
+use crate::config::app_name;
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
-use crate::config::app_name;
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::path_preview::PathPreview;
 use crate::ui::thumbnails::after_next_frame;
@@ -231,6 +231,7 @@ impl HarvestWindow {
             card: var("HARVEST_TOUR_CARD"),
             folder,
             failed: Cell::new(0),
+            choosers: Cell::new(0),
         };
         glib::spawn_future_local(async move {
             match mode.as_str() {
@@ -252,6 +253,8 @@ struct Tour {
     /// The name of the folder added at start.
     folder: Option<String>,
     failed: Cell<u32>,
+    /// The folder choosers the portal was asked for.
+    choosers: Cell<usize>,
 }
 
 impl Tour {
@@ -2488,8 +2491,30 @@ impl Tour {
         }
     }
 
-    /// A folder chooser titled `title` opens; the tour closes it.
+    /// A folder chooser titled `title` opens; the tour closes it. In a
+    /// sandbox the portal opens it and the app has no window of it:
+    /// `HARVEST_TOUR_PORTAL` is what the portal was asked.
     async fn chooser(&self, what: &str, title: &str) {
+        if let Some(portal) = var("HARVEST_TOUR_PORTAL") {
+            let nth = self.choosers.get();
+            self.choosers.set(nth + 1);
+            let asked = || {
+                let said = std::fs::read_to_string(&portal).unwrap_or_default();
+                let mut asked = said.lines().filter_map(|l| l.strip_prefix("OpenFile: "));
+                asked.nth(nth).map(str::to_owned)
+            };
+            until(5_000, || asked().is_some()).await;
+            self.check(
+                asked().as_deref() == Some(title),
+                &format!(
+                    "{what} asks the portal for a chooser titled {title:?}: {asked:?}",
+                    asked = asked()
+                ),
+            );
+            // The portal says that it was dismissed.
+            pause(SETTLE).await;
+            return;
+        }
         let main: &gtk::Window = self.window.upcast_ref();
         let other = || {
             let toplevels = gtk::Window::toplevels();
