@@ -97,7 +97,7 @@ enum Mark {
     Note,
 }
 
-/// A row of the list.
+/// A row of the list, with a subtitle only where it says more.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Row {
     mark: Mark,
@@ -324,93 +324,61 @@ pub fn done_text(deleted: usize, card: &str) -> String {
     .replace("{card}", card)
 }
 
-/// The condition that is not met and why.
-fn unmet_texts(unmet: Unmet, card: &str) -> (String, String) {
+/// Why a condition is not met.
+fn unmet_text(unmet: Unmet, card: &str) -> String {
     let with = |text: String, n: usize| text.replace("{n}", &n.to_string());
     match unmet {
-        Unmet::NotFinished(0) => (
-            // Translators: a condition of deleting the files from the card,
-            // like the ones below.
-            gettext("Import finished"),
-            gettext("The import is not finished"),
-        ),
-        Unmet::NotFinished(n) => (
-            gettext("Import finished"),
-            with(
-                ngettext(
-                    "{n} file waits to be copied",
-                    "{n} files wait to be copied",
-                    count(n),
-                ),
-                n,
+        Unmet::NotFinished(0) => gettext("The import is not finished"),
+        Unmet::NotFinished(n) => with(
+            ngettext(
+                "{n} file waits to be copied",
+                "{n} files wait to be copied",
+                count(n),
             ),
+            n,
         ),
-        Unmet::Failed(n) => (
-            gettext("No errors"),
-            with(
-                ngettext(
-                    "{n} file was not copied",
-                    "{n} files were not copied",
-                    count(n),
-                ),
-                n,
+        Unmet::Failed(n) => with(
+            ngettext(
+                "{n} file was not copied",
+                "{n} files were not copied",
+                count(n),
             ),
+            n,
         ),
-        Unmet::Warned(n) => (
-            gettext("No warnings"),
-            with(
-                ngettext(
-                    "{n} file has a warning",
-                    "{n} files have a warning",
-                    count(n),
-                ),
-                n,
+        Unmet::Warned(n) => with(
+            ngettext(
+                "{n} file has a warning",
+                "{n} files have a warning",
+                count(n),
             ),
+            n,
         ),
-        Unmet::Unconfirmed(n) => (
-            gettext("Copies confirmed"),
-            with(
-                ngettext(
-                    "{n} file has no confirmed copy",
-                    "{n} files have no confirmed copy",
-                    count(n),
-                ),
-                n,
+        Unmet::Unconfirmed(n) => with(
+            ngettext(
+                "{n} file has no confirmed copy",
+                "{n} files have no confirmed copy",
+                count(n),
             ),
+            n,
         ),
-        Unmet::CardChanged => (
-            gettext("Card unchanged"),
-            gettext("The contents of the card changed during the import"),
-        ),
-        Unmet::CardAway => (
-            gettext("Card in the reader"),
-            gettext("Insert card {source}").replace("{source}", card),
-        ),
-        Unmet::CardReadOnly => (
-            gettext("Card can be written to"),
-            gettext("The card is read-only"),
-        ),
-        Unmet::CopiesMissing(n) => (
-            gettext("Copies in place"),
-            with(
-                ngettext(
-                    "The copy of {n} file is not in its place",
-                    "The copies of {n} files are not in their place",
-                    count(n),
-                ),
-                n,
+        Unmet::CardChanged => gettext("The contents of the card changed during the import"),
+        Unmet::CardAway => gettext("Insert card {source}").replace("{source}", card),
+        Unmet::CardReadOnly => gettext("The card is read-only"),
+        Unmet::CopiesMissing(n) => with(
+            ngettext(
+                "The copy of {n} file is not on the disk",
+                "The copies of {n} files are not on the disk",
+                count(n),
             ),
+            n,
         ),
-        Unmet::NotUploaded(n) => (
-            gettext("Uploaded to Immich"),
-            with(
-                ngettext(
-                    "{n} file was not uploaded",
-                    "{n} files were not uploaded",
-                    count(n),
-                ),
-                n,
+        Unmet::NotUploaded(n) => with(
+            ngettext(
+                "{n} file waits for its upload to Immich",
+                "{n} files wait for their upload to Immich",
+                count(n),
             ),
+            n,
         ),
     }
 }
@@ -514,8 +482,8 @@ fn rows(facts: &GateFacts) -> Vec<Row> {
         Gate::Closed(unmet) => {
             for unmet in unmet {
                 if !stopped.is_some_and(|s| s.says(*unmet)) {
-                    let (title, reason) = unmet_texts(*unmet, &facts.card);
-                    rows.push(row(Mark::Warning, title, reason));
+                    let reason = unmet_text(*unmet, &facts.card);
+                    rows.push(row(Mark::Warning, reason, String::new()));
                 }
             }
             0
@@ -558,7 +526,7 @@ fn delete(facts: &GateFacts) -> Option<Delete> {
         Gate::Done { .. } => return None,
         Gate::Closed(unmet) => (
             look.files - look.deleted,
-            unmet.first().map(|u| unmet_texts(*u, &facts.card).1),
+            unmet.first().map(|u| unmet_text(*u, &facts.card)),
         ),
         Gate::Open { files, .. } => (*files, None),
     };
@@ -670,16 +638,16 @@ mod tests {
         );
     }
 
-    /// Only what is not met is told, each with its reason, and the first
-    /// one by the button.
+    /// Only why it is closed is told, a reason a row, and the first one by
+    /// the button.
     #[test]
     fn a_closed_gate_says_only_what_is_not_met() {
         let unmet = vec![Unmet::Failed(2), Unmet::CardAway, Unmet::NotUploaded(12)];
         let facts = facts(Gate::Closed(unmet));
         let rows = [
-            "No errors: 2 files were not copied",
-            "Card in the reader: Insert card LUMIX",
-            "Uploaded to Immich: 12 files were not uploaded",
+            "2 files were not copied",
+            "Insert card LUMIX",
+            "12 files wait for their upload to Immich",
         ]
         .map(|text| (Mark::Warning, text.to_owned()));
         assert_eq!(texts(&facts), rows);
@@ -702,7 +670,7 @@ mod tests {
             Unmet::CopiesMissing(3),
             Unmet::NotUploaded(3),
         ];
-        let mut reasons: Vec<String> = all.map(|u| unmet_texts(u, "LUMIX").1).to_vec();
+        let mut reasons: Vec<String> = all.map(|u| unmet_text(u, "LUMIX")).to_vec();
         assert!(reasons.iter().all(|r| !r.contains('{')), "{reasons:?}");
         reasons.sort();
         reasons.dedup();

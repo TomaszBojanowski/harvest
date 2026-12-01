@@ -143,7 +143,7 @@ Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki 
 |---|---|
 | Karta bramki „Zwolnij miejsce na karcie” | `AdwPreferencesGroup` szerokości 360 po prawej stronie podsumowania, w oknie wąskim pod listami; ta sama w szczegółach importu w Dzienniku |
 | Bramka otwarta: „Kopie sprawdzone”, „140 kopii w ~/Obrazy” | jeden `AdwActionRow`: `object-select-symbolic` `.success` w prefiksie, podtytuł = gdzie są kopie |
-| Bramka zamknięta | `AdwActionRow` na każdy niespełniony warunek: `dialog-warning-symbolic` `.warning` w prefiksie, tytuł = warunek, podtytuł = powód; spełnionych warunków nie ma |
+| Bramka zamknięta: „2 pliki nie zostały skopiowane”, „12 plików czeka na wysyłkę do Immicha” | `AdwActionRow` na każdy niespełniony warunek: `dialog-warning-symbolic` `.warning` w prefiksie, tytuł = powód, bez nazwy warunku; podtytuł tylko tam, gdzie mówi coś więcej; spełnionych warunków nie ma |
 | „Usuń 140 plików z karty” | `GtkButton` `.destructive-action .pill` na szerokość karty; w zamkniętej bramce `sensitive = false` i `tooltip-text` = pierwszy powód |
 | Zdanie pod przyciskiem | `GtkLabel` `.caption .dimmed`: „Usunięte zostaną tylko pliki z tego importu. Kartę najlepiej formatować w aparacie.” albo „Przycisk będzie aktywny, gdy wszystkie warunki będą spełnione.” |
 | Okno potwierdzenia | `AdwAlertDialog`: „Anuluj” (domyślny i `close`), „Usuń z karty” (`destructive`); linia „12 plików RAW zostanie na karcie.” tylko, gdy z pary importowano sam JPG (D57, D65) |
