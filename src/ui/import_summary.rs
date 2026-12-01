@@ -139,6 +139,8 @@ mod imp {
         #[template_child]
         pub resume_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub eject_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub open_button: TemplateChild<gtk::Button>,
         /// The details of an import in the Log.
         pub in_log: std::cell::Cell<bool>,
@@ -199,7 +201,6 @@ impl ImportSummary {
         imp.note.set_visible(absent.is_some());
         imp.note.set_label(absent.unwrap_or_default());
         imp.note.add_css_class("dimmed");
-        imp.open_button.set_visible(true);
         let go_on = go_on.filter(|_| absent.is_none());
         imp.resume_button.set_visible(go_on.is_some());
         if let Some(go_on) = go_on {
@@ -220,6 +221,11 @@ impl ImportSummary {
     /// Shows the uploads of the import.
     pub fn show_uploads(&self, facts: &UploadFacts) {
         self.imp().upload_group.show(facts);
+    }
+
+    /// “Eject Card” is there while the card of the import is.
+    pub fn show_eject(&self, shown: bool) {
+        self.imp().eject_button.set_visible(shown);
     }
 
     /// The gate is next to the column of the summary, or under it.

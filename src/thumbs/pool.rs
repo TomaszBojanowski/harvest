@@ -21,7 +21,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::panic::{self, AssertUnwindSafe};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::{self, JoinHandle};
 
@@ -43,7 +43,18 @@ struct State {
     in_flight: HashSet<ThumbJob>,
     /// Thumbnails for the disk cache only, once the queue is empty.
     background: VecDeque<ThumbKey>,
+    /// The files the threads work on now.
+    reading: Vec<PathBuf>,
     shutdown: bool,
+}
+
+impl State {
+    /// A thread is done with the file at `path`.
+    fn is_read(&mut self, path: &Path) {
+        if let Some(position) = self.reading.iter().position(|p| p == path) {
+            self.reading.swap_remove(position);
+        }
+    }
 }
 
 /// What a thread takes next.
@@ -165,6 +176,19 @@ impl ThumbPool {
         }
     }
 
+    /// Drops everything that has not started yet of the files under `root`.
+    pub fn drop_under(&self, root: &Path) {
+        let mut state = self.shared.lock();
+        state.queue.retain(|job| !job.key.path.starts_with(root));
+        state.background.retain(|key| !key.path.starts_with(root));
+    }
+
+    /// A thread works on a file under `root`.
+    pub fn is_reading(&self, root: &Path) -> bool {
+        let state = self.shared.lock();
+        state.reading.iter().any(|path| path.starts_with(root))
+    }
+
     #[cfg(test)]
     fn queued(&self) -> Vec<ThumbJob> {
         self.shared.lock().queue.iter().cloned().collect()
@@ -187,9 +211,11 @@ fn worker(shared: &Shared, cache_root: &Path, results: &async_channel::Sender<Th
                 }
                 if let Some(job) = state.queue.pop_front() {
                     state.in_flight.insert(job.clone());
+                    state.reading.push(job.key.path.clone());
                     break Work::Job(job);
                 }
                 if let Some(key) = state.background.pop_front() {
+                    state.reading.push(key.path.clone());
                     break Work::Background(key);
                 }
                 state = shared.wake.wait(state).unwrap_or_else(|e| e.into_inner());
@@ -204,6 +230,7 @@ fn worker(shared: &Shared, cache_root: &Path, results: &async_channel::Sender<Th
                         load_or_generate(cache_root, &key)
                     }));
                 }
+                shared.lock().is_read(&key.path);
                 continue;
             }
         };
@@ -218,7 +245,10 @@ fn worker(shared: &Shared, cache_root: &Path, results: &async_channel::Sender<Th
             )))
         });
 
-        shared.lock().in_flight.remove(&job);
+        let mut state = shared.lock();
+        state.in_flight.remove(&job);
+        state.is_read(&job.key.path);
+        drop(state);
         if results.send_blocking((job, result)).is_err() {
             return; // nobody listens any more
         }
@@ -230,7 +260,7 @@ mod tests {
     use super::*;
     use crate::jpeg::testutil::*;
     use crate::testutil::TestDir;
-    use std::path::PathBuf;
+    use std::os::unix::fs::OpenOptionsExt;
     use std::time::Duration;
 
     fn key(name: &str) -> ThumbKey {
@@ -275,6 +305,102 @@ mod tests {
         assert_eq!(pool.queued(), [b_panel.clone(), b.clone()]);
         pool.cancel(&b);
         assert_eq!(pool.queued(), [b_panel]);
+    }
+
+    /// A file that is read until it is closed, also after a failure.
+    struct Pipe(PathBuf);
+
+    impl Pipe {
+        fn new(path: PathBuf) -> Self {
+            let made = std::process::Command::new("mkfifo").arg(&path).status();
+            assert!(made.unwrap().success());
+            Self(path)
+        }
+
+        /// Ends the reading of it; it is not opened again.
+        fn close(&self) {
+            let mut writing = std::fs::File::options();
+            writing.write(true).custom_flags(libc::O_NONBLOCK);
+            let file = writing.open(&self.0);
+            let _ = std::fs::remove_file(&self.0);
+            drop(file);
+        }
+    }
+
+    impl Drop for Pipe {
+        fn drop(&mut self) {
+            self.close();
+        }
+    }
+
+    /// Nothing is read of a card about to be ejected but what is being read
+    /// already, which can be told.
+    #[test]
+    fn what_is_under_a_folder_is_dropped_and_what_is_read_there_is_told() {
+        let dir = TestDir::new();
+        let card = dir.path().join("card");
+        std::fs::create_dir(&card).unwrap();
+        let (sender, receiver) = async_channel::unbounded();
+        let pool = ThumbPool::new(1, dir.path(), &sender);
+        // Closed before the pool waits for its thread.
+        let pipe = Pipe::new(card.join("P1.JPG"));
+        let file = |path: &Path| ThumbJob {
+            key: ThumbKey {
+                path: path.to_owned(),
+                size: 1,
+                mtime_ns: 1,
+            },
+            bounds: (271, 187),
+        };
+        let until = |reading: bool| {
+            let ok = (0..500).any(|_| {
+                thread::sleep(Duration::from_millis(10));
+                pool.is_reading(&card) == reading
+            });
+            assert!(ok, "reading: {reading}");
+        };
+        assert!(!pool.is_reading(&card));
+        pool.request(file(&pipe.0));
+        until(true);
+        assert!(!pool.is_reading(&dir.path().join("another")));
+        let other = file(&dir.path().join("another/P3.JPG"));
+        pool.request(file(&card.join("P2.JPG")));
+        pool.request(other.clone());
+        pool.set_background(vec![file(&card.join("P4.JPG")).key, other.key.clone()]);
+        pool.drop_under(&card);
+        assert_eq!(pool.queued(), std::slice::from_ref(&other));
+        let background = pool.shared.lock().background.clone();
+        assert_eq!(background, std::slice::from_ref(&other.key));
+        pipe.close();
+        until(false);
+        let seen: Vec<ThumbJob> = (0..2)
+            .map(|_| receiver.recv_blocking().unwrap().0)
+            .collect();
+        assert_eq!(seen, [file(&pipe.0), other]);
+    }
+
+    /// So it is for the thumbnails made when nobody waits for one.
+    #[test]
+    fn what_is_read_ahead_is_told_too() {
+        let dir = TestDir::new();
+        let (sender, _receiver) = async_channel::unbounded();
+        let pool = ThumbPool::new(1, &dir.path().join("cache"), &sender);
+        let pipe = Pipe::new(dir.path().join("P1.JPG"));
+        let key = ThumbKey {
+            path: pipe.0.clone(),
+            size: 1,
+            mtime_ns: 1,
+        };
+        pool.set_background(vec![key]);
+        let reading = |wanted: bool| {
+            (0..500).any(|_| {
+                thread::sleep(Duration::from_millis(10));
+                pool.is_reading(dir.path()) == wanted
+            })
+        };
+        assert!(reading(true));
+        pipe.close();
+        assert!(reading(false));
     }
 
     #[test]

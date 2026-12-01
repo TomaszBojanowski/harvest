@@ -49,6 +49,8 @@ impl Tour {
         self.page_of(&dialog, "metadata", &[Target::TemplateFields])
             .await;
         self.immich(&dialog).await;
+        self.page_of(&dialog, "after-import", &[Target::EjectSwitch])
+            .await;
         dialog.close();
         let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close");
@@ -401,7 +403,8 @@ impl Tour {
 /// What `widget` of the preferences is.
 pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Target> {
     let inner = dialog.imp();
-    let rows: [(&gtk::Widget, Target); 19] = [
+    let rows: [(&gtk::Widget, Target); 20] = [
+        (inner.eject_row.upcast_ref(), Target::EjectSwitch),
         (inner.auto_row.upcast_ref(), Target::AutoUpload),
         (inner.album_row.upcast_ref(), Target::AlbumName),
         (inner.server_row.upcast_ref(), Target::ServerAddress),

@@ -108,6 +108,7 @@ impl HarvestWindow {
     pub(super) fn update_content(&self) {
         self.show_content();
         self.update_bar();
+        self.update_eject();
     }
 
     fn show_content(&self) {
@@ -140,7 +141,16 @@ impl HarvestWindow {
             imp.window_title.set_subtitle("");
             return;
         };
+        let ejecting = self.is_ejecting(&imp.sources.borrow()[index].source.path);
         if imp.sources.borrow()[index].scan.is_none() {
+            if ejecting {
+                imp.scanning_page
+                    .set_title(&reading_title(&imp.sources.borrow()[index].source));
+                imp.scanning_page.set_description(None);
+                imp.source_stack.set_visible_child_name("scanning");
+                imp.window_title.set_subtitle("");
+                return;
+            }
             self.start_scan(index, None);
         }
 

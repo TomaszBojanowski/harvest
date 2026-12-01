@@ -63,6 +63,8 @@ pub struct Facts {
     pub empty_files: Vec<String>,
     /// The session names used lately, the latest first.
     pub recent_names: Vec<String>,
+    /// They are on a card, not in a folder.
+    pub card: bool,
 }
 
 /// The row of a session: its day and hours, and a field for its name.
@@ -100,9 +102,11 @@ mod imp {
         #[template_child]
         pub template_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub upload_group: TemplateChild<adw::PreferencesGroup>,
+        pub after_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub upload_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub eject_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub estimate_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -196,7 +200,7 @@ impl ImportPanel {
             .build();
         self.follow_settings();
         self.show_saved();
-        self.reset_upload();
+        self.reset_after();
         let saved = self.settings().string("path-pattern");
         imp.pattern_row.set_text(&saved);
         // An empty field gives no signal.
@@ -218,7 +222,7 @@ impl ImportPanel {
                         }
                     }
                     "patterns" => panel.show_saved(),
-                    "immich-server" | "immich-auto" => panel.reset_upload(),
+                    "immich-server" | "immich-auto" | "eject-after-import" => panel.reset_after(),
                     "video-pattern-enabled" | "video-pattern" | "counter-digits" => {
                         panel.pattern_changed();
                     }
@@ -228,22 +232,41 @@ impl ImportPanel {
         );
     }
 
-    /// The server the files of the next import go to, as the preferences
-    /// say; without one there is no switch.
-    pub fn reset_upload(&self) {
+    /// What comes after the next import, as the preferences say: the server
+    /// its files go to, without one there is no switch, and the card, which
+    /// a folder is not.
+    pub fn reset_after(&self) {
         let imp = self.imp();
         let settings = self.settings();
         let server = Address::parse(&settings.string("immich-server")).ok();
-        imp.upload_group.set_visible(server.is_some());
+        imp.upload_row.set_visible(server.is_some());
         imp.upload_row
             .set_subtitle(server.as_ref().map_or("", Address::host));
         imp.upload_row.set_active(settings.boolean("immich-auto"));
+        imp.eject_row
+            .set_active(settings.boolean("eject-after-import"));
+        self.show_after();
+    }
+
+    /// The switches of what comes after the import, when there are some.
+    fn show_after(&self) {
+        let imp = self.imp();
+        let card = imp.facts.borrow().as_ref().is_some_and(|facts| facts.card);
+        imp.eject_row.set_visible(card);
+        imp.after_group
+            .set_visible(card || imp.upload_row.get_visible());
     }
 
     /// The files of the import are to be uploaded.
     pub fn uploads(&self) -> bool {
-        let imp = self.imp();
-        imp.upload_group.get_visible() && imp.upload_row.is_active()
+        let row = &self.imp().upload_row;
+        row.get_visible() && row.is_active()
+    }
+
+    /// The card is to be ejected after the import.
+    pub fn ejects(&self) -> bool {
+        let row = &self.imp().eject_row;
+        row.get_visible() && row.is_active()
     }
 
     /// A button for each saved pattern (D64).
@@ -308,6 +331,7 @@ impl ImportPanel {
         self.show_sessions(&facts.sessions);
         self.show_recent(&facts.recent_names);
         imp.facts.replace(Some(facts));
+        self.show_after();
         self.update_name_hints();
         self.update_preview();
     }

@@ -170,6 +170,7 @@
                             </child>
                             <child>
                               <object class="AdwWrapBox">
+                                <property name="align">0.5</property>
                                 <property name="halign">center</property>
                                 <property name="child-spacing">12</property>
                                 <property name="line-spacing">6</property>
@@ -195,10 +196,24 @@
                                     </style>
                                   </object>
                                 </child>
-                                <!-- In the Log only. -->
+                                <child>
+                                  <object class="GtkButton" id="eject_button">
+                                    <property name="visible">False</property>
+                                    <property name="action-name">win.eject</property>
+                                    <property name="child">
+                                      <object class="AdwButtonContent">
+                                        <property name="icon-name">media-eject-symbolic</property>
+                                        <property name="label" translatable="yes">_Eject Card</property>
+                                        <property name="use-underline">True</property>
+                                      </object>
+                                    </property>
+                                    <style>
+                                      <class name="pill"/>
+                                    </style>
+                                  </object>
+                                </child>
                                 <child>
                                   <object class="GtkButton" id="open_button">
-                                    <property name="visible">False</property>
                                     <property name="label" translatable="yes">_Open in Files</property>
                                     <property name="use-underline">True</property>
                                     <property name="action-name">win.open-destination</property>

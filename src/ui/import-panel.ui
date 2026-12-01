@@ -181,12 +181,18 @@
                   </object>
                 </child>
                 <child>
-                  <object class="AdwPreferencesGroup" id="upload_group">
+                  <object class="AdwPreferencesGroup" id="after_group">
                     <property name="title" translatable="yes">After Copying</property>
                     <child>
                       <object class="AdwSwitchRow" id="upload_row">
                         <property name="title" translatable="yes">Upload to Immich</property>
                         <property name="use-markup">False</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwSwitchRow" id="eject_row">
+                        <property name="title" translatable="yes">Eject the Card</property>
+                        <property name="subtitle" translatable="yes">After an import without errors; with files that can be deleted from the card, only once they are</property>
                       </object>
                     </child>
                   </object>

@@ -80,6 +80,8 @@ mod imp {
         #[template_child]
         pub album_row: TemplateChild<adw::EntryRow>,
         #[template_child]
+        pub eject_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub disconnect_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub disconnect_row: TemplateChild<adw::ButtonRow>,
@@ -161,6 +163,9 @@ impl Preferences {
         ] {
             settings.bind(key, &**row, "text").build();
         }
+        settings
+            .bind("eject-after-import", &*imp.eject_row, "active")
+            .build();
         dialog.setup_patterns();
         dialog.setup_immich();
         dialog

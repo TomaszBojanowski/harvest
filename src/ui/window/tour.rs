@@ -204,6 +204,13 @@ enum Target {
     /// “Delete 5 Files From the Card”, and “Cancel” while they are.
     DeleteFromCard,
     StopDeleting,
+    /// “Eject the Card” in the import panel and in the preferences.
+    EjectSwitch,
+    /// The button of a card in the sidebar, and “Eject Card” on the summary.
+    EjectInSidebar,
+    EjectCard,
+    /// “Open in Files” on the summary.
+    OpenCopies,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -2234,6 +2241,10 @@ impl Tour {
         if widget == upload || widget.is_ancestor(upload) {
             return Some(Target::UploadSwitch);
         }
+        let eject = panel.imp().eject_row.upcast_ref::<gtk::Widget>();
+        if widget == eject || widget.is_ancestor(eject) {
+            return Some(Target::EjectSwitch);
+        }
         for summary in [&imp.summary_page, &imp.journal_summary] {
             let group = summary.imp().upload_group.imp();
             for (button, target) in [
@@ -2296,6 +2307,12 @@ impl Tour {
         if switcher.is_some() {
             return texts(widget).into_iter().next().map(Target::View);
         }
+        if widget.is_ancestor(&*imp.sidebar)
+            && (widget.downcast_ref::<gtk::Button>())
+                .is_some_and(|b| b.icon_name().as_deref() == Some("media-eject-symbolic"))
+        {
+            return Some(Target::EjectInSidebar);
+        }
         let action = widget
             .dynamic_cast_ref::<gtk::Actionable>()
             .and_then(|a| a.action_name())?;
@@ -2316,7 +2333,11 @@ impl Tour {
                     Target::JournalGoOn
                 })
             }
+            "win.open-destination" if widget.is_ancestor(&*imp.summary_page) => {
+                Some(Target::OpenCopies)
+            }
             "win.open-destination" => Some(Target::JournalOpen),
+            "win.eject" => Some(Target::EjectCard),
             "win.delete-from-card" => Some(Target::DeleteFromCard),
             "win.stop-deleting" => Some(Target::StopDeleting),
             "win.choose-destination" => Some(Target::ChangeDestination),
@@ -2338,6 +2359,7 @@ impl Tour {
             targets.push(Target::ChooseFolder);
             targets.push(Target::Destination);
             targets.extend(self.card.clone().map(Target::Source));
+            targets.extend(self.card.iter().map(|_| Target::EjectInSidebar));
             targets.extend(self.listed_folder().map(Target::Source));
         }
         if self.page() == "empty" {
@@ -2359,6 +2381,10 @@ impl Tour {
             "progress" => targets.push(Target::StopImport),
             "summary" => {
                 targets.push(Target::CloseSummary);
+                targets.push(Target::OpenCopies);
+                if self.imp().summary_page.imp().eject_button.is_visible() {
+                    targets.push(Target::EjectCard);
+                }
                 targets.extend(upload_targets(&self.imp().summary_page));
                 targets.extend(deleting::gate_targets(&self.imp().summary_page));
                 if self.imp().summary_page.resume_button().is_visible() {
@@ -2367,10 +2393,14 @@ impl Tour {
             }
             _ => {}
         }
-        if self.window.import_is_open()
-            && self.window.import_panel().imp().upload_group.get_visible()
-        {
-            targets.push(Target::UploadSwitch);
+        if self.window.import_is_open() {
+            let panel = self.window.import_panel().imp();
+            if panel.upload_row.is_mapped() {
+                targets.push(Target::UploadSwitch);
+            }
+            if panel.eject_row.is_mapped() {
+                targets.push(Target::EjectSwitch);
+            }
         }
         if self.window.import_is_open() && self.has_recent_names() {
             targets.push(Target::RecentName);

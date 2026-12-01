@@ -322,5 +322,23 @@
         </child>
       </object>
     </child>
+    <child>
+      <object class="AdwPreferencesPage">
+        <property name="name">after-import</property>
+        <property name="title" translatable="yes">After Import</property>
+        <property name="icon-name">media-flash-symbolic</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Card</property>
+            <child>
+              <object class="AdwSwitchRow" id="eject_row">
+                <property name="title" translatable="yes">Eject the Card Automatically</property>
+                <property name="subtitle" translatable="yes">After an import without errors; with files that can be deleted from the card, only once they are</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
   </template>
 </interface>

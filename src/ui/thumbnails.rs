@@ -19,7 +19,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
@@ -30,7 +30,7 @@ use super::tile::Tile;
 use crate::thumbs::{ByteLru, ThumbError, ThumbJob, ThumbKey, ThumbPool, Thumbnail};
 
 /// The folder of the disk cache of the thumbnails.
-pub fn cache_root() -> std::path::PathBuf {
+pub fn cache_root() -> PathBuf {
     glib::user_cache_dir()
         .join(crate::config::APP_ID)
         .join("thumbnails")
@@ -69,6 +69,8 @@ struct Inner {
     resize_timeout: RefCell<Option<glib::SourceId>>,
     /// The scale the cached textures were made for.
     scale: Cell<f64>,
+    /// Nothing is read under this folder: a card about to be ejected.
+    held: RefCell<Option<PathBuf>>,
 }
 
 /// Where a tile is on screen, to order the requests.
@@ -95,6 +97,7 @@ impl ThumbnailLoader {
             resized: RefCell::default(),
             resize_timeout: RefCell::default(),
             scale: Cell::new(0.0),
+            held: RefCell::default(),
         });
         let weak: Weak<Inner> = Rc::downgrade(&inner);
         glib::spawn_future_local(async move {
@@ -195,8 +198,31 @@ impl ThumbnailLoader {
 
     /// Puts the thumbnails of `keys` into the disk cache when no tile waits,
     /// in this order; replaces the earlier list.
-    pub fn prefetch(&self, keys: Vec<ThumbKey>) {
+    pub fn prefetch(&self, mut keys: Vec<ThumbKey>) {
+        if let Some(root) = self.0.held.borrow().as_ref() {
+            keys.retain(|key| !key.path.starts_with(root));
+        }
         self.0.pool.set_background(keys);
+    }
+
+    /// Reads nothing more under `root`, or goes on reading with none.
+    pub fn hold(&self, root: Option<&Path>) {
+        self.0.held.replace(root.map(Path::to_owned));
+        if let Some(root) = root {
+            self.0.pool.drop_under(root);
+            for waiting in self.0.pending.borrow_mut().values_mut() {
+                if waiting.key.path.starts_with(root) {
+                    waiting.sent = None;
+                }
+            }
+        } else {
+            self.queue_flush();
+        }
+    }
+
+    /// A file under `root` is being read.
+    pub fn is_reading(&self, root: &Path) -> bool {
+        self.0.pool.is_reading(root)
     }
 
     /// Forgets failures, so that a refresh tries again.
@@ -314,6 +340,8 @@ impl ThumbnailLoader {
         let mut to_send: Vec<(Place, ThumbJob)> = Vec::new();
         let mut from_cache = Vec::new();
         let mut dropped = Vec::new();
+        let held = self.0.held.borrow().clone();
+        let is_held = |key: &ThumbKey| held.as_ref().is_some_and(|r| key.path.starts_with(r));
         {
             let mut cache = self.0.cache.borrow_mut();
             self.0.pending.borrow_mut().retain(|_, p| {
@@ -326,6 +354,7 @@ impl ThumbnailLoader {
                     return false;
                 };
                 let wanted = place(&tile, viewport.as_ref())
+                    .filter(|_| !is_held(&p.key))
                     .zip(tile.pixel_bounds())
                     .map(|(place, bounds)| {
                         let job = ThumbJob {

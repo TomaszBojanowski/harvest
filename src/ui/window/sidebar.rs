@@ -221,6 +221,7 @@ impl HarvestWindow {
             .build();
         if source.is_card() {
             show_space(&item, &source.path);
+            item.set_suffix(Some(&self.eject_button(&source.path)));
         } else if let Some(parent) = portal::host_path(&source.path).parent() {
             // The folder it is in: a long path would lose its end, which
             // tells folders of the same name apart.

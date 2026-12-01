@@ -338,14 +338,15 @@ impl HarvestWindow {
         }
     }
 
-    /// “Open in Files” on the details of an import: where its copies went.
+    /// “Open in Files” on the details of an import, or on the summary: where
+    /// its copies went.
     pub(super) fn open_destination(&self) {
-        let destination = self
-            .imp()
-            .journal_shown
-            .borrow()
-            .as_ref()
-            .map(|import| PathBuf::from(&import.destination));
+        let imp = self.imp();
+        let destination = if imp.view_stack.visible_child_name().as_deref() == Some("log") {
+            (imp.journal_shown.borrow().as_ref()).map(|import| PathBuf::from(&import.destination))
+        } else {
+            self.job_destination()
+        };
         let Some(folder) = destination else {
             return;
         };

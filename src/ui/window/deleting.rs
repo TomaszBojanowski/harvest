@@ -99,6 +99,11 @@ impl HarvestWindow {
         self.imp().deleting.run.borrow().is_some()
     }
 
+    /// Something is deleted, or what was is settled.
+    pub(super) fn deletes_or_settles(&self) -> bool {
+        self.deletion_is_running() || self.imp().deleting.settling.get()
+    }
+
     /// Looks at the gates of the import on the summary and of the one whose
     /// details the Log shows, on another thread, and shows them.
     pub(super) fn show_gates(&self) {
@@ -113,7 +118,8 @@ impl HarvestWindow {
             .filter(|listing| listing.card)
             .collect();
         for listing in listings {
-            let card = self.source_of(&listing).map(|source| source.path);
+            let source = self.source_of(&listing);
+            let card = source.as_ref().map(|source| source.path.clone());
             let server = self.immich_server().map(|s| s.as_str().to_owned());
             let window = self.downgrade();
             glib::spawn_future_local(async move {
@@ -137,6 +143,7 @@ impl HarvestWindow {
                     }
                     Err(_) => None,
                 };
+                let gate = look.as_ref().map(|look| look.gate.clone());
                 let known = look.map(|look| Known {
                     look,
                     card: listing.source_label.clone(),
@@ -149,8 +156,17 @@ impl HarvestWindow {
                 }
                 drop(all);
                 window.show_gate(import);
+                if let Some(gate) = gate {
+                    window.eject_once_known(import, &gate, source);
+                }
             });
         }
+    }
+
+    /// The gate of `import` is on the summary or on the details in the Log.
+    fn shows_gate_of(&self, import: i64) -> bool {
+        let in_log = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
+        self.summary_import() == Some(import) || in_log == Some(import)
     }
 
     /// Shows what is known of the gate of `import` where it is shown.
@@ -345,6 +361,10 @@ impl HarvestWindow {
             drop(known);
             self.toast(&done_text(gone, &name.unwrap_or_default()));
         }
+        // Once its gate is looked at again.
+        if ended && gone > 0 && self.shows_gate_of(import) {
+            self.eject_after_deletion(import);
+        }
         self.card_changed(card);
         self.show_gates();
         self.imp().summary_page.leave_gate();
@@ -395,6 +415,7 @@ impl HarvestWindow {
             return;
         }
         deleting.settling.set(true);
+        self.update_eject();
         let window = self.downgrade();
         glib::spawn_future_local(async move {
             let settled = gio::spawn_blocking(move || settle(&cards)).await;
@@ -407,6 +428,7 @@ impl HarvestWindow {
             }
             if let Some(window) = window.upgrade() {
                 window.imp().deleting.settling.set(false);
+                window.update_eject();
                 window.show_gates();
             }
         });

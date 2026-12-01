@@ -219,7 +219,7 @@ status=0
     cd build
     exec env HARVEST_DEBUG_REAL_CARD=1 ADW_DEBUG_COLOR_SCHEME="$scheme" ADW_DISABLE_PORTAL=1 \
         GDK_DEBUG=no-portals GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR="$PWD/data" \
-        HARVEST_LOCALEDIR="$PWD/po" GIO_USE_VFS=local XDG_CONFIG_HOME="$work/config" \
+        HARVEST_LOCALEDIR="$PWD/po" XDG_CONFIG_HOME="$work/config" \
         XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" \
         dbus-run-session --config-file="$work/bus.conf" -- "$work/run.sh"
 ) > "$work/harvest.log" 2>&1 || status=$?

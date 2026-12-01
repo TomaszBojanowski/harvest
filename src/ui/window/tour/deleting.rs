@@ -100,7 +100,19 @@ impl Tour {
             std::fs::write(&other, b"not of the import").is_ok(),
             "there is a file on the card that is not of the import",
         );
+        self.card_that_stays(&root).await;
+        // The card goes by itself, but not while its files can be deleted.
+        let set = self
+            .window
+            .settings()
+            .set_boolean("eject-after-import", true);
+        self.check(set.is_ok(), "the card is to be ejected after an import");
         self.gate_closed().await;
+        pause(1_000).await;
+        self.check(
+            !self.window.is_ejecting(&root) && self.toast_texts().is_empty(),
+            "a card whose files can be deleted does not go by itself",
+        );
         self.asks_to_delete(&root).await;
         self.cancelled_deletion(&root).await;
         self.broken_off(&root).await;
@@ -119,6 +131,46 @@ impl Tour {
         if let Some(row) = self.in_sidebar(&Target::Source(folder.clone())).await {
             row.activate();
             until(10_000, || self.title() == folder && self.page() == "files").await;
+        }
+    }
+
+    /// A card that cannot be ejected, as no one may unmount in the tour,
+    /// stays, with why, and is as it was: with “Eject” of the window and
+    /// with the button in the sidebar.
+    async fn card_that_stays(&self, root: &Path) {
+        for in_sidebar in [false, true] {
+            if in_sidebar {
+                let Some(button) = self.in_sidebar(&Target::EjectInSidebar).await else {
+                    return;
+                };
+                button.activate();
+            } else {
+                self.activate("win.eject");
+            }
+            let refused = until(10_000, || self.question().is_some()).await;
+            let heading = self.question().and_then(|d| d.heading());
+            self.check(
+                refused && heading.as_ref().is_some_and(|h| h.contains("LUMIX")),
+                &format!("a card that cannot be ejected says why: {heading:?}"),
+            );
+            if let Some(dialog) = self.question() {
+                dialog.close();
+                until(2_000, || self.question().is_none()).await;
+            }
+            let back = until(5_000, || {
+                self.page() == "files"
+                    && !self.window.is_ejecting(root)
+                    && self
+                        .window
+                        .shown_list()
+                        .is_some_and(|l| l.shots().len() == SHOTS)
+            })
+            .await;
+            self.check(back, "a card that stays is shown as it was");
+            if self.imp().split_view.is_collapsed() {
+                self.imp().split_view.set_show_sidebar(false);
+                pause(SETTLE).await;
+            }
         }
     }
 
@@ -349,6 +401,10 @@ impl Tour {
             label.contains(&(left.len() - 1).to_string()),
             &format!("and is not one of those to delete: {label}"),
         );
+        self.check(
+            !self.window.is_ejecting(root) && self.toast_texts().is_empty(),
+            "the card does not go by itself after part of a deletion",
+        );
         let answered = self.delete("delete").await;
         let over = until(10_000, || {
             !self.window.deletion_is_running() && !delete.is_mapped() && !cancel.is_mapped()
@@ -369,6 +425,30 @@ impl Tour {
             toast.iter().any(|t| t.contains("LUMIX")),
             &format!("a toast says what was deleted: {toast:?}"),
         );
+        // Then the card is ejected by itself, which no one may in the tour.
+        let close = find_all::<gtk::Button>(self.imp().toast_overlay.upcast_ref())
+            .into_iter()
+            .find(|b| {
+                std::iter::successors(b.parent(), gtk::Widget::parent)
+                    .any(|w| w.type_().name() == "AdwToastWidget")
+            });
+        if let Some(close) = close {
+            close.emit_clicked();
+        }
+        let told = until(10_000, || {
+            let now = self.toast_texts();
+            !now.is_empty() && now != toast && !self.window.is_ejecting(root)
+        })
+        .await;
+        self.check(
+            told,
+            &format!("the card goes by itself after it: {:?}", self.toast_texts()),
+        );
+        let back = self
+            .window
+            .settings()
+            .set_boolean("eject-after-import", false);
+        self.check(back.is_ok(), "the setting is put back");
         self.imp().toast_overlay.dismiss_all();
         pause(2 * SETTLE).await;
         self.survey("the summary after a deletion", &self.import_targets());

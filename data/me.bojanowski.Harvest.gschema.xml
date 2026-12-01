@@ -86,6 +86,11 @@
       <summary>Upload to Immich after an import</summary>
       <description>Whether the files of an import are uploaded to the Immich server once they are verified.</description>
     </key>
+    <key name="eject-after-import" type="b">
+      <default>false</default>
+      <summary>Eject the card after an import</summary>
+      <description>Whether the card is ejected after an import without errors and warnings. Not while its files can be deleted from it and none was.</description>
+    </key>
     <key name="folders" type="as">
       <default>[]</default>
       <summary>Folders to import from</summary>

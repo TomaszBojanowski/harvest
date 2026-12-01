@@ -5,6 +5,7 @@ mod browsing;
 mod clock;
 mod content;
 mod deleting;
+mod ejecting;
 #[cfg(debug_assertions)]
 mod frames;
 mod import;
@@ -152,6 +153,8 @@ mod imp {
         pub uploading: uploading::Uploading,
         /// The gates and the deletions from the cards.
         pub deleting: deleting::Deleting,
+        /// The cards being ejected.
+        pub ejecting: ejecting::Ejecting,
         /// The rows the Log lists.
         pub journal_rows: RefCell<Vec<journal::JournalRow>>,
         /// The import whose details the Log shows.
@@ -246,6 +249,9 @@ mod imp {
                     }
                 },
             );
+            klass.install_action("win.eject", None, |window, _, _| {
+                window.eject_shown();
+            });
             klass.install_action("win.stop-deleting", None, |window, _, _| {
                 window.stop_deleting();
             });

@@ -56,6 +56,8 @@ pub struct Job {
     from_log: bool,
     /// Its number in the database, once it is over.
     import: Option<i64>,
+    /// Its card is ejected after it, when nothing is in the way (D58).
+    eject: bool,
 }
 
 /// What the user asked for before an import is compared with its source.
@@ -163,6 +165,7 @@ impl HarvestWindow {
             label,
             card,
             request.destination.clone(),
+            self.import_panel().ejects(),
         );
         self.follow(import::start(fs, request, db::default_path(), stop));
     }
@@ -174,6 +177,7 @@ impl HarvestWindow {
         label: String,
         card: bool,
         destination: PathBuf,
+        eject: bool,
     ) -> (Arc<AtomicBool>, JobFs) {
         #[cfg(debug_assertions)]
         slow::from_env();
@@ -193,6 +197,7 @@ impl HarvestWindow {
             close_after: false,
             from_log: self.imp().view_stack.visible_child_name().as_deref() == Some("log"),
             import: None,
+            eject,
         }));
         self.update_import_actions();
         (stop, JobFs { removed })
@@ -203,6 +208,21 @@ impl HarvestWindow {
     pub(super) fn job_source(&self) -> Option<(PathBuf, bool)> {
         let job = self.imp().job.borrow();
         job.as_ref().map(|job| (job.source.clone(), job.card))
+    }
+
+    /// The card of `import`, the one of the window, is ejected after it;
+    /// none for another import.
+    pub(super) fn job_ejects(&self, import: i64) -> Option<bool> {
+        let job = self.imp().job.borrow();
+        job.as_ref()
+            .filter(|job| job.import == Some(import))
+            .map(|job| job.eject)
+    }
+
+    /// Where the copies of the import of the window go.
+    pub(super) fn job_destination(&self) -> Option<PathBuf> {
+        let job = self.imp().job.borrow();
+        job.as_ref().map(|job| job.destination.clone())
     }
 
     /// The card at `path` was removed: the import of it, if one runs, is
@@ -361,7 +381,7 @@ impl HarvestWindow {
             })
             .and_then(Result::ok)
             .unwrap_or_default();
-        let (details, source, root, destination, card) = {
+        let (details, source, root, destination, card, eject) = {
             let job = imp.job.borrow();
             let job = job.as_ref().expect("the job was there above");
             (
@@ -373,8 +393,10 @@ impl HarvestWindow {
                 job.source.clone(),
                 job.destination.clone(),
                 job.card,
+                job.eject,
             )
         };
+        self.eject_after_import(import, &outcome, eject && card);
         self.mark_imported(&root, &destination, &files);
         // Until it is known.
         imp.summary_page.show_gate(None);
@@ -409,6 +431,7 @@ impl HarvestWindow {
         if self.import_is_running() || self.deletion_is_running() {
             return;
         }
+        self.forget_ejecting();
         imp.job.replace(None);
         self.update_import_actions();
         self.update_content();
@@ -508,6 +531,7 @@ impl HarvestWindow {
             source.name.clone(),
             source.is_card(),
             comparison.destination.clone(),
+            self.settings().boolean("eject-after-import"),
         );
         self.follow(import::resume(
             fs,
@@ -581,6 +605,7 @@ impl HarvestWindow {
         self.action_set_enabled("win.resume-import", summary);
         self.update_preferences();
         self.update_bar();
+        self.update_eject();
     }
 
     /// Takes over the Import view for source `index` if an import of it is

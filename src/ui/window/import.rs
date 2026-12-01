@@ -76,7 +76,7 @@ impl HarvestWindow {
 
     pub(super) fn open_import(&self) {
         if !self.import_is_open() {
-            self.import_panel().reset_upload();
+            self.import_panel().reset_after();
         }
         self.update_import();
         self.show_import_panel(true);
@@ -134,6 +134,7 @@ impl HarvestWindow {
         }
         let (files, size) = super::bar::selected_files(shots, &selection);
         Some(Facts {
+            card: self.shows_card(),
             files,
             size,
             free: self.imp().destination_free.get(),
@@ -167,6 +168,16 @@ impl HarvestWindow {
                     .ok()
                     .flatten()
             })
+    }
+
+    /// The source shown is a card.
+    fn shows_card(&self) -> bool {
+        let imp = self.imp();
+        let current = imp.current.borrow();
+        imp.sources
+            .borrow()
+            .iter()
+            .any(|e| Some(&e.item) == current.as_ref() && e.source.is_card())
     }
 
     /// The UUID of the card shown.

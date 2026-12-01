@@ -64,6 +64,7 @@ fn setup_actions(app: &adw::Application) {
     app.set_accels_for_action("win.toggle-sidebar", &["F9"]);
     app.set_accels_for_action("win.refresh", &["F5", "<Control>r"]);
     app.set_accels_for_action("win.import", &["<Control>i"]);
+    app.set_accels_for_action("win.eject", &["<Control>e"]);
     app.set_accels_for_action("win.select-all", &["<Control>a"]);
     app.set_accels_for_action("win.select-none", &["<Control><Shift>a"]);
 }

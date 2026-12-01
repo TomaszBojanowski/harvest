@@ -592,7 +592,6 @@ pub struct Outcome {
 
 impl Outcome {
     /// Every file has its copy and nothing is wrong.
-    #[cfg(test)]
     pub fn is_clean(&self) -> bool {
         !self.interrupted
             && self.errors == 0

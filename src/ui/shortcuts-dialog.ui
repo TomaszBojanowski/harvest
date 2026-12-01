@@ -22,6 +22,12 @@
         </child>
         <child>
           <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Eject the Card</property>
+            <property name="action-name">win.eject</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
             <property name="title" translatable="yes" context="shortcut window">Show Sidebar</property>
             <property name="action-name">win.toggle-sidebar</property>
           </object>

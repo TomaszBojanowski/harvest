@@ -35,12 +35,12 @@ Wysuwany z prawej, przyciemnia okno. Pokazuje tylko to, co zmienia się przy kon
 | Wiersze sesji z polem nazwy | `AdwPreferencesRow`: tytuł (dzień i zakres godzin) jako `GtkLabel`, pod nim `GtkEntry` z podpowiedzią „Nazwa (opcjonalnie)”, a gdy wzorzec ma `{session}`, „Nazwa (wymagana przez ten wzorzec)”; dla czytnika ekranu pole ma nazwę z tytułu (`labelled-by`) |
 | „Ostatnie: Hel — spacer plażą · Gdynia — port · …” | `AdwWrapBox` ze zwykłymi `GtkButton` z etykietą `.caption` (libadwaita nie ma klasy `.small`); kliknięcie wstawia nazwę do pierwszej sesji bez nazwy |
 | „Dodaj metadane z szablonu” (nie ma na makiecie, D66) | `AdwSwitchRow` z podtytułem i w sufiksie `GtkButton` `.flat` `document-edit-symbolic` „Modyfikuj szablon”, który otwiera Preferencje na stronie „Metadane” |
-| Przełączniki „Wyślij do Immicha”, „Wysuń kartę” | `AdwSwitchRow`; „Wyślij do Immicha” w grupie „Po skopiowaniu”, widocznej tylko z ustawionym serwerem, z nazwą serwera w podtytule; przy każdym otwarciu panelu jak „Wysyłaj automatycznie” |
+| Przełączniki „Wyślij do Immicha”, „Wysuń kartę” | `AdwSwitchRow` w grupie „Po skopiowaniu”; „Wyślij do Immicha” tylko z ustawionym serwerem, z nazwą serwera w podtytule, „Wysuń kartę” tylko, gdy źródłem jest karta, z podtytułem, kiedy; oba przy każdym otwarciu panelu jak w Preferencjach |
 | Szara notka pod przełącznikami | `GtkLabel` `.caption .dimmed` jako ostatni wiersz grupy (dozwolone od libadwaita 1.8) |
 | Żółte ostrzeżenie „1 plik ma 0 bajtów” | `AdwBanner` bez przycisku, ukryty, gdy takich plików nie ma |
 | Stopka „Szacowany czas: 3 min”, Anuluj, „Rozpocznij import” | `GtkActionBar`; przycisk `.suggested-action .pill`; czas bez prędkości (D41); w panelu do 420 sp przechodzi nad stopkę |
 
-„Wysuń kartę” i notka pojawią się razem z tą funkcją (M5): przełącznik, który nic nie robi, wprowadzałby w błąd. Z notki zostaje zdanie o weryfikacji kopii.
+Z notki zostaje zdanie o weryfikacji kopii.
 
 ## 03 — Postęp (`03-postep`)
 
@@ -71,7 +71,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | Linia o przerwanym imporcie | `GtkLabel`: po wyjęciu karty `.warning` „Karta LUMIX została wyjęta. Włóż ją i wybierz „Dokończ import”.”, po „Anuluj” `.dimmed` |
 | Immich: „Wysyłanie 128 z 140 · 12 serwer już miał · 11 MB/s” + pasek | `AdwPreferencesGroup` „Immich” → `.card` z `GtkLabel` i `GtkProgressBar` |
 | Listy „Nie udało się skopiować”, „Ostrzeżenia”, „Pominięte” i „Porzucone” (D50), każda tylko, gdy nie jest pusta | `AdwPreferencesGroup` z `GtkListBox` `.boxed-list`, `AdwActionRow`: ikona `dialog-warning-symbolic` `.warning` (błędy, ostrzeżenia) albo `action-unavailable-symbolic` `.dimmed` (pominięte, porzucone), tytuł = nazwa pliku, podtytuł = powód prostym językiem, błąd systemu w podpowiedzi i w opisie dla czytnika. Odstępstwo od makiety: osobne listy zamiast jednej (D44) |
-| Przyciski | `.pill`, wyśrodkowane: „Gotowe”, a po przerwaniu także „Dokończ import” albo, gdy zostały tylko pliki nieodczytane z karty, „Spróbuj ponownie N plików” (D43), w `AdwWrapBox`; fokus na głównym. „Otwórz w Plikach” i „Wysuń kartę” dojdą w M5 |
+| Przyciski | `.pill`, wyśrodkowane: „Gotowe”, a po przerwaniu także „Dokończ import” albo, gdy zostały tylko pliki nieodczytane z karty, „Spróbuj ponownie N plików” (D43), w `AdwWrapBox`; fokus na głównym. „Wysuń kartę” (`AdwButtonContent` z `media-eject-symbolic`), dopóki karta importu jest w czytniku, i „Otwórz w Plikach” |
 | Karta bramki po prawej (od M5, do tego czasu jej nie ma; Immich od M4): tytuł „Zwolnij miejsce na karcie”, warunki ze znacznikami, nieaktywny przycisk „Usuń 140 plików z karty”, wyjaśnienie | według 09 (D56): otwarta bramka ma jeden wiersz, zamknięta tylko niespełnione warunki |
 | Po kliknięciu aktywnego przycisku | `AdwAlertDialog` z `destructive` appearance, treść: liczba plików i rozmiar |
 
@@ -152,7 +152,8 @@ Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki 
 | „1 plik zmienił się i zostanie na karcie” (nie ma na makiecie, D56) | `AdwActionRow` z `action-unavailable-symbolic` `.dimmed` w prefiksie; w oknie potwierdzenia linia `.dimmed`, w szczegółach usuniętego importu `GtkLabel` `.dimmed` pod datą |
 | „Usunięto 140 plików z karty LUMIX” | po usunięciu `AdwActionRow` z `object-select-symbolic` `.success` i pod nim „Kartę najlepiej formatować w aparacie.”; `AdwToast` z tym samym tekstem |
 | „Usunięto z karty 30 listopada, 18∶03” w szczegółach | `GtkLabel` `.success` pod podpisem |
-| Wysunięcie karty w panelu bocznym | `GtkButton` `.flat` `media-eject-symbolic` w sufiksie `AdwSidebarItem`; po wysunięciu `AdwToast` „Kartę LUMIX można wyjąć” |
+| Wysunięcie karty w panelu bocznym | `GtkButton` `.flat` `media-eject-symbolic` w sufiksie `AdwSidebarItem`; po wysunięciu `AdwToast` „Kartę LUMIX można wyjąć”; nieaktywny w trakcie importu z niej i usuwania |
+| Karta zajęta (nie ma na makiecie) | `AdwAlertDialog` „Karty LUMIX nie można wysunąć”, „Używa jej inny program: …” z nazwami z `GMountOperation` (w piaskownicy bez nazw), „Zamknij”; przy automatycznym wysuwaniu `AdwToast` |
 
 ## 10 — Zmień nazwy (`10-zmien-nazwy`)
 

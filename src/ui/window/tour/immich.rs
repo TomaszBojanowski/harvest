@@ -190,14 +190,14 @@ impl Tour {
         self.activate("win.import");
         until(2_000, || self.window.import_is_open()).await;
         pause(SETTLE).await;
-        let without = inner.upload_group.get_visible();
+        let without = inner.upload_row.get_visible();
         self.survey("the panel without a server", &self.import_targets());
         self.set_server(server, "good-key").await;
         pause(SETTLE).await;
         self.survey("the panel with a server", &self.import_targets());
         let host = inner.upload_row.subtitle().unwrap_or_default();
         self.check(
-            !without && inner.upload_group.get_visible() && server.ends_with(host.as_str()),
+            !without && inner.upload_row.get_visible() && server.ends_with(host.as_str()),
             &format!("the panel offers to upload to the server that is set: {host}"),
         );
         let off = !panel.uploads();
