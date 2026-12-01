@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The app as another one next to it, with stripes on its icon, and with the
+# debug hooks.
+id: me.bojanowski.Harvest.Devel
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: harvest
+separate-locales: false
+finish-args:
+  # The window, and the decoding of videos by the graphics card.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The Immich server.
+  - --share=network
+  # The cards, where GNOME and other desktops mount them. Nothing is
+  # written to a card.
+  - --filesystem=/run/media:ro
+  - --filesystem=/media:ro
+  # The default destination of the imports.
+  - --filesystem=xdg-pictures
+  # The UUID of a card, which tells it from another of the same name
+  # (D51), and later its ejection: GIO asks the one which monitors there are.
+  - --talk-name=org.gtk.vfs.Daemon
+  - --talk-name=org.gtk.vfs.UDisks2VolumeMonitor
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.a'
+  - '*.la'
+modules:
+  - exiv2.yml
+  - gexiv2.yml
+  - name: harvest
+    buildsystem: meson
+    builddir: true
+    config-opts:
+      - -Dbuildtype=debug
+      - -Dprofile=development
+    build-options:
+      env:
+        CARGO_HOME: /run/build/harvest/cargo
+        CARGO_NET_OFFLINE: 'true'
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - build
+      - cargo-sources.yml

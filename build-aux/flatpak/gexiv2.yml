@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: gexiv2
+buildsystem: meson
+builddir: true
+config-opts:
+  - -Dintrospection=false
+  - -Dvapi=false
+  - -Dtools=false
+  - -Dpython3=false
+sources:
+  - type: archive
+    url: https://download.gnome.org/sources/gexiv2/0.16/gexiv2-0.16.2.tar.xz
+    sha256: aad9e240fdffbe85e390f46ee0a567e251baea5c29c3d8690260388683dc8d0a

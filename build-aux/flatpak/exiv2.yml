@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What gexiv2 reads EXIF with; the runtime has neither. With BMFF, for the
+# dates of HEIC photos (PLAN.md, M7).
+name: exiv2
+buildsystem: cmake-ninja
+builddir: true
+config-opts:
+  - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+  - -DEXIV2_ENABLE_BMFF=ON
+  # The configuration file of exiv2, which the app does not use.
+  - -DEXIV2_ENABLE_INIH=OFF
+  - -DEXIV2_BUILD_EXIV2_COMMAND=OFF
+cleanup:
+  - /lib/cmake
+sources:
+  - type: archive
+    url: https://github.com/Exiv2/exiv2/archive/refs/tags/v0.28.9.tar.gz
+    sha256: 700b76b97695b2fab4ef8c79619c68ae57d09e0c130724791cafbd39e0eb4aef

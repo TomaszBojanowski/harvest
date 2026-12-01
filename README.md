@@ -13,6 +13,19 @@ Rust 1.92 and Meson.
     ninja -C build
     meson devenv -C build ./src/harvest
 
+## Flatpak
+
+The manifests are in `build-aux/flatpak/`, for `org.gnome.Platform//51` with
+the Rust extension of `org.freedesktop.Sdk//26.08`; with
+`me.bojanowski.Harvest.Devel.yml` another application next to it:
+
+    cd build-aux/flatpak
+    flatpak-builder --user --force-clean --state-dir=STATE --repo=REPO BUILD \
+        me.bojanowski.Harvest.Devel.yml
+
+The crates come from `cargo-sources.yml`, without the network during the
+build; `cargo-sources.py` makes it again when `Cargo.lock` changes.
+
 ## Checking
 
 `build-aux/check.sh` runs every check; with `--quick`, what a commit needs.
