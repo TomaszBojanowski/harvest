@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The gate of the deletion from a card (D56): eight conditions, for the
+//! whole import. One file that does not meet one closes it for all.
+
+use crate::db::FileState;
+
+/// The issue of a file whose copy was not the one of the import when it was
+/// read once more before its deletion (D57): it closes the gate for good.
+pub const COPY_CHANGED: &str = "copy_changed";
+
+/// What the gate needs of a file of the import.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileFacts {
+    pub state: FileState,
+    pub size: u64,
+    /// The sum of the card read in this import, which its copy had too.
+    pub sha1: Option<String>,
+    /// Its error or warning.
+    pub issue: Option<String>,
+    /// The file on the card was gone or changed (D40).
+    pub source_changed: bool,
+    /// The copy is a plain file of the size and time of its verification,
+    /// on another file system than the card.
+    pub copy_in_place: bool,
+    /// The server of the settings has it, not in its trash (D54).
+    pub uploaded: bool,
+}
+
+impl FileFacts {
+    /// Its copy was verified, and it was not deleted from the card yet.
+    fn is_left(&self) -> bool {
+        self.state.has_copy() && self.state != FileState::DeletedFromCard
+    }
+}
+
+/// The card of the import.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Card {
+    /// Not the one of this UUID and label (D51).
+    Away,
+    ReadOnly,
+    Writable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Facts {
+    /// The import came to its end.
+    pub finished: bool,
+    pub files: Vec<FileFacts>,
+    pub card: Card,
+    /// “Delete only after the upload”.
+    pub after_upload: bool,
+}
+
+/// A condition that is not met, and what it waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unmet {
+    /// So many files are not copied yet.
+    NotFinished(usize),
+    /// So many files were not copied.
+    Failed(usize),
+    /// So many files have a warning.
+    Warned(usize),
+    /// So many files have no confirmed copy.
+    Unconfirmed(usize),
+    /// What is on the card is not what was planned.
+    CardChanged,
+    CardAway,
+    CardReadOnly,
+    /// So many copies are not in their place.
+    CopiesMissing(usize),
+    /// So many files are not on the server.
+    NotUploaded(usize),
+}
+
+/// What can be done with the files of an import that are on its card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Gate {
+    /// Why not, in the order of the conditions.
+    Closed(Vec<Unmet>),
+    /// So many files of so many bytes can be deleted; some may have been.
+    Open {
+        files: usize,
+        bytes: u64,
+        deleted: usize,
+    },
+    /// All of them were.
+    Done { deleted: usize },
+}
+
+type Condition = fn(&Facts) -> Option<Unmet>;
+
+/// The conditions of D56, in its order.
+const CONDITIONS: [Condition; 8] = [
+    finished,
+    without_errors,
+    without_warnings,
+    confirmed,
+    card_as_planned,
+    card_there,
+    copies_in_place,
+    uploaded,
+];
+
+/// The gate of an import with these facts.
+pub fn gate(facts: &Facts) -> Gate {
+    let unmet: Vec<Unmet> = CONDITIONS.iter().filter_map(|c| c(facts)).collect();
+    if !unmet.is_empty() {
+        return Gate::Closed(unmet);
+    }
+    let left: Vec<&FileFacts> = facts.files.iter().filter(|f| f.is_left()).collect();
+    let deleted = facts.files.len() - left.len();
+    if left.is_empty() {
+        return Gate::Done { deleted };
+    }
+    Gate::Open {
+        files: left.len(),
+        bytes: left.iter().map(|f| f.size).sum(),
+        deleted,
+    }
+}
+
+/// `Some` of the number of files that are so, unless there is none.
+fn some(
+    facts: &Facts,
+    is: impl Fn(&FileFacts) -> bool,
+    unmet: fn(usize) -> Unmet,
+) -> Option<Unmet> {
+    let files = facts.files.iter().filter(|file| is(file)).count();
+    (files > 0).then(|| unmet(files))
+}
+
+/// 1. The import came to its end, with no file left to copy.
+fn finished(facts: &Facts) -> Option<Unmet> {
+    let waits = |f: &FileFacts| matches!(f.state, FileState::Pending | FileState::Copied);
+    let waiting = some(facts, waits, Unmet::NotFinished);
+    waiting.or((!facts.finished).then_some(Unmet::NotFinished(0)))
+}
+
+/// 2. No file was left out: failed, empty or abandoned.
+fn without_errors(facts: &Facts) -> Option<Unmet> {
+    some(facts, |f| f.state == FileState::Error, Unmet::Failed)
+}
+
+/// 3. No file has a warning.
+fn without_warnings(facts: &Facts) -> Option<Unmet> {
+    let warned =
+        |f: &FileFacts| f.state.has_copy() && f.issue.as_deref().is_some_and(|i| i != COPY_CHANGED);
+    some(facts, warned, Unmet::Warned)
+}
+
+/// 4. Each file has a sum read from the card in this import, which its copy
+///    had on the disk (D37), and still had when it was last read (D57).
+fn confirmed(facts: &Facts) -> Option<Unmet> {
+    let is_sum = |sum: &str| sum.len() == 40 && sum.bytes().all(|b| b.is_ascii_hexdigit());
+    let unconfirmed = |f: &FileFacts| {
+        f.state.has_copy()
+            && (!f.sha1.as_deref().is_some_and(is_sum) || f.issue.as_deref() == Some(COPY_CHANGED))
+    };
+    some(facts, unconfirmed, Unmet::Unconfirmed)
+}
+
+/// 5. The card was as planned (D40).
+fn card_as_planned(facts: &Facts) -> Option<Unmet> {
+    let changed = facts.files.iter().any(|f| f.source_changed);
+    changed.then_some(Unmet::CardChanged)
+}
+
+/// 6. The card of this import is there, and can be written to.
+fn card_there(facts: &Facts) -> Option<Unmet> {
+    match facts.card {
+        Card::Away => Some(Unmet::CardAway),
+        Card::ReadOnly => Some(Unmet::CardReadOnly),
+        Card::Writable => None,
+    }
+}
+
+/// 7. Each copy of a file still on the card is in its place.
+fn copies_in_place(facts: &Facts) -> Option<Unmet> {
+    let missing = |f: &FileFacts| f.is_left() && !f.copy_in_place;
+    some(facts, missing, Unmet::CopiesMissing)
+}
+
+/// 8. When that was asked for, each of them is on the server.
+fn uploaded(facts: &Facts) -> Option<Unmet> {
+    if !facts.after_upload {
+        return None;
+    }
+    let waits = |f: &FileFacts| f.is_left() && !f.uploaded;
+    some(facts, waits, Unmet::NotUploaded)
+}
+
+/// Each condition has tests of its own, in which all the others are met: a
+/// condition left out fails its own tests and no other.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SUM: &str = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+
+    fn file() -> FileFacts {
+        FileFacts {
+            state: FileState::Verified,
+            size: 100,
+            sha1: Some(SUM.to_owned()),
+            issue: None,
+            source_changed: false,
+            copy_in_place: true,
+            uploaded: false,
+        }
+    }
+
+    /// An import of 140 files that meets every condition.
+    fn facts() -> Facts {
+        Facts {
+            finished: true,
+            files: vec![file(); 140],
+            card: Card::Writable,
+            after_upload: false,
+        }
+    }
+
+    /// The gate with the files `change` changes: these, and no other.
+    fn with(files: &[usize], change: impl Fn(&mut FileFacts)) -> Gate {
+        let mut facts = facts();
+        for file in files {
+            change(&mut facts.files[*file]);
+        }
+        gate(&facts)
+    }
+
+    fn closed(gate: &Gate, by: Unmet) {
+        assert_eq!(*gate, Gate::Closed(vec![by]));
+    }
+
+    fn is_open(gate: &Gate) -> bool {
+        matches!(gate, Gate::Open { .. })
+    }
+
+    #[test]
+    fn the_gate_is_open_when_every_condition_is_met() {
+        let open = Gate::Open {
+            files: 140,
+            bytes: 14_000,
+            deleted: 0,
+        };
+        assert_eq!(gate(&facts()), open);
+        // With a file uploaded and one found on the disk already too.
+        assert!(is_open(&with(&[3], |f| f.state = FileState::Uploaded)));
+    }
+
+    /// What was deleted is not deleted again, and needs no copy any more.
+    #[test]
+    fn the_files_deleted_are_counted_and_the_rest_can_be() {
+        let mut facts = facts();
+        for file in &mut facts.files[..60] {
+            file.state = FileState::DeletedFromCard;
+            file.copy_in_place = false;
+        }
+        let open = Gate::Open {
+            files: 80,
+            bytes: 8_000,
+            deleted: 60,
+        };
+        assert_eq!(gate(&facts), open);
+        facts.after_upload = true;
+        for file in &mut facts.files[60..] {
+            file.uploaded = true;
+        }
+        assert_eq!(gate(&facts), open);
+        for file in &mut facts.files {
+            file.state = FileState::DeletedFromCard;
+        }
+        assert_eq!(gate(&facts), Gate::Done { deleted: 140 });
+    }
+
+    #[test]
+    fn condition_1_the_import_came_to_its_end() {
+        let mut stopped = facts();
+        stopped.finished = false;
+        closed(&gate(&stopped), Unmet::NotFinished(0));
+        closed(
+            &with(&[0, 1], |f| f.state = FileState::Pending),
+            Unmet::NotFinished(2),
+        );
+        closed(
+            &with(&[7], |f| f.state = FileState::Copied),
+            Unmet::NotFinished(1),
+        );
+    }
+
+    #[test]
+    fn condition_2_no_file_was_left_out() {
+        for issue in ["source: EIO", "empty", "abandoned"] {
+            let left_out = |f: &mut FileFacts| {
+                f.state = FileState::Error;
+                f.sha1 = None;
+                f.issue = Some(issue.to_owned());
+                f.copy_in_place = false;
+            };
+            closed(&with(&[139], left_out), Unmet::Failed(1));
+            closed(&with(&[0, 1, 2], left_out), Unmet::Failed(3));
+        }
+    }
+
+    #[test]
+    fn condition_3_no_file_has_a_warning() {
+        let warned = |f: &mut FileFacts| f.issue = Some("time_not_kept".to_owned());
+        closed(&with(&[5], warned), Unmet::Warned(1));
+        closed(&with(&[5, 6], warned), Unmet::Warned(2));
+        // Also of one uploaded, and of one deleted before it was known.
+        for state in [FileState::Uploaded, FileState::DeletedFromCard] {
+            let warned = |f: &mut FileFacts| {
+                f.state = state;
+                f.issue = Some("sidecar: EIO".to_owned());
+            };
+            closed(&with(&[5], warned), Unmet::Warned(1));
+        }
+    }
+
+    #[test]
+    fn condition_4_each_file_has_a_confirmed_copy() {
+        closed(&with(&[9], |f| f.sha1 = None), Unmet::Unconfirmed(1));
+        for sum in ["", "da39a3ee", &"g".repeat(40)] {
+            let without = |f: &mut FileFacts| f.sha1 = Some(sum.to_owned());
+            closed(&with(&[9, 10], without), Unmet::Unconfirmed(2));
+        }
+        // One that was not the copy any more closes it for good.
+        let changed = |f: &mut FileFacts| f.issue = Some(COPY_CHANGED.to_owned());
+        closed(&with(&[9], changed), Unmet::Unconfirmed(1));
+    }
+
+    #[test]
+    fn condition_5_the_card_was_as_planned() {
+        closed(&with(&[0], |f| f.source_changed = true), Unmet::CardChanged);
+        // Also when the file was copied all the same, or is deleted.
+        let deleted = |f: &mut FileFacts| {
+            f.state = FileState::DeletedFromCard;
+            f.source_changed = true;
+        };
+        closed(&with(&[0], deleted), Unmet::CardChanged);
+    }
+
+    #[test]
+    fn condition_6_the_card_is_there_and_can_be_written_to() {
+        let card = |card| gate(&Facts { card, ..facts() });
+        closed(&card(Card::Away), Unmet::CardAway);
+        closed(&card(Card::ReadOnly), Unmet::CardReadOnly);
+        assert!(is_open(&card(Card::Writable)));
+    }
+
+    #[test]
+    fn condition_7_each_copy_is_in_its_place() {
+        let away = |f: &mut FileFacts| f.copy_in_place = false;
+        closed(&with(&[1], away), Unmet::CopiesMissing(1));
+        closed(&with(&[1, 2], away), Unmet::CopiesMissing(2));
+        let uploaded = |f: &mut FileFacts| {
+            f.state = FileState::Uploaded;
+            f.copy_in_place = false;
+        };
+        closed(&with(&[1], uploaded), Unmet::CopiesMissing(1));
+    }
+
+    #[test]
+    fn condition_8_each_file_is_uploaded_when_that_was_asked_for() {
+        let asked = |uploaded: usize| {
+            let mut facts = facts();
+            facts.after_upload = true;
+            for file in &mut facts.files[..uploaded] {
+                file.state = FileState::Uploaded;
+                file.uploaded = true;
+            }
+            gate(&facts)
+        };
+        closed(&asked(0), Unmet::NotUploaded(140));
+        closed(&asked(139), Unmet::NotUploaded(1));
+        assert!(is_open(&asked(140)));
+    }
+}

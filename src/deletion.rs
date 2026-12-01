@@ -3,6 +3,7 @@
 //! Deleting the files of an import from its card (PLAN.md 4.8, D56, D57):
 //! the one thing Harvest does that cannot be undone.
 
+pub mod gate;
 mod guard;
 
 use std::fs::File;
