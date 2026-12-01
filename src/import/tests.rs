@@ -271,8 +271,8 @@ impl Fs for Disk {
     fn free_space(&self, _: &Path) -> io::Result<u64> {
         Ok(self.free)
     }
-    fn is_fat(&self, _: &Path) -> io::Result<bool> {
-        Ok(self.fat)
+    fn keeps_large_files(&self, _: &Path) -> io::Result<bool> {
+        Ok(!self.fat)
     }
 }
 
@@ -402,7 +402,7 @@ fn a_pattern_that_cannot_work_stops_the_import() {
 fn a_destination_that_cannot_be_read_stops_the_import() {
     struct Unreadable;
     impl Fs for Unreadable {
-        fn is_fat(&self, _: &Path) -> io::Result<bool> {
+        fn free_space(&self, _: &Path) -> io::Result<u64> {
             Err(errno(libc::EACCES))
         }
     }

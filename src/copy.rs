@@ -88,9 +88,9 @@ pub trait Fs: Sync {
         sys::free_space(&File::open(folder)?)
     }
 
-    /// `folder` is on FAT, where a file has less than 4 GiB.
-    fn is_fat(&self, folder: &Path) -> io::Result<bool> {
-        sys::is_fat(&File::open(folder)?)
+    /// A file of 4 GiB fits in the file system of `folder`: not on FAT.
+    fn keeps_large_files(&self, folder: &Path) -> io::Result<bool> {
+        keeps_large_files(folder)
     }
 
     /// Reads the start of `path` from the device itself, past the caches
@@ -508,6 +508,33 @@ pub fn check_keeps_files<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> 
         let _ = fs::remove_file(path);
     }
     result
+}
+
+/// The smallest size that is too large for FAT.
+const LARGE: u64 = 1 << 32;
+
+/// Whether a file of 4 GiB fits in the file system of `folder`, tried and
+/// not told from its type: a folder of the portal of a sandbox has the type
+/// of the portal. An empty file of its own name is taken out of the folder
+/// before it is told to have that size, so that nothing is left of it.
+fn keeps_large_files(folder: &Path) -> io::Result<bool> {
+    let name = |n: u32| folder.join(format!(".harvest-probe-{}-size-{n}", std::process::id()));
+    let mut made = Err(io::ErrorKind::AlreadyExists.into());
+    for n in 0..16 {
+        let path = name(n);
+        made = File::create_new(&path).map(|file| (file, path));
+        match &made {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            _ => break,
+        }
+    }
+    let (file, path) = made?;
+    fs::remove_file(&path)?;
+    match file.set_len(LARGE) {
+        Err(e) if e.raw_os_error() == Some(libc::EFBIG) => Ok(false),
+        // No room for it, which is told on its own, or no such call.
+        _ => Ok(true),
+    }
 }
 
 #[cfg(test)]

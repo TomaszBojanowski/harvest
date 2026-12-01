@@ -113,11 +113,6 @@ fn file_system_type(file: &File) -> io::Result<i64> {
     Ok(unsafe { stat.assume_init() }.f_type)
 }
 
-/// `file` is on a FAT file system, where a file has less than 4 GiB.
-pub fn is_fat(file: &File) -> io::Result<bool> {
-    Ok(file_system_type(file)? == MSDOS_SUPER_MAGIC)
-}
-
 /// The bytes free for a user on the file system of `file`.
 pub fn free_space(file: &File) -> io::Result<u64> {
     let mut stat = MaybeUninit::<libc::statvfs>::uninit();

@@ -220,14 +220,16 @@ pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refused> {
     }
     let folder = existing_folder(&request.destination)
         .ok_or_else(|| Refused::Destination(io::Error::from_raw_os_error(libc::ENOENT)))?;
-    if fs.is_fat(folder).map_err(Refused::Destination)? {
-        let too_large: Vec<String> = all_files(request)
-            .filter(|f| f.size > FAT_MAX_FILE)
-            .map(|f| f.name.clone())
-            .collect();
-        if !too_large.is_empty() {
-            return Err(Refused::TooLargeForFat(too_large));
-        }
+    // Both checks make files of their own there: not for an import that is
+    // going to find everything in place and write nothing.
+    let writes = !all_in_place(&patterns, request);
+    let large: Vec<String> = all_files(request)
+        .filter(|f| f.size > FAT_MAX_FILE)
+        .map(|f| f.name.clone())
+        .collect();
+    let keeps = |folder| fs.keeps_large_files(folder).map_err(Refused::Destination);
+    if writes && !large.is_empty() && !keeps(folder)? {
+        return Err(Refused::TooLargeForFat(large));
     }
     let size: u64 = all_files(request).map(|f| f.size).sum();
     let needed = space_needed(size);
@@ -235,9 +237,7 @@ pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refused> {
     if free < needed {
         return Err(Refused::NoSpace { needed, free });
     }
-    // The check makes files of its own there: not for an import that is
-    // going to find everything in place and write nothing.
-    if !all_in_place(&patterns, request) {
+    if writes {
         copy::check_keeps_files(fs, folder).map_err(|e| match e {
             CopyError::CannotKeepFiles => Refused::CannotKeepFiles,
             CopyError::Target(e) => Refused::Destination(e),

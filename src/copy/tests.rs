@@ -630,6 +630,52 @@ fn a_power_cut_after_the_name_leaves_the_file_whole() {
     assert_eq!(sum_of(&content.unwrap()), sum_of(&first));
 }
 
+/// The probe leaves nothing, and takes no name that is in use.
+#[test]
+fn the_probe_of_the_size_touches_no_file() {
+    let dir = TestDir::new();
+    let name = |n: u32| format!(".harvest-probe-{}-size-{n}", std::process::id());
+    for n in 0..2 {
+        dir.write(&name(n), format!("mine {n}").as_bytes());
+    }
+    assert!(keeps_large_files(dir.path()).unwrap());
+    let left = |dir: &TestDir| {
+        let mut left: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        left
+    };
+    assert_eq!(left(&dir), [name(0), name(1)]);
+    for n in 0..2 {
+        let mine = fs::read_to_string(dir.path().join(name(n))).unwrap();
+        assert_eq!(mine, format!("mine {n}"));
+    }
+    // With no name to take, nothing is told and nothing taken.
+    for n in 2..16 {
+        dir.write(&name(n), b"mine");
+    }
+    let taken = keeps_large_files(dir.path()).unwrap_err();
+    assert_eq!(taken.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(left(&dir).len(), 16);
+    assert!(keeps_large_files(&dir.path().join("missing")).is_err());
+}
+
+/// The file system of a card tells by the size it takes, whatever its type
+/// (`build-aux/na-obrazach.sh`).
+#[test]
+#[ignore = "needs the image of a card: build-aux/na-obrazach.sh"]
+fn a_file_of_4_gib_fits_unless_on_fat_on_an_image() {
+    let folder = PathBuf::from(std::env::var("HARVEST_TEST_CARD").unwrap());
+    let fat = std::env::var("HARVEST_TEST_CARD_IS").unwrap() == "fat32";
+    let before = fs::read_dir(&folder).unwrap().count();
+    let free = RealFs.free_space(&folder).unwrap();
+    assert_eq!(keeps_large_files(&folder).unwrap(), !fat);
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), before);
+    assert_eq!(RealFs.free_space(&folder).unwrap(), free);
+}
+
 #[test]
 fn a_read_past_the_caches_reads_a_file_on_a_disk() {
     let on_disk = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
