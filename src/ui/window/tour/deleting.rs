@@ -128,6 +128,7 @@ impl Tour {
         })
         .await;
         self.check(again, "the card is read again once its files are back");
+        self.done_ejects(&root).await;
         if let Some(row) = self.in_sidebar(&Target::Source(folder.clone())).await {
             row.activate();
             until(10_000, || self.title() == folder && self.page() == "files").await;
@@ -172,6 +173,69 @@ impl Tour {
                 pause(SETTLE).await;
             }
         }
+    }
+
+    /// “Done” ejects the card that stayed as its files could be deleted, when
+    /// that is set and nothing went wrong (D58); no one may in the tour.
+    async fn done_ejects(&self, root: &Path) {
+        let (delete, _) = Self::gate_buttons(&self.imp().summary_page);
+        let empty = root.join("DCIM/100TEST/P1000009.JPG");
+        for (set, wrong) in [(false, false), (true, true), (true, false)] {
+            let made = if wrong {
+                let made = std::fs::write(&empty, b"");
+                self.window.card_changed(root);
+                made
+            } else {
+                Ok(())
+            };
+            let shots = SHOTS + usize::from(wrong);
+            until(10_000, || self.shows_shots(shots)).await;
+            let settings = self.window.settings();
+            let asked = settings.set_boolean("eject-after-import", set);
+            self.imp().toast_overlay.dismiss_all();
+            pause(2 * SETTLE).await;
+            self.activate("win.select-all");
+            self.start_import("date").await;
+            let gate = until(10_000, || {
+                self.page() == "summary" && delete.is_mapped() && delete.is_sensitive() != wrong
+            })
+            .await;
+            pause(500).await;
+            let before = self.toast_texts();
+            self.imp().summary_page.done_button().activate();
+            until(2_000, || self.page() == "files").await;
+            let told = if set && !wrong {
+                until(10_000, || !self.toast_texts().is_empty()).await
+            } else {
+                pause(1_500).await;
+                self.toast_texts().is_empty()
+            };
+            self.check(
+                made.is_ok() && asked.is_ok() && gate && before.is_empty() && told,
+                &format!(
+                    "\"Done\" and the card: to be ejected {set}, something wrong {wrong}: {:?}",
+                    self.toast_texts()
+                ),
+            );
+            if wrong {
+                let gone = std::fs::remove_file(&empty);
+                self.window.card_changed(root);
+                let back = until(10_000, || self.shows_shots(SHOTS)).await;
+                self.check(gone.is_ok() && back, "the empty file is gone");
+            }
+        }
+        let back = self
+            .window
+            .settings()
+            .set_boolean("eject-after-import", false);
+        self.check(back.is_ok(), "the setting is put back");
+        self.imp().toast_overlay.dismiss_all();
+        pause(2 * SETTLE).await;
+    }
+
+    fn shows_shots(&self, shots: usize) -> bool {
+        let shown = self.window.shown_list();
+        self.page() == "files" && shown.is_some_and(|l| l.shots().len() == shots)
     }
 
     /// An import with an error has its gate closed, with the reason, and
@@ -489,6 +553,10 @@ impl Tour {
         })
         .await;
         self.check(read, "the card is read again after the deletion");
+        // It is to be ejected with “Done” too.
+        pause(1_500).await;
+        self.imp().toast_overlay.dismiss_all();
+        pause(2 * SETTLE).await;
 
         self.open_latest().await;
         let said = until(5_000, || imp.journal_summary.deleted_texts().len() == 2).await;

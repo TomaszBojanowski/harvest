@@ -4,7 +4,8 @@
 //! the sidebar and with Ctrl+E. The app stops reading it first. A card that
 //! another program uses stays, and the window says which one. After an
 //! import, or once its files were deleted, it goes by itself when that was
-//! asked for, but not while its files can be deleted and none was.
+//! asked for, but not while its files can be deleted and none was: then with
+//! “Done”.
 
 #![allow(
     unsafe_code,
@@ -258,6 +259,20 @@ impl HarvestWindow {
         self.imp().ejecting.after.set(asked.then_some(import));
     }
 
+    /// “Done” on the summary of the import of the card at `path`: the card
+    /// that stayed until then, as its files could be deleted, goes.
+    pub(super) fn eject_with_done(&self, path: &Path, asked: bool, clean: bool) {
+        if !goes_with_done(asked, clean) {
+            return;
+        }
+        let card = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.is_card() && e.source.path == path)
+            .map(|e| e.source.clone());
+        if let Some(card) = card {
+            self.eject(card, false);
+        }
+    }
+
     /// The summary is left: nothing more is waited for.
     pub(super) fn forget_ejecting(&self) {
         self.imp().ejecting.after.set(None);
@@ -287,6 +302,12 @@ fn is_in_use(error: &glib::Error) -> bool {
 /// (D58).
 fn goes_by_itself(gate: &Gate) -> bool {
     !matches!(gate, Gate::Open { deleted: 0, .. })
+}
+
+/// Leaving the summary ejects the card when that was `asked` for and nothing
+/// went wrong in the import, also with nothing deleted (D58).
+fn goes_with_done(asked: bool, clean: bool) -> bool {
+    asked && clean
 }
 
 /// “Card LUMIX can be removed”.
@@ -398,6 +419,15 @@ mod tests {
             stay: 1,
         };
         assert!(goes_by_itself(&done));
+    }
+
+    /// Leaving the summary is enough then, with nothing deleted (D58).
+    #[test]
+    fn done_ejects_the_card_when_it_was_asked_for_and_nothing_went_wrong() {
+        assert!(goes_with_done(true, true));
+        assert!(!goes_with_done(false, true));
+        assert!(!goes_with_done(true, false));
+        assert!(!goes_with_done(false, false));
     }
 
     #[test]

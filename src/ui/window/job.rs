@@ -62,6 +62,8 @@ pub struct Job {
     eject: bool,
     /// It started by itself (D59).
     by_itself: bool,
+    /// Once it is over: nothing went wrong.
+    clean: bool,
 }
 
 /// What the user asked for before an import is compared with its source.
@@ -226,6 +228,7 @@ impl HarvestWindow {
             import: None,
             eject,
             by_itself: false,
+            clean: false,
         }));
         self.update_import_actions();
         (stop, JobFs { removed })
@@ -412,6 +415,7 @@ impl HarvestWindow {
             job.shown = true;
             job.ended = import_summary::window_title(&outcome);
             job.import = Some(import);
+            job.clean = outcome.is_clean();
             job.close_after
         };
         if close {
@@ -478,11 +482,14 @@ impl HarvestWindow {
             return;
         }
         self.forget_ejecting();
-        imp.job.replace(None);
+        let left = imp.job.take();
         self.update_import_actions();
         self.update_content();
         if let (Some(loader), Some(list)) = (imp.thumbnails.get(), self.shown_list()) {
             loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
+        }
+        if let Some(job) = left {
+            self.eject_with_done(&job.source, job.eject && job.card, job.clean);
         }
     }
 
