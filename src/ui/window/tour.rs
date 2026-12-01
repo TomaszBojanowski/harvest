@@ -42,7 +42,9 @@
 //! random and the card is imported, then compares the photos on disk with
 //! the files. With `stress-upload` it uploads the large card while it is
 //! imported again and ROOT is looked through, then asks the server for
-//! every copy.
+//! every copy. With `stress-delete` it imports and uploads the image of a
+//! card and deletes the files from it, stopped at random moments, while ROOT
+//! is looked through.
 
 mod deleting;
 mod immich;
@@ -257,6 +259,7 @@ impl HarvestWindow {
                 "stress-import" => tour.stress_import().await,
                 "stress-disk" => tour.stress_disk().await,
                 "stress-upload" => tour.stress_upload().await,
+                "stress-delete" => tour.stress_delete().await,
                 _ => tour.run().await,
             }
         });

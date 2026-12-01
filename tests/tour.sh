@@ -34,6 +34,8 @@
 # With HARVEST_TOUR_STRESS=DATA it runs only the test of load of the tour
 # (build-aux/obciazenie.sh), once: DATA/card is mounted as the card LUMIX,
 # and the folders of DATA/folders, on ramfs too, are added and removed;
+# With HARVEST_TOUR_STRESS_CARD=FOLDER, the mount of the image of a card in
+# ~/.cache/harvest, that is the card, and the folders of DATA are as before.
 # HARVEST_TOUR_IMMICH_SECONDS is how long the server takes over an upload;
 # HARVEST_TOUR_STRESS_AS="LANGUAGE LOCALE SIZE" sets its language and size
 # ("en C.UTF-8 1210x800" by default).
@@ -160,12 +162,20 @@ fi
 namespace='
 card=$1 from=$2 keep=$3 folders=$4 at=$5 uid=$6 gid=$7 user=$8
 shift 8
+if [ -n "${HARVEST_TOUR_STRESS_CARD:-}" ]; then
+    mkdir "$at.card"
+    mount --bind "$HARVEST_TOUR_STRESS_CARD" "$at.card"
+fi
 mount -t tmpfs tmpfs /run/media
 if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
 if [ -n "$card" ]; then
     mkdir -p "/run/media/$user/$card"
-    mount -t ramfs "$card" "/run/media/$user/$card"
-    cp -R $keep "$from/DCIM" "/run/media/$user/$card/"
+    if [ -n "${HARVEST_TOUR_STRESS_CARD:-}" ]; then
+        mount --bind "$at.card" "/run/media/$user/$card"
+    else
+        mount -t ramfs "$card" "/run/media/$user/$card"
+        cp -R $keep "$from/DCIM" "/run/media/$user/$card/"
+    fi
 fi
 if [ -n "$folders" ]; then
     mount -t ramfs folders "$at"
@@ -279,6 +289,10 @@ tour() {
     # and adds the buttons to minimize and maximize.
     printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
         'gtk-decoration-layout=:close' > "$home/config/gtk-4.0/settings.ini"
+    # A debug build deletes only from an image there.
+    if [ -n "${HARVEST_TOUR_STRESS_CARD:-}" ]; then
+        ln -s "${XDG_CACHE_HOME:-$HOME/.cache}/harvest" "$home/cache/harvest"
+    fi
     if ! xvfb_start "$name"; then
         echo "== $name FAILED: no X server"
         : > "$work/$name.failed"
@@ -305,7 +319,7 @@ tour() {
         LC_ALL="$locale" LANGUAGE="$language" FIXTURES="$fixtures" \
         HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR="$mode" \
         HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" \
-        HARVEST_TOUR_FOLDERS="$at" HARVEST_TOUR_IMMICH="$(cat "$work/immich")" \
+        HARVEST_TOUR_FOLDERS="$at" HARVEST_TOUR_ORIGINALS="$from" HARVEST_TOUR_IMMICH="$(cat "$work/immich")" \
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
         "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \

@@ -4,7 +4,7 @@
 # A test of load, run on demand and not by `meson test`: a folder is
 # removed from the list while the thumbnail threads make the thumbnails of
 # its files, 50 times in a run (`stress` in src/ui/window/tour.rs), in
-# seven variants, each run with another MALLOC_PERTURB_:
+# eight variants, each run with another MALLOC_PERTURB_:
 #   a) videos, decoded as GStreamer chooses (vah264dec with VA-API);
 #   b) videos, decoded in software (vah264dec ranked NONE);
 #   c) JPEG photos instead of videos;
@@ -22,7 +22,14 @@
 #      while the large card is imported again and the photos on disk are
 #      looked through, three times a run: the upload is paused, its server
 #      changed and "Upload Now" used at random; it waits for the import, and
-#      in the end the server has every copy, in its album.
+#      in the end the server has every copy, in its album;
+#   h) the files of an import deleted from the image of a card, FAT32 and
+#      exFAT in turn, three times a run, stopped and gone on with at random
+#      moments while they are uploaded and the photos on disk are looked
+#      through; in the end the card has none of them but what is not of the
+#      import, every copy is as the file was, the server has each, and
+#      fsck -n finds nothing. The image is in ~/.cache/harvest/karty, on a
+#      loop device, without root (udisksctl).
 # The files are copies of the test card of tests/fixtures: in a), b) and c)
 # a card of 40 and 50 folders of 40, on ramfs in a private namespace
 # (tests/tour.sh), so no card or folder of the computer takes part. A run
@@ -32,11 +39,11 @@
 # other failures, time.
 #
 # Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of
-# "a b c d e f g" by default, with the debug build of build/.
+# "a b c d e f g h" by default, with the debug build of build/.
 set -eu
 cd "$(dirname "$0")/.."
 runs=${1:-20}
-variants=${2:-a b c d e f g}
+variants=${2:-a b c d e f g h}
 binary=$PWD/build/src/harvest
 if ! [ -x "$binary" ]; then
     echo "no $binary: build it with ninja -C build"
@@ -46,7 +53,47 @@ command -v gdb > /dev/null || echo "no gdb: a crash leaves no stacks"
 reports=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/raporty
 mkdir -p "$reports"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+image=
+loop=
+
+# The image of a card: card_mount KIND FROM sets $image, $loop and $point,
+# and card_unmount takes it away. The loop device goes before its image:
+# UDisks lets a user remove only one whose image it finds.
+card_mount() {
+    cards=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/karty
+    mkdir -p "$cards"
+    image=$(mktemp -p "$cards" obciazenie.XXXXXX)
+    truncate -s 300M "$image"
+    case $1 in
+        fat32) mkfs.vfat -F 32 -n HPROBA "$image" > /dev/null ;;
+        exfat) mkfs.exfat -L HPROBA "$image" > /dev/null ;;
+    esac
+    loop=$(udisksctl loop-setup --no-user-interaction -f "$image" |
+        sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
+    [ -n "$loop" ] || return 1
+    point=
+    for _ in $(seq 50); do
+        point=$(findmnt -n -o TARGET -S "$loop" 2> /dev/null || true)
+        [ -n "$point" ] && break
+        udisksctl mount --no-user-interaction -b "$loop" > /dev/null 2>&1 || true
+        sleep 0.1
+    done
+    [ -n "$point" ] || return 1
+    cp -R --preserve=timestamps "$2/DCIM" "$point/"
+}
+
+card_unmount() {
+    if [ -n "$loop" ]; then
+        for _ in $(seq 20); do
+            findmnt -n -S "$loop" > /dev/null 2>&1 || break
+            udisksctl unmount --no-user-interaction -b "$loop" > /dev/null 2>&1 || sleep 0.2
+        done
+        udisksctl loop-delete --no-user-interaction -b "$loop" > /dev/null 2>&1 || true
+        loop=
+    fi
+}
+trap 'card_unmount; [ -z "$image" ] || rm -f "$image"; rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM
 test=tests/fixtures/karta/DCIM/100TEST
 
 # data KIND FILE EXTENSION: in $work/KIND, a card of 40 copies of FILE and
@@ -79,6 +126,9 @@ for i in $(seq 100 339); do
     chmod u+w "$file"
     head -c 100000 /dev/urandom >> "$file"
 done
+
+# FAT keeps even seconds.
+touch -d @1760000000 "$work"/large/card/DCIM/100TEST/*
 
 # The large card, and 25 folders of photos and videos on disk.
 mkdir -p "$work/disk/folders"
@@ -117,6 +167,12 @@ for variant in $variants; do
             # The upload of the card takes 5 s.
             seconds=0.02
             ;;
+        h)
+            kind=disk
+            stress_mode=stress-delete
+            delay=2
+            seconds=0.02
+            ;;
     esac
     done_runs=0 crashes=0 others=0
     started=$(date +%s)
@@ -125,12 +181,34 @@ for variant in $variants; do
         perturb=$(($(od -An -N1 -tu1 /dev/urandom) % 254 + 1))
         echo "== $variant: run $run, MALLOC_PERTURB_=$perturb"
         status=0
+        card=
+        if [ "$variant" = h ]; then
+            card_kind=fat32
+            [ $((run % 2)) -eq 1 ] || card_kind=exfat
+            if ! card_mount $card_kind "$work/large/card"; then
+                echo "no image of a card: udisksctl, mkfs.vfat and mkfs.exfat are needed"
+                exit 1
+            fi
+            card=$point
+        fi
         env ${rank:+GST_PLUGIN_FEATURE_RANK=$rank} MALLOC_PERTURB_="$perturb" \
             HARVEST_TOUR_STRESS="$work/$kind" HARVEST_TOUR_STRESS_AS="$as" \
-            HARVEST_TOUR_STRESS_MODE="$stress_mode" \
+            HARVEST_TOUR_STRESS_MODE="$stress_mode" HARVEST_TOUR_STRESS_CARD="$card" \
             HARVEST_DEBUG_BROWSE_DELAY="$delay" HARVEST_TOUR_IMMICH_SECONDS="$seconds" \
             GSETTINGS_SCHEMA_DIR="$PWD/build/data" HARVEST_LOCALEDIR="$PWD/build/po" \
             tests/tour.sh "$binary" > "$log" 2>&1 || status=$?
+        if [ "$variant" = h ]; then
+            card_unmount
+            case $card_kind in
+                fat32) fsck.vfat -n "$image" > "$work/fsck" 2>&1 || status=1 ;;
+                exfat) fsck.exfat -n "$image" > "$work/fsck" 2>&1 || status=1 ;;
+            esac
+            echo "== fsck $card_kind: $(tail -n 1 "$work/fsck")"
+            grep -o 'deletion [0-9]*: Some([0-9]*) stops' "$log" || true
+            cat "$work/fsck" >> "$log"
+            rm -f "$image"
+            image=
+        fi
         done_runs=$((done_runs + 1))
         stamp=$reports/obciazenie-$variant-$(date +%Y%m%d-%H%M%S)
         if grep -q 'crashed: the stacks' "$log"; then

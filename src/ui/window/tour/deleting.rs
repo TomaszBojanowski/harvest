@@ -504,6 +504,163 @@ impl Tour {
     }
 }
 
+impl Tour {
+    /// Deletions under load: in each round the card, an image, is imported
+    /// and uploaded, and while that goes and `HARVEST_TOUR_FOLDERS` is looked
+    /// through, its files are deleted, stopped and gone on with at random
+    /// moments, with the upload paused and its server changed. In the end
+    /// the card has none of them and all that is not of the import, every
+    /// copy is as the file was, and the server has each. The files are put
+    /// back from `HARVEST_TOUR_ORIGINALS`.
+    pub(super) async fn stress_delete(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        let shown = until(60_000, || self.page() == "files").await;
+        self.check(mapped && shown, "the card is shown");
+        let (Some(server), Some(root), Some(folder), Some(originals)) = (
+            var("HARVEST_TOUR_IMMICH"),
+            self.window.shown_source_path(),
+            var("HARVEST_TOUR_FOLDERS").map(PathBuf::from),
+            var("HARVEST_TOUR_ORIGINALS").map(PathBuf::from),
+        ) else {
+            self.check(false, "the server, the card and the folders are there");
+            self.finish();
+            return;
+        };
+        let set = self.window.settings().set_boolean("immich-auto", true);
+        let other = root.join("DCIM/NOTES.TXT");
+        let written = std::fs::write(&other, b"not of the import");
+        self.check(
+            set.is_ok() && written.is_ok(),
+            "there is a file on the card that is not of the import",
+        );
+        let base = self.window.destination();
+        let mut random = Random::new();
+        for n in 0..STRESS_PASSES {
+            let account = format!("{server}/delete-{}-{n}", std::process::id());
+            self.set_server(&account, "good-key").await;
+            let destination = base.join(format!("round-{n}"));
+            let import = self.stress_import_to(&destination).await;
+            let summary = until(60_000, || self.page() == "summary").await;
+            self.check(summary, &format!("import {n} is done"));
+            let longer = media_under(&folder).into_keys();
+            let longer = longer.filter(|file| make_longer(file).is_ok()).count();
+            let told = self.window.look_through_again(vec![folder.clone()]);
+            let stops = self.delete_and_stop(&mut random, &account).await;
+            let left = self.left(&root);
+            let states = self.window.with_database(|db| {
+                let files = db.files(import).ok()?;
+                let deleted = files.iter().all(|f| f.state == FileState::DeletedFromCard);
+                Some((files.len(), deleted, db.deletions_broken_off().ok()?))
+            });
+            self.check(
+                longer > 100 && stops.is_some() && left.is_empty(),
+                &format!("deletion {n}: {stops:?} stops, {} files left", left.len()),
+            );
+            self.check(
+                matches!(states.flatten(), Some((files, true, open)) if files > 100 && open.is_empty()),
+                &format!("every file of round {n} is written down as deleted"),
+            );
+            self.check(
+                std::fs::read(&other).is_ok_and(|b| b == b"not of the import"),
+                "what is not of the import stays",
+            );
+            self.check(
+                self.all_copies_right(&originals, &destination),
+                &format!("every copy of round {n} is as the file was"),
+            );
+            self.imp().uploading.pretended.set(None);
+            self.set_server(&account, "good-key").await;
+            self.window.upload_now(import);
+            let done = until(120_000, || self.upload_is_whole(import)).await;
+            let on_server = self.all_on_server(&account, &[import]).await;
+            self.check(
+                done && on_server,
+                &format!("the server has every copy: {}", self.upload_left(&[import])),
+            );
+            let _ = told.recv().await;
+            self.activate("win.close-summary");
+            let back = put_back(&originals, &root);
+            self.window.card_changed(&root);
+            let read = until(30_000, || {
+                let shown = self.window.shown_list();
+                self.page() == "files" && shown.is_some_and(|l| l.shots().len() > 100)
+            })
+            .await;
+            self.check(
+                back.is_ok() && read,
+                &format!("round {n}: the card is as it was: {back:?}"),
+            );
+            eprintln!("harvest: tour: stress: {} deletions done", n + 1);
+        }
+        pause(SETTLE).await;
+        self.finish();
+    }
+
+    /// Deletes the files of the import of the summary, stopped and gone on
+    /// with at random moments until all are gone; how often, unless it does
+    /// not come to an end.
+    async fn delete_and_stop(&self, random: &mut Random, account: &str) -> Option<u32> {
+        let (delete, cancel) = Self::gate_buttons(&self.imp().summary_page);
+        let uploading = &self.imp().uploading;
+        slow::DELAY_MS.store(3, Ordering::Relaxed);
+        for stops in 0..STRESS_STOPS {
+            if !until(30_000, || delete.is_mapped() && delete.is_sensitive()).await {
+                return None;
+            }
+            match random.below(4) {
+                0 => uploading
+                    .pretended
+                    .set(Some(crate::ui::upload_group::Wait::Power)),
+                1 => self.set_server("http://127.0.0.1:1", "good-key").await,
+                2 => self.set_server(account, "good-key").await,
+                _ => uploading.pretended.set(None),
+            }
+            self.window.upload_again();
+            if !self.delete("delete").await {
+                return None;
+            }
+            pause(random.below(700)).await;
+            if random.below(4) > 0 {
+                cancel.activate();
+            }
+            if !until(60_000, || !self.window.deletion_is_running()).await {
+                return None;
+            }
+            let over = until(30_000, || {
+                !cancel.is_mapped() && (!delete.is_mapped() || delete.is_sensitive())
+            })
+            .await;
+            if over && !delete.is_mapped() {
+                slow::DELAY_MS.store(0, Ordering::Relaxed);
+                self.imp().toast_overlay.dismiss_all();
+                return u32::try_from(stops).ok();
+            }
+        }
+        None
+    }
+}
+
+/// Copies the files under `from` to `to`, with their times.
+fn put_back(from: &Path, to: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(from)? {
+        let path = entry?.path();
+        let Some(name) = path.file_name() else {
+            continue;
+        };
+        let target = to.join(name);
+        if path.is_dir() {
+            std::fs::create_dir_all(&target)?;
+            put_back(&path, &target)?;
+        } else {
+            std::fs::write(&target, std::fs::read(&path)?)?;
+            let time = std::fs::metadata(&path)?.modified()?;
+            let file = std::fs::File::options().write(true).open(&target)?;
+            file.set_modified(time)?;
+        }
+    }
+    Ok(())
+}
+
 /// What can be clicked of the gate on `summary` now.
 pub(super) fn gate_targets(summary: &ImportSummary) -> Vec<Target> {
     let (delete, cancel) = Tour::gate_buttons(summary);

@@ -168,7 +168,7 @@ impl Tour {
     }
 
     /// The server of the settings is `server`, with `key` in the keyring.
-    async fn set_server(&self, server: &str, key: &str) {
+    pub(super) async fn set_server(&self, server: &str, key: &str) {
         let (Ok(address), Some(key)) = (Address::parse(server), ApiKey::new(key)) else {
             self.check(false, "there is a server to set");
             return;
@@ -718,7 +718,7 @@ impl Tour {
     }
 
     /// Starts an import of the card to `destination`; its number.
-    async fn stress_import_to(&self, destination: &std::path::Path) -> i64 {
+    pub(super) async fn stress_import_to(&self, destination: &std::path::Path) -> i64 {
         let before = self.latest();
         let settings = self.window.settings();
         let set = settings.set_string("destination-folder", &destination.to_string_lossy());
@@ -743,7 +743,7 @@ impl Tour {
     }
 
     /// How far the uploads of `imports` got, when not to their end.
-    fn upload_left(&self, imports: &[i64]) -> String {
+    pub(super) fn upload_left(&self, imports: &[i64]) -> String {
         let of = |import: &i64| {
             let uploads = self.window.with_database(|db| db.uploads_of(*import));
             uploads.and_then(Result::ok).unwrap_or_default()
@@ -754,7 +754,7 @@ impl Tour {
     }
 
     /// Every file of `import` went, and is in its album.
-    fn upload_is_whole(&self, import: i64) -> bool {
+    pub(super) fn upload_is_whole(&self, import: i64) -> bool {
         let uploads = self.window.with_database(|db| db.uploads_of(import));
         uploads.and_then(Result::ok).is_some_and(|uploads| {
             uploads.total > 0
@@ -795,7 +795,7 @@ impl Tour {
     }
 
     /// The server at `account` has the copies of these imports.
-    async fn all_on_server(&self, account: &str, imports: &[i64]) -> bool {
+    pub(super) async fn all_on_server(&self, account: &str, imports: &[i64]) -> bool {
         let files = |import: &i64| self.window.with_database(|db| db.files(*import));
         let sums: Vec<String> = imports
             .iter()
