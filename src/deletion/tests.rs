@@ -4,7 +4,6 @@
 //! images of FAT32 and exFAT (`build-aux/na-obrazach.sh`).
 
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::AtomicU32;
 
 use sha1::{Digest, Sha1};
 
@@ -12,7 +11,7 @@ use super::gate::Unmet;
 use super::*;
 use crate::copy::hex;
 use crate::db::{FileState, ImportState, NewFile, NewImport, UploadTo, Uploaded, Verified};
-use crate::testutil::TestDir;
+use crate::testutil::{Elsewhere, TestDir};
 
 const NOW: i64 = 1_800_000_000;
 
@@ -1239,27 +1238,6 @@ fn nothing_is_deleted_from_a_read_only_card_on_an_image() {
     drop((folder, root));
     assert_eq!(image.names().len(), 5);
     assert_eq!(image.import.states(), [VERIFIED; 3]);
-}
-
-/// A folder next to those of the tests, removed when dropped.
-struct Elsewhere(PathBuf);
-
-impl Elsewhere {
-    fn new() -> Self {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("harvest-elsewhere-{}-{n}", std::process::id());
-        let path = std::env::temp_dir().join(name);
-        fs::create_dir_all(path.join("DCIM")).unwrap();
-        fs::write(path.join("DCIM/P1.JPG"), b"photo").unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for Elsewhere {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 /// A real card is out of reach of a test and of a debug build, by any

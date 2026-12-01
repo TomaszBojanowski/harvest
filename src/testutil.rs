@@ -40,3 +40,24 @@ impl Drop for TestDir {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+/// A folder next to those of the tests, removed when dropped.
+pub struct Elsewhere(pub PathBuf);
+
+impl Elsewhere {
+    pub fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("harvest-elsewhere-{}-{n}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        fs::create_dir_all(path.join("DCIM")).unwrap();
+        fs::write(path.join("DCIM/P1.JPG"), b"photo").unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Elsewhere {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
