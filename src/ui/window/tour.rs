@@ -16,10 +16,11 @@
 //! checks the copies, asks before closing, stops an import half way and
 //! finishes it, and asks about a card whose contents changed;
 //! it changes the settings of the preferences (`tour/preferences.rs`) and
-//! connects to an Immich server of the tests (`tour/immich.rs`); it
-//! removes the folder with the menu of the sidebar and closes the window
-//! last. It prints a line for each check and "harvest: tour done" when all
-//! of them passed.
+//! connects to an Immich server of the tests (`tour/immich.rs`); it deletes
+//! the files of an import from the card (`tour/deleting.rs`); it removes
+//! the folder with the menu of the sidebar and closes the window last. It
+//! prints a line for each check and "harvest: tour done" when all of them
+//! passed.
 //!
 //! The tiles are clicked and dragged through the code the gesture of the
 //! mouse runs (`selecting.rs`): GTK takes no pointer events from the app.
@@ -42,6 +43,7 @@
 //! imported again and ROOT is looked through, then asks the server for
 //! every copy.
 
+mod deleting;
 mod immich;
 mod preferences;
 
@@ -199,6 +201,9 @@ enum Target {
     UploadNow,
     UploadPreferences,
     UploadAll,
+    /// “Delete 5 Files From the Card”, and “Cancel” while they are.
+    DeleteFromCard,
+    StopDeleting,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -285,6 +290,7 @@ impl Tour {
             self.keyboard().await;
             self.menu().await;
             self.sources().await;
+            self.deleting().await;
             self.remove_folder().await;
         } else {
             self.menu().await;
@@ -2311,6 +2317,8 @@ impl Tour {
                 })
             }
             "win.open-destination" => Some(Target::JournalOpen),
+            "win.delete-from-card" => Some(Target::DeleteFromCard),
+            "win.stop-deleting" => Some(Target::StopDeleting),
             "win.choose-destination" => Some(Target::ChangeDestination),
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
@@ -2352,6 +2360,7 @@ impl Tour {
             "summary" => {
                 targets.push(Target::CloseSummary);
                 targets.extend(upload_targets(&self.imp().summary_page));
+                targets.extend(deleting::gate_targets(&self.imp().summary_page));
                 if self.imp().summary_page.resume_button().is_visible() {
                     targets.push(Target::ResumeImport);
                 }
@@ -3069,6 +3078,7 @@ impl Tour {
                         targets.push(Target::JournalGoOn);
                     }
                     targets.extend(upload_targets(&imp.journal_summary));
+                    targets.extend(deleting::gate_targets(&imp.journal_summary));
                 } else if !rows.is_empty() {
                     targets.push(Target::JournalRow);
                     if !self.finish_buttons().is_empty() {

@@ -26,6 +26,14 @@ the Rust extension of `org.freedesktop.Sdk//26.08`; with
 The crates come from `cargo-sources.yml`, without the network during the
 build; `cargo-sources.py` makes it again when `Cargo.lock` changes.
 
+The sandbox may write to the cards (`/run/media`, `/media`) for one thing:
+deleting the files of an import, after a question, once each of them has a
+copy on the disk that was read back and has the sum read from the card. The
+portals cannot give that: a card is not chosen in a dialog, it is found when
+it is inserted. Nothing else is written to a card: its files are opened for
+reading only and without a change of their times of access, and none is
+made, renamed or changed there.
+
 Known limits of the sandbox: in a folder chosen through the portal the times
 of access of the folders change, those of the files do not; the Flatpak has
 a database of its own, so its Log starts empty and does not know the imports
@@ -48,6 +56,11 @@ The tests also need, beyond the build:
   and of the files in `data/`.
 
 With gdb, a crash in the tour leaves its stacks.
+
+Deleting is tested in temporary folders, on a card in memory and on images
+of cards (`build-aux/na-obrazach.sh`); a build for tests or for debugging
+refuses to delete from anything else. `build-aux/proba-usuwania.sh`, for a
+spare card, is the only exception.
 
 ## License
 

@@ -10,7 +10,6 @@
 //! version of the program is left alone. Commits are synchronous: a state
 //! or a reserved number that was committed survives a power cut.
 
-#[cfg(test)]
 mod deletion;
 mod uploads;
 
@@ -23,7 +22,6 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
-#[cfg(test)]
 pub use deletion::{CardFile, CardImport};
 pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
 

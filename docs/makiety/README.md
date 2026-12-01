@@ -137,7 +137,7 @@ Osiem okien, 1200 i 360 px; ciemny motyw po dopisaniu `#ciemny` do adresu, tak s
 
 ## 09 — Karta po imporcie (`09-karta`)
 
-Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki pokazuje tylko to, co w tabeli.
+Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki pokazuje tylko to, co w tabeli. Obok kolumny podsumowania jest w `GtkGrid` w `AdwBreakpointBin`; pod nią, gdy na podsumowanie jest do 800 sp.
 
 | Element | Widżet |
 |---|---|
@@ -148,7 +148,9 @@ Dziesięć okien. Osiem warunków z D56 jest w logice i w testach; karta bramki 
 | Zdanie pod przyciskiem | `GtkLabel` `.caption .dimmed`: „Usunięte zostaną tylko pliki z tego importu. Kartę najlepiej formatować w aparacie.” albo „Przycisk będzie aktywny, gdy wszystkie warunki będą spełnione.” |
 | Okno potwierdzenia | `AdwAlertDialog`: „Anuluj” (domyślny i `close`), „Usuń z karty” (`destructive`); linia „12 plików RAW zostanie na karcie.” tylko, gdy z pary importowano sam JPG (D57, D65) |
 | „Usuwanie z karty: 60 z 140” | wiersz z `GtkLabel` i `GtkProgressBar` zamiast warunków, „Anuluj” zamiast przycisku usuwania; „Gotowe” i „Wysuń kartę” nieaktywne |
-| Usuwanie zatrzymane | `AdwActionRow` z `dialog-warning-symbolic` `.warning`: przyczyna w tytule, „Usunięto 60 z 140 plików…” w podtytule |
+| Usuwanie zatrzymane | `AdwActionRow` z `dialog-warning-symbolic` `.warning`: przyczyna w tytule, „Usunięto 60 z 140 plików…” w podtytule, błąd systemu w podpowiedzi; wiersz zastępuje warunek, który mówi to samo. Po zmianie kopii jest jedyny, bez przycisku; po innych zatrzymaniach niżej „Kopie sprawdzone” i „Usuń pozostałe 80 plików z karty”. Bez przyczyny (po ponownym uruchomieniu) wiersz „Usunięto 60 z 140 plików” z `action-unavailable-symbolic` `.dimmed` |
+| „1 plik zmienił się i zostanie na karcie” (nie ma na makiecie, D56) | `AdwActionRow` z `action-unavailable-symbolic` `.dimmed` w prefiksie; w oknie potwierdzenia linia `.dimmed`, w szczegółach usuniętego importu `GtkLabel` `.dimmed` pod datą |
+| „Usunięto 140 plików z karty LUMIX” | po usunięciu `AdwActionRow` z `object-select-symbolic` `.success` i pod nim „Kartę najlepiej formatować w aparacie.”; `AdwToast` z tym samym tekstem |
 | „Usunięto z karty 30 listopada, 18∶03” w szczegółach | `GtkLabel` `.success` pod podpisem |
 | Wysunięcie karty w panelu bocznym | `GtkButton` `.flat` `media-eject-symbolic` w sufiksie `AdwSidebarItem`; po wysunięciu `AdwToast` „Kartę LUMIX można wyjąć” |
 

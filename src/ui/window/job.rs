@@ -150,6 +150,10 @@ impl HarvestWindow {
         if self.imp().job.borrow().is_some() {
             return;
         }
+        if self.deletion_is_running() {
+            self.toast(&gettext("Files are being deleted from a card"));
+            return;
+        }
         let Some((request, label)) = self.import_request() else {
             return;
         };
@@ -372,6 +376,8 @@ impl HarvestWindow {
             )
         };
         self.mark_imported(&root, &destination, &files);
+        // Until it is known.
+        imp.summary_page.show_gate(None);
         imp.summary_page.show_facts(&SummaryFacts {
             outcome,
             files,
@@ -385,6 +391,7 @@ impl HarvestWindow {
         self.show_uploads();
         self.read_destination_space();
         self.refresh_journal();
+        self.show_gates();
         self.update_content();
         if imp.source_stack.visible_child_name().as_deref() == Some("summary") {
             imp.summary_page.focus_next();
@@ -399,7 +406,7 @@ impl HarvestWindow {
     /// Leaves the summary for the shots of the source.
     pub(super) fn close_summary(&self) {
         let imp = self.imp();
-        if self.import_is_running() {
+        if self.import_is_running() || self.deletion_is_running() {
             return;
         }
         imp.job.replace(None);
@@ -412,7 +419,8 @@ impl HarvestWindow {
 
     /// Offers to finish an import left unfinished from the source shown.
     pub(super) fn offer_resume(&self) {
-        if self.import_is_running() || self.visible_dialog().is_some() {
+        if self.import_is_running() || self.deletion_is_running() || self.visible_dialog().is_some()
+        {
             return;
         }
         let Some(source) = self.shown_source() else {
@@ -492,7 +500,7 @@ impl HarvestWindow {
     }
 
     fn go_on(&self, comparison: Comparison, source: &Source, how: Resume) {
-        if self.import_is_running() {
+        if self.import_is_running() || self.deletion_is_running() {
             return;
         }
         let (stop, fs) = self.begin_job(
@@ -554,18 +562,21 @@ impl HarvestWindow {
         self.action_set_enabled("win.stop-import", false);
     }
 
-    fn update_import_actions(&self) {
+    pub(super) fn update_import_actions(&self) {
         let running = self.import_is_running();
-        // One import at a time (D51).
-        self.action_set_enabled("win.finish-import", !running);
-        self.action_set_enabled("win.try-import-again", !running);
+        let deleting = self.deletion_is_running();
+        // One import at a time (D51), and no deletion meanwhile.
+        self.action_set_enabled("win.finish-import", !running && !deleting);
+        self.action_set_enabled("win.try-import-again", !running && !deleting);
+        self.action_set_enabled("win.stop-deleting", deleting);
+        self.show_gates();
         self.pause_browsing_for_import(running);
         self.upload_again();
         if !running && self.imp().recognize_later.take() {
             self.recognize_again();
         }
         self.action_set_enabled("win.stop-import", running);
-        let summary = !running && self.imp().job.borrow().is_some();
+        let summary = !running && !deleting && self.imp().job.borrow().is_some();
         self.action_set_enabled("win.close-summary", summary);
         self.action_set_enabled("win.resume-import", summary);
         self.update_preferences();
@@ -603,6 +614,9 @@ impl HarvestWindow {
     /// window closes once the file under way is done (D38). `true` when
     /// the window is to stay for now.
     pub(super) fn asks_before_closing(&self) -> bool {
+        if self.stops_deletion_before_closing() {
+            return true;
+        }
         if !self.import_is_running() {
             return false;
         }

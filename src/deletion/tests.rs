@@ -4,13 +4,14 @@
 //! images of FAT32 and exFAT (`build-aux/na-obrazach.sh`).
 
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::AtomicU32;
 
 use sha1::{Digest, Sha1};
 
 use super::gate::Unmet;
 use super::*;
 use crate::copy::hex;
-use crate::db::{FileState, ImportState, NewFile, NewImport, Verified};
+use crate::db::{FileState, ImportState, NewFile, NewImport, UploadTo, Uploaded, Verified};
 use crate::testutil::TestDir;
 
 const NOW: i64 = 1_800_000_000;
@@ -227,13 +228,13 @@ impl Steps for Failing<'_> {
         read
     }
 
-    fn unlink(&self, folder: &Folder, name: &OsStr) -> io::Result<()> {
+    fn unlink(&self, root: &Root, folder: &Folder, name: &OsStr) -> io::Result<()> {
         let nth = self.unlinks.replace(self.unlinks.get() + 1);
         if let Some((_, code)) = self.unlink.filter(|(n, _)| *n == nth) {
             return Err(errno(code));
         }
         self.say("unlink", name);
-        RealSteps.unlink(folder, name)?;
+        RealSteps.unlink(root, folder, name)?;
         assert!(self.crash_after != Some(nth), "a crash of the program");
         Ok(())
     }
@@ -246,7 +247,7 @@ impl Steps for Failing<'_> {
         }
     }
 
-    fn is_present(&self, root: &Root) -> Option<bool> {
+    fn is_present(&self, root: &OpenCard) -> Option<bool> {
         self.present.or_else(|| RealSteps.is_present(root))
     }
 }
@@ -966,6 +967,144 @@ fn only_what_has_its_copy_is_settled() {
     assert_eq!(database.deletions_broken_off().unwrap(), [import.id]);
 }
 
+fn look_at(import: &Import, server: Option<&str>) -> look::Look {
+    let card = import.dir.path().join("card");
+    let database = import.database();
+    look::look(&database, import.id, Some(&card), false, server)
+        .unwrap()
+        .unwrap()
+}
+
+/// The RAW files next to the JPEGs of the import that are not of it stay,
+/// and are counted: not those of the import, of other files or folders.
+#[test]
+fn the_raw_files_that_stay_are_counted() {
+    let names = ["P1.JPG", "P1.RW2", "P2.JPG", "P3.jpeg", "P4.JPG", "P5.MP4"];
+    let import = Import::new(&names);
+    assert_eq!(look_at(&import, None).raw_left, 0);
+    for raw in ["P2.RW2", "P3.rw2", "P5.RW2", "P9.RW2"] {
+        let path = format!("card/DCIM/100TEST/{raw}");
+        import.dir.write(&path, b"raw");
+    }
+    import.dir.write("card/DCIM/101TEST/P4.RW2", b"raw");
+    import.dir.write("card/DCIM/100TEST/P4.XMP", b"sidecar");
+    assert_eq!(look_at(&import, None).raw_left, 2);
+    // Once the JPEG is deleted its RAW file is none of this import.
+    assert_eq!(import.run(&RealSteps).deleted, names.len());
+    assert_eq!(look_at(&import, None).raw_left, 0);
+}
+
+#[test]
+fn a_look_tells_what_the_card_of_the_gate_says() {
+    let import = Import::new(&THREE);
+    let found = look_at(&import, None);
+    assert_eq!((found.files, found.deleted, found.deleted_at), (3, 0, None));
+    assert_eq!((found.not_uploaded, found.changed), (0, None));
+    assert!(matches!(found.gate, Gate::Open { files: 3, .. }));
+    // With a server those that are not on it are told, but not one that
+    // stays on the card.
+    let server = Some("https://photos.example.org");
+    assert_eq!(look_at(&import, server).not_uploaded, 3);
+    let database = import.database();
+    let to = UploadTo {
+        server: "https://photos.example.org".to_owned(),
+        album: None,
+    };
+    database.queue_import(import.id, &to).unwrap();
+    let last = database.files(import.id).unwrap()[2].id;
+    let there = Uploaded {
+        asset: "asset-1",
+        already: false,
+        trashed: false,
+    };
+    database.upload_done(&to.server, last, &there).unwrap();
+    assert_eq!(look_at(&import, server).not_uploaded, 2);
+    set_time(&import.on_card("P1.RW2"), 1_790_000_001);
+    assert_eq!(look_at(&import, server).not_uploaded, 1);
+    // Deleted, with the time.
+    let copy = import.copy("P2.MP4");
+    let break_it = |name: &str| {
+        if name == "P1.JPG" {
+            fs::write(&copy, b"another").unwrap();
+        }
+    };
+    let steps = Failing {
+        before_read: Some(&break_it),
+        ..Failing::default()
+    };
+    let stopped = import.run(&steps).stopped;
+    assert!(matches!(stopped, Some(Why::CopyChanged(_))));
+    let found = look_at(&import, server);
+    assert_eq!(found.changed.as_deref(), Some("P2.MP4"));
+    assert_eq!((found.files, found.deleted), (3, 1));
+
+    let import = Import::new(&THREE);
+    import.run(&RealSteps);
+    assert_eq!(look_at(&import, server).deleted_at, Some(NOW));
+    // A folder has no gate, nor has an import of nothing.
+    let database = import.database();
+    let path = import.dir.path().join("card");
+    let look = || look::look(&database, import.id, Some(&path), false, None).unwrap();
+    assert!(look().is_some());
+    database.execute_for_test("UPDATE imports SET source_kind = 'folder'");
+    assert_eq!(look(), None);
+    database.execute_for_test("UPDATE imports SET source_kind = 'card'");
+    database.execute_for_test("DELETE FROM files");
+    assert_eq!(look(), None);
+}
+
+/// A card that cannot be deleted from can be looked at.
+#[test]
+fn a_card_out_of_reach_can_be_looked_at() {
+    let elsewhere = Elsewhere::new();
+    let card = OpenCard::open(&elsewhere.0).unwrap();
+    assert!(card.is_there());
+    assert!(Root::open(&elsewhere.0).is_err());
+    assert!(elsewhere.0.join("DCIM/P1.JPG").exists());
+}
+
+/// A deletion on its thread tells how far it got and how it ended, and why
+/// it did not begin.
+#[test]
+fn a_deletion_on_a_thread_tells_how_far_it_got() {
+    let import = Import::new(&THREE);
+    let task = |card: PathBuf| Task {
+        import: import.id,
+        card,
+        after_upload: false,
+        server: None,
+    };
+    let run = |card: PathBuf| {
+        let database = import.dir.path().join("harvest.sqlite3");
+        let stop = Arc::new(AtomicBool::new(false));
+        let events = start(RealSteps, task(card), database, stop);
+        let mut seen = Vec::new();
+        while let Ok(event) = events.recv_blocking() {
+            seen.push(event);
+        }
+        seen
+    };
+    let elsewhere = Elsewhere::new();
+    let events = run(elsewhere.0.clone());
+    assert!(
+        matches!(&events[..], [Event::Over(Err(Refused::Card(e)))]
+            if e.kind() == io::ErrorKind::PermissionDenied),
+        "{events:?}"
+    );
+    let events = run(import.dir.path().join("card"));
+    let [
+        Event::Progress(1, 3),
+        Event::Progress(2, 3),
+        Event::Progress(3, 3),
+        Event::Over(Ok(outcome)),
+    ] = &events[..]
+    else {
+        panic!("{events:?}");
+    };
+    assert_eq!(outcome.deleted, 3);
+    assert!(import.left_on_card().is_empty());
+}
+
 /// An image of a card with the files of an import, and others.
 struct Image {
     import: Import,
@@ -1095,7 +1234,7 @@ fn nothing_is_deleted_from_a_read_only_card_on_an_image() {
     assert!(matches!(refused, Err(Refused::Gate(gate)) if gate == closed));
     let root = Root::open(&image.card).unwrap();
     let (folder, name) = root.folder_of(Path::new("DCIM/100TEST/P1.JPG")).unwrap();
-    let refused = RealSteps.unlink(&folder, name).unwrap_err();
+    let refused = RealSteps.unlink(&root, &folder, name).unwrap_err();
     assert_eq!(refused.raw_os_error(), Some(libc::EROFS));
     drop((folder, root));
     assert_eq!(image.names().len(), 5);
@@ -1107,7 +1246,9 @@ struct Elsewhere(PathBuf);
 
 impl Elsewhere {
     fn new() -> Self {
-        let name = format!("harvest-elsewhere-{}", std::process::id());
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("harvest-elsewhere-{}-{n}", std::process::id());
         let path = std::env::temp_dir().join(name);
         fs::create_dir_all(path.join("DCIM")).unwrap();
         fs::write(path.join("DCIM/P1.JPG"), b"photo").unwrap();
@@ -1160,16 +1301,7 @@ fn nothing_is_deleted_outside_of_the_cache_and_of_the_tests() {
 /// What is mounted in a card is not of the card.
 #[test]
 fn a_file_system_mounted_in_a_card_is_not_the_card() {
-    let folder = File::open("/").unwrap();
-    let meta = folder.metadata().unwrap();
-    // By hand: such a root is not opened.
-    let root = Root {
-        folder,
-        path: "/".into(),
-        real: "/".into(),
-        device: meta.dev(),
-        inode: meta.ino(),
-    };
+    let root = OpenCard::open(Path::new("/")).unwrap();
     let astray = root.folder_of(Path::new("proc/sys/kernel")).err().unwrap();
     assert_eq!(astray.raw_os_error(), Some(libc::ENOTDIR));
     assert!(root.folder_of(Path::new("proc")).is_ok());

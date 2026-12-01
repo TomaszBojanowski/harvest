@@ -105,7 +105,7 @@ pub fn block_device_present(device: u64) -> Option<bool> {
 }
 
 /// The type of the file system of `file`.
-fn file_system_type(file: &File) -> io::Result<i64> {
+pub fn file_system_type(file: &File) -> io::Result<i64> {
     let mut stat = MaybeUninit::<libc::statfs>::uninit();
     // SAFETY: a valid descriptor and a buffer of the right size.
     checked(unsafe { libc::fstatfs(file.as_raw_fd(), stat.as_mut_ptr()) })?;

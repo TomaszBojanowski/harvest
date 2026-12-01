@@ -223,7 +223,7 @@ impl HarvestWindow {
         }
     }
 
-    fn listed_import(&self, id: i64) -> Option<ImportListing> {
+    pub(super) fn listed_import(&self, id: i64) -> Option<ImportListing> {
         let imports = self.with_database(|database| database.imports())?;
         imports.ok()?.into_iter().find(|import| import.id == id)
     }
@@ -282,14 +282,23 @@ impl HarvestWindow {
         if let Some(page) = imp.journal_view.find_page("details") {
             page.set_title(&details_title(&import, true));
         }
+        let other = imp.journal_shown.borrow().as_ref().map(|i| i.id) != Some(import.id);
+        let import_id = import.id;
         imp.journal_shown.replace(Some(import));
+        if other {
+            // Until its own is known.
+            imp.journal_summary.show_gate(None);
+        } else {
+            self.show_gate(import_id);
+        }
+        self.show_gates();
         self.show_uploads();
         true
     }
 
     /// The source `import` is from, when it is there: its card in the
     /// reader, or its folder (D51).
-    fn source_of(&self, import: &ImportListing) -> Option<Source> {
+    pub(super) fn source_of(&self, import: &ImportListing) -> Option<Source> {
         if !import.card {
             let path = PathBuf::from(&import.source_path);
             return path.is_dir().then(|| Source::folder(path));
@@ -459,10 +468,9 @@ fn title_text(import: &ImportListing) -> String {
     format!("{source} → {destination}")
 }
 
-/// “November 25, 14:02”, “307 of 310 files”, “16.1 GB”: the parts of the
-/// subtitle of a row.
-fn subtitle_parts(import: &ImportListing) -> Vec<String> {
-    let when = local_time(import.started_at).map_or_else(String::new, |(date, time)| {
+/// “November 25, 14:02”: the local time of `unix` seconds.
+pub fn day_and_time(unix: i64) -> String {
+    local_time(unix).map_or_else(String::new, |(date, time)| {
         // Translators: the day of an import in the Log, in the codes of
         // g_date_time_format(): in Polish “%-d %B”.
         let format = gettext("%B %-d");
@@ -471,7 +479,13 @@ fn subtitle_parts(import: &ImportListing) -> Vec<String> {
             .map(|s| s.to_string())
             .unwrap_or_default();
         format!("{day}, {}", clock_text(&time))
-    });
+    })
+}
+
+/// “November 25, 14:02”, “307 of 310 files”, “16.1 GB”: the parts of the
+/// subtitle of a row.
+fn subtitle_parts(import: &ImportListing) -> Vec<String> {
+    let when = day_and_time(import.started_at);
     let count = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
     let files = match import.state {
         ImportState::Interrupted => ngettext(

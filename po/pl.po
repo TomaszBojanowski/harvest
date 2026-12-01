@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 23:44+0100\n"
+"POT-Creation-Date: 2026-12-01 01:49+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -236,6 +236,246 @@ msgstr "Przeglądanie i porządkowanie zdjęć"
 msgid "Other Apps by the Author"
 msgstr "Inne programy autora"
 
+#: src/ui/gate-card.ui:16
+msgid "Free Up Space on the Card"
+msgstr "Zwolnij miejsce na karcie"
+
+#: src/ui/gate-card.ui:86 src/ui/import-panel.ui:237
+#: src/ui/import-progress.ui:106 src/ui/import_progress.rs:252
+#: src/ui/preferences.rs:287 src/ui/window/deleting.rs:204
+msgid "_Cancel"
+msgstr "_Anuluj"
+
+#. / “Deleting from the card: 60 of 140”.
+#. Translators: {done} and {total} are numbers of files.
+#: src/ui/gate_card.rs:287
+#, rust-format
+msgid "Deleting from the card: {done} of {total}"
+msgstr "Usuwanie z karty: {done} z {total}"
+
+#: src/ui/gate_card.rs:297
+#, rust-format
+msgid "{done} of {total} file was deleted"
+msgid_plural "{done} of {total} files were deleted"
+msgstr[0] "Usunięto {done} z {total} pliku"
+msgstr[1] "Usunięto {done} z {total} plików"
+msgstr[2] "Usunięto {done} z {total} plików"
+
+#: src/ui/gate_card.rs:309
+#, rust-format
+msgid "{n} file changed and will stay on the card"
+msgid_plural "{n} files changed and will stay on the card"
+msgstr[0] "{n} plik zmienił się i zostanie na karcie"
+msgstr[1] "{n} pliki zmieniły się i zostaną na karcie"
+msgstr[2] "{n} plików zmieniło się i zostanie na karcie"
+
+#: src/ui/gate_card.rs:319
+#, rust-format
+msgid "{n} file deleted from card {card}"
+msgid_plural "{n} files deleted from card {card}"
+msgstr[0] "Usunięto {n} plik z karty {card}"
+msgstr[1] "Usunięto {n} pliki z karty {card}"
+msgstr[2] "Usunięto {n} plików z karty {card}"
+
+#. Translators: a condition of deleting the files from the card,
+#. like the ones below.
+#: src/ui/gate_card.rs:334 src/ui/gate_card.rs:338
+msgid "Import finished"
+msgstr "Import dokończony"
+
+#: src/ui/gate_card.rs:335
+msgid "The import is not finished"
+msgstr "Import nie jest dokończony"
+
+#: src/ui/gate_card.rs:341
+#, rust-format
+msgid "{n} file waits to be copied"
+msgid_plural "{n} files wait to be copied"
+msgstr[0] "{n} plik czeka na skopiowanie"
+msgstr[1] "{n} pliki czekają na skopiowanie"
+msgstr[2] "{n} plików czeka na skopiowanie"
+
+#: src/ui/gate_card.rs:349
+msgid "No errors"
+msgstr "Bez błędów"
+
+#: src/ui/gate_card.rs:352 src/ui/import_progress.rs:498
+#: src/ui/window/journal.rs:543
+#, rust-format
+msgid "{n} file was not copied"
+msgid_plural "{n} files were not copied"
+msgstr[0] "{n} plik nie został skopiowany"
+msgstr[1] "{n} pliki nie zostały skopiowane"
+msgstr[2] "{n} plików nie zostało skopiowanych"
+
+#: src/ui/gate_card.rs:360
+msgid "No warnings"
+msgstr "Bez ostrzeżeń"
+
+#: src/ui/gate_card.rs:363
+#, rust-format
+msgid "{n} file has a warning"
+msgid_plural "{n} files have a warning"
+msgstr[0] "{n} plik ma ostrzeżenie"
+msgstr[1] "{n} pliki mają ostrzeżenie"
+msgstr[2] "{n} plików ma ostrzeżenie"
+
+#: src/ui/gate_card.rs:371
+msgid "Copies confirmed"
+msgstr "Kopie potwierdzone"
+
+#: src/ui/gate_card.rs:374
+#, rust-format
+msgid "{n} file has no confirmed copy"
+msgid_plural "{n} files have no confirmed copy"
+msgstr[0] "{n} plik bez potwierdzonej kopii"
+msgstr[1] "{n} pliki bez potwierdzonej kopii"
+msgstr[2] "{n} plików bez potwierdzonej kopii"
+
+#: src/ui/gate_card.rs:382
+msgid "Card unchanged"
+msgstr "Karta bez zmian"
+
+#: src/ui/gate_card.rs:383
+msgid "The contents of the card changed during the import"
+msgstr "Zawartość karty zmieniła się w trakcie importu"
+
+#: src/ui/gate_card.rs:386
+msgid "Card in the reader"
+msgstr "Karta w czytniku"
+
+#: src/ui/gate_card.rs:387
+#, rust-format
+msgid "Insert card {source}"
+msgstr "Włóż kartę {source}"
+
+#: src/ui/gate_card.rs:390
+msgid "Card can be written to"
+msgstr "Karta do zapisu"
+
+#: src/ui/gate_card.rs:391 src/ui/gate_card.rs:441
+msgid "The card is read-only"
+msgstr "Karta jest tylko do odczytu"
+
+#: src/ui/gate_card.rs:394
+msgid "Copies in place"
+msgstr "Kopie na miejscu"
+
+#: src/ui/gate_card.rs:397
+#, rust-format
+msgid "The copy of {n} file is not in its place"
+msgid_plural "The copies of {n} files are not in their place"
+msgstr[0] "Kopii {n} pliku nie ma na miejscu"
+msgstr[1] "Kopii {n} plików nie ma na miejscu"
+msgstr[2] "Kopii {n} plików nie ma na miejscu"
+
+#: src/ui/gate_card.rs:405
+msgid "Uploaded to Immich"
+msgstr "Wysłano do Immicha"
+
+#: src/ui/gate_card.rs:408
+#, rust-format
+msgid "{n} file was not uploaded"
+msgid_plural "{n} files were not uploaded"
+msgstr[0] "{n} pliku nie wysłano"
+msgstr[1] "{n} plików nie wysłano"
+msgstr[2] "{n} plików nie wysłano"
+
+#. Translators: the deletion of the files from the card.
+#: src/ui/gate_card.rs:422
+msgid "Deletion stopped"
+msgstr "Usuwanie zatrzymane"
+
+#: src/ui/gate_card.rs:424
+#, rust-format
+msgid "Card {source} was removed"
+msgstr "Karta {source} została wyjęta"
+
+#: src/ui/gate_card.rs:426
+msgid "The rest can be deleted once the card is in the reader."
+msgstr "Resztę można usunąć po włożeniu karty."
+
+#. Translators: {name} is the name of a file.
+#: src/ui/gate_card.rs:432
+#, rust-format
+msgid "The copy {name} is not in its place"
+msgstr "Kopii {name} nie ma na miejscu"
+
+#: src/ui/gate_card.rs:433
+msgid "The rest can be deleted once it is back."
+msgstr "Resztę można usunąć, gdy wróci na miejsce."
+
+#: src/ui/gate_card.rs:437
+#, rust-format
+msgid "The copy {name} cannot be read"
+msgstr "Nie można odczytać kopii {name}"
+
+#: src/ui/gate_card.rs:443
+msgid "The card does not let a file be deleted"
+msgstr "Karta nie pozwala usunąć pliku"
+
+#: src/ui/gate_card.rs:448
+msgid "What was deleted could not be written down"
+msgstr "Nie udało się zapisać, co usunięto"
+
+#: src/ui/gate_card.rs:479
+#, rust-format
+msgid "The copy {name} changed since the import"
+msgstr "Kopia {name} zmieniła się od importu"
+
+#: src/ui/gate_card.rs:480
+msgid "Nothing more will be deleted from the card."
+msgstr "Nic więcej nie zostanie usunięte z karty."
+
+#. Translators: {path} is the destination folder.
+#: src/ui/gate_card.rs:499
+#, rust-format
+msgid "{n} copy in {path}"
+msgid_plural "{n} copies in {path}"
+msgstr[0] "{n} kopia w {path}"
+msgstr[1] "{n} kopie w {path}"
+msgstr[2] "{n} kopii w {path}"
+
+#: src/ui/gate_card.rs:505
+msgid "Copies checked"
+msgstr "Kopie sprawdzone"
+
+#: src/ui/gate_card.rs:538
+msgid "Wait until the import or the deletion under way ends"
+msgstr "Trwa import albo usuwanie z karty"
+
+#: src/ui/gate_card.rs:549
+#, rust-format
+msgid "_Delete the Remaining {n} File From the Card"
+msgid_plural "_Delete the Remaining {n} Files From the Card"
+msgstr[0] "_Usuń pozostały {n} plik z karty"
+msgstr[1] "_Usuń pozostałe {n} pliki z karty"
+msgstr[2] "_Usuń pozostałe {n} plików z karty"
+
+#: src/ui/gate_card.rs:555
+#, rust-format
+msgid "_Delete {n} File From the Card"
+msgid_plural "_Delete {n} Files From the Card"
+msgstr[0] "_Usuń {n} plik z karty"
+msgstr[1] "_Usuń {n} pliki z karty"
+msgstr[2] "_Usuń {n} plików z karty"
+
+#: src/ui/gate_card.rs:567
+msgid "The file under way will be finished first."
+msgstr "Bieżący plik zostanie najpierw dokończony."
+
+#: src/ui/gate_card.rs:569
+msgid "It is best to format the card in the camera."
+msgstr "Kartę najlepiej formatować w aparacie."
+
+#: src/ui/gate_card.rs:575
+msgid "The button will be active once all the conditions are met."
+msgstr "Przycisk będzie aktywny, gdy wszystkie warunki będą spełnione."
+
+#: src/ui/gate_card.rs:578
+msgid "Only the files of this import will be deleted"
+msgstr "Usunięte zostaną tylko pliki z tego importu"
+
 #: src/ui/immich_text.rs:15
 msgid "The Immich server does not answer"
 msgstr "Serwer Immich nie odpowiada"
@@ -366,11 +606,6 @@ msgstr "Każda kopia jest weryfikowana sumą kontrolną."
 msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
-#: src/ui/import-panel.ui:237 src/ui/import-progress.ui:106
-#: src/ui/import_progress.rs:252 src/ui/preferences.rs:287
-msgid "_Cancel"
-msgstr "_Anuluj"
-
 #: src/ui/import_panel.rs:393 src/ui/import_panel.rs:402
 msgid "Recent:"
 msgstr "Ostatnie:"
@@ -392,14 +627,14 @@ msgstr "Nazwa (opcjonalnie)"
 
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:680 src/ui/preferences.ui:88 src/ui/window/job.rs:263
+#: src/ui/import_panel.rs:680 src/ui/preferences.ui:88 src/ui/window/job.rs:267
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
 #: src/ui/import_panel.rs:684 src/ui/preferences.ui:104
-#: src/ui/window/job.rs:264
+#: src/ui/window/job.rs:268
 msgid "Videos"
 msgstr "Filmy"
 
@@ -476,7 +711,7 @@ msgstr "Postęp importu"
 msgid "The current file will be finished first"
 msgstr "Bieżący plik zostanie najpierw dokończony"
 
-#: src/ui/import_progress.rs:230 src/ui/window/job.rs:591
+#: src/ui/import_progress.rs:230 src/ui/window/job.rs:602
 #, rust-format
 msgid "Importing From {source}"
 msgstr "Importowanie z {source}"
@@ -502,24 +737,16 @@ msgstr "Szybkość: mierzona"
 msgid "Speed: {speed}"
 msgstr "Szybkość: {speed}"
 
-#: src/ui/import_progress.rs:498 src/ui/window/journal.rs:529
-#, rust-format
-msgid "{n} file was not copied"
-msgid_plural "{n} files were not copied"
-msgstr[0] "{n} plik nie został skopiowany"
-msgstr[1] "{n} pliki nie zostały skopiowane"
-msgstr[2] "{n} plików nie zostało skopiowanych"
-
 #. Translators: how long an import still takes.
 #. Translators: how long an import took.
-#: src/ui/import_progress.rs:521 src/ui/window/job.rs:728
+#: src/ui/import_progress.rs:521 src/ui/window/job.rs:742
 #, rust-format
 msgid "{seconds} s"
 msgstr "{seconds} s"
 
 #. Translators: how long an import still takes.
 #. Translators: how long an import took.
-#: src/ui/import_progress.rs:526 src/ui/window/job.rs:731
+#: src/ui/import_progress.rs:526 src/ui/window/job.rs:745
 #, rust-format
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} min {seconds} s"
@@ -530,35 +757,35 @@ msgstr "{minutes} min {seconds} s"
 msgid "about {time} left"
 msgstr "zostało ok. {time}"
 
-#: src/ui/import-summary.ui:69
+#: src/ui/import-summary.ui:114
 msgid "Could Not Be Copied"
 msgstr "Nie udało się skopiować"
 
-#: src/ui/import-summary.ui:83
+#: src/ui/import-summary.ui:128
 msgid "Warnings"
 msgstr "Ostrzeżenia"
 
-#: src/ui/import-summary.ui:97
+#: src/ui/import-summary.ui:142
 msgid "Skipped"
 msgstr "Pominięte"
 
-#: src/ui/import-summary.ui:111
+#: src/ui/import-summary.ui:156
 msgid "Abandoned"
 msgstr "Porzucone"
 
-#: src/ui/import-summary.ui:133
+#: src/ui/import-summary.ui:178
 msgid "_Done"
 msgstr "_Gotowe"
 
-#: src/ui/import-summary.ui:144 src/ui/import_summary.rs:511
+#: src/ui/import-summary.ui:189 src/ui/import_summary.rs:622
 msgid "_Finish the Import"
 msgstr "_Dokończ import"
 
-#: src/ui/import-summary.ui:157
+#: src/ui/import-summary.ui:202
 msgid "_Open in Files"
 msgstr "_Otwórz w Plikach"
 
-#: src/ui/import_summary.rs:397
+#: src/ui/import_summary.rs:502
 #, rust-format
 msgid "{n} already on disk"
 msgid_plural "{n} already on disk"
@@ -567,11 +794,18 @@ msgstr[1] "{n} już na dysku"
 msgstr[2] "{n} już na dysku"
 
 #. Translators: the start of the line under “60 Files Imported”.
-#: src/ui/import_summary.rs:418
+#: src/ui/import_summary.rs:523
 msgid "Copied and verified"
 msgstr "Skopiowane i zweryfikowane"
 
-#: src/ui/import_summary.rs:440
+#. / “Deleted from the card on November 30, 18:03”.
+#. Translators: of the files of an import; {date} is a day and a time.
+#: src/ui/import_summary.rs:541
+#, rust-format
+msgid "Deleted from the card on {date}"
+msgstr "Usunięto z karty {date}"
+
+#: src/ui/import_summary.rs:551
 #, rust-format
 msgid "Import Stopped: {n} File Left"
 msgid_plural "Import Stopped: {n} Files Left"
@@ -579,7 +813,7 @@ msgstr[0] "Import przerwany: pozostał {n} plik"
 msgstr[1] "Import przerwany: pozostały {n} pliki"
 msgstr[2] "Import przerwany: pozostało {n} plików"
 
-#: src/ui/import_summary.rs:451
+#: src/ui/import_summary.rs:562
 #, rust-format
 msgid "Copied {done} of {total} File"
 msgid_plural "Copied {done} of {total} Files"
@@ -587,7 +821,7 @@ msgstr[0] "Skopiowano {done} z {total} pliku"
 msgstr[1] "Skopiowano {done} z {total} plików"
 msgstr[2] "Skopiowano {done} z {total} plików"
 
-#: src/ui/import_summary.rs:461
+#: src/ui/import_summary.rs:572
 #, rust-format
 msgid "{n} File Already on Disk"
 msgid_plural "{n} Files Already on Disk"
@@ -595,7 +829,7 @@ msgstr[0] "{n} plik już na dysku"
 msgstr[1] "{n} pliki już na dysku"
 msgstr[2] "{n} plików już na dysku"
 
-#: src/ui/import_summary.rs:467
+#: src/ui/import_summary.rs:578
 #, rust-format
 msgid "{n} File Imported"
 msgid_plural "{n} Files Imported"
@@ -603,12 +837,12 @@ msgstr[0] "Zaimportowano {n} plik"
 msgstr[1] "Zaimportowano {n} pliki"
 msgstr[2] "Zaimportowano {n} plików"
 
-#: src/ui/import_summary.rs:477
+#: src/ui/import_summary.rs:588
 #, rust-format
 msgid "Card {source} was removed. Put it back and choose “Finish the Import”."
 msgstr "Karta {source} została wyjęta. Włóż ją i wybierz „Dokończ import”."
 
-#: src/ui/import_summary.rs:480
+#: src/ui/import_summary.rs:591
 #, rust-format
 msgid ""
 "Folder {source} is no longer available. When it is back, choose “Finish the "
@@ -616,34 +850,34 @@ msgid ""
 msgstr ""
 "Katalog {source} przestał być dostępny. Gdy wróci, wybierz „Dokończ import”."
 
-#: src/ui/import_summary.rs:483
+#: src/ui/import_summary.rs:594
 msgid "The import can be finished now or after putting the card back."
 msgstr "Import można dokończyć teraz albo po ponownym włożeniu karty."
 
-#: src/ui/import_summary.rs:485
+#: src/ui/import_summary.rs:596
 msgid "The import can be finished now or later."
 msgstr "Import można dokończyć teraz albo później."
 
-#: src/ui/import_summary.rs:498
+#: src/ui/import_summary.rs:609
 msgid "Import Stopped"
 msgstr "Import przerwany"
 
 #. Translators: the title of the window, short enough for a phone.
-#: src/ui/import_summary.rs:501
+#: src/ui/import_summary.rs:612
 msgid "Finished With Errors"
 msgstr "Zakończono z błędami"
 
-#: src/ui/import_summary.rs:503
+#: src/ui/import_summary.rs:614
 msgid "Import Finished"
 msgstr "Import zakończony"
 
 #. / “Finish”, or “Try 2 Files Again”, of an import in the Log.
 #. Translators: the button of a stopped import in the Log.
-#: src/ui/import_summary.rs:519 src/ui/window/job.rs:698
+#: src/ui/import_summary.rs:630 src/ui/window/job.rs:712
 msgid "_Finish"
 msgstr "_Dokończ"
 
-#: src/ui/import_summary.rs:524
+#: src/ui/import_summary.rs:635
 #, rust-format
 msgid "_Try {n} File Again"
 msgid_plural "_Try {n} Files Again"
@@ -651,8 +885,8 @@ msgstr[0] "_Spróbuj ponownie {n} plik"
 msgstr[1] "_Spróbuj ponownie {n} pliki"
 msgstr[2] "_Spróbuj ponownie {n} plików"
 
-#: src/ui/import_summary.rs:583 src/ui/window/bar.rs:113
-#: src/ui/window/journal.rs:492
+#: src/ui/import_summary.rs:694 src/ui/window/bar.rs:113
+#: src/ui/window/journal.rs:506
 #, rust-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -661,85 +895,89 @@ msgstr[1] "{n} pliki"
 msgstr[2] "{n} plików"
 
 #. Translators: a verified copy that is not at its place at the end.
-#: src/ui/import_summary.rs:594
+#: src/ui/import_summary.rs:705
 msgid "The copy is missing or incomplete"
 msgstr "Kopii nie ma albo jest niepełna"
 
 #. Translators: of a file of a RAW+JPEG pair whose other file was on
 #. disk already; {name} is the name of that other file, {path} where
 #. this one went in the destination folder.
-#: src/ui/import_summary.rs:622
+#: src/ui/import_summary.rs:733
 #, rust-format
 msgid "Another file has this name next to {name}; saved as {path}"
 msgstr "Obok {name} jest już inny plik o tej nazwie; zapisany jako {path}"
 
-#: src/ui/import_summary.rs:643
+#: src/ui/import_summary.rs:754
 msgid "The file could not be read from the card"
 msgstr "Nie udało się odczytać pliku z karty"
 
-#: src/ui/import_summary.rs:644
+#: src/ui/import_summary.rs:755
 msgid "The file could not be read"
 msgstr "Nie udało się odczytać pliku"
 
-#: src/ui/import_summary.rs:645
+#: src/ui/import_summary.rs:756
 msgid "The XMP file could not be written"
 msgstr "Nie udało się zapisać pliku XMP"
 
 #. Translators: {path} is the path of an empty XMP file.
-#: src/ui/import_summary.rs:650
+#: src/ui/import_summary.rs:762
 #, rust-format
 msgid "Remove the empty XMP file {path}, then finish the import"
 msgstr "Usuń pusty plik XMP {path}, a potem dokończ import"
 
-#: src/ui/import_summary.rs:653
+#: src/ui/import_summary.rs:765
 msgid "The copy could not be written"
 msgstr "Nie udało się zapisać kopii"
 
 #. Translators: of a file on a card, usually a sign of a damaged card.
-#: src/ui/import_summary.rs:655
+#: src/ui/import_summary.rs:767
 msgid "The file has 0 bytes on the card"
 msgstr "Plik ma 0 bajtów na karcie"
 
-#: src/ui/import_summary.rs:656
+#: src/ui/import_summary.rs:768
 msgid "The file has 0 bytes"
 msgstr "Plik ma 0 bajtów"
 
-#: src/ui/import_summary.rs:657
+#: src/ui/import_summary.rs:769
 msgid "The file on the card is gone or changed"
 msgstr "Plik na karcie zniknął albo się zmienił"
 
-#: src/ui/import_summary.rs:658
+#: src/ui/import_summary.rs:770
 msgid "The file is gone or changed"
 msgstr "Plik zniknął albo się zmienił"
 
 #. Translators: of a file left when an import was ended.
-#: src/ui/import_summary.rs:660
+#: src/ui/import_summary.rs:772
 msgid "Not copied, as the import was ended"
 msgstr "Nie skopiowano, bo import zakończono"
 
-#: src/ui/import_summary.rs:661
+#: src/ui/import_summary.rs:773
 msgid "The disk ran out of space"
 msgstr "Na dysku zabrakło miejsca"
 
-#: src/ui/import_summary.rs:662
+#: src/ui/import_summary.rs:774
 msgid "The copy differed from the card twice"
 msgstr "Kopia dwa razy różniła się od pliku na karcie"
 
-#: src/ui/import_summary.rs:663
+#: src/ui/import_summary.rs:775
 msgid "The copy differed from the original twice"
 msgstr "Kopia dwa razy różniła się od oryginału"
 
-#: src/ui/import_summary.rs:664
+#: src/ui/import_summary.rs:776
 msgid "A file with this name appeared"
 msgstr "Pojawił się plik o tej nazwie"
 
-#: src/ui/import_summary.rs:666
+#: src/ui/import_summary.rs:778
 msgid "The destination cannot keep files from being overwritten"
 msgstr "Miejsce docelowe nie chroni plików przed nadpisaniem"
 
-#: src/ui/import_summary.rs:668
+#: src/ui/import_summary.rs:780
 msgid "The disk did not keep the time of the file"
 msgstr "Dysk nie zachował czasu pliku"
+
+#: src/ui/import_summary.rs:781 src/ui/upload_group.rs:503
+msgid "The copy changed since the import"
+msgstr "Kopia zmieniła się od importu"
 
 #: src/ui/path-preview.ui:9
 msgid "Preview"
@@ -1307,10 +1545,6 @@ msgstr[2] "Wyślij {n} plików do Immicha"
 msgid "The copy is not in its place"
 msgstr "Kopii nie ma na miejscu"
 
-#: src/ui/upload_group.rs:503
-msgid "The copy changed since the import"
-msgstr "Kopia zmieniła się od importu"
-
 #: src/ui/upload_group.rs:504
 msgid "The copy could not be read"
 msgstr "Nie udało się odczytać kopii"
@@ -1401,58 +1635,58 @@ msgstr "%H∶%M∶%S"
 
 #. Translators: on a RAW+JPEG pair whose RAW file the preferences
 #. leave on the card.
-#: src/ui/window/content.rs:468
+#: src/ui/window/content.rs:470
 msgid "The RAW file will not be imported"
 msgstr "RAW nie będzie importowany"
 
 #. Translators: on a photo or video imported before; {path} is
 #. its copy.
-#: src/ui/window/content.rs:496
+#: src/ui/window/content.rs:498
 #, rust-format
 msgid "Imported already: {path}"
 msgstr "Już zaimportowane: {path}"
 
-#: src/ui/window/content.rs:500
+#: src/ui/window/content.rs:502
 #, rust-format
 msgid "Imported before, but the copy {path} is gone"
 msgstr "Zaimportowane wcześniej, ale kopii {path} już nie ma"
 
-#: src/ui/window/content.rs:505
+#: src/ui/window/content.rs:507
 #, rust-format
 msgid "RAW missing, only {path} is on disk"
 msgstr "Brakuje RAW, na dysku jest tylko {path}"
 
-#: src/ui/window/content.rs:510
+#: src/ui/window/content.rs:512
 #, rust-format
 msgid "JPG missing, only {path} is on disk"
 msgstr "Brakuje JPG, na dysku jest tylko {path}"
 
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:532
+#: src/ui/window/content.rs:534
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:538
+#: src/ui/window/content.rs:540
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:542
+#: src/ui/window/content.rs:544
 msgid "video"
 msgstr "film"
 
-#: src/ui/window/content.rs:590
+#: src/ui/window/content.rs:592
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:592
+#: src/ui/window/content.rs:594
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:599
+#: src/ui/window/content.rs:601
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -1462,16 +1696,16 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:624
+#: src/ui/window/content.rs:626
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:627
+#: src/ui/window/content.rs:629
 msgid "No date"
 msgstr "Brak daty"
 
-#: src/ui/window/content.rs:656
+#: src/ui/window/content.rs:658
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -1481,7 +1715,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:663
+#: src/ui/window/content.rs:665
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -1489,7 +1723,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:674
+#: src/ui/window/content.rs:676
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -1497,7 +1731,7 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:692
+#: src/ui/window/content.rs:694
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -1505,7 +1739,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:703
+#: src/ui/window/content.rs:705
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -1513,48 +1747,89 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:733
+#: src/ui/window/content.rs:740
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:734
+#: src/ui/window/content.rs:741
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:738
+#: src/ui/window/content.rs:745
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:740
+#: src/ui/window/content.rs:747
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
+
+#: src/ui/window/deleting.rs:205
+msgid "_Delete From the Card"
+msgstr "_Usuń z karty"
+
+#: src/ui/window/deleting.rs:447
+#, rust-format
+msgid "Delete {n} File From Card {card}?"
+msgid_plural "Delete {n} Files From Card {card}?"
+msgstr[0] "Usunąć {n} plik z karty {card}?"
+msgstr[1] "Usunąć {n} pliki z karty {card}?"
+msgstr[2] "Usunąć {n} plików z karty {card}?"
+
+#: src/ui/window/deleting.rs:456
+#, rust-format
+msgid ""
+"{size} of photos and videos from this import will be gone from the card. "
+"Their copies are in {path} and were checked. This cannot be undone."
+msgstr ""
+"{size} zdjęć i filmów z tego importu zniknie z karty. Ich kopie są w {path} "
+"i zostały sprawdzone. Tej operacji nie można cofnąć."
+
+#: src/ui/window/deleting.rs:464
+#, rust-format
+msgid "{n} RAW file will stay on the card."
+msgid_plural "{n} RAW files will stay on the card."
+msgstr[0] "{n} plik RAW zostanie na karcie."
+msgstr[1] "{n} pliki RAW zostaną na karcie."
+msgstr[2] "{n} plików RAW zostanie na karcie."
+
+#: src/ui/window/deleting.rs:476
+#, rust-format
+msgid "{n} file was not uploaded to Immich."
+msgid_plural "{n} files were not uploaded to Immich."
+msgstr[0] "{n} pliku nie wysłano do Immicha."
+msgstr[1] "{n} plików nie wysłano do Immicha."
+msgstr[2] "{n} plików nie wysłano do Immicha."
 
 #. / The tokens of a pattern, with what each stands for.
 #: src/ui/window/import.rs:201
 msgid "Path Tokens"
 msgstr "Tokeny ścieżki"
 
-#: src/ui/window/import.rs:204 src/ui/window/job.rs:658
+#: src/ui/window/import.rs:204 src/ui/window/job.rs:672
 msgid "_Close"
 msgstr "_Zamknij"
 
-#: src/ui/window/job.rs:293
+#: src/ui/window/job.rs:154
+msgid "Files are being deleted from a card"
+msgstr "Trwa usuwanie plików z karty"
+
+#: src/ui/window/job.rs:297
 msgid "Cannot Start the Import"
 msgstr "Nie można rozpocząć importu"
 
-#: src/ui/window/job.rs:299
+#: src/ui/window/job.rs:303
 msgid "The Import Failed"
 msgstr "Import się nie powiódł"
 
-#: src/ui/window/job.rs:518
+#: src/ui/window/job.rs:526
 msgid "_Not Now"
 msgstr "_Nie teraz"
 
-#: src/ui/window/job.rs:519
+#: src/ui/window/job.rs:527
 msgid "_End the Import"
 msgstr "_Zakończ import"
 
-#: src/ui/window/job.rs:625
+#: src/ui/window/job.rs:639
 msgid ""
 "The file being copied will be finished. The rest stays on the card, and the "
 "import can be finished later."
@@ -1562,7 +1837,7 @@ msgstr ""
 "Bieżący plik zostanie dokończony. Reszta zostaje na karcie i import można "
 "dokończyć później."
 
-#: src/ui/window/job.rs:629
+#: src/ui/window/job.rs:643
 msgid ""
 "The file being copied will be finished. The rest stays in the folder, and "
 "the import can be finished later."
@@ -1570,19 +1845,19 @@ msgstr ""
 "Bieżący plik zostanie dokończony. Reszta zostaje w katalogu i import można "
 "dokończyć później."
 
-#: src/ui/window/job.rs:632
+#: src/ui/window/job.rs:646
 msgid "Stop the Import?"
 msgstr "Czy przerwać import?"
 
-#: src/ui/window/job.rs:633
+#: src/ui/window/job.rs:647
 msgid "_Keep Importing"
 msgstr "_Kontynuuj import"
 
-#: src/ui/window/job.rs:634
+#: src/ui/window/job.rs:648
 msgid "_Stop and Close"
 msgstr "_Przerwij i zamknij"
 
-#: src/ui/window/job.rs:668
+#: src/ui/window/job.rs:682
 #, rust-format
 msgid "{left} of {total} file is left to copy."
 msgid_plural "{left} of {total} files are left to copy."
@@ -1590,22 +1865,22 @@ msgstr[0] "Pozostało {left} z {total} pliku do skopiowania."
 msgstr[1] "Pozostało {left} z {total} plików do skopiowania."
 msgstr[2] "Pozostało {left} z {total} plików do skopiowania."
 
-#: src/ui/window/job.rs:675
+#: src/ui/window/job.rs:689
 #, rust-format
 msgid "Finish the Import From {source}?"
 msgstr "Czy dokończyć import z {source}?"
 
-#: src/ui/window/job.rs:680
+#: src/ui/window/job.rs:694
 #, rust-format
 msgid "The Contents of Card {source} Changed"
 msgstr "Zawartość karty {source} się zmieniła"
 
-#: src/ui/window/job.rs:682
+#: src/ui/window/job.rs:696
 #, rust-format
 msgid "The Contents of Folder {source} Changed"
 msgstr "Zawartość katalogu {source} się zmieniła"
 
-#: src/ui/window/job.rs:686
+#: src/ui/window/job.rs:700
 #, rust-format
 msgid ""
 "{n} of {total} file is gone or changed. The copied files stay on the disk."
@@ -1621,7 +1896,7 @@ msgstr[2] ""
 "Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
 "dysku."
 
-#: src/ui/window/job.rs:701
+#: src/ui/window/job.rs:715
 #, rust-format
 msgid "_Finish {n} Unchanged"
 msgid_plural "_Finish {n} Unchanged"
@@ -1629,7 +1904,7 @@ msgstr[0] "_Dokończ {n} niezmieniony"
 msgstr[1] "_Dokończ {n} niezmienione"
 msgstr[2] "_Dokończ {n} niezmienionych"
 
-#: src/ui/window/job.rs:742
+#: src/ui/window/job.rs:756
 #, rust-format
 msgid "The pattern has {session}, and {n} shot has no session name."
 msgid_plural "The pattern has {session}, and {n} shots have no session name."
@@ -1638,12 +1913,12 @@ msgstr[1] "Wzorzec zawiera {session}, a {n} ujęcia nie mają nazwy sesji."
 msgstr[2] "Wzorzec zawiera {session}, a {n} ujęć nie ma nazwy sesji."
 
 #. Translators: the space an import needs, with its margin.
-#: src/ui/window/job.rs:749
+#: src/ui/window/job.rs:763
 #, rust-format
 msgid "The import needs {needed}, and the disk has {free} free."
 msgstr "Import wymaga {needed}, a na dysku jest wolne {free}."
 
-#: src/ui/window/job.rs:756
+#: src/ui/window/job.rs:770
 #, rust-format
 msgid ""
 "The destination is a FAT disk, which cannot hold files of 4 GiB or more: "
@@ -1651,7 +1926,7 @@ msgid ""
 msgstr ""
 "Miejsce docelowe to dysk FAT, który nie pomieści plików od 4 GiB: {files}"
 
-#: src/ui/window/job.rs:761
+#: src/ui/window/job.rs:775
 msgid ""
 "The destination cannot refuse to overwrite a file, so nothing was copied."
 msgstr ""
@@ -1659,13 +1934,13 @@ msgstr ""
 "skopiowano."
 
 #. Translators: {reason} is an error of the system.
-#: src/ui/window/job.rs:765
+#: src/ui/window/job.rs:779
 #, rust-format
 msgid "Cannot use the destination: {reason}"
 msgstr "Nie można użyć miejsca docelowego: {reason}"
 
 #. Translators: the folder the copies of an import went to.
-#: src/ui/window/journal.rs:346
+#: src/ui/window/journal.rs:355
 #, rust-format
 msgid "Folder {path} is not there"
 msgstr "Nie ma katalogu {path}"
@@ -1674,23 +1949,23 @@ msgstr "Nie ma katalogu {path}"
 #. Translators: the month of the imports under it in the Log, in the
 #. codes of g_date_time_format(): %OB is the name of the month on its
 #. own, in Polish the nominative “listopad”.
-#: src/ui/window/journal.rs:438
+#: src/ui/window/journal.rs:447
 msgid "%OB %Y"
 msgstr "%OB %Y"
 
 #. Translators: a folder imported from, in the Log.
-#: src/ui/window/journal.rs:456
+#: src/ui/window/journal.rs:465
 #, rust-format
 msgid "Folder “{name}”"
 msgstr "Katalog „{name}”"
 
 #. Translators: the day of an import in the Log, in the codes of
 #. g_date_time_format(): in Polish “%-d %B”.
-#: src/ui/window/journal.rs:468
+#: src/ui/window/journal.rs:476
 msgid "%B %-d"
 msgstr "%-d %B"
 
-#: src/ui/window/journal.rs:478
+#: src/ui/window/journal.rs:492
 #, rust-format
 msgid "stopped: {done} of {n} file"
 msgid_plural "stopped: {done} of {n} files"
@@ -1698,7 +1973,7 @@ msgstr[0] "przerwany: {done} z {n} pliku"
 msgstr[1] "przerwany: {done} z {n} plików"
 msgstr[2] "przerwany: {done} z {n} plików"
 
-#: src/ui/window/journal.rs:483
+#: src/ui/window/journal.rs:497
 #, rust-format
 msgid "importing: {done} of {n} file"
 msgid_plural "importing: {done} of {n} files"
@@ -1706,7 +1981,7 @@ msgstr[0] "importowanie: {done} z {n} pliku"
 msgstr[1] "importowanie: {done} z {n} plików"
 msgstr[2] "importowanie: {done} z {n} plików"
 
-#: src/ui/window/journal.rs:488
+#: src/ui/window/journal.rs:502
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
@@ -1715,32 +1990,32 @@ msgstr[1] "{done} z {n} plików"
 msgstr[2] "{done} z {n} plików"
 
 #. Translators: on a stopped import; {source} is the name of its card.
-#: src/ui/window/journal.rs:517
+#: src/ui/window/journal.rs:531
 #, rust-format
 msgid "Insert card {source} to finish the import."
 msgstr "Włóż kartę {source}, żeby dokończyć import."
 
 #. Translators: on an import with files that could not be copied.
-#: src/ui/window/journal.rs:519
+#: src/ui/window/journal.rs:533
 #, rust-format
 msgid "Insert card {source} to try again."
 msgstr "Włóż kartę {source}, żeby spróbować ponownie."
 
-#: src/ui/window/journal.rs:520
+#: src/ui/window/journal.rs:534
 #, rust-format
 msgid "Folder “{source}” is not available."
 msgstr "Katalog „{source}” jest niedostępny."
 
 #. Translators: the day of an import in the title of its details,
 #. in the codes of g_date_time_format(): in Polish “%-d %B %Y”.
-#: src/ui/window/journal.rs:543
+#: src/ui/window/journal.rs:557
 msgid "%B %-d, %Y"
 msgstr "%-d %B %Y"
 
 #. / “Looking through the photos on disk: 12 400 of about 41 000”.
 #. Translators: over the Log while the photos and videos on the disk are
 #. looked through, to know those imported before by other programs.
-#: src/ui/window/journal.rs:574
+#: src/ui/window/journal.rs:588
 #, rust-format
 msgid "Looking through the photos on disk: {done} of about {total}"
 msgstr "Przeglądanie zdjęć na dysku: {done} z ok. {total}"
@@ -1801,47 +2076,47 @@ msgstr[0] "{n} sesja"
 msgstr[1] "{n} sesje"
 msgstr[2] "{n} sesji"
 
-#: src/ui/window/sidebar.rs:264
+#: src/ui/window/sidebar.rs:287
 msgid "This folder is being imported"
 msgstr "Trwa import z tego katalogu"
 
-#: src/ui/window/sidebar.rs:372
+#: src/ui/window/sidebar.rs:397
 msgid "Cannot import from this location"
 msgstr "Nie można importować z tego położenia"
 
-#: src/ui/window/sidebar.rs:449
+#: src/ui/window/sidebar.rs:474
 msgid "Only folders can be imported from"
 msgstr "Można importować tylko z katalogów"
 
-#: src/ui/window/sidebar.rs:474
+#: src/ui/window/sidebar.rs:499
 msgid "Cannot import to this location"
 msgstr "Nie można importować do tego położenia"
 
-#: src/ui/window/sidebar.rs:498
+#: src/ui/window/sidebar.rs:523
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
-#: src/ui/window/sidebar.rs:552
+#: src/ui/window/sidebar.rs:577
 msgid "Choose Folder"
 msgstr "Wybór katalogu"
 
-#: src/ui/window/sidebar.rs:556
+#: src/ui/window/sidebar.rs:581
 msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:628
+#: src/ui/window/sidebar.rs:653
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · {free} wolne"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:633
+#: src/ui/window/sidebar.rs:658
 #, rust-format
 msgid "{free} free"
 msgstr "{free} wolne"
 
-#: src/ui/window/uploading.rs:191
+#: src/ui/window/uploading.rs:207
 msgid "The upload to Immich stopped"
 msgstr "Wysyłka do Immicha zatrzymana"
 

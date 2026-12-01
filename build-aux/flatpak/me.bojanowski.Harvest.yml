@@ -17,9 +17,10 @@ finish-args:
   # The Immich server.
   - --share=network
   # The cards, where GNOME and other desktops mount them. Nothing is
-  # written to a card.
-  - --filesystem=/run/media:ro
-  - --filesystem=/media:ro
+  # written to a card, but the files of an import can be deleted from it
+  # (README.md).
+  - --filesystem=/run/media
+  - --filesystem=/media
   # The default destination of the imports.
   - --filesystem=xdg-pictures
   # The UUID of a card, which tells it from another of the same name

@@ -11,11 +11,14 @@ use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
+use super::gate_card::{GateCard, GateFacts, stay_text};
 use super::preview::Preview;
 use super::upload_group::{UploadFacts, UploadGroup};
 use crate::db::{FileRecord, FileState, file_name};
+use crate::deletion::gate::{COPY_CHANGED, Gate};
 use crate::import::Outcome;
 use crate::portal;
+use crate::ui::window::day_and_time;
 
 /// The photos of the import shown at most.
 const PHOTOS: usize = 5;
@@ -118,6 +121,18 @@ mod imp {
         #[template_child]
         pub abandoned_list: TemplateChild<gtk::ListBox>,
         #[template_child]
+        pub deleted_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub stay_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub narrow: TemplateChild<adw::Breakpoint>,
+        #[template_child]
+        pub columns: TemplateChild<gtk::Grid>,
+        #[template_child]
+        pub gate_clamp: TemplateChild<adw::Clamp>,
+        #[template_child]
+        pub gate_card: TemplateChild<GateCard>,
+        #[template_child]
         pub upload_group: TemplateChild<UploadGroup>,
         #[template_child]
         pub done_button: TemplateChild<gtk::Button>,
@@ -137,6 +152,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             UploadGroup::ensure_type();
+            GateCard::ensure_type();
             klass.bind_template();
         }
 
@@ -145,7 +161,22 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for ImportSummary {}
+    impl ObjectImpl for ImportSummary {
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            self.narrow.connect_apply(glib::clone!(
+                #[weak]
+                obj,
+                move |_| obj.place_gate(0, 1)
+            ));
+            self.narrow.connect_unapply(glib::clone!(
+                #[weak]
+                obj,
+                move |_| obj.place_gate(1, 0)
+            ));
+        }
+    }
     impl WidgetImpl for ImportSummary {}
     impl BinImpl for ImportSummary {}
 }
@@ -189,6 +220,75 @@ impl ImportSummary {
     /// Shows the uploads of the import.
     pub fn show_uploads(&self, facts: &UploadFacts) {
         self.imp().upload_group.show(facts);
+    }
+
+    /// The gate is next to the column of the summary, or under it.
+    fn place_gate(&self, column: i32, row: i32) {
+        let imp = self.imp();
+        let layout = imp.columns.layout_manager();
+        let child = layout.map(|layout| layout.layout_child(&*imp.gate_clamp));
+        if let Some(child) = child.and_downcast::<gtk::GridLayoutChild>() {
+            child.set_column(column);
+            child.set_row(row);
+        }
+    }
+
+    /// Shows the gate of the deletion from the card; none for a folder, and
+    /// until it is known. In the Log an import whose files were deleted says
+    /// only when.
+    pub fn show_gate(&self, facts: Option<&GateFacts>) {
+        let imp = self.imp();
+        let deleted = facts
+            .filter(|_| imp.in_log.get())
+            .and_then(|facts| Some((facts.look.deleted_at?, &facts.look.gate)));
+        let stay = match deleted {
+            Some((_, Gate::Done { stay, .. })) => *stay,
+            _ => 0,
+        };
+        let only_label = matches!(deleted, Some((_, Gate::Done { .. })));
+        imp.deleted_label.set_visible(only_label);
+        if let Some((at, _)) = deleted {
+            imp.deleted_label.set_label(&deleted_at_text(at));
+        }
+        imp.stay_label.set_visible(stay > 0);
+        imp.stay_label.set_label(&stay_text(stay));
+        match facts.filter(|_| !only_label) {
+            Some(facts) => imp.gate_card.show(facts),
+            None => imp.gate_card.set_visible(false),
+        }
+    }
+
+    /// “Cancel” of a deletion under way gets the keyboard focus.
+    pub fn focus_gate(&self) {
+        self.imp().gate_card.focus_cancel();
+    }
+
+    /// The buttons of the gate are about to change: the keyboard focus goes
+    /// to another one when it was there, or nowhere.
+    pub fn leave_gate(&self) {
+        let gate = &self.imp().gate_card;
+        let focus = self.root().map(|root| root.focus());
+        if self.is_mapped() && focus.is_some_and(|f| f.is_none_or(|f| f.is_ancestor(&**gate))) {
+            self.focus_next();
+        }
+    }
+
+    /// The card of the gate (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn gate_card(&self) -> GateCard {
+        self.imp().gate_card.clone()
+    }
+
+    /// What was deleted from the card and what stays, when the Log says it
+    /// (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn deleted_texts(&self) -> Vec<String> {
+        let imp = self.imp();
+        [&imp.deleted_label, &imp.stay_label]
+            .into_iter()
+            .filter(|label| label.is_visible())
+            .map(|label| label.label().to_string())
+            .collect()
     }
 
     /// The button that opens the copies (debug builds, for the tour).
@@ -295,6 +395,8 @@ impl ImportSummary {
         let imp = self.imp();
         if imp.resume_button.is_visible() {
             imp.resume_button.grab_focus();
+        } else if imp.in_log.get() {
+            imp.open_button.grab_focus();
         } else {
             imp.done_button.grab_focus();
         }
@@ -431,6 +533,12 @@ fn details_parts(outcome: &Outcome, details: &SummaryDetails) -> (Vec<String>, u
         None => parts.push(details.size.clone()),
     }
     (parts, destination)
+}
+
+/// “Deleted from the card on November 30, 18:03”.
+fn deleted_at_text(unix: i64) -> String {
+    // Translators: of the files of an import; {date} is a day and a time.
+    gettext("Deleted from the card on {date}").replace("{date}", &day_and_time(unix))
 }
 
 /// “140 Files Imported”, or what went wrong: how many of how many when
@@ -670,6 +778,7 @@ pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
             gettext("The destination cannot keep files from being overwritten")
         }
         ("time_not_kept", _) => gettext("The disk did not keep the time of the file"),
+        (COPY_CHANGED, _) => gettext("The copy changed since the import"),
         _ => return (issue.to_owned(), None),
     };
     (text, detail)

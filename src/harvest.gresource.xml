@@ -6,6 +6,7 @@
 <gresources>
   <gresource prefix="/me/bojanowski/Harvest">
     <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/gate-card.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/import-panel.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/import-progress.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/import-summary.ui</file>

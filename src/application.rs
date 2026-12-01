@@ -139,7 +139,8 @@ pub(crate) mod debug {
     /// a second before (or `HARVEST_DEBUG_ACTION_LEAD` seconds),
     /// `HARVEST_DEBUG_ACTION=win.import,win.preferences::names` activates
     /// those actions, 300 ms apart, in the dialog that is open or the
-    /// window, `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
+    /// window (`pause=2000` waits as many milliseconds more, `response=ok`
+    /// answers the question that is open), `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
     /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots, `HARVEST_DEBUG_LOG=0`
     /// opens the details of that import of the Log, `HARVEST_DEBUG_LOG=list`
     /// the Log. The window is rendered at the scale of its surface, so the
@@ -188,18 +189,26 @@ pub(crate) mod debug {
             );
         }
         let actions = var("HARVEST_DEBUG_ACTION").unwrap_or_default();
-        for (i, action) in actions.split(',').filter(|a| !a.is_empty()).enumerate() {
+        let lead: u32 = var("HARVEST_DEBUG_ACTION_LEAD")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1);
+        let mut at = u64::from(delay.saturating_sub(lead)) * 1000;
+        for action in actions.split(',').filter(|a| !a.is_empty()) {
+            if let Some(pause) = action.strip_prefix("pause=") {
+                at += pause.parse::<u64>().unwrap_or(0);
+                continue;
+            }
             let action = action.to_owned();
-            let lead: u32 = var("HARVEST_DEBUG_ACTION_LEAD")
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(1);
-            let at = u64::from(delay.saturating_sub(lead)) * 1000 + i as u64 * 300;
             glib::timeout_add_local_once(
                 std::time::Duration::from_millis(at),
                 glib::clone!(
                     #[weak]
                     window,
                     move || {
+                        if let Some(response) = action.strip_prefix("response=") {
+                            answer(&window, response);
+                            return;
+                        }
                         // The widget's lookup goes up to `app.` actions too.
                         let activated =
                             gio::Action::parse_detailed_name(&action).and_then(|(name, target)| {
@@ -216,6 +225,7 @@ pub(crate) mod debug {
                     }
                 ),
             );
+            at += 300;
         }
         let window: &gtk::Window = window.upcast_ref();
         glib::timeout_add_seconds_local_once(
@@ -231,6 +241,17 @@ pub(crate) mod debug {
                 }
             ),
         );
+    }
+
+    fn answer(window: &HarvestWindow, response: &str) {
+        match window.visible_dialog().and_downcast::<adw::AlertDialog>() {
+            Some(dialog) => {
+                dialog.force_close();
+                let detail = glib::Quark::from_str(response);
+                dialog.emit_by_name_with_details::<()>("response", detail, &[&response]);
+            }
+            None => eprintln!("harvest: no question to answer with {response}"),
+        }
     }
 
     fn save_png(window: &gtk::Window, path: &str) {

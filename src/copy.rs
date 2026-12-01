@@ -31,6 +31,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha1::{Digest, Sha1};
 
+pub use sys::file_system_type;
+
 /// How much is read and written at a time.
 pub const CHUNK: usize = 4 * 1024 * 1024;
 

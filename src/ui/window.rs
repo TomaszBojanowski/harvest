@@ -4,6 +4,7 @@ mod bar;
 mod browsing;
 mod clock;
 mod content;
+mod deleting;
 #[cfg(debug_assertions)]
 mod frames;
 mod import;
@@ -22,6 +23,8 @@ mod uploading;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gio, glib};
+
+pub use journal::day_and_time;
 
 use crate::config;
 
@@ -147,6 +150,8 @@ mod imp {
         pub browsing_progress: Cell<Option<(usize, usize)>>,
         /// The files uploaded to the Immich server.
         pub uploading: uploading::Uploading,
+        /// The gates and the deletions from the cards.
+        pub deleting: deleting::Deleting,
         /// The rows the Log lists.
         pub journal_rows: RefCell<Vec<journal::JournalRow>>,
         /// The import whose details the Log shows.
@@ -231,6 +236,19 @@ mod imp {
                     }
                 },
             );
+            // The import whose files are deleted from its card.
+            klass.install_action(
+                "win.delete-from-card",
+                Some(glib::VariantTy::INT64),
+                |window, _, import| {
+                    if let Some(import) = import.and_then(|i| i.get::<i64>()) {
+                        window.ask_to_delete(import);
+                    }
+                },
+            );
+            klass.install_action("win.stop-deleting", None, |window, _, _| {
+                window.stop_deleting();
+            });
             // Going on with an import of the Log, with its number.
             for (action, try_again) in
                 [("win.finish-import", false), ("win.try-import-again", true)]
@@ -288,6 +306,7 @@ mod imp {
             obj.setup_sources();
             obj.setup_journal();
             obj.setup_uploading();
+            obj.setup_deleting();
             #[cfg(debug_assertions)]
             obj.setup_frames();
         }

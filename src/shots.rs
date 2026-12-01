@@ -90,13 +90,15 @@ fn pair_key(path: &Path) -> Option<(PathBuf, String)> {
     Some((path.parent()?.to_path_buf(), stem))
 }
 
+/// The name of a JPEG, which makes a pair with a RAW file.
+pub fn is_jpeg_name(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+}
+
 fn is_jpeg(file: &MediaFile) -> bool {
-    file.kind == Kind::Photo
-        && file
-            .path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+    file.kind == Kind::Photo && is_jpeg_name(&file.path)
 }
 
 /// `files` as shots, in the order of `files`: a pair where its JPEG is.

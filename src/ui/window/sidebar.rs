@@ -136,11 +136,14 @@ impl HarvestWindow {
         self.action_set_enabled("win.toggle-sidebar", shown);
     }
 
-    fn volume_event(&self, event: Event) {
+    pub(super) fn volume_event(&self, event: Event) {
         let imp = self.imp();
         match event {
             Event::Added(source) => {
                 let item = self.add_source(source);
+                if imp.ready.get() {
+                    self.settle_deletions();
+                }
                 // A card inserted into an open window is shown at once
                 // (PLAN.md 4.1); at start, the first one found.
                 if imp.ready.get() {
@@ -155,8 +158,27 @@ impl HarvestWindow {
             Event::Ready => {
                 imp.ready.set(true);
                 self.update_content();
+                self.settle_deletions();
             }
         }
+    }
+
+    /// Files of the card at `path` were deleted: it is read again once it is
+    /// shown, and its free space now.
+    pub(super) fn card_changed(&self, path: &Path) {
+        {
+            let mut sources = self.imp().sources.borrow_mut();
+            let card = sources
+                .iter_mut()
+                .find(|e| e.source.is_card() && e.source.path == path);
+            let Some(entry) = card else {
+                return;
+            };
+            entry.scan = None;
+            show_space(&entry.item, path);
+        }
+        self.drag_cancel();
+        self.update_content();
     }
 
     /// Adds `source` to the sidebar, after the other cards or after the
@@ -331,8 +353,10 @@ impl HarvestWindow {
         imp.current.replace(item.cloned());
         imp.sidebar
             .set_selected(item.map_or(gtk::INVALID_LIST_POSITION, |i| i.index()));
-        // The Log offers to go on where the source is there (D51).
+        // The Log offers to go on where the source is there (D51), and the
+        // gates wait for their cards.
         self.refresh_journal();
+        self.show_gates();
         self.update_content();
     }
 

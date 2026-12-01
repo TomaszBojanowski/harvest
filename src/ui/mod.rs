@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod gate_card;
 mod immich_text;
 mod import_panel;
 mod import_progress;

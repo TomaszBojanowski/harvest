@@ -1,0 +1,555 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Deleting the files of an import from its card (D56, D57;
+//! docs/makiety/README.md, 09): the gate on the summary of the import and on
+//! its details in the Log, the question, and the deletion on a thread of its
+//! own. One at a time, and not during an import. A deletion that was broken
+//! off is settled at the start, or once its card is in the reader.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::{gio, glib};
+
+use super::HarvestWindow;
+#[cfg(debug_assertions)]
+use super::job::slow;
+use crate::db::{self, Database, ImportListing};
+use crate::deletion::gate::Gate;
+use crate::deletion::look::{self, Look};
+use crate::deletion::{self, Event, OpenCard, Outcome, RealSteps, Refused, Steps, Task};
+use crate::import::unix_now;
+use crate::sources;
+use crate::ui::gate_card::{GateFacts, Stopped, done_text, stay_text};
+
+/// The gates and the deletions of a window.
+#[derive(Default)]
+pub struct Deleting {
+    /// The one under way.
+    run: RefCell<Option<Run>>,
+    /// Why the last deletion of an import stopped.
+    stopped: RefCell<HashMap<i64, Stopped>>,
+    /// What is known of the imports shown.
+    known: RefCell<HashMap<i64, Known>>,
+    /// The number of the last look at the imports shown: what an earlier
+    /// one found is out of date.
+    turn: Cell<u64>,
+    /// What deletions that were broken off left is being settled.
+    settling: Cell<bool>,
+}
+
+struct Run {
+    import: i64,
+    stop: Arc<AtomicBool>,
+    /// So many of so many files were looked at.
+    progress: (usize, usize),
+    /// The window closes when it has stopped.
+    close_after: bool,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Known {
+    look: Look,
+    card: String,
+    destination: PathBuf,
+}
+
+impl Known {
+    fn shown_destination(&self) -> String {
+        sources::display_path(&self.destination, &glib::home_dir())
+    }
+}
+
+/// The steps of a deletion as they are; in a debug build as slow as a test
+/// asks for, so that its state can be seen.
+struct WindowSteps;
+
+impl Steps for WindowSteps {
+    #[cfg(debug_assertions)]
+    fn sum_of_copy(&self, copy: &Path, buffer: &mut [u8]) -> std::io::Result<(String, u64)> {
+        slow::wait();
+        RealSteps.sum_of_copy(copy, buffer)
+    }
+}
+
+impl HarvestWindow {
+    pub(super) fn setup_deleting(&self) {
+        // The copies may have moved meanwhile, or a disk come back.
+        self.connect_is_active_notify(|window| {
+            if window.is_active() {
+                window.show_gates();
+            }
+        });
+    }
+
+    /// Files are being deleted from a card.
+    pub(super) fn deletion_is_running(&self) -> bool {
+        self.imp().deleting.run.borrow().is_some()
+    }
+
+    /// Looks at the gates of the import on the summary and of the one whose
+    /// details the Log shows, on another thread, and shows them.
+    pub(super) fn show_gates(&self) {
+        let deleting = &self.imp().deleting;
+        let turn = deleting.turn.get() + 1;
+        deleting.turn.set(turn);
+        let in_log = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
+        let mut imports: Vec<i64> = self.summary_import().into_iter().chain(in_log).collect();
+        imports.dedup();
+        let listings: Vec<ImportListing> = (imports.into_iter())
+            .filter_map(|import| self.listed_import(import))
+            .filter(|listing| listing.card)
+            .collect();
+        for listing in listings {
+            let card = self.source_of(&listing).map(|source| source.path);
+            let server = self.immich_server().map(|s| s.as_str().to_owned());
+            let window = self.downgrade();
+            glib::spawn_future_local(async move {
+                let import = listing.id;
+                let looked = gio::spawn_blocking(move || {
+                    let database = Database::open(&db::default_path())?;
+                    look::look(&database, import, card.as_deref(), false, server.as_deref())
+                })
+                .await;
+                let Some(window) = window.upgrade() else {
+                    return;
+                };
+                if window.imp().deleting.turn.get() != turn {
+                    return;
+                }
+                let look = match looked {
+                    Ok(Ok(look)) => look,
+                    Ok(Err(e)) => {
+                        glib::g_warning!("harvest", "cannot read the gate: {e}");
+                        None
+                    }
+                    Err(_) => None,
+                };
+                let known = look.map(|look| Known {
+                    look,
+                    card: listing.source_label.clone(),
+                    destination: PathBuf::from(&listing.destination),
+                });
+                let mut all = window.imp().deleting.known.borrow_mut();
+                match known {
+                    Some(known) => drop(all.insert(import, known)),
+                    None => drop(all.remove(&import)),
+                }
+                drop(all);
+                window.show_gate(import);
+            });
+        }
+    }
+
+    /// Shows what is known of the gate of `import` where it is shown.
+    pub(super) fn show_gate(&self, import: i64) {
+        let facts = self.gate_facts(import);
+        if self.summary_import() == Some(import) {
+            self.imp().summary_page.show_gate(facts.as_ref());
+        }
+        let in_log = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
+        if in_log == Some(import) {
+            self.imp().journal_summary.show_gate(facts.as_ref());
+        }
+    }
+
+    fn gate_facts(&self, import: i64) -> Option<GateFacts> {
+        let deleting = &self.imp().deleting;
+        let known = deleting.known.borrow().get(&import).cloned()?;
+        let run = deleting.run.borrow();
+        let running = run.as_ref().filter(|run| run.import == import);
+        Some(GateFacts {
+            running: running.map(|run| run.progress),
+            busy: run.is_some() || deleting.settling.get() || self.import_is_running(),
+            stopped: deleting.stopped.borrow().get(&import).cloned(),
+            destination: known.shown_destination(),
+            card: known.card,
+            look: known.look,
+        })
+    }
+
+    /// “Delete 140 Files From the Card”: asks, with “Cancel” as the default.
+    pub(super) fn ask_to_delete(&self, import: i64) {
+        if self.deletion_is_running() || self.import_is_running() {
+            return;
+        }
+        let Some(known) = self.imp().deleting.known.borrow().get(&import).cloned() else {
+            return;
+        };
+        let Some(question) = question(&known) else {
+            return;
+        };
+        let dialog = adw::AlertDialog::new(Some(&question.heading), Some(&question.body));
+        if !question.notes.is_empty() {
+            let notes = gtk::Label::builder()
+                .label(question.notes.join("\n"))
+                .wrap(true)
+                .justify(gtk::Justification::Center)
+                .css_classes(["dimmed"])
+                .build();
+            dialog.set_extra_child(Some(&notes));
+        }
+        dialog.add_response("cancel", &gettext("_Cancel"));
+        dialog.add_response("delete", &gettext("_Delete From the Card"));
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            Some("delete"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| {
+                    window.delete_from_card(import);
+                    window.focus_gate();
+                }
+            ),
+        );
+        // It gives the focus back once it is gone, which may be later.
+        dialog.connect_closed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.focus_gate()
+        ));
+        dialog.present(Some(self));
+    }
+
+    /// The button that had the keyboard focus is not there while files are
+    /// deleted: “Cancel” gets it.
+    fn focus_gate(&self) {
+        let imp = self.imp();
+        for summary in [&imp.summary_page, &imp.journal_summary] {
+            if self.deletion_is_running() && summary.is_mapped() {
+                summary.focus_gate();
+            }
+        }
+    }
+
+    /// Deletes the files of `import` from its card, which is asked for and
+    /// checked again by the engine.
+    fn delete_from_card(&self, import: i64) {
+        let deleting = &self.imp().deleting;
+        if deleting.run.borrow().is_some() || deleting.settling.get() || self.import_is_running() {
+            return;
+        }
+        let source = self
+            .listed_import(import)
+            .and_then(|listing| self.source_of(&listing));
+        let Some(card) = source.map(|source| source.path) else {
+            self.show_gates();
+            return;
+        };
+        #[cfg(debug_assertions)]
+        slow::from_env();
+        deleting.stopped.borrow_mut().remove(&import);
+        let files = match deleting.known.borrow().get(&import).map(|k| &k.look.gate) {
+            Some(Gate::Open { files, stay, .. }) => files + stay,
+            _ => 0,
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        deleting.run.replace(Some(Run {
+            import,
+            stop: stop.clone(),
+            progress: (0, files),
+            close_after: false,
+        }));
+        // Its thumbnails wait: the card does one thing at a time.
+        if let Some(loader) = self.imp().thumbnails.get() {
+            loader.prefetch(Vec::new());
+        }
+        self.update_import_actions();
+        self.show_gate(import);
+        let task = Task {
+            import,
+            card: card.clone(),
+            after_upload: false,
+            server: self.immich_server().map(|s| s.as_str().to_owned()),
+        };
+        let events = deletion::start(WindowSteps, task, db::default_path(), stop);
+        // Weak, so that a deletion does not keep the window.
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            while let Ok(event) = events.recv().await {
+                let Some(window) = window.upgrade() else {
+                    break;
+                };
+                match event {
+                    Event::Progress(done, of) => {
+                        if let Some(run) = window.imp().deleting.run.borrow_mut().as_mut() {
+                            run.progress = (done, of);
+                        }
+                        window.show_gate(import);
+                    }
+                    Event::Over(result) => window.deletion_over(import, &card, &result),
+                }
+            }
+        });
+    }
+
+    fn deletion_over(&self, import: i64, card: &Path, result: &Result<Outcome, Refused>) {
+        let deleting = &self.imp().deleting;
+        let close = deleting.run.take().is_some_and(|run| run.close_after);
+        let (stopped, gone) = match result {
+            Ok(outcome) => {
+                glib::g_message!(
+                    "harvest",
+                    "deletion from the card: {} deleted, {} gone, {} left, {:?}",
+                    outcome.deleted,
+                    outcome.gone,
+                    outcome.left.len(),
+                    outcome.stopped
+                );
+                (
+                    outcome.stopped.as_ref().and_then(Stopped::of),
+                    outcome.deleted + outcome.gone,
+                )
+            }
+            Err(refused) => {
+                let stopped = match refused {
+                    // It says why, looked at again.
+                    Refused::Gate(gate) => {
+                        glib::g_message!("harvest", "nothing to delete from the card: {gate:?}");
+                        None
+                    }
+                    Refused::NotACard => None,
+                    Refused::Card(e) => Some(Stopped::Card(e.to_string())),
+                    Refused::Database(e) => Some(Stopped::Database(e.to_string())),
+                };
+                (stopped, 0)
+            }
+        };
+        let ended = matches!(result, Ok(outcome) if outcome.stopped.is_none());
+        if let Some(stopped) = stopped {
+            deleting.stopped.borrow_mut().insert(import, stopped);
+        }
+        self.update_import_actions();
+        if close {
+            self.close();
+            return;
+        }
+        if ended && gone > 0 {
+            let known = deleting.known.borrow();
+            let name = known.get(&import).map(|k| k.card.clone());
+            drop(known);
+            self.toast(&done_text(gone, &name.unwrap_or_default()));
+        }
+        self.card_changed(card);
+        self.show_gates();
+        self.imp().summary_page.leave_gate();
+        self.imp().journal_summary.leave_gate();
+    }
+
+    /// “Cancel”: the deletion ends with the file under way.
+    pub(super) fn stop_deleting(&self) {
+        if let Some(run) = self.imp().deleting.run.borrow().as_ref() {
+            run.stop.store(true, Ordering::Relaxed);
+        }
+        self.action_set_enabled("win.stop-deleting", false);
+    }
+
+    /// Before the window closes: a deletion ends with the file under way,
+    /// and the window closes then. `true` when it is to stay for now.
+    pub(super) fn stops_deletion_before_closing(&self) -> bool {
+        let running = match self.imp().deleting.run.borrow_mut().as_mut() {
+            Some(run) => {
+                run.close_after = true;
+                true
+            }
+            None => false,
+        };
+        if running {
+            self.stop_deleting();
+        }
+        running
+    }
+
+    /// Writes down what the deletions that were broken off took from the
+    /// cards that are in the reader now (D57). Nothing is deleted.
+    pub(super) fn settle_deletions(&self) {
+        let deleting = &self.imp().deleting;
+        if deleting.settling.get() || deleting.run.borrow().is_some() {
+            return;
+        }
+        let Some(Ok(broken_off)) = self.with_database(|db| db.deletions_broken_off()) else {
+            return;
+        };
+        let cards: Vec<(i64, PathBuf)> = (broken_off.into_iter())
+            .filter_map(|import| {
+                let listing = self.listed_import(import)?;
+                Some((import, self.source_of(&listing)?.path))
+            })
+            .collect();
+        if cards.is_empty() {
+            return;
+        }
+        deleting.settling.set(true);
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            let settled = gio::spawn_blocking(move || settle(&cards)).await;
+            match settled {
+                Ok(Ok(files)) => {
+                    glib::g_message!("harvest", "{files} files deleted before are written down")
+                }
+                Ok(Err(e)) => glib::g_warning!("harvest", "cannot settle a deletion: {e}"),
+                Err(_) => glib::g_warning!("harvest", "a deletion was not settled"),
+            }
+            if let Some(window) = window.upgrade() {
+                window.imp().deleting.settling.set(false);
+                window.show_gates();
+            }
+        });
+    }
+}
+
+fn settle(cards: &[(i64, PathBuf)]) -> Result<usize, db::DbError> {
+    let database = Database::open(&db::default_path())?;
+    let mut files = 0;
+    for (import, path) in cards {
+        // One that is away again is settled another time.
+        if let Ok(card) = OpenCard::open(path) {
+            files += deletion::settle(&database, &RealSteps, *import, &card, unix_now)?;
+        }
+    }
+    Ok(files)
+}
+
+/// What is asked before a deletion.
+#[derive(Debug, PartialEq, Eq)]
+struct Question {
+    heading: String,
+    body: String,
+    /// What else there is to know, a line each.
+    notes: Vec<String>,
+}
+
+/// The question before the files of an import are deleted, when they can be.
+fn question(known: &Known) -> Option<Question> {
+    let Gate::Open {
+        files, bytes, stay, ..
+    } = known.look.gate
+    else {
+        return None;
+    };
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let heading = ngettext(
+        "Delete {n} File From Card {card}?",
+        "Delete {n} Files From Card {card}?",
+        count(files),
+    )
+    .replace("{n}", &files.to_string())
+    .replace("{card}", &known.card);
+    // Translators: {size} is the size of the photos and videos, {path} the
+    // destination folder.
+    let body = gettext(
+        "{size} of photos and videos from this import will be gone from the card. Their copies are in {path} and were checked. This cannot be undone.",
+    )
+    .replace("{size}", &glib::format_size(bytes))
+    .replace("{path}", &known.shown_destination());
+    let mut notes = Vec::new();
+    let raw = known.look.raw_left;
+    if raw > 0 {
+        let text = ngettext(
+            "{n} RAW file will stay on the card.",
+            "{n} RAW files will stay on the card.",
+            count(raw),
+        );
+        notes.push(text.replace("{n}", &raw.to_string()));
+    }
+    if stay > 0 {
+        notes.push(format!("{}.", stay_text(stay)));
+    }
+    let not_uploaded = known.look.not_uploaded;
+    if not_uploaded > 0 {
+        let text = ngettext(
+            "{n} file was not uploaded to Immich.",
+            "{n} files were not uploaded to Immich.",
+            count(not_uploaded),
+        );
+        notes.push(text.replace("{n}", &not_uploaded.to_string()));
+    }
+    Some(Question {
+        heading,
+        body,
+        notes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn known(gate: Gate) -> Known {
+        Known {
+            look: Look {
+                import: 1,
+                gate,
+                files: 140,
+                deleted: 0,
+                changed: None,
+                raw_left: 0,
+                not_uploaded: 0,
+                deleted_at: None,
+            },
+            card: "LUMIX".to_owned(),
+            destination: PathBuf::from("/mnt/photos"),
+        }
+    }
+
+    fn open(stay: usize) -> Gate {
+        Gate::Open {
+            files: 140,
+            bytes: 16_100_000_000,
+            deleted: 0,
+            stay,
+        }
+    }
+
+    #[test]
+    fn the_question_tells_the_files_their_size_and_their_copies() {
+        let question = question(&known(open(0))).unwrap();
+        assert_eq!(question.heading, "Delete 140 Files From Card LUMIX?");
+        assert_eq!(
+            question.body,
+            "16.1\u{a0}GB of photos and videos from this import will be gone from the card. \
+             Their copies are in /mnt/photos and were checked. This cannot be undone."
+        );
+        assert!(question.notes.is_empty());
+    }
+
+    #[test]
+    fn the_question_tells_what_stays_and_what_was_not_uploaded() {
+        let mut known = known(open(1));
+        known.look.raw_left = 12;
+        known.look.not_uploaded = 140;
+        assert_eq!(
+            question(&known).unwrap().notes,
+            [
+                "12 RAW files will stay on the card.",
+                "1 file changed and will stay on the card.",
+                "140 files were not uploaded to Immich."
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_is_asked_with_the_gate_closed() {
+        assert_eq!(question(&known(Gate::Closed(Vec::new()))), None);
+        let done = Gate::Done {
+            deleted: 140,
+            stay: 0,
+        };
+        assert_eq!(question(&known(done)), None);
+    }
+}

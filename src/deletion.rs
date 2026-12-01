@@ -8,10 +8,11 @@
 //! disk once more, before it goes; what is in doubt stays. Everything on the
 //! card is reached from its open root, no link is followed, and nothing is
 //! deleted but through [`Root`], which [`guard`] keeps off real cards while
-//! the app is developed.
+//! the app is developed; [`OpenCard`] only looks.
 
 pub mod gate;
 mod guard;
+pub mod look;
 mod sys;
 #[cfg(test)]
 mod tests;
@@ -19,8 +20,10 @@ mod tests;
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io;
+use std::ops::Deref;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gate::{Card, Facts, FileFacts, Gate, gate};
@@ -28,11 +31,10 @@ use sys::Stat;
 
 use crate::copy::{self, Fs, RealFs};
 use crate::db::{CardFile, CardImport, Database, DbError};
-use crate::import::same_time;
+use crate::import::{same_time, unix_now};
 
-/// The root of a card from which files may be deleted. Nothing is deleted
-/// but through it, and it is opened only where [`guard`] lets it.
-pub struct Root {
+/// The open root of a card, to look at what is there.
+pub struct OpenCard {
     folder: File,
     path: PathBuf,
     /// The path without links.
@@ -42,16 +44,35 @@ pub struct Root {
     inode: u64,
 }
 
+/// The root of a card from which files may be deleted. Nothing is deleted
+/// but through it, and it is opened only where [`guard`] lets it.
+pub struct Root(OpenCard);
+
+impl Root {
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let card = OpenCard::open(path)?;
+        guard::check(path, &card.folder)?;
+        Ok(Self(card))
+    }
+}
+
+impl Deref for Root {
+    type Target = OpenCard;
+
+    fn deref(&self) -> &OpenCard {
+        &self.0
+    }
+}
+
 /// A folder of the card, reached from its root.
 pub struct Folder(File);
 
-impl Root {
+impl OpenCard {
     pub fn open(path: &Path) -> io::Result<Self> {
         let folder = File::options()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(path)?;
-        guard::check(path, &folder)?;
         let meta = folder.metadata()?;
         Ok(Self {
             folder,
@@ -106,7 +127,8 @@ pub trait Steps {
         })
     }
 
-    fn unlink(&self, folder: &Folder, name: &OsStr) -> io::Result<()> {
+    /// Only with a root from which files may be deleted.
+    fn unlink(&self, _: &Root, folder: &Folder, name: &OsStr) -> io::Result<()> {
         sys::unlink(&folder.0, name)
     }
 
@@ -118,7 +140,7 @@ pub trait Steps {
 
     /// The device of the card is there with its medium (D43); `None` when
     /// that cannot be told.
-    fn is_present(&self, root: &Root) -> Option<bool> {
+    fn is_present(&self, root: &OpenCard) -> Option<bool> {
         if !root.is_there() {
             return Some(false);
         }
@@ -184,7 +206,57 @@ pub enum Refused {
     Gate(Gate),
     /// The import is from a folder.
     NotACard,
+    /// The root of the card cannot be opened for it.
+    Card(io::Error),
     Database(DbError),
+}
+
+/// What a deletion tells the window.
+#[derive(Debug)]
+pub enum Event {
+    /// So many of so many files were looked at.
+    Progress(usize, usize),
+    Over(Result<Outcome, Refused>),
+}
+
+/// What is deleted, on a thread of its own.
+#[derive(Clone, Debug)]
+pub struct Task {
+    pub import: i64,
+    /// Where the card is.
+    pub card: PathBuf,
+    pub after_upload: bool,
+    pub server: Option<String>,
+}
+
+/// Starts deleting on a thread of its own, in the database at `database`.
+pub fn start(
+    steps: impl Steps + Send + 'static,
+    task: Task,
+    database: PathBuf,
+    stop: Arc<AtomicBool>,
+) -> async_channel::Receiver<Event> {
+    let (sender, receiver) = async_channel::unbounded();
+    std::thread::spawn(move || {
+        // The window may be gone: it ends with the file under way, as
+        // `stop` is set by then.
+        let tell = |event| drop(sender.send_blocking(event));
+        let result = Root::open(&task.card)
+            .map_err(Refused::Card)
+            .and_then(|root| {
+                let database = Database::open(&database)?;
+                let request = Request {
+                    import: task.import,
+                    root: &root,
+                    after_upload: task.after_upload,
+                    server: task.server.as_deref(),
+                };
+                let progress = |done, of| tell(Event::Progress(done, of));
+                run(&database, &steps, &request, &stop, unix_now, progress)
+            });
+        tell(Event::Over(result));
+    });
+    receiver
 }
 
 impl From<DbError> for Refused {
@@ -195,7 +267,7 @@ impl From<DbError> for Refused {
 
 /// The gate of `import` with its card at `root`, if it is there; none for
 /// an import from a folder (D56).
-pub fn gate_of(import: &CardImport, root: Option<&Root>, after_upload: bool) -> Option<Gate> {
+pub fn gate_of(import: &CardImport, root: Option<&OpenCard>, after_upload: bool) -> Option<Gate> {
     let card = match root.filter(|root| root.is_there()) {
         None => Card::Away,
         // One that does not say is not written to.
@@ -212,7 +284,7 @@ pub fn gate_of(import: &CardImport, root: Option<&Root>, after_upload: bool) -> 
     })
 }
 
-fn facts(file: &CardFile, root: Option<&Root>) -> FileFacts {
+fn facts(file: &CardFile, root: Option<&OpenCard>) -> FileFacts {
     FileFacts {
         state: file.state,
         size: file.size,
@@ -228,7 +300,7 @@ fn facts(file: &CardFile, root: Option<&Root>) -> FileFacts {
 /// What is in the place of `file` on the card is not the file of the plan;
 /// with the card away, or one that does not answer, as it was when it was
 /// last looked at.
-fn stays(file: &CardFile, root: Option<&Root>) -> bool {
+fn stays(file: &CardFile, root: Option<&OpenCard>) -> bool {
     match root.map(|root| on_card(&RealSteps, root, file)) {
         Some(Ok(found)) => !found.is_planned(file),
         Some(Err(e)) if is_missing(&e) => false,
@@ -239,7 +311,7 @@ fn stays(file: &CardFile, root: Option<&Root>) -> bool {
 
 /// The copy of `file` when it is in its place: a plain file of the size and
 /// time of its verification, not on the card itself.
-fn copy_in_place(file: &CardFile, root: Option<&Root>) -> Option<(u64, u64)> {
+fn copy_in_place(file: &CardFile, root: Option<&OpenCard>) -> Option<(u64, u64)> {
     let meta = fs::symlink_metadata(&file.copy).ok()?;
     let as_verified = meta.is_file()
         && meta.len() == file.size
@@ -364,7 +436,7 @@ fn delete(
         Err(e) => return Err(card_error(steps, root, e)),
     }
     steps
-        .unlink(&found.folder, found.name)
+        .unlink(root, &found.folder, found.name)
         .and_then(|()| steps.sync(&found.folder))
         .map_err(|e| card_error(steps, root, e))?;
     Ok(Fate::Deleted)
@@ -386,7 +458,7 @@ impl Found<'_> {
     }
 }
 
-fn on_card<'a>(steps: &impl Steps, root: &Root, file: &'a CardFile) -> io::Result<Found<'a>> {
+fn on_card<'a>(steps: &impl Steps, root: &OpenCard, file: &'a CardFile) -> io::Result<Found<'a>> {
     let (folder, name) = root.folder_of(Path::new(&file.source_path))?;
     let stat = steps.stat(&folder, name)?;
     Ok(Found { folder, name, stat })
@@ -396,7 +468,7 @@ fn on_card<'a>(steps: &impl Steps, root: &Root, file: &'a CardFile) -> io::Resul
 /// in its place before and after, and is not the file on the card itself.
 fn read_copy(
     steps: &impl Steps,
-    root: &Root,
+    root: &OpenCard,
     file: &CardFile,
     found: Option<&Found<'_>>,
     buffer: &mut [u8],
@@ -439,7 +511,7 @@ fn is_astray(e: &io::Error) -> bool {
 }
 
 /// An error of the card: it is away, or does not let the file go.
-fn card_error(steps: &impl Steps, root: &Root, e: io::Error) -> Why {
+fn card_error(steps: &impl Steps, root: &OpenCard, e: io::Error) -> Why {
     if steps.is_present(root) == Some(false) {
         Why::CardRemoved
     } else {
@@ -455,7 +527,7 @@ pub fn settle(
     database: &Database,
     steps: &impl Steps,
     import: i64,
-    root: &Root,
+    root: &OpenCard,
     now: impl Fn() -> i64,
 ) -> Result<usize, DbError> {
     let found = database.card_import(import, None)?;

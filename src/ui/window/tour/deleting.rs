@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The deletion of the files of an import from the test card in the tour
+//! (D56, D57), which is on ramfs: the gate closed and open, the question,
+//! a deletion cancelled in the middle, what a program that ended in the
+//! middle left, the rest with a file that changed on the card, and what the
+//! Log says of it.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use super::*;
+use crate::sources::Source;
+use crate::volumes;
+
+impl Tour {
+    /// The buttons of the gate on `summary`: the one that deletes and
+    /// “Cancel”.
+    fn gate_buttons(summary: &ImportSummary) -> (gtk::Button, gtk::Button) {
+        summary.gate_card().buttons()
+    }
+
+    /// The files of the latest import, on the card at `root`.
+    fn on_card(&self, root: &Path) -> Vec<PathBuf> {
+        self.window
+            .with_database(|db| {
+                let id = db.latest_import().ok().flatten()?;
+                db.files(id).ok()
+            })
+            .flatten()
+            .unwrap_or_default()
+            .iter()
+            .map(|file| root.join(&file.source_path))
+            .collect()
+    }
+
+    /// Those of them still there.
+    fn left(&self, root: &Path) -> Vec<PathBuf> {
+        let mut files = self.on_card(root);
+        files.retain(|path| path.exists());
+        files
+    }
+
+    fn question(&self) -> Option<adw::AlertDialog> {
+        self.window.visible_dialog().and_downcast()
+    }
+
+    /// Clicks the button that deletes, and its answer.
+    async fn delete(&self, answer: &str) -> bool {
+        let (delete, _) = Self::gate_buttons(&self.imp().summary_page);
+        delete.activate();
+        if !until(2_000, || self.question().is_some()).await {
+            self.check(false, "the files are asked for before they are deleted");
+            return false;
+        }
+        pause(SETTLE).await;
+        let Some(dialog) = self.question() else {
+            return false;
+        };
+        let label = dialog.response_label(answer);
+        let button = find_all::<gtk::Button>(dialog.upcast_ref())
+            .into_iter()
+            .find(|b| b.label().as_deref() == Some(label.as_str()));
+        if let Some(button) = &button {
+            button.activate();
+        }
+        until(2_000, || self.question().is_none()).await && button.is_some()
+    }
+
+    /// What the toast on screen says, with its buttons.
+    pub(super) fn toast_texts(&self) -> Vec<String> {
+        let overlay = self.imp().toast_overlay.upcast_ref::<gtk::Widget>();
+        let mut found = Vec::new();
+        let mut child = overlay.first_child();
+        while let Some(widget) = child {
+            child = widget.next_sibling();
+            if widget.type_().name() == "AdwToastWidget" {
+                found.extend(texts(&widget));
+            }
+        }
+        found
+    }
+
+    pub(super) async fn deleting(&self) {
+        let (Some(card), Some(folder)) = (self.card.clone(), self.folder.clone()) else {
+            return;
+        };
+        let Some(row) = self.in_sidebar(&Target::Source(card.clone())).await else {
+            return;
+        };
+        row.activate();
+        until(10_000, || self.title() == card && self.page() == "files").await;
+        let Some(root) = self.window.shown_source_path() else {
+            self.check(false, "the card is shown");
+            return;
+        };
+        let kept = Kept::of(&root);
+        let other = root.join("DCIM/100TEST/NOTES.TXT");
+        self.check(
+            std::fs::write(&other, b"not of the import").is_ok(),
+            "there is a file on the card that is not of the import",
+        );
+        self.gate_closed().await;
+        self.asks_to_delete(&root).await;
+        self.cancelled_deletion(&root).await;
+        self.broken_off(&root).await;
+        self.deleted_but_one(&root, &other).await;
+        kept.put_back();
+        self.window.card_changed(&root);
+        let again = until(10_000, || {
+            self.page() == "files"
+                && self
+                    .window
+                    .shown_list()
+                    .is_some_and(|l| l.shots().len() == SHOTS)
+        })
+        .await;
+        self.check(again, "the card is read again once its files are back");
+        if let Some(row) = self.in_sidebar(&Target::Source(folder.clone())).await {
+            row.activate();
+            until(10_000, || self.title() == folder && self.page() == "files").await;
+        }
+    }
+
+    /// An import with an error has its gate closed, with the reason, and
+    /// open once it is finished.
+    async fn gate_closed(&self) {
+        let summary = &self.imp().summary_page;
+        let (delete, _) = Self::gate_buttons(summary);
+        self.activate("win.select-all");
+        slow::FAILING.store(1, Ordering::Relaxed);
+        self.start_import("counter").await;
+        until(10_000, || self.page() == "summary").await;
+        let closed = until(5_000, || delete.is_mapped()).await;
+        let texts = summary.gate_card().texts();
+        self.check(
+            closed
+                && !delete.is_sensitive()
+                && delete
+                    .tooltip_text()
+                    .is_some_and(|t| texts.contains(&t.to_string())),
+            &format!("an import with an error has its gate closed: {texts:?}"),
+        );
+        self.survey("the summary with the gate closed", &self.import_targets());
+        slow::FAILING.store(0, Ordering::Relaxed);
+        summary.resume_button().activate();
+        let open = until(10_000, || delete.is_mapped() && delete.is_sensitive()).await;
+        pause(SETTLE).await;
+        let texts = summary.gate_card().texts();
+        self.check(
+            open && texts.len() == 3 && texts[1].contains('5'),
+            &format!("finished, it has its gate open in one row: {texts:?}"),
+        );
+        self.check(
+            summary.gate_card().delete_text().contains('5'),
+            "the button says how many files",
+        );
+        self.survey("the summary with the gate open", &self.import_targets());
+    }
+
+    /// The question before a deletion: “Cancel” is the default, and leaves
+    /// everything as it is.
+    async fn asks_to_delete(&self, root: &Path) {
+        let (delete, _) = Self::gate_buttons(&self.imp().summary_page);
+        delete.activate();
+        until(2_000, || self.question().is_some()).await;
+        pause(SETTLE).await;
+        let Some(dialog) = self.question() else {
+            self.check(false, "the files are asked for before they are deleted");
+            return;
+        };
+        let destructive = adw::ResponseAppearance::Destructive;
+        self.check(
+            dialog.default_response().as_deref() == Some("cancel")
+                && dialog.close_response() == "cancel"
+                && dialog.response_appearance("delete") == destructive
+                && dialog.heading().is_some_and(|h| h.contains('5'))
+                && dialog.body().contains("Pictures"),
+            &format!(
+                "the question has “Cancel” as its default: {}",
+                dialog.body()
+            ),
+        );
+        let cancel = dialog.response_label("cancel");
+        let focused = RootExt::focus(&self.window)
+            .and_downcast::<gtk::Button>()
+            .and_then(|b| b.label());
+        self.check(
+            focused.as_deref() == Some(cancel.as_str()),
+            &format!("“Cancel” has the keyboard focus: {focused:?}"),
+        );
+        dialog.close();
+        until(2_000, || self.question().is_none()).await;
+        pause(SETTLE).await;
+        self.check(
+            !self.window.deletion_is_running() && self.left(root).len() == 5,
+            "Escape deletes nothing",
+        );
+        let answered = self.delete("cancel").await;
+        self.check(
+            answered && !self.window.deletion_is_running() && self.left(root).len() == 5,
+            "“Cancel” deletes nothing",
+        );
+    }
+
+    /// A deletion says how far it got; “Cancel” ends it with the file under
+    /// way, and the rest can be deleted.
+    async fn cancelled_deletion(&self, root: &Path) {
+        let summary = &self.imp().summary_page;
+        let (delete, cancel) = Self::gate_buttons(summary);
+        slow::DELAY_MS.store(500, Ordering::Relaxed);
+        let answered = self.delete("delete").await;
+        let running = until(2_000, || {
+            self.window.deletion_is_running() && cancel.is_mapped() && !delete.is_mapped()
+        })
+        .await;
+        self.check(answered && running, "the files are being deleted");
+        pause(SETTLE).await;
+        self.check(
+            RootExt::focus(&self.window).is_some_and(|f| f == cancel),
+            "\"Cancel\" has the keyboard focus while files are deleted",
+        );
+        self.check(
+            !summary.done_button().is_sensitive(),
+            "\"Done\" waits for the end of the deletion",
+        );
+        self.survey(
+            "the summary while files are deleted",
+            &self.import_targets(),
+        );
+        let one = until(5_000, || {
+            summary
+                .gate_card()
+                .texts()
+                .first()
+                .is_some_and(|t| t.contains("1"))
+        })
+        .await;
+        self.check(
+            one && self.left(root).len() < 5,
+            &format!(
+                "a deletion counts its files: {:?}",
+                summary.gate_card().texts()
+            ),
+        );
+        cancel.activate();
+        let stopped = until(5_000, || !self.window.deletion_is_running()).await;
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        let left = self.left(root).len();
+        let offered = until(5_000, || delete.is_mapped() && delete.is_sensitive()).await;
+        let texts = summary.gate_card().texts();
+        self.check(
+            stopped && left > 1 && left < 5,
+            &format!("\"Cancel\" leaves {left} files on the card"),
+        );
+        self.check(
+            offered
+                && texts.len() == 5
+                && summary
+                    .gate_card()
+                    .delete_text()
+                    .contains(&left.to_string()),
+            &format!("the rest can be deleted: {texts:?}"),
+        );
+        self.check(
+            summary.done_button().is_sensitive(),
+            "\"Done\" is back after the deletion",
+        );
+    }
+
+    /// What a program that ended in the middle of a deletion left is written
+    /// down once its card is there, and nothing is deleted for it.
+    async fn broken_off(&self, root: &Path) {
+        let left = self.left(root);
+        let Some(gone) = left.first() else {
+            return;
+        };
+        let import = self.window.with_database(|db| {
+            let import = db.latest_import().ok().flatten()?;
+            db.deletion_starts(import, 1).ok()?;
+            Some(import)
+        });
+        let removed = std::fs::remove_file(gone).is_ok();
+        let source: Option<Source> = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.path == root)
+            .map(|e| e.source.clone());
+        let (Some(Some(import)), Some(source)) = (import, source) else {
+            self.check(false, "there is a deletion to break off");
+            return;
+        };
+        self.window.volume_event(volumes::Event::Added(source));
+        let deleted =
+            |path: &Path| {
+                let files = self.window.with_database(|db| db.files(import).ok());
+                files.flatten().unwrap_or_default().iter().any(|f| {
+                    root.join(&f.source_path) == path && f.state == FileState::DeletedFromCard
+                })
+            };
+        let settled = until(5_000, || {
+            let open = self.window.with_database(|db| db.deletions_broken_off());
+            deleted(gone) && matches!(open, Some(Ok(open)) if open.is_empty())
+        })
+        .await;
+        self.check(
+            removed && settled && self.left(root).len() == left.len() - 1,
+            "what a deletion broken off took is written down, and no more",
+        );
+        // So it is at the start, once the cards there are known.
+        let begun = self
+            .window
+            .with_database(|db| db.deletion_starts(import, 1));
+        self.window.volume_event(volumes::Event::Ready);
+        let settled = until(5_000, || {
+            let open = self.window.with_database(|db| db.deletions_broken_off());
+            matches!(open, Some(Ok(open)) if open.is_empty())
+        })
+        .await;
+        self.check(
+            matches!(begun, Some(Ok(()))) && settled,
+            "a deletion broken off is settled at the start",
+        );
+        pause(SETTLE).await;
+    }
+
+    /// The rest is deleted but a file that changed on the card; the copies
+    /// and what is not of the import stay, and the Log says it.
+    async fn deleted_but_one(&self, root: &Path, other: &Path) {
+        let imp = self.imp();
+        let summary = &imp.summary_page;
+        let (delete, cancel) = Self::gate_buttons(summary);
+        let left = self.left(root);
+        let Some(changed) = left.last() else {
+            self.check(false, "there is a file to change");
+            return;
+        };
+        let file = std::fs::File::options().write(true).open(changed);
+        let moved = file.and_then(|f| f.set_modified(SystemTime::now() - Duration::from_secs(61)));
+        self.window.show_gates();
+        let told = until(5_000, || summary.gate_card().texts().len() == 6).await;
+        self.check(
+            moved.is_ok() && told,
+            &format!(
+                "a file that changed on the card is told: {:?}",
+                summary.gate_card().texts()
+            ),
+        );
+        let label = summary.gate_card().delete_text();
+        self.check(
+            label.contains(&(left.len() - 1).to_string()),
+            &format!("and is not one of those to delete: {label}"),
+        );
+        let answered = self.delete("delete").await;
+        let over = until(10_000, || {
+            !self.window.deletion_is_running() && !delete.is_mapped() && !cancel.is_mapped()
+        })
+        .await;
+        self.check(
+            answered && over && self.left(root) == [changed.clone()],
+            &format!("the rest is deleted: {:?}", self.left(root)),
+        );
+        let texts = summary.gate_card().texts();
+        self.check(
+            texts.len() == 3 && texts[0].contains('4') && texts[1].contains('1'),
+            &format!("the summary says what was deleted and what stays: {texts:?}"),
+        );
+        // The toast says it too, for a while.
+        let toast = self.toast_texts();
+        self.check(
+            toast.iter().any(|t| t.contains("LUMIX")),
+            &format!("a toast says what was deleted: {toast:?}"),
+        );
+        self.imp().toast_overlay.dismiss_all();
+        pause(2 * SETTLE).await;
+        self.survey("the summary after a deletion", &self.import_targets());
+        self.check(
+            other.exists(),
+            "what is not of the import stays on the card",
+        );
+        let copies = self.window.destination();
+        let whole = self.window.with_database(|db| {
+            let id = db.latest_import().ok().flatten()?;
+            let files = db.files(id).ok()?;
+            Some(files.iter().all(|f| copies.join(&f.target_path).exists()))
+        });
+        self.check(whole == Some(Some(true)), "every copy stays");
+        let done = summary.done_button();
+        self.check(
+            RootExt::focus(&self.window).is_some_and(|f| f == done || f.is_ancestor(&done)),
+            "the keyboard focus goes on to \"Done\"",
+        );
+        done.activate();
+        let read = until(10_000, || {
+            self.page() == "files"
+                && self
+                    .window
+                    .shown_list()
+                    .is_some_and(|l| l.shots().len() == 1)
+        })
+        .await;
+        self.check(read, "the card is read again after the deletion");
+
+        self.open_latest().await;
+        let said = until(5_000, || imp.journal_summary.deleted_texts().len() == 2).await;
+        let texts = imp.journal_summary.deleted_texts();
+        self.check(
+            said && texts[1].contains('1') && !imp.journal_summary.gate_card().is_visible(),
+            &format!("the Log says when the files were deleted: {texts:?}"),
+        );
+        self.survey("the details of a deleted import", &self.current_targets());
+        self.back_to_the_list().await;
+        self.window.show_view("import");
+        pause(SETTLE).await;
+    }
+}
+
+/// What can be clicked of the gate on `summary` now.
+pub(super) fn gate_targets(summary: &ImportSummary) -> Vec<Target> {
+    let (delete, cancel) = Tour::gate_buttons(summary);
+    [
+        (delete.is_mapped(), Target::DeleteFromCard),
+        (cancel.is_mapped(), Target::StopDeleting),
+    ]
+    .into_iter()
+    .filter(|(shown, _)| *shown)
+    .map(|(_, target)| target)
+    .collect()
+}
+
+/// The files of the card as they were, with their times.
+struct Kept(Vec<(PathBuf, Vec<u8>, SystemTime)>);
+
+impl Kept {
+    fn of(root: &Path) -> Self {
+        let folder = root.join("DCIM/100TEST");
+        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        Self(
+            entries
+                .filter_map(|entry| {
+                    let path = entry.path();
+                    let time = entry.metadata().ok()?.modified().ok()?;
+                    Some((path.clone(), std::fs::read(path).ok()?, time))
+                })
+                .collect(),
+        )
+    }
+
+    fn put_back(&self) {
+        for (path, bytes, time) in &self.0 {
+            let written = std::fs::write(path, bytes)
+                .and_then(|()| std::fs::File::options().write(true).open(path))
+                .and_then(|file| file.set_modified(*time));
+            if let Err(e) = written {
+                eprintln!("harvest: tour: cannot put back {}: {e}", path.display());
+            }
+        }
+    }
+}
