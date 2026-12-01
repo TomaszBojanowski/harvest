@@ -24,6 +24,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::content::{Scan, key_of};
+use super::notifying::Of;
 use crate::deletion::gate::Gate;
 use crate::import::Outcome;
 use crate::sources::Source;
@@ -220,7 +221,11 @@ impl HarvestWindow {
             }
         }
         match result {
-            Ok(()) => self.toast(&ejected_text(&card.name)),
+            Ok(()) => {
+                let text = ejected_text(&card.name);
+                self.tell(Of::Card, &text, None);
+                self.toast(&text);
+            }
             Err(refusal) => {
                 let (heading, body) = refusal_texts(&refusal, &card.name);
                 glib::g_message!("harvest", "the card stays: {heading} {body}");

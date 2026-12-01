@@ -17,7 +17,8 @@
 //! finishes it, and asks about a card whose contents changed;
 //! it changes the settings of the preferences (`tour/preferences.rs`) and
 //! connects to an Immich server of the tests (`tour/immich.rs`); it deletes
-//! the files of an import from the card (`tour/deleting.rs`); it removes
+//! the files of an import from the card (`tour/deleting.rs`) and puts the
+//! card in again (`tour/inserting.rs`); it removes
 //! the folder with the menu of the sidebar and closes the window last. It
 //! prints a line for each check and "harvest: tour done" when all of them
 //! passed.
@@ -45,6 +46,7 @@
 
 mod deleting;
 mod immich;
+mod inserting;
 mod preferences;
 
 use std::cell::Cell;
@@ -206,6 +208,10 @@ enum Target {
     StopDeleting,
     /// “Eject the Card” in the import panel and in the preferences.
     EjectSwitch,
+    /// The other switches of the page “After Import”.
+    AfterUpload,
+    AutoImport,
+    Notify,
     /// The button of a card in the sidebar, and “Eject Card” on the summary.
     EjectInSidebar,
     EjectCard,
@@ -280,6 +286,9 @@ impl Tour {
             self.window.width(),
             if narrow { "narrow" } else { "wide" }
         );
+        // Told only where the tour looks for it.
+        let quiet = self.window.settings().set_boolean("notify", false);
+        self.check(quiet.is_ok(), "nothing is notified of");
         self.start().await;
         let large = self
             .window
@@ -298,6 +307,7 @@ impl Tour {
             self.menu().await;
             self.sources().await;
             self.deleting().await;
+            self.inserting().await;
             self.remove_folder().await;
         } else {
             self.menu().await;

@@ -621,6 +621,39 @@ pub fn window_title(outcome: &Outcome) -> String {
     }
 }
 
+/// The title and text of the notification of an import that ended: how many
+/// files of which source, with what else there is to know, or that it
+/// stopped or had errors (PLAN.md 4.10).
+pub fn notification(outcome: &Outcome, source: &str) -> (String, Option<String>) {
+    if outcome.pending > 0 || outcome.errors > 0 || outcome.card_gone {
+        return (window_title(outcome), Some(headline_text(outcome)));
+    }
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let copied = outcome.verified - outcome.duplicates;
+    let title = if copied == 0 {
+        headline_text(outcome)
+    } else {
+        ngettext(
+            // Translators: the title of a notification.
+            "{n} file imported from {source}",
+            "{n} files imported from {source}",
+            count(copied),
+        )
+        .replace("{n}", &copied.to_string())
+        .replace("{source}", source)
+    };
+    let warnings = (outcome.warnings > 0).then(|| {
+        ngettext(
+            "{n} file has a warning",
+            "{n} files have a warning",
+            count(outcome.warnings),
+        )
+        .replace("{n}", &outcome.warnings.to_string())
+    });
+    let parts: Vec<String> = numbers_text(outcome).into_iter().chain(warnings).collect();
+    (title, (!parts.is_empty()).then(|| parts.join(" · ")))
+}
+
 /// “Finish the Import”, or “Try 47 Files Again” when only the files the
 /// card did not give are left (D43).
 fn resume_label(outcome: &Outcome) -> String {
@@ -957,6 +990,37 @@ mod tests {
         let mut errors = outcome(19, 0, 0);
         errors.errors = 1;
         assert_eq!(details_parts(&errors, &details).0[0], "LUMIX →");
+    }
+
+    /// What a notification says: the files, and what else, or what went
+    /// wrong.
+    #[test]
+    fn a_notification_tells_how_an_import_ended() {
+        let told = |outcome: &Outcome| notification(outcome, "LUMIX");
+        let title = |text: &str| (text.to_owned(), None);
+        assert_eq!(
+            told(&outcome(140, 0, 0)),
+            title("140 files imported from LUMIX")
+        );
+        let mut some = outcome(8, 3, 0);
+        some.warnings = 2;
+        let body = "3 already on disk · 2 files have a warning".to_owned();
+        assert_eq!(
+            told(&some),
+            ("5 files imported from LUMIX".to_owned(), Some(body))
+        );
+        assert_eq!(told(&outcome(5, 5, 0)), title("5 Files Already on Disk"));
+        let mut failed = outcome(138, 0, 0);
+        failed.errors = 2;
+        let body = "Copied 138 of 140 Files".to_owned();
+        assert_eq!(
+            told(&failed),
+            ("Finished With Errors".to_owned(), Some(body))
+        );
+        let mut pulled = outcome(26, 0, 284);
+        pulled.card_gone = true;
+        let body = "Import Stopped: 284 Files Left".to_owned();
+        assert_eq!(told(&pulled), ("Import Stopped".to_owned(), Some(body)));
     }
 
     #[test]

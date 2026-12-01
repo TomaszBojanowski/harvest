@@ -82,6 +82,12 @@ mod imp {
         #[template_child]
         pub eject_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
+        pub after_upload_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub auto_import_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub notify_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub disconnect_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub disconnect_row: TemplateChild<adw::ButtonRow>,
@@ -163,9 +169,15 @@ impl Preferences {
         ] {
             settings.bind(key, &**row, "text").build();
         }
-        settings
-            .bind("eject-after-import", &*imp.eject_row, "active")
-            .build();
+        for (key, row) in [
+            ("eject-after-import", &imp.eject_row),
+            ("delete-after-upload", &imp.after_upload_row),
+            ("auto-import", &imp.auto_import_row),
+            ("notify", &imp.notify_row),
+        ] {
+            settings.bind(key, &**row, "active").build();
+        }
+        dialog.follow_server();
         dialog.setup_patterns();
         dialog.setup_immich();
         dialog
@@ -173,6 +185,34 @@ impl Preferences {
 
     fn settings(&self) -> &gio::Settings {
         self.imp().settings.get().expect("given when it is made")
+    }
+
+    /// “Delete Only After the Upload” needs a server; one that is gone can
+    /// be turned off still.
+    fn follow_server(&self) {
+        for key in ["immich-server", "delete-after-upload"] {
+            self.settings().connect_changed(
+                Some(key),
+                glib::clone!(
+                    #[weak(rename_to = dialog)]
+                    self,
+                    move |_, _| dialog.show_after_upload()
+                ),
+            );
+        }
+        self.show_after_upload();
+    }
+
+    fn show_after_upload(&self) {
+        let settings = self.settings();
+        let server = !settings.string("immich-server").is_empty();
+        let row = &self.imp().after_upload_row;
+        row.set_sensitive(server || settings.boolean("delete-after-upload"));
+        row.set_subtitle(&if server {
+            gettext("Deleting from the card waits for the upload")
+        } else {
+            gettext("Needs a connection to Immich")
+        });
     }
 
     fn setup_patterns(&self) {

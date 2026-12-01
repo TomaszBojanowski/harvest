@@ -22,6 +22,8 @@ use gtk::{gio, glib};
 use super::HarvestWindow;
 use super::content::key_of;
 use super::journal::absent_text;
+use super::notifying::Of;
+use super::shot_list::ShotList;
 use crate::copy::{Fs, RealFs};
 use crate::db::{self, Database, Unfinished};
 use crate::import::{
@@ -58,6 +60,8 @@ pub struct Job {
     import: Option<i64>,
     /// Its card is ejected after it, when nothing is in the way (D58).
     eject: bool,
+    /// It started by itself (D59).
+    by_itself: bool,
 }
 
 /// What the user asked for before an import is compared with its source.
@@ -147,6 +151,29 @@ impl HarvestWindow {
             .is_some_and(|job| job.running)
     }
 
+    /// The import of the new shots of `source`, with the latest settings
+    /// and without names of sessions.
+    pub(super) fn start_import_of(&self, source: &Source, list: &ShotList) {
+        self.forget_ejecting();
+        let settings = self.settings();
+        let request = Request {
+            pattern: settings.string("path-pattern").into(),
+            upload: self.upload_target_of_settings(),
+            ..self.request_of(source, list, |_| String::new())
+        };
+        let (stop, fs) = self.begin_job(
+            source.path.clone(),
+            source.name.clone(),
+            source.is_card(),
+            request.destination.clone(),
+            settings.boolean("eject-after-import"),
+        );
+        if let Some(job) = self.imp().job.borrow_mut().as_mut() {
+            job.by_itself = true;
+        }
+        self.follow(import::start(fs, request, db::default_path(), stop));
+    }
+
     /// The import of the panel: checked and planned on its own thread.
     pub(super) fn start_import(&self) {
         if self.imp().job.borrow().is_some() {
@@ -198,6 +225,7 @@ impl HarvestWindow {
             from_log: self.imp().view_stack.visible_child_name().as_deref() == Some("log"),
             import: None,
             eject,
+            by_itself: false,
         }));
         self.update_import_actions();
         (stop, JobFs { removed })
@@ -253,6 +281,20 @@ impl HarvestWindow {
     /// sessions from the panel.
     fn import_request(&self) -> Option<(Request, String)> {
         let list = self.shown_list()?;
+        let source = self.shown_source()?;
+        let panel = self.import_panel();
+        let request = self.request_of(&source, &list, |key| panel.session_name(key));
+        Some((request, source.name))
+    }
+
+    /// The selected shots of `list`, of `source`, with the names of their
+    /// sessions by the path of the first file of each.
+    fn request_of(
+        &self,
+        source: &Source,
+        list: &ShotList,
+        name_of: impl Fn(&str) -> String,
+    ) -> Request {
         let selection = list.selection();
         let shots = list.shots();
         let panel = self.import_panel();
@@ -261,7 +303,7 @@ impl HarvestWindow {
             let Some(range) = list.session_range(session) else {
                 continue;
             };
-            let name = panel.session_name(&shots[range.start].main.path.to_string_lossy());
+            let name = name_of(&shots[range.start].main.path.to_string_lossy());
             for i in range.filter(|i| selection.is_selected(*i)) {
                 let shot = &shots[i];
                 requested.push(ShotRequest {
@@ -270,9 +312,7 @@ impl HarvestWindow {
                 });
             }
         }
-        let source = self.shown_source()?;
-        let label = source.name.clone();
-        let request = Request {
+        Request {
             source: SourceFacts {
                 kind: if source.is_card() { "card" } else { "folder" },
                 label: source.name.clone(),
@@ -288,8 +328,7 @@ impl HarvestWindow {
             videos: gettext("Videos"),
             template: panel.template(),
             upload: self.upload_target(),
-        };
-        Some((request, label))
+        }
     }
 
     /// The folder of the source shown (debug builds, for the tour).
@@ -312,8 +351,12 @@ impl HarvestWindow {
         let imp = self.imp();
         match event {
             Event::Refused(refused) => {
-                imp.job.replace(None);
+                let job = imp.job.take();
                 self.update_import_actions();
+                if let Some(job) = job.filter(|job| job.by_itself) {
+                    self.auto_import_refused(&job.source, &refused);
+                    return;
+                }
                 self.show_alert(&gettext("Cannot Start the Import"), &refused_text(&refused));
             }
             Event::Failed(error) => {
@@ -332,6 +375,7 @@ impl HarvestWindow {
                     .as_ref()
                     .map(|job| (job.label.clone(), job.source.clone()))
                     .unwrap_or_default();
+                self.forget_refusal(&root);
                 imp.progress_page
                     .start(files, self.earlier_speed(), &source, root);
                 let from_log = imp.job.borrow_mut().as_mut().is_some_and(|job| {
@@ -397,6 +441,8 @@ impl HarvestWindow {
             )
         };
         self.eject_after_import(import, &outcome, eject && card);
+        let (title, body) = import_summary::notification(&outcome, &source);
+        self.tell(Of::Import(import), &title, body.as_deref());
         self.mark_imported(&root, &destination, &files);
         // Until it is known.
         imp.summary_page.show_gate(None);
@@ -458,7 +504,7 @@ impl HarvestWindow {
         self.compare_and_go_on(unfinished, source, Asked::No);
     }
 
-    fn unfinished_of(&self, source: &Source) -> Option<Unfinished> {
+    pub(super) fn unfinished_of(&self, source: &Source) -> Option<Unfinished> {
         let kind = if source.is_card() { "card" } else { "folder" };
         let uuid = source.uuid();
         let path = source.path.to_string_lossy();
@@ -774,7 +820,7 @@ pub(super) fn duration_text(seconds: u64) -> String {
 }
 
 /// Why an import did not start, for people.
-fn refused_text(refused: &Refused) -> String {
+pub(super) fn refused_text(refused: &Refused) -> String {
     match refused {
         Refused::Pattern(error) => pattern_problem(error),
         Refused::SessionsWithoutName(n) => ngettext(

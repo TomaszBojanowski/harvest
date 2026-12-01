@@ -336,11 +336,12 @@ tour() {
     [ "$status" -eq 0 ] || problems="$problems exit status $status;"
     # The key of fake_immich.py, in the log or in a file of the app (D53).
     grep -rqF good-key "$home" && problems="$problems the key of Immich is in a file;"
-    # One for the error that stays while another window is the active one.
-    if grep -q 'told when another window is active' "$home/log" &&
-        ! { [ "$(grep -c ': ' "$home/notifications")" -eq 1 ] &&
+    # While another window is the active one: one for the error of the uploads
+    # that stays, and one for an import that ended.
+    if grep -q 'an import ends when another window is active' "$home/log" &&
+        ! { [ "$(grep -c ': ' "$home/notifications")" -eq 2 ] &&
             grep -q '^closed$' "$home/notifications"; }; then
-        problems="$problems the notifications are not one, taken back;"
+        problems="$problems the notifications are not two, taken back;"
         cat "$home/notifications"
     fi
     grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' "$home/log" &&

@@ -187,6 +187,7 @@ impl HarvestWindow {
                         .as_deref(),
                 );
                 subtitle = summary_text(contents, list);
+                self.show_auto_import(&entry.source.path);
                 imp.source_stack.set_visible_child_name("files");
             }
             Scan::Failed(e) => {
@@ -229,7 +230,7 @@ impl HarvestWindow {
     /// An event of scan `id`; the scan may be gone with its source.
     fn scan_event(&self, id: u64, event: Event) {
         let imp = self.imp();
-        let shown = {
+        let (shown, read) = {
             let mut list = imp.sources.borrow_mut();
             let Some(entry) = list
                 .iter_mut()
@@ -270,12 +271,18 @@ impl HarvestWindow {
                     entry.scan = Some(Scan::Failed(e));
                 }
             }
-            let finished = matches!(entry.scan, Some(Scan::Done { .. }));
-            (imp.current.borrow().as_ref() == Some(&entry.item), finished)
+            let read = matches!(entry.scan, Some(Scan::Done { .. }));
+            (
+                imp.current.borrow().as_ref() == Some(&entry.item),
+                read.then(|| entry.source.path.clone()),
+            )
         };
-        if shown.0 {
+        if shown {
             self.update_content();
-            if shown.1 {
+        }
+        if let Some(path) = read {
+            self.import_by_itself(&path);
+            if shown {
                 self.offer_resume();
             }
         }

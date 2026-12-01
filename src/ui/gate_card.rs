@@ -415,13 +415,46 @@ fn unmet_texts(unmet: Unmet, card: &str) -> (String, String) {
     }
 }
 
+/// The title and text of the notification of a deletion that ended: `gone`
+/// files were deleted from `card`; why it `stopped`, or the copy that
+/// `changed`.
+pub fn notification(
+    gone: usize,
+    card: &str,
+    stopped: Option<&Stopped>,
+    changed: Option<&str>,
+) -> (String, Option<String>) {
+    let done = (gone > 0).then(|| done_text(gone, card));
+    let why = match (changed, stopped) {
+        (Some(name), _) => changed_text(name),
+        (None, Some(stopped)) => stopped_texts(stopped, card).0,
+        (None, None) => return (done.unwrap_or_default(), None),
+    };
+    (why, done)
+}
+
+fn changed_text(name: &str) -> String {
+    gettext("The copy {name} changed since the import").replace("{name}", name)
+}
+
 /// Why a deletion stopped, how far it got, and the error behind it.
 fn stopped_row(stopped: &Stopped, facts: &GateFacts) -> Row {
-    let (title, rest, detail) = match stopped {
+    let (title, rest, detail) = stopped_texts(stopped, &facts.card);
+    Row {
+        mark: Mark::Warning,
+        title,
+        subtitle: sentences(&deleted_text(&facts.look), rest),
+        detail,
+    }
+}
+
+/// Why a deletion stopped, what can be done, and the error behind it.
+fn stopped_texts(stopped: &Stopped, card: &str) -> (String, Option<String>, Option<String>) {
+    match stopped {
         // Translators: the deletion of the files from the card.
         Stopped::Cancelled => (gettext("Deletion stopped"), None, None),
         Stopped::CardRemoved => (
-            gettext("Card {source} was removed").replace("{source}", &facts.card),
+            gettext("Card {source} was removed").replace("{source}", card),
             Some(gettext(
                 "The rest can be deleted once the card is in the reader.",
             )),
@@ -449,12 +482,6 @@ fn stopped_row(stopped: &Stopped, facts: &GateFacts) -> Row {
             None,
             Some(e.clone()),
         ),
-    };
-    Row {
-        mark: Mark::Warning,
-        title,
-        subtitle: sentences(&deleted_text(&facts.look), rest),
-        detail,
     }
 }
 
@@ -476,7 +503,7 @@ fn rows(facts: &GateFacts) -> Vec<Row> {
         detail: None,
     };
     if let Some(name) = &look.changed {
-        let title = gettext("The copy {name} changed since the import").replace("{name}", name);
+        let title = changed_text(name);
         let rest = gettext("Nothing more will be deleted from the card.");
         let subtitle = sentences(&deleted_text(look), Some(rest));
         return vec![row(Mark::Warning, title, subtitle)];
@@ -775,6 +802,26 @@ mod tests {
             stay: 0,
         };
         assert_eq!(texts(&facts).len(), 1);
+    }
+
+    #[test]
+    fn a_notification_tells_how_a_deletion_ended() {
+        let done = "140 files deleted from card LUMIX".to_owned();
+        assert_eq!(notification(140, "LUMIX", None, None), (done.clone(), None));
+        let removed = "Card LUMIX was removed".to_owned();
+        assert_eq!(
+            notification(140, "LUMIX", Some(&Stopped::CardRemoved), None),
+            (removed.clone(), Some(done.clone()))
+        );
+        assert_eq!(
+            notification(0, "LUMIX", Some(&Stopped::CardRemoved), None),
+            (removed, None)
+        );
+        let changed = "The copy P1.JPG changed since the import".to_owned();
+        assert_eq!(
+            notification(140, "LUMIX", None, Some("P1.JPG")),
+            (changed, Some(done))
+        );
     }
 
     #[test]

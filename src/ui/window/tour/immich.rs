@@ -611,6 +611,8 @@ impl Tour {
     async fn upload_stops_unseen(&self, server: &str, button: &gtk::Button) {
         let uploading = &self.imp().uploading;
         self.set_server(server, "wrong-key").await;
+        let notify = |on| self.window.settings().set_boolean("notify", on).is_ok();
+        self.check(notify(true), "what ends unseen is told");
         let other = gtk::Window::new();
         other.present();
         let away = until(2_000, || !self.window.is_active()).await;
@@ -623,7 +625,7 @@ impl Tour {
         other.destroy();
         self.window.present();
         let back = until(2_000, || self.window.is_active()).await;
-        self.check(back, "the window is active again");
+        self.check(back && notify(false), "the window is active again");
         until(2_000, || button.is_mapped()).await;
     }
 

@@ -176,7 +176,7 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Po imporcie�
 
 | Element | Widżet | Odstępstwo |
 |---|---|---|
-| Okno | `AdwPreferencesDialog` z menu ☰ („Preferencje”, Ctrl+,), wyszukiwanie włączone; przełącznik stron, jego miejsce na dole przy 360 px i układ wąski są z okna | strony „Immich” i „Po imporcie” dochodzą z M4 i M5, bo ustawienie pojawia się z funkcją (D64) |
+| Okno | `AdwPreferencesDialog` z menu ☰ („Preferencje”, Ctrl+,), wyszukiwanie włączone; przełącznik stron, jego miejsce na dole przy 360 px i układ wąski są z okna | z pięcioma stronami przełącznik jest na dole także przy 1200 px, a przy 360 px tytuł „Po imporcie” jest skrócony: miejsce i szerokość ustala okno |
 | „Katalog · ~/Obrazy · 718 GB wolne · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie, jak w panelu importu | |
 | „Nowa sesja po przerwie dłuższej niż” | `AdwSpinRow` 5–720 co 5, podtytuł „Minuty między kolejnymi ujęciami” | |
 | „Importuj RAW” | `AdwSwitchRow` z podtytułem; pod wierszem w tej samej grupie `GtkLabel` `.caption .dimmed` „Sam RAW, bez JPG, jest importowany zawsze.”; wyłączony dopisuje do podpowiedzi kafelka pary (i do opisu dla czytnika) „RAW nie będzie importowany”, gdy RAW nie ma na dysku (D65) | |
@@ -184,10 +184,12 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Po imporcie�
 | „Własne wzorce” | `AdwActionRow` na wzorzec z „Usuń” (`GtkButton` `.flat` `user-trash-symbolic`), kliknięcie wiersza ustawia wzorzec zdjęć; `AdwButtonRow` „Dodaj obecny wzorzec” pyta o nazwę w `AdwAlertDialog` z `AdwEntryRow`; nazwa, która już jest, dostaje nowy wzorzec | pod tytułem grupy zdanie, co robi kliknięcie wzorca |
 | „Następny numer”, „Liczba cyfr” | `AdwSpinRow`; przy numerze niższym niż już użyte `.warning` i podtytuł „Numery od 412 mogły być już użyte” (D67); w trakcie importu następny numer nieaktywny | |
 | Szablon metadanych | `AdwSwitchRow` „Dodawaj plik .xmp” i pięć `AdwEntryRow`: autor, prawa autorskie, słowa kluczowe, miejsce, opis (D66); przełącznik i ten z panelu importu to jedno ustawienie | tytuły pól „Słowa kluczowe, po przecinku” i „Opis, może zawierać {session}” |
-| Strona „Po imporcie” | trzy grupy `AdwSwitchRow`: „Karta”, „Automatyzacja”, „Powiadomienia” | |
+| Strona „Po imporcie” | trzy grupy `AdwSwitchRow`: „Karta”, „Automatyzacja”, „Powiadomienia”; pod „Importuj automatycznie po włożeniu karty” `GtkLabel` `.caption .dimmed` o Ustawieniach systemu; „Usuwaj dopiero po wysłaniu do Immicha” nieaktywne bez serwera, z podtytułem „Wymaga połączenia z Immichem”, chyba że jest włączone (żeby dało się je wyłączyć) | podtytuł „Wysuwaj kartę automatycznie” mówi też, kiedy karta zostaje (D58); ścieżka w Ustawieniach GNOME 51: Aplikacje → Domyślne aplikacje → Nośniki wymienne; „nic nie jest usuwane” przy automatycznym imporcie |
 
 ## Czego na makietach nie ma, a ma być w programie
 
+- Automatyczny import, który nie ruszył (D59): `AdwBanner` nad ujęciami karty, „Import nie ruszył automatycznie. …” z powodem, bez przycisku; znika, gdy import karty ruszy albo karta zostanie wyjęta.
+- Powiadomienia (§4.10): `GNotification` o końcu importu, usuwania i o wysuniętej karcie, gdy okno nie jest aktywne; kliknięcie pokazuje podsumowanie albo szczegóły importu w Dzienniku.
 - Pytanie przy zamykaniu okna w trakcie importu (D38): `AdwAlertDialog` „Czy przerwać import?”, „Przerwij i zamknij” (`destructive`), „Kontynuuj import”.
 - Niedokończony import przy ponownym pokazaniu źródła (D40): `AdwAlertDialog` „Czy dokończyć import z LUMIX?”, a przy innej zawartości „Zawartość karty LUMIX się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Zakończ import”, „Nie teraz”.
 - Sesja „Bez daty” na końcu listy: ujęcia bez żadnego czasu, także bez daty pliku.

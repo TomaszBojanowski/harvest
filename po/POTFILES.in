@@ -21,6 +21,7 @@ src/ui/shortcuts-dialog.ui
 src/ui/tile.rs
 src/ui/upload-group.ui
 src/ui/upload_group.rs
+src/ui/window/auto_import.rs
 src/ui/window/bar.rs
 src/ui/window/clock.rs
 src/ui/window/content.rs

@@ -336,6 +336,44 @@
                 <property name="subtitle" translatable="yes">After an import without errors; with files that can be deleted from the card, only once they are</property>
               </object>
             </child>
+            <child>
+              <object class="AdwSwitchRow" id="after_upload_row">
+                <property name="title" translatable="yes">Delete Only After the Upload to Immich</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Automation</property>
+            <child>
+              <object class="AdwSwitchRow" id="auto_import_row">
+                <property name="title" translatable="yes">Import Automatically When a Card Is Inserted</property>
+                <property name="subtitle" translatable="yes">Only new shots, with the latest settings; nothing is deleted</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">To start when a card is inserted: Settings → Apps → Default Apps → Removable Media.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">True</property>
+                <property name="margin-top">6</property>
+                <style>
+                  <class name="caption"/>
+                  <class name="dimmed"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Notifications</property>
+            <child>
+              <object class="AdwSwitchRow" id="notify_row">
+                <property name="title" translatable="yes">Notify When the Window Is Not in Front</property>
+              </object>
+            </child>
           </object>
         </child>
       </object>

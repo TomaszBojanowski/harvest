@@ -336,6 +336,13 @@
                                         <property name="child">
                                           <object class="GtkBox">
                                             <property name="orientation">vertical</property>
+                                            <!-- Why the new shots of a card were not
+                                                 imported by themselves (D59). -->
+                                            <child>
+                                              <object class="AdwBanner" id="auto_banner">
+                                                <property name="visible">False</property>
+                                              </object>
+                                            </child>
                                             <child>
                                               <object class="GtkScrolledWindow" id="list_scroll">
                                                 <property name="vexpand">True</property>

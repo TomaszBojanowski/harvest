@@ -114,6 +114,14 @@ impl HarvestWindow {
             .map(|server| self.upload_to(&server))
     }
 
+    /// The same of an import that starts by itself, as the preferences say.
+    pub(super) fn upload_target_of_settings(&self) -> Option<UploadTo> {
+        let server = self.immich_server()?;
+        self.settings()
+            .boolean("immich-auto")
+            .then(|| self.upload_to(&server))
+    }
+
     /// `server`, with the album of the settings.
     fn upload_to(&self, server: &Address) -> UploadTo {
         let album = self.settings().string("immich-album");
@@ -198,7 +206,7 @@ impl HarvestWindow {
         let uploading = &self.imp().uploading;
         let text = notification(
             status,
-            self.is_active(),
+            !self.is_unseen(),
             uploading.notified.borrow().as_ref(),
         );
         let (Some(text), Some(app)) = (text, self.application()) else {
@@ -409,6 +417,10 @@ impl HarvestWindow {
             .and_then(|i| self.upload_facts(i, false))
         {
             imp.summary_page.show_uploads(&facts);
+        }
+        // What goes may be what the gates wait for.
+        if self.deletes_after_upload() {
+            self.show_gates();
         }
         let shown = imp.journal_shown.borrow().as_ref().map(|import| import.id);
         if let Some(facts) = shown.and_then(|import| self.upload_facts(import, true)) {

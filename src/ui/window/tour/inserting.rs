@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A card inserted in the tour (D59): shown when the system starts the app
+//! for it, its new shots imported by themselves when that is set, and the
+//! reasons why they are not; and an import that ends while another window is
+//! the active one. The card is taken away and put back as the monitor of the
+//! volumes tells it.
+
+use std::path::{Path, PathBuf};
+
+use super::*;
+use crate::sources::Source;
+use crate::volumes;
+
+impl Tour {
+    fn card_source(&self) -> Option<Source> {
+        (self.imp().sources.borrow().iter())
+            .find(|e| e.source.is_card())
+            .map(|e| e.source.clone())
+    }
+
+    /// Takes the card away and puts it back.
+    async fn insert_again(&self, card: &Source) {
+        if let Some(mount) = card.mount().cloned() {
+            self.window.volume_event(volumes::Event::Removed(mount));
+        }
+        pause(SETTLE).await;
+        self.window
+            .volume_event(volumes::Event::Added(card.clone()));
+    }
+
+    fn banner(&self) -> Option<String> {
+        let banner = &self.imp().auto_banner;
+        (banner.is_mapped() && banner.is_revealed()).then(|| banner.title().to_string())
+    }
+
+    fn imports(&self) -> usize {
+        self.import_states().len()
+    }
+
+    /// The card is put back, and nothing is imported, with a reason that is
+    /// not `before`; the reason.
+    async fn refused(&self, card: &Source, what: &str, before: &str) -> String {
+        let imports = self.imports();
+        self.insert_again(card).await;
+        let told = until(10_000, || {
+            self.page() == "files" && self.banner().is_some_and(|b| b != before)
+        })
+        .await;
+        let banner = self.banner().unwrap_or_default();
+        self.check(
+            told && self.imports() == imports,
+            &format!("{what}, nothing is imported by itself: {banner}"),
+        );
+        banner
+    }
+
+    pub(super) async fn inserting(&self) {
+        let (Some(card), Some(folder)) = (self.card_source(), self.folder.clone()) else {
+            return;
+        };
+        let root = card.path.clone();
+        let settings = self.window.settings().clone();
+        self.opened_for(&root).await;
+
+        // Without the setting it is only shown.
+        let imports = self.imports();
+        self.insert_again(&card).await;
+        let shown = until(10_000, || {
+            self.title() == card.name && self.page() == "files"
+        })
+        .await;
+        pause(500).await;
+        self.check(
+            shown && self.imports() == imports && self.banner().is_none(),
+            "a card that is inserted is shown, and nothing is imported",
+        );
+
+        let set = settings.set_boolean("auto-import", true);
+        self.check(set.is_ok(), "new shots are to be imported by themselves");
+        self.imported_by_itself(&card).await;
+        let pattern = settings.string("path-pattern");
+        let session = settings.set_string("path-pattern", "{session}/{name}{ext}");
+        self.check(session.is_ok(), "the pattern needs a name of the session");
+        let one = self
+            .refused(&card, "without a name of the session", "")
+            .await;
+        let back = settings.set_string("path-pattern", &pattern);
+        self.check(back.is_ok(), "the pattern is put back");
+        let empty = root.join("DCIM/100TEST/P1000009.JPG");
+        let made = std::fs::write(&empty, b"");
+        self.check(made.is_ok(), "there is an empty file on the card");
+        let two = self.refused(&card, "with an empty file", &one).await;
+        let gone = std::fs::remove_file(&empty);
+        self.check(gone.is_ok(), "the empty file is gone");
+        self.busy(&card, &folder, &two).await;
+        let off = settings.set_boolean("auto-import", false);
+        self.check(off.is_ok(), "the setting is put back");
+        self.unseen().await;
+    }
+
+    /// Started for the card, the app shows it.
+    async fn opened_for(&self, root: &Path) {
+        let Some(app) = self.window.application() else {
+            return;
+        };
+        let away = self.title();
+        app.open(&[gio::File::for_path(root)], "");
+        let shown = until(5_000, || {
+            self.window.shown_source_path().as_deref() == Some(root) && self.page() == "files"
+        })
+        .await;
+        self.check(
+            shown,
+            &format!("the app started for a card shows it, not {away}"),
+        );
+    }
+
+    /// Only the new shot of the card is imported: the one without a key.
+    async fn imported_by_itself(&self, card: &Source) {
+        let imports = self.imports();
+        let files = std::fs::read_dir(card.path.join("DCIM/100TEST")).map_or(0, Iterator::count);
+        self.insert_again(card).await;
+        let done = until(15_000, || {
+            self.page() == "summary" && self.imports() == imports + 1
+        })
+        .await;
+        let names: Vec<PathBuf> = self.on_card(&card.path);
+        self.check(
+            done && names.len() == 1 && names[0].ends_with("P1000004.JPG"),
+            &format!("the new shot of a card that is inserted is imported: {names:?}"),
+        );
+        // The system tells of the card too.
+        if let Some(app) = self.window.application() {
+            app.open(&[gio::File::for_path(&card.path)], "");
+        }
+        pause(1_000).await;
+        let now = std::fs::read_dir(card.path.join("DCIM/100TEST")).map_or(0, Iterator::count);
+        self.check(
+            self.imports() == imports + 1 && self.banner().is_none() && now == files,
+            "a card is imported from once, and nothing is deleted from it",
+        );
+        self.shown_from_a_notification().await;
+    }
+
+    /// A click on a notification shows its import: the summary, or once that
+    /// was left, the details in the Log.
+    async fn shown_from_a_notification(&self) {
+        let imp = self.imp();
+        let import = self.window.with_database(|db| db.latest_import());
+        let (Some(Ok(Some(import))), Some(app)) = (import, self.window.application()) else {
+            self.check(false, "there is an import to show");
+            return;
+        };
+        let show = || app.activate_action("show-import", Some(&import.to_variant()));
+        self.window.show_view("log");
+        show();
+        let summary = until(2_000, || {
+            imp.view_stack.visible_child_name().as_deref() == Some("import")
+                && self.page() == "summary"
+        })
+        .await;
+        self.check(summary, "a notification shows the summary of its import");
+        self.leave_summary().await;
+        show();
+        let details = until(2_000, || {
+            imp.view_stack.visible_child_name().as_deref() == Some("log")
+                && imp.journal_shown.borrow().as_ref().map(|i| i.id) == Some(import)
+        })
+        .await;
+        self.check(details, "or its details in the Log");
+        pause(SETTLE).await;
+        self.back_to_the_list().await;
+        self.window.show_view("import");
+        pause(SETTLE).await;
+    }
+
+    /// While another import runs the card waits for a click.
+    async fn busy(&self, card: &Source, folder: &str, before: &str) {
+        let Some(row) = self.in_sidebar(&Target::Source(folder.to_owned())).await else {
+            return;
+        };
+        row.activate();
+        until(10_000, || self.title() == folder && self.page() == "files").await;
+        self.activate("win.select-all");
+        slow::DELAY_MS.store(400, Ordering::Relaxed);
+        self.start_import("counter").await;
+        let banner = self.refused(card, "during another import", before).await;
+        self.check(
+            self.window.import_is_running() && !banner.is_empty(),
+            "the other import goes on",
+        );
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        until(20_000, || !self.window.import_is_running()).await;
+        let Some(row) = self.in_sidebar(&Target::Source(folder.to_owned())).await else {
+            return;
+        };
+        row.activate();
+        until(5_000, || self.page() == "summary").await;
+        self.leave_summary().await;
+    }
+
+    /// An import that ends while another window is the active one is told,
+    /// unless the setting says not to; tests/tour.sh counts what was told.
+    async fn unseen(&self) {
+        let settings = self.window.settings().clone();
+        let other = gtk::Window::new();
+        other.present();
+        let away = until(2_000, || !self.window.is_active()).await;
+        for notify in [false, true] {
+            let set = settings.set_boolean("notify", notify);
+            let unseen = self.window.is_unseen();
+            self.activate("win.select-all");
+            self.start_import("date").await;
+            let done = until(10_000, || self.page() == "summary").await;
+            pause(SETTLE).await;
+            self.check(
+                away && set.is_ok() && done && unseen == notify,
+                &format!("an import ends when another window is active: {notify}"),
+            );
+            self.leave_summary().await;
+        }
+        other.destroy();
+        self.window.present();
+        let back = until(2_000, || self.window.is_active()).await;
+        let quiet = settings.set_boolean("notify", false);
+        self.check(back && quiet.is_ok(), "the window is active again");
+        // The summary was left with nobody at the window.
+        self.imp().shot_list.grab_focus();
+    }
+}

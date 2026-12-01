@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod auto_import;
 mod bar;
 mod browsing;
 mod clock;
@@ -12,6 +13,7 @@ mod import;
 mod job;
 mod journal;
 mod keyboard;
+mod notifying;
 mod preferences;
 mod rows;
 mod selecting;
@@ -66,6 +68,8 @@ mod imp {
         pub source_stack: TemplateChild<gtk::Stack>,
         #[template_child]
         pub scanning_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub auto_banner: TemplateChild<adw::Banner>,
         #[template_child]
         pub list_scroll: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
@@ -153,6 +157,8 @@ mod imp {
         pub uploading: uploading::Uploading,
         /// The gates and the deletions from the cards.
         pub deleting: deleting::Deleting,
+        /// The cards inserted, and what is imported from them by itself.
+        pub auto_import: auto_import::AutoImport,
         /// The cards being ejected.
         pub ejecting: ejecting::Ejecting,
         /// The rows the Log lists.
@@ -313,6 +319,7 @@ mod imp {
             obj.setup_journal();
             obj.setup_uploading();
             obj.setup_deleting();
+            obj.setup_notifying();
             #[cfg(debug_assertions)]
             obj.setup_frames();
         }

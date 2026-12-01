@@ -33,6 +33,12 @@ pub struct JournalRow {
     finish: bool,
 }
 
+impl JournalRow {
+    pub(super) fn id(&self) -> i64 {
+        self.import.id
+    }
+}
+
 /// The name of the widget of a row of the list (debug builds look for it).
 pub(super) const ROW_NAME: &str = "journal-row";
 

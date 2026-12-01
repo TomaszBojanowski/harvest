@@ -91,6 +91,21 @@
       <summary>Eject the card after an import</summary>
       <description>Whether the card is ejected after an import without errors and warnings. Not while its files can be deleted from it and none was.</description>
     </key>
+    <key name="delete-after-upload" type="b">
+      <default>false</default>
+      <summary>Delete from a card only after the upload</summary>
+      <description>Whether the files of an import can be deleted from its card only once each of them is on the Immich server.</description>
+    </key>
+    <key name="auto-import" type="b">
+      <default>false</default>
+      <summary>Import automatically from an inserted card</summary>
+      <description>Whether the new shots of a card are imported when it is inserted, if there is nothing to ask. Nothing is ever deleted.</description>
+    </key>
+    <key name="notify" type="b">
+      <default>true</default>
+      <summary>Notify when nobody looks at the window</summary>
+      <description>Whether the end of an import or of a deletion, an ejected card and an upload that stopped are told by a notification when the window is not the active one.</description>
+    </key>
     <key name="folders" type="as">
       <default>[]</default>
       <summary>Folders to import from</summary>

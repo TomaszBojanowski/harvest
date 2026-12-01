@@ -140,6 +140,7 @@ impl HarvestWindow {
         let imp = self.imp();
         match event {
             Event::Added(source) => {
+                let path = source.path.clone();
                 let item = self.add_source(source);
                 if imp.ready.get() {
                     self.settle_deletions();
@@ -149,6 +150,7 @@ impl HarvestWindow {
                 if imp.ready.get() {
                     imp.view_stack.set_visible_child_name("import");
                     self.show_item(Some(&item));
+                    self.card_inserted(&path);
                 } else if imp.current.borrow().is_none() {
                     self.show_item(Some(&item));
                 }
@@ -158,6 +160,7 @@ impl HarvestWindow {
             Event::Ready => {
                 imp.ready.set(true);
                 self.update_content();
+                self.show_opened();
                 self.settle_deletions();
             }
         }
@@ -266,7 +269,19 @@ impl HarvestWindow {
         };
         let path = imp.sources.borrow()[position].source.path.clone();
         self.note_source_removed(&path);
+        self.forget_card(&path);
         self.remove_entry(position);
+    }
+
+    /// Shows the source at `path`, on the Import view.
+    pub(super) fn show_source_at(&self, path: &Path) {
+        let item = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.path == path)
+            .map(|e| e.item.clone());
+        if let Some(item) = item {
+            self.imp().view_stack.set_visible_child_name("import");
+            self.show_item(Some(&item));
+        }
     }
 
     /// Removes the folder whose context menu was opened, from the list and

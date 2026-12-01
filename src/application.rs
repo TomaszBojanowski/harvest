@@ -13,35 +13,54 @@ pub fn run() -> glib::ExitCode {
         // The development profile has its own ID, but the resources of the
         // default one; libadwaita loads `shortcuts-dialog.ui` from here.
         .resource_base_path(RESOURCE_BASE_PATH)
+        .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     app.connect_startup(setup_actions);
     app.connect_activate(|app| {
-        if let Some(window) = app.active_window() {
+        if let Some(window) = show_window(app) {
             window.present();
-            return;
         }
-        if gio::SettingsSchemaSource::default()
-            .and_then(|s| s.lookup(BASE_ID, true))
-            .is_none()
-        {
-            eprintln!(
-                "harvest: GSettings schema {BASE_ID} not found. \
-                 Run from the build directory with `meson devenv -C build ./src/harvest`, \
-                 or install the application."
-            );
-            app.quit();
+    });
+    // The system starts the app for a card, with the folder it is mounted on.
+    app.connect_open(|app, files, _| {
+        let Some(window) = show_window(app) else {
             return;
-        }
-        let window = HarvestWindow::new(app);
-        #[cfg(debug_assertions)]
-        debug::prepare(&window);
+        };
         window.present();
-        window.look_through_photos_on_disk();
-        window.upload_afresh();
-        #[cfg(debug_assertions)]
-        debug::screenshot(app, &window);
+        for path in files.iter().filter_map(FileExt::path) {
+            window.open_card(&path);
+        }
     });
     app.run()
+}
+
+/// The window of the app, made when there is none; none without its settings.
+fn show_window(app: &adw::Application) -> Option<HarvestWindow> {
+    let open = app.windows().into_iter();
+    if let Some(window) = open.filter_map(|w| w.downcast().ok()).next() {
+        return Some(window);
+    }
+    if gio::SettingsSchemaSource::default()
+        .and_then(|s| s.lookup(BASE_ID, true))
+        .is_none()
+    {
+        eprintln!(
+            "harvest: GSettings schema {BASE_ID} not found. \
+             Run from the build directory with `meson devenv -C build ./src/harvest`, \
+             or install the application."
+        );
+        app.quit();
+        return None;
+    }
+    let window = HarvestWindow::new(app);
+    #[cfg(debug_assertions)]
+    debug::prepare(&window);
+    window.present();
+    window.look_through_photos_on_disk();
+    window.upload_afresh();
+    #[cfg(debug_assertions)]
+    debug::screenshot(app, &window);
+    Some(window)
 }
 
 fn setup_actions(app: &adw::Application) {
@@ -56,7 +75,17 @@ fn setup_actions(app: &adw::Application) {
     let about = gio::ActionEntry::builder("about")
         .activate(|app: &adw::Application, _, _| show_about(app))
         .build();
-    app.add_action_entries([quit, about]);
+    // Of a notification, with the number of its import.
+    let show_import = gio::ActionEntry::builder("show-import")
+        .parameter_type(Some(glib::VariantTy::INT64))
+        .activate(|app: &adw::Application, _, import| {
+            let import = import.and_then(|i| i.get::<i64>());
+            if let (Some(window), Some(import)) = (show_window(app), import) {
+                window.show_import(import);
+            }
+        })
+        .build();
+    app.add_action_entries([quit, about, show_import]);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
     app.set_accels_for_action("win.choose-folder", &["<Control>o"]);

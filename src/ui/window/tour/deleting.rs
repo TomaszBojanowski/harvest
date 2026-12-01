@@ -21,7 +21,7 @@ impl Tour {
     }
 
     /// The files of the latest import, on the card at `root`.
-    fn on_card(&self, root: &Path) -> Vec<PathBuf> {
+    pub(super) fn on_card(&self, root: &Path) -> Vec<PathBuf> {
         self.window
             .with_database(|db| {
                 let id = db.latest_import().ok().flatten()?;
@@ -214,6 +214,17 @@ impl Tour {
     /// everything as it is.
     async fn asks_to_delete(&self, root: &Path) {
         let (delete, _) = Self::gate_buttons(&self.imp().summary_page);
+        // Not uploaded, they wait for that when it is asked for.
+        let settings = self.window.settings().clone();
+        for (asked, can) in [(true, false), (false, true)] {
+            let set = settings.set_boolean("delete-after-upload", asked);
+            let follows = until(5_000, || delete.is_sensitive() == can).await;
+            let texts = self.imp().summary_page.gate_card().texts();
+            self.check(
+                set.is_ok() && follows && texts.iter().any(|t| t.contains('5')),
+                &format!("deleting only after the upload, {asked}: {texts:?}"),
+            );
+        }
         delete.activate();
         until(2_000, || self.question().is_some()).await;
         pause(SETTLE).await;

@@ -20,13 +20,14 @@ use gtk::{gio, glib};
 use super::HarvestWindow;
 #[cfg(debug_assertions)]
 use super::job::slow;
-use crate::db::{self, Database, ImportListing};
+use super::notifying::Of;
+use crate::db::{self, Database, ImportListing, file_name};
 use crate::deletion::gate::Gate;
 use crate::deletion::look::{self, Look};
-use crate::deletion::{self, Event, OpenCard, Outcome, RealSteps, Refused, Steps, Task};
+use crate::deletion::{self, Event, OpenCard, Outcome, RealSteps, Refused, Steps, Task, Why};
 use crate::import::unix_now;
 use crate::sources;
-use crate::ui::gate_card::{GateFacts, Stopped, done_text, stay_text};
+use crate::ui::gate_card::{GateFacts, Stopped, done_text, notification, stay_text};
 
 /// The gates and the deletions of a window.
 #[derive(Default)]
@@ -92,6 +93,19 @@ impl HarvestWindow {
                 window.show_gates();
             }
         });
+        self.settings().connect_changed(
+            Some("delete-after-upload"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.show_gates()
+            ),
+        );
+    }
+
+    /// “Delete Only After the Upload to Immich” (D28).
+    pub(super) fn deletes_after_upload(&self) -> bool {
+        self.settings().boolean("delete-after-upload")
     }
 
     /// Files are being deleted from a card.
@@ -121,12 +135,14 @@ impl HarvestWindow {
             let source = self.source_of(&listing);
             let card = source.as_ref().map(|source| source.path.clone());
             let server = self.immich_server().map(|s| s.as_str().to_owned());
+            let after_upload = self.deletes_after_upload();
             let window = self.downgrade();
             glib::spawn_future_local(async move {
                 let import = listing.id;
                 let looked = gio::spawn_blocking(move || {
                     let database = Database::open(&db::default_path())?;
-                    look::look(&database, import, card.as_deref(), false, server.as_deref())
+                    let card = card.as_deref();
+                    look::look(&database, import, card, after_upload, server.as_deref())
                 })
                 .await;
                 let Some(window) = window.upgrade() else {
@@ -290,7 +306,7 @@ impl HarvestWindow {
         let task = Task {
             import,
             card: card.clone(),
-            after_upload: false,
+            after_upload: self.deletes_after_upload(),
             server: self.immich_server().map(|s| s.as_str().to_owned()),
         };
         let events = deletion::start(WindowSteps, task, db::default_path(), stop);
@@ -346,6 +362,19 @@ impl HarvestWindow {
                 (stopped, 0)
             }
         };
+        let changed = match result {
+            Ok(Outcome {
+                stopped: Some(Why::CopyChanged(copy)),
+                ..
+            }) => Some(file_name(&copy.to_string_lossy()).to_owned()),
+            _ => None,
+        };
+        let name = (deleting.known.borrow().get(&import)).map(|known| known.card.clone());
+        let name = name.unwrap_or_default();
+        if gone > 0 || stopped.is_some() || changed.is_some() {
+            let (title, body) = notification(gone, &name, stopped.as_ref(), changed.as_deref());
+            self.tell(Of::Deletion(import), &title, body.as_deref());
+        }
         let ended = matches!(result, Ok(outcome) if outcome.stopped.is_none());
         if let Some(stopped) = stopped {
             deleting.stopped.borrow_mut().insert(import, stopped);
@@ -356,10 +385,7 @@ impl HarvestWindow {
             return;
         }
         if ended && gone > 0 {
-            let known = deleting.known.borrow();
-            let name = known.get(&import).map(|k| k.card.clone());
-            drop(known);
-            self.toast(&done_text(gone, &name.unwrap_or_default()));
+            self.toast(&done_text(gone, &name));
         }
         // Once its gate is looked at again.
         if ended && gone > 0 && self.shows_gate_of(import) {

@@ -49,11 +49,48 @@ impl Tour {
         self.page_of(&dialog, "metadata", &[Target::TemplateFields])
             .await;
         self.immich(&dialog).await;
-        self.page_of(&dialog, "after-import", &[Target::EjectSwitch])
-            .await;
+        let after = [
+            Target::EjectSwitch,
+            Target::AfterUpload,
+            Target::AutoImport,
+            Target::Notify,
+        ];
+        self.page_of(&dialog, "after-import", &after).await;
+        self.after_import(&dialog).await;
         dialog.close();
         let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close");
+    }
+
+    /// “Delete Only After the Upload” needs a server, but can be turned off
+    /// without one.
+    async fn after_import(&self, dialog: &Preferences) {
+        let settings = self.window.settings();
+        let row = &dialog.imp().after_upload_row;
+        let server = settings.string("immich-server");
+        let without = settings.set_string("immich-server", "");
+        pause(SETTLE).await;
+        let off = row.is_sensitive();
+        let on = settings.set_boolean("delete-after-upload", true);
+        pause(SETTLE).await;
+        let can_be_turned_off = row.is_sensitive() && row.is_active();
+        row.set_active(false);
+        pause(SETTLE).await;
+        let off_again = row.is_sensitive() || settings.boolean("delete-after-upload");
+        let with = settings.set_string("immich-server", "https://photos.example.org");
+        pause(SETTLE).await;
+        self.check(
+            without.is_ok()
+                && on.is_ok()
+                && with.is_ok()
+                && !off
+                && can_be_turned_off
+                && !off_again
+                && row.is_sensitive(),
+            "“Delete Only After the Upload” needs a server",
+        );
+        let back = settings.set_string("immich-server", &server);
+        self.check(back.is_ok(), "the server is put back");
     }
 
     /// “Edit the Template” of the import panel opens the preferences on its
@@ -403,7 +440,10 @@ impl Tour {
 /// What `widget` of the preferences is.
 pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Target> {
     let inner = dialog.imp();
-    let rows: [(&gtk::Widget, Target); 20] = [
+    let rows: [(&gtk::Widget, Target); 23] = [
+        (inner.after_upload_row.upcast_ref(), Target::AfterUpload),
+        (inner.auto_import_row.upcast_ref(), Target::AutoImport),
+        (inner.notify_row.upcast_ref(), Target::Notify),
         (inner.eject_row.upcast_ref(), Target::EjectSwitch),
         (inner.auto_row.upcast_ref(), Target::AutoUpload),
         (inner.album_row.upcast_ref(), Target::AlbumName),
