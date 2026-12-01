@@ -213,6 +213,14 @@ impl Piece {
     fn is(&self, token: &Token) -> bool {
         matches!(self, Self::Field(field) if field.token == *token)
     }
+
+    /// `{ext}`, at most in other letters: nothing of the extension is lost.
+    #[cfg(test)]
+    fn is_whole_extension(&self) -> bool {
+        let letters = |m: &Modifier| matches!(m, Modifier::Lower | Modifier::Upper);
+        matches!(self, Self::Field(field)
+            if field.token == Token::Ext && field.modifiers.iter().all(letters))
+    }
 }
 
 /// Why a pattern cannot be used.
@@ -345,7 +353,7 @@ impl Pattern {
     pub fn of_renaming(text: &str) -> Result<Self, PatternError> {
         let mut pattern = Self::parsed(text, true)?;
         if let Some(name) = pattern.segments.last_mut()
-            && !name.last().is_some_and(|p| p.is(&Token::Ext))
+            && !name.last().is_some_and(Piece::is_whole_extension)
         {
             name.push(Piece::Field(Field {
                 token: Token::Ext,
@@ -886,7 +894,11 @@ mod tests {
         assert_eq!(renamed("{name}{ext}x", &f), "P1021394.JPGx.JPG");
         assert_eq!(renamed("{ext}{name}", &f), ".JPGP1021394.JPG");
         assert_eq!(renamed("{name}{ext|lower}", &f), "P1021394.jpg");
+        assert_eq!(renamed("{name}{ext|lower|upper}", &f), "P1021394.JPG");
         assert_eq!(renamed("{ext}/{name}", &f), "P1021394.JPG");
+        // A part of it, or another in its place, is none.
+        assert_eq!(renamed("{name}{ext|2:4}", &f), "P1021394JPG.JPG");
+        assert_eq!(renamed("{name}{ext|default:.x}", &f), "P1021394.JPG.JPG");
         // The extension is that of each file of a kit.
         let pattern = Pattern::of_renaming("{date}{ext|lower}").unwrap();
         assert_eq!(pattern.extension(".RW2", &f), ".rw2");
