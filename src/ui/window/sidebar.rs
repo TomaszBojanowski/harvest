@@ -20,6 +20,7 @@ use gtk::{gdk, gio, glib};
 use super::HarvestWindow;
 use super::content::Scan;
 use crate::import;
+use crate::portal;
 use crate::sources::{self, Source};
 use crate::volumes::{self, Event};
 
@@ -198,7 +199,7 @@ impl HarvestWindow {
             .build();
         if source.is_card() {
             show_space(&item, &source.path);
-        } else if let Some(parent) = source.path.parent() {
+        } else if let Some(parent) = portal::host_path(&source.path).parent() {
             // The folder it is in: a long path would lose its end, which
             // tells folders of the same name apart.
             item.set_subtitle(Some(&sources::display_path(parent, &home)));

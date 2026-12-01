@@ -26,6 +26,7 @@ use super::sidebar::icon_name;
 use crate::db::{self, FileRecord};
 use crate::import;
 use crate::on_disk;
+use crate::portal;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Known, Shot};
 use crate::sources::{self, Source};
@@ -716,8 +717,13 @@ fn note_details(contents: &Contents) -> String {
     let mut lines: Vec<String> = contents
         .unreadable
         .iter()
-        .map(|(path, why)| format!("{}: {why}", path.display()))
-        .chain(contents.others.iter().map(|p| p.display().to_string()))
+        .map(|(path, why)| format!("{}: {why}", portal::host_path(path).display()))
+        .chain(
+            contents
+                .others
+                .iter()
+                .map(|p| portal::host_path(p).display().to_string()),
+        )
         .take(SHOWN + 1)
         .collect();
     if lines.len() > SHOWN {

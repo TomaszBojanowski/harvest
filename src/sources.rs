@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use gtk::gio;
 use gtk::prelude::*;
 
+use crate::portal;
+
 #[derive(Clone, Debug)]
 pub enum SourceKind {
     /// A mounted volume with a `DCIM` folder at its root.
@@ -78,9 +80,10 @@ impl Source {
     }
 }
 
-/// `path` for people: `~/Obrazy` for a folder in `home`, `~` for `home`
-/// itself, otherwise as it is.
+/// `path` for people, as it is on the computer: `~/Obrazy` for a folder in
+/// `home`, `~` for `home` itself.
 pub fn display_path(path: &Path, home: &Path) -> String {
+    let path = portal::host_path(path);
     match path.strip_prefix(home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
         Ok(rest) => format!("~/{}", rest.display()),

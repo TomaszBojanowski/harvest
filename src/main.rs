@@ -14,6 +14,7 @@ mod metadata;
 mod mp4;
 mod on_disk;
 mod pattern;
+mod portal;
 mod scan;
 mod selection;
 mod sessions;

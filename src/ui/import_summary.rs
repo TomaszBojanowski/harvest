@@ -15,6 +15,7 @@ use super::preview::Preview;
 use super::upload_group::{UploadFacts, UploadGroup};
 use crate::db::{FileRecord, FileState, file_name};
 use crate::import::Outcome;
+use crate::portal;
 
 /// The photos of the import shown at most.
 const PHOTOS: usize = 5;
@@ -279,7 +280,9 @@ impl ImportSummary {
                 .build();
             if index == destination {
                 label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-                let full = details.destination.display().to_string();
+                let full = portal::host_path(&details.destination)
+                    .display()
+                    .to_string();
                 label.set_tooltip_text(Some(&full));
             }
             imp.details.append(&label);
@@ -645,7 +648,8 @@ pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
         ("sidecar", _) => gettext("The XMP file could not be written"),
         // An empty one in the way, left by a power cut: what to do.
         ("sidecar_empty", _) => {
-            let path = detail.unwrap_or_default();
+            let path = portal::host_path(Path::new(&detail.unwrap_or_default()));
+            let path = path.display().to_string();
             // Translators: {path} is the path of an empty XMP file.
             let text = gettext("Remove the empty XMP file {path}, then finish the import");
             return (text.replace("{path}", &path), None);
