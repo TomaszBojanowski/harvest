@@ -27,8 +27,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gate::{Card, Facts, FileFacts, Gate, gate};
-use sys::Stat;
 
+use crate::at::{self, Stat};
 use crate::copy::{self, Fs, RealFs};
 use crate::db::{CardFile, CardImport, Database, DbError};
 use crate::import::{same_time, unix_now};
@@ -103,7 +103,7 @@ impl OpenCard {
         let name = names.pop().ok_or_else(astray)?;
         let mut folder = self.folder.try_clone()?;
         for part in names {
-            folder = sys::open_folder(&folder, part)?;
+            folder = at::open_folder(&folder, part)?;
             // Another file system mounted in the card.
             if folder.metadata()?.dev() != self.device {
                 return Err(astray());
@@ -116,7 +116,7 @@ impl OpenCard {
 /// The steps that a test makes fail.
 pub trait Steps {
     fn stat(&self, folder: &Folder, name: &OsStr) -> io::Result<Stat> {
-        sys::stat(&folder.0, name)
+        at::stat(&folder.0, name)
     }
 
     /// The sum and length of the copy, read past the page cache.

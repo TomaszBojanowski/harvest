@@ -3,6 +3,7 @@
 #![warn(unused_crate_dependencies)]
 
 mod application;
+mod at;
 mod config;
 mod copy;
 mod dates;
