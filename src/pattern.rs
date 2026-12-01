@@ -10,6 +10,9 @@
 //! them without saying so and the path written down would differ. This
 //! holds on every destination, so that a folder can be moved to a card.
 
+#[cfg(test)]
+mod import_tests;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

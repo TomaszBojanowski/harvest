@@ -1,0 +1,663 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What the patterns of imports give: path or album, the case of the file
+# (src/pattern/import_tests.rs), the pattern, and the path or the error.
+path	normal	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/P1021394.JPG" session false counter false
+path	normal	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05 Hel/P1021394.JPG" session true counter false
+path	normal	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_0042.JPG" session false counter true
+path	normal	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/P1021394.JPG" session false counter false
+path	normal	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/Hel/DC-S5M2/Photos/0042.JPG" session true counter true
+path	normal	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/DC-S5M2/2026-03-05 Hel/P1021394.JPG" session true counter false
+path	normal	{session}{ext}	"Hel.JPG" session true counter false
+path	normal	{session}/{name}{ext}	"Hel/P1021394.JPG" session true counter false
+path	normal	{session}/{session}{ext}	"Hel/Hel.JPG" session true counter false
+path	normal	{counter}{ext}	"0042.JPG" session false counter true
+path	normal	{name}{ext}	"P1021394.JPG" session false counter false
+path	normal	{ext}	"P1021394.JPG" session false counter false
+path	normal	{ext}{name}	".JPGP1021394" session false counter false
+path	normal	{name}{ext}.bak	"P1021394.JPG.bak" session false counter false
+path	normal	{name}{ext}{ext}	"P1021394.JPG.JPG" session false counter false
+path	normal	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_P1021394.JPG" session false counter false
+path	normal	{type}//{name}{ext}	"Photos/P1021394.JPG" session false counter false
+path	normal	 {name} {ext}	" P1021394 .JPG" session false counter false
+path	normal	{name}. {ext}	"P1021394. .JPG" session false counter false
+path	normal	a:b/{name}{ext}	"a_b/P1021394.JPG" session false counter false
+path	normal	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/Hel-0042-DC-S5M2.JPG" session true counter true
+path	normal	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_0042.JPG" session false counter true
+path	normal	ż/{name}{ext}	"ż/P1021394.JPG" session false counter false
+path	normal		Empty
+path	normal	  	Empty
+path	normal	/	OutsideDestination
+path	normal	/{name}{ext}	OutsideDestination
+path	normal	../{name}{ext}	OutsideDestination
+path	normal	a/./{name}{ext}	OutsideDestination
+path	normal	a/ . /{name}{ext}	OutsideDestination
+path	normal	{date}/	NoFileName
+path	normal	{date}/{name}	NoExtension
+path	normal	{ext}/{name}	NoExtension
+path	normal	{nope}{ext}	UnknownToken("nope")
+path	normal	{name{ext}	UnclosedBrace
+path	normal	{name	UnclosedBrace
+path	normal	name}{ext}	StrayBrace
+path	normal	{}{ext}	UnknownToken("")
+path	normal	{Name}{ext}	UnknownToken("Name")
+path	normal	{ name }{ext}	UnknownToken(" name ")
+path	normal	{num}{ext}	UnknownToken("num")
+path	normal	{w}{ext}	UnknownToken("w")
+path	normal	{subsec}{ext}	UnknownToken("subsec")
+path	normal	{folder}/{name}{ext}	UnknownToken("folder")
+path	normal	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	normal	{exif:}{ext}	UnknownToken("exif:")
+path	normal	{name}{ext|lower}	UnknownToken("ext|lower")
+path	normal	{name|upper}{ext}	UnknownToken("name|upper")
+path	normal	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	normal	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	normal	{name|}{ext}	UnknownToken("name|")
+path	normal	{|lower}{ext}	UnknownToken("|lower")
+path	normal	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	normal	{name|what}{ext}	UnknownToken("name|what")
+album	normal	Photos	Some("Photos")
+album	normal	 {session} 	Some("Hel")
+album	normal	{YYYY}/{date} – {session}	Some("2026/2026-03-05 – Hel")
+album	normal	{session}, {YYYY}	Some("Hel, 2026")
+album	normal	{date}	Some("2026-03-05")
+album	normal		is one: false
+album	normal	{name}	NotInAlbum
+album	normal	{num}	UnknownToken("num")
+album	normal	{session|lower}	UnknownToken("session|lower")
+album	normal	{where}	UnknownToken("where")
+album	normal	{date	UnclosedBrace
+album	normal	}	StrayBrace
+path	bare	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/P1021394.JPG" session false counter false
+path	bare	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05/P1021394.JPG" session true counter false
+path	bare	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_0042.JPG" session false counter true
+path	bare	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/P1021394.JPG" session false counter false
+path	bare	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/0042.JPG" session true counter true
+path	bare	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/2026-03-05/P1021394.JPG" session true counter false
+path	bare	{session}{ext}	"P1021394.JPG" session true counter false
+path	bare	{session}/{name}{ext}	"P1021394.JPG" session true counter false
+path	bare	{session}/{session}{ext}	"P1021394.JPG" session true counter false
+path	bare	{counter}{ext}	"0042.JPG" session false counter true
+path	bare	{name}{ext}	"P1021394.JPG" session false counter false
+path	bare	{ext}	"P1021394.JPG" session false counter false
+path	bare	{ext}{name}	".JPGP1021394" session false counter false
+path	bare	{name}{ext}.bak	"P1021394.JPG.bak" session false counter false
+path	bare	{name}{ext}{ext}	"P1021394.JPG.JPG" session false counter false
+path	bare	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_P1021394.JPG" session false counter false
+path	bare	{type}//{name}{ext}	"P1021394.JPG" session false counter false
+path	bare	 {name} {ext}	" P1021394 .JPG" session false counter false
+path	bare	{name}. {ext}	"P1021394. .JPG" session false counter false
+path	bare	a:b/{name}{ext}	"a_b/P1021394.JPG" session false counter false
+path	bare	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/-0042-.JPG" session true counter true
+path	bare	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_0042.JPG" session false counter true
+path	bare	ż/{name}{ext}	"ż/P1021394.JPG" session false counter false
+path	bare		Empty
+path	bare	  	Empty
+path	bare	/	OutsideDestination
+path	bare	/{name}{ext}	OutsideDestination
+path	bare	../{name}{ext}	OutsideDestination
+path	bare	a/./{name}{ext}	OutsideDestination
+path	bare	a/ . /{name}{ext}	OutsideDestination
+path	bare	{date}/	NoFileName
+path	bare	{date}/{name}	NoExtension
+path	bare	{ext}/{name}	NoExtension
+path	bare	{nope}{ext}	UnknownToken("nope")
+path	bare	{name{ext}	UnclosedBrace
+path	bare	{name	UnclosedBrace
+path	bare	name}{ext}	StrayBrace
+path	bare	{}{ext}	UnknownToken("")
+path	bare	{Name}{ext}	UnknownToken("Name")
+path	bare	{ name }{ext}	UnknownToken(" name ")
+path	bare	{num}{ext}	UnknownToken("num")
+path	bare	{w}{ext}	UnknownToken("w")
+path	bare	{subsec}{ext}	UnknownToken("subsec")
+path	bare	{folder}/{name}{ext}	UnknownToken("folder")
+path	bare	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	bare	{exif:}{ext}	UnknownToken("exif:")
+path	bare	{name}{ext|lower}	UnknownToken("ext|lower")
+path	bare	{name|upper}{ext}	UnknownToken("name|upper")
+path	bare	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	bare	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	bare	{name|}{ext}	UnknownToken("name|")
+path	bare	{|lower}{ext}	UnknownToken("|lower")
+path	bare	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	bare	{name|what}{ext}	UnknownToken("name|what")
+album	bare	Photos	Some("Photos")
+album	bare	 {session} 	None
+album	bare	{YYYY}/{date} – {session}	Some("2026/2026-03-05")
+album	bare	{session}, {YYYY}	Some("2026")
+album	bare	{date}	Some("2026-03-05")
+album	bare		is one: false
+album	bare	{name}	NotInAlbum
+album	bare	{num}	UnknownToken("num")
+album	bare	{session|lower}	UnknownToken("session|lower")
+album	bare	{where}	UnknownToken("where")
+album	bare	{date	UnclosedBrace
+album	bare	}	StrayBrace
+path	undated	{YYYY}/{date}/{name}{ext}	"0000/0000-00-00/P1021394.JPG" session false counter false
+path	undated	{YYYY}/{date} {session}/{name}{ext}	"0000/0000-00-00 Hel/P1021394.JPG" session true counter false
+path	undated	{YYYY}/{date}/{date}_{counter}{ext}	"0000/0000-00-00/0000-00-00_0042.JPG" session false counter true
+path	undated	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"0000 00 00 00 00 00 00/P1021394.JPG" session false counter false
+path	undated	{date}/{session}/{camera}/{type}/{counter}{ext}	"0000-00-00/Hel/DC-S5M2/Photos/0042.JPG" session true counter true
+path	undated	{YYYY}/{camera}/{date} {session}/{name}{ext}	"0000/DC-S5M2/0000-00-00 Hel/P1021394.JPG" session true counter false
+path	undated	{session}{ext}	"Hel.JPG" session true counter false
+path	undated	{session}/{name}{ext}	"Hel/P1021394.JPG" session true counter false
+path	undated	{session}/{session}{ext}	"Hel/Hel.JPG" session true counter false
+path	undated	{counter}{ext}	"0042.JPG" session false counter true
+path	undated	{name}{ext}	"P1021394.JPG" session false counter false
+path	undated	{ext}	"P1021394.JPG" session false counter false
+path	undated	{ext}{name}	".JPGP1021394" session false counter false
+path	undated	{name}{ext}.bak	"P1021394.JPG.bak" session false counter false
+path	undated	{name}{ext}{ext}	"P1021394.JPG.JPG" session false counter false
+path	undated	{date}_{HH}{mm}{ss}_{name}{ext}	"0000-00-00_000000_P1021394.JPG" session false counter false
+path	undated	{type}//{name}{ext}	"Photos/P1021394.JPG" session false counter false
+path	undated	 {name} {ext}	" P1021394 .JPG" session false counter false
+path	undated	{name}. {ext}	"P1021394. .JPG" session false counter false
+path	undated	a:b/{name}{ext}	"a_b/P1021394.JPG" session false counter false
+path	undated	{date}/{session}-{counter}-{camera}{ext}	"0000-00-00/Hel-0042-DC-S5M2.JPG" session true counter true
+path	undated	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"0000-00-00_000000_0042.JPG" session false counter true
+path	undated	ż/{name}{ext}	"ż/P1021394.JPG" session false counter false
+path	undated		Empty
+path	undated	  	Empty
+path	undated	/	OutsideDestination
+path	undated	/{name}{ext}	OutsideDestination
+path	undated	../{name}{ext}	OutsideDestination
+path	undated	a/./{name}{ext}	OutsideDestination
+path	undated	a/ . /{name}{ext}	OutsideDestination
+path	undated	{date}/	NoFileName
+path	undated	{date}/{name}	NoExtension
+path	undated	{ext}/{name}	NoExtension
+path	undated	{nope}{ext}	UnknownToken("nope")
+path	undated	{name{ext}	UnclosedBrace
+path	undated	{name	UnclosedBrace
+path	undated	name}{ext}	StrayBrace
+path	undated	{}{ext}	UnknownToken("")
+path	undated	{Name}{ext}	UnknownToken("Name")
+path	undated	{ name }{ext}	UnknownToken(" name ")
+path	undated	{num}{ext}	UnknownToken("num")
+path	undated	{w}{ext}	UnknownToken("w")
+path	undated	{subsec}{ext}	UnknownToken("subsec")
+path	undated	{folder}/{name}{ext}	UnknownToken("folder")
+path	undated	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	undated	{exif:}{ext}	UnknownToken("exif:")
+path	undated	{name}{ext|lower}	UnknownToken("ext|lower")
+path	undated	{name|upper}{ext}	UnknownToken("name|upper")
+path	undated	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	undated	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	undated	{name|}{ext}	UnknownToken("name|")
+path	undated	{|lower}{ext}	UnknownToken("|lower")
+path	undated	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	undated	{name|what}{ext}	UnknownToken("name|what")
+album	undated	Photos	is one: true
+album	undated	 {session} 	is one: true
+album	undated	{YYYY}/{date} – {session}	is one: true
+album	undated	{session}, {YYYY}	is one: true
+album	undated	{date}	is one: true
+album	undated		is one: false
+album	undated	{name}	NotInAlbum
+album	undated	{num}	UnknownToken("num")
+album	undated	{session|lower}	UnknownToken("session|lower")
+album	undated	{where}	UnknownToken("where")
+album	undated	{date	UnclosedBrace
+album	undated	}	StrayBrace
+path	odd	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/P1021394.JPG" session false counter false
+path	odd	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05 Hel_ _plaża________koniec/P1021394.JPG" session true counter false
+path	odd	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_0042.JPG" session false counter true
+path	odd	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/P1021394.JPG" session false counter false
+path	odd	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/Hel_ _plaża________koniec/.._/Photos/0042.JPG" session true counter true
+path	odd	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/.._/2026-03-05 Hel_ _plaża________koniec/P1021394.JPG" session true counter false
+path	odd	{session}{ext}	"Hel_ _plaża________koniec. . .JPG" session true counter false
+path	odd	{session}/{name}{ext}	"Hel_ _plaża________koniec/P1021394.JPG" session true counter false
+path	odd	{session}/{session}{ext}	"Hel_ _plaża________koniec/Hel_ _plaża________koniec. . .JPG" session true counter false
+path	odd	{counter}{ext}	"0042.JPG" session false counter true
+path	odd	{name}{ext}	"P1021394.JPG" session false counter false
+path	odd	{ext}	"P1021394.JPG" session false counter false
+path	odd	{ext}{name}	".JPGP1021394" session false counter false
+path	odd	{name}{ext}.bak	"P1021394.JPG.bak" session false counter false
+path	odd	{name}{ext}{ext}	"P1021394.JPG.JPG" session false counter false
+path	odd	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_P1021394.JPG" session false counter false
+path	odd	{type}//{name}{ext}	"Photos/P1021394.JPG" session false counter false
+path	odd	 {name} {ext}	" P1021394 .JPG" session false counter false
+path	odd	{name}. {ext}	"P1021394. .JPG" session false counter false
+path	odd	a:b/{name}{ext}	"a_b/P1021394.JPG" session false counter false
+path	odd	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/Hel_ _plaża________koniec. . -0042-.._...JPG" session true counter true
+path	odd	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_0042.JPG" session false counter true
+path	odd	ż/{name}{ext}	"ż/P1021394.JPG" session false counter false
+path	odd		Empty
+path	odd	  	Empty
+path	odd	/	OutsideDestination
+path	odd	/{name}{ext}	OutsideDestination
+path	odd	../{name}{ext}	OutsideDestination
+path	odd	a/./{name}{ext}	OutsideDestination
+path	odd	a/ . /{name}{ext}	OutsideDestination
+path	odd	{date}/	NoFileName
+path	odd	{date}/{name}	NoExtension
+path	odd	{ext}/{name}	NoExtension
+path	odd	{nope}{ext}	UnknownToken("nope")
+path	odd	{name{ext}	UnclosedBrace
+path	odd	{name	UnclosedBrace
+path	odd	name}{ext}	StrayBrace
+path	odd	{}{ext}	UnknownToken("")
+path	odd	{Name}{ext}	UnknownToken("Name")
+path	odd	{ name }{ext}	UnknownToken(" name ")
+path	odd	{num}{ext}	UnknownToken("num")
+path	odd	{w}{ext}	UnknownToken("w")
+path	odd	{subsec}{ext}	UnknownToken("subsec")
+path	odd	{folder}/{name}{ext}	UnknownToken("folder")
+path	odd	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	odd	{exif:}{ext}	UnknownToken("exif:")
+path	odd	{name}{ext|lower}	UnknownToken("ext|lower")
+path	odd	{name|upper}{ext}	UnknownToken("name|upper")
+path	odd	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	odd	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	odd	{name|}{ext}	UnknownToken("name|")
+path	odd	{|lower}{ext}	UnknownToken("|lower")
+path	odd	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	odd	{name|what}{ext}	UnknownToken("name|what")
+album	odd	Photos	Some("Photos")
+album	odd	 {session} 	Some("Hel: <plaża>?*|\"\\/\tkoniec. .")
+album	odd	{YYYY}/{date} – {session}	Some("2026/2026-03-05 – Hel: <plaża>?*|\"\\/\tkoniec. .")
+album	odd	{session}, {YYYY}	Some("Hel: <plaża>?*|\"\\/\tkoniec. ., 2026")
+album	odd	{date}	Some("2026-03-05")
+album	odd		is one: false
+album	odd	{name}	NotInAlbum
+album	odd	{num}	UnknownToken("num")
+album	odd	{session|lower}	UnknownToken("session|lower")
+album	odd	{where}	UnknownToken("where")
+album	odd	{date	UnclosedBrace
+album	odd	}	StrayBrace
+path	long	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05 Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wró/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session true counter false
+path	long	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_0042.JPG" session false counter true
+path	long	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśmy do/DC-S5M2/Photos/0042.JPG" session true counter true
+path	long	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/DC-S5M2/2026-03-05 Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wró/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session true counter false
+path	long	{session}{ext}	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session true counter false
+path	long	{session}/{name}{ext}	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśmy do/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session true counter false
+path	long	{session}/{session}{ext}	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśmy do/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session true counter false
+path	long	{counter}{ext}	"0042.JPG" session false counter true
+path	long	{name}{ext}	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	{ext}	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	{ext}{name}	".JPGWakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm" session false counter false
+path	long	{name}{ext}.bak	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.bak" session false counter false
+path	long	{name}{ext}{ext}	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora,.JPG" session false counter false
+path	long	{type}//{name}{ext}	"Photos/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	 {name} {ext}	" Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliś.JPG" session false counter false
+path	long	{name}. {ext}	"Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	a:b/{name}{ext}	"a_b/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session true counter true
+path	long	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_0042.JPG" session false counter true
+path	long	ż/{name}{ext}	"ż/Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśm.JPG" session false counter false
+path	long		Empty
+path	long	  	Empty
+path	long	/	OutsideDestination
+path	long	/{name}{ext}	OutsideDestination
+path	long	../{name}{ext}	OutsideDestination
+path	long	a/./{name}{ext}	OutsideDestination
+path	long	a/ . /{name}{ext}	OutsideDestination
+path	long	{date}/	NoFileName
+path	long	{date}/{name}	NoExtension
+path	long	{ext}/{name}	NoExtension
+path	long	{nope}{ext}	UnknownToken("nope")
+path	long	{name{ext}	UnclosedBrace
+path	long	{name	UnclosedBrace
+path	long	name}{ext}	StrayBrace
+path	long	{}{ext}	UnknownToken("")
+path	long	{Name}{ext}	UnknownToken("Name")
+path	long	{ name }{ext}	UnknownToken(" name ")
+path	long	{num}{ext}	UnknownToken("num")
+path	long	{w}{ext}	UnknownToken("w")
+path	long	{subsec}{ext}	UnknownToken("subsec")
+path	long	{folder}/{name}{ext}	UnknownToken("folder")
+path	long	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	long	{exif:}{ext}	UnknownToken("exif:")
+path	long	{name}{ext|lower}	UnknownToken("ext|lower")
+path	long	{name|upper}{ext}	UnknownToken("name|upper")
+path	long	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	long	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	long	{name|}{ext}	UnknownToken("name|")
+path	long	{|lower}{ext}	UnknownToken("|lower")
+path	long	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	long	{name|what}{ext}	UnknownToken("name|what")
+album	long	Photos	Some("Photos")
+album	long	 {session} 	Some("Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśmy do domu zmęczeni i szczęśliwi")
+album	long	{YYYY}/{date} – {session}	Some("2026/2026-03-05 – Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśmy do domu zmęczeni i szczęśliwi")
+album	long	{session}, {YYYY}	Some("Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, a potem padał deszcz i znów świeciło słońce, aż do samego wieczora, kiedy wróciliśmy do domu zmęczeni i szczęśliwi, 2026")
+album	long	{date}	Some("2026-03-05")
+album	long		is one: false
+album	long	{name}	NotInAlbum
+album	long	{num}	UnknownToken("num")
+album	long	{session|lower}	UnknownToken("session|lower")
+album	long	{where}	UnknownToken("where")
+album	long	{date	UnclosedBrace
+album	long	}	StrayBrace
+path	many	{YYYY}/{date}/{name}{ext}	"1999/1999-12-31/P1021394.JPG" session false counter false
+path	many	{YYYY}/{date} {session}/{name}{ext}	"1999/1999-12-31 Hel/P1021394.JPG" session true counter false
+path	many	{YYYY}/{date}/{date}_{counter}{ext}	"1999/1999-12-31/1999-12-31_1234567.JPG" session false counter true
+path	many	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"1999 99 12 31 23 59 60/P1021394.JPG" session false counter false
+path	many	{date}/{session}/{camera}/{type}/{counter}{ext}	"1999-12-31/Hel/DC-S5M2/Photos/1234567.JPG" session true counter true
+path	many	{YYYY}/{camera}/{date} {session}/{name}{ext}	"1999/DC-S5M2/1999-12-31 Hel/P1021394.JPG" session true counter false
+path	many	{session}{ext}	"Hel.JPG" session true counter false
+path	many	{session}/{name}{ext}	"Hel/P1021394.JPG" session true counter false
+path	many	{session}/{session}{ext}	"Hel/Hel.JPG" session true counter false
+path	many	{counter}{ext}	"1234567.JPG" session false counter true
+path	many	{name}{ext}	"P1021394.JPG" session false counter false
+path	many	{ext}	"P1021394.JPG" session false counter false
+path	many	{ext}{name}	".JPGP1021394" session false counter false
+path	many	{name}{ext}.bak	"P1021394.JPG.bak" session false counter false
+path	many	{name}{ext}{ext}	"P1021394.JPG.JPG" session false counter false
+path	many	{date}_{HH}{mm}{ss}_{name}{ext}	"1999-12-31_235960_P1021394.JPG" session false counter false
+path	many	{type}//{name}{ext}	"Photos/P1021394.JPG" session false counter false
+path	many	 {name} {ext}	" P1021394 .JPG" session false counter false
+path	many	{name}. {ext}	"P1021394. .JPG" session false counter false
+path	many	a:b/{name}{ext}	"a_b/P1021394.JPG" session false counter false
+path	many	{date}/{session}-{counter}-{camera}{ext}	"1999-12-31/Hel-1234567-DC-S5M2.JPG" session true counter true
+path	many	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"1999-12-31_235960_1234567.JPG" session false counter true
+path	many	ż/{name}{ext}	"ż/P1021394.JPG" session false counter false
+path	many		Empty
+path	many	  	Empty
+path	many	/	OutsideDestination
+path	many	/{name}{ext}	OutsideDestination
+path	many	../{name}{ext}	OutsideDestination
+path	many	a/./{name}{ext}	OutsideDestination
+path	many	a/ . /{name}{ext}	OutsideDestination
+path	many	{date}/	NoFileName
+path	many	{date}/{name}	NoExtension
+path	many	{ext}/{name}	NoExtension
+path	many	{nope}{ext}	UnknownToken("nope")
+path	many	{name{ext}	UnclosedBrace
+path	many	{name	UnclosedBrace
+path	many	name}{ext}	StrayBrace
+path	many	{}{ext}	UnknownToken("")
+path	many	{Name}{ext}	UnknownToken("Name")
+path	many	{ name }{ext}	UnknownToken(" name ")
+path	many	{num}{ext}	UnknownToken("num")
+path	many	{w}{ext}	UnknownToken("w")
+path	many	{subsec}{ext}	UnknownToken("subsec")
+path	many	{folder}/{name}{ext}	UnknownToken("folder")
+path	many	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	many	{exif:}{ext}	UnknownToken("exif:")
+path	many	{name}{ext|lower}	UnknownToken("ext|lower")
+path	many	{name|upper}{ext}	UnknownToken("name|upper")
+path	many	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	many	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	many	{name|}{ext}	UnknownToken("name|")
+path	many	{|lower}{ext}	UnknownToken("|lower")
+path	many	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	many	{name|what}{ext}	UnknownToken("name|what")
+album	many	Photos	Some("Photos")
+album	many	 {session} 	Some("Hel")
+album	many	{YYYY}/{date} – {session}	Some("1999/1999-12-31 – Hel")
+album	many	{session}, {YYYY}	Some("Hel, 1999")
+album	many	{date}	Some("1999-12-31")
+album	many		is one: false
+album	many	{name}	NotInAlbum
+album	many	{num}	UnknownToken("num")
+album	many	{session|lower}	UnknownToken("session|lower")
+album	many	{where}	UnknownToken("where")
+album	many	{date	UnclosedBrace
+album	many	}	StrayBrace
+path	digits	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/P1021394.JPG" session false counter false
+path	digits	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05 Hel/P1021394.JPG" session true counter false
+path	digits	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_00000007.JPG" session false counter true
+path	digits	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/P1021394.JPG" session false counter false
+path	digits	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/Hel/DC-S5M2/Photos/00000007.JPG" session true counter true
+path	digits	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/DC-S5M2/2026-03-05 Hel/P1021394.JPG" session true counter false
+path	digits	{session}{ext}	"Hel.JPG" session true counter false
+path	digits	{session}/{name}{ext}	"Hel/P1021394.JPG" session true counter false
+path	digits	{session}/{session}{ext}	"Hel/Hel.JPG" session true counter false
+path	digits	{counter}{ext}	"00000007.JPG" session false counter true
+path	digits	{name}{ext}	"P1021394.JPG" session false counter false
+path	digits	{ext}	"P1021394.JPG" session false counter false
+path	digits	{ext}{name}	".JPGP1021394" session false counter false
+path	digits	{name}{ext}.bak	"P1021394.JPG.bak" session false counter false
+path	digits	{name}{ext}{ext}	"P1021394.JPG.JPG" session false counter false
+path	digits	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_P1021394.JPG" session false counter false
+path	digits	{type}//{name}{ext}	"Photos/P1021394.JPG" session false counter false
+path	digits	 {name} {ext}	" P1021394 .JPG" session false counter false
+path	digits	{name}. {ext}	"P1021394. .JPG" session false counter false
+path	digits	a:b/{name}{ext}	"a_b/P1021394.JPG" session false counter false
+path	digits	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/Hel-00000007-DC-S5M2.JPG" session true counter true
+path	digits	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_00000007.JPG" session false counter true
+path	digits	ż/{name}{ext}	"ż/P1021394.JPG" session false counter false
+path	digits		Empty
+path	digits	  	Empty
+path	digits	/	OutsideDestination
+path	digits	/{name}{ext}	OutsideDestination
+path	digits	../{name}{ext}	OutsideDestination
+path	digits	a/./{name}{ext}	OutsideDestination
+path	digits	a/ . /{name}{ext}	OutsideDestination
+path	digits	{date}/	NoFileName
+path	digits	{date}/{name}	NoExtension
+path	digits	{ext}/{name}	NoExtension
+path	digits	{nope}{ext}	UnknownToken("nope")
+path	digits	{name{ext}	UnclosedBrace
+path	digits	{name	UnclosedBrace
+path	digits	name}{ext}	StrayBrace
+path	digits	{}{ext}	UnknownToken("")
+path	digits	{Name}{ext}	UnknownToken("Name")
+path	digits	{ name }{ext}	UnknownToken(" name ")
+path	digits	{num}{ext}	UnknownToken("num")
+path	digits	{w}{ext}	UnknownToken("w")
+path	digits	{subsec}{ext}	UnknownToken("subsec")
+path	digits	{folder}/{name}{ext}	UnknownToken("folder")
+path	digits	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	digits	{exif:}{ext}	UnknownToken("exif:")
+path	digits	{name}{ext|lower}	UnknownToken("ext|lower")
+path	digits	{name|upper}{ext}	UnknownToken("name|upper")
+path	digits	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	digits	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	digits	{name|}{ext}	UnknownToken("name|")
+path	digits	{|lower}{ext}	UnknownToken("|lower")
+path	digits	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	digits	{name|what}{ext}	UnknownToken("name|what")
+album	digits	Photos	Some("Photos")
+album	digits	 {session} 	Some("Hel")
+album	digits	{YYYY}/{date} – {session}	Some("2026/2026-03-05 – Hel")
+album	digits	{session}, {YYYY}	Some("Hel, 2026")
+album	digits	{date}	Some("2026-03-05")
+album	digits		is one: false
+album	digits	{name}	NotInAlbum
+album	digits	{num}	UnknownToken("num")
+album	digits	{session|lower}	UnknownToken("session|lower")
+album	digits	{where}	UnknownToken("where")
+album	digits	{date	UnclosedBrace
+album	digits	}	StrayBrace
+path	dots	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/a.b.c. .tar.GZ" session false counter false
+path	dots	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05/a.b.c. .tar.GZ" session true counter false
+path	dots	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_0042.tar.GZ" session false counter true
+path	dots	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/a.b.c. .tar.GZ" session false counter false
+path	dots	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/DC-S5M2/Photos/0042.tar.GZ" session true counter true
+path	dots	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/DC-S5M2/2026-03-05/a.b.c. .tar.GZ" session true counter false
+path	dots	{session}{ext}	" .. .tar.GZ" session true counter false
+path	dots	{session}/{name}{ext}	"a.b.c. .tar.GZ" session true counter false
+path	dots	{session}/{session}{ext}	" .. .tar.GZ" session true counter false
+path	dots	{counter}{ext}	"0042.tar.GZ" session false counter true
+path	dots	{name}{ext}	"a.b.c. .tar.GZ" session false counter false
+path	dots	{ext}	"a.b.c. .tar.GZ" session false counter false
+path	dots	{ext}{name}	".tar.GZa.b.c" session false counter false
+path	dots	{name}{ext}.bak	"a.b.c. .tar.GZ.bak" session false counter false
+path	dots	{name}{ext}{ext}	"a.b.c. .tar.GZ.tar.GZ" session false counter false
+path	dots	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_a.b.c. .tar.GZ" session false counter false
+path	dots	{type}//{name}{ext}	"Photos/a.b.c. .tar.GZ" session false counter false
+path	dots	 {name} {ext}	" a.b.c.  .tar.GZ" session false counter false
+path	dots	{name}. {ext}	"a.b.c. . .tar.GZ" session false counter false
+path	dots	a:b/{name}{ext}	"a_b/a.b.c. .tar.GZ" session false counter false
+path	dots	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/ .. -0042-DC-S5M2.tar.GZ" session true counter true
+path	dots	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_0042.tar.GZ" session false counter true
+path	dots	ż/{name}{ext}	"ż/a.b.c. .tar.GZ" session false counter false
+path	dots		Empty
+path	dots	  	Empty
+path	dots	/	OutsideDestination
+path	dots	/{name}{ext}	OutsideDestination
+path	dots	../{name}{ext}	OutsideDestination
+path	dots	a/./{name}{ext}	OutsideDestination
+path	dots	a/ . /{name}{ext}	OutsideDestination
+path	dots	{date}/	NoFileName
+path	dots	{date}/{name}	NoExtension
+path	dots	{ext}/{name}	NoExtension
+path	dots	{nope}{ext}	UnknownToken("nope")
+path	dots	{name{ext}	UnclosedBrace
+path	dots	{name	UnclosedBrace
+path	dots	name}{ext}	StrayBrace
+path	dots	{}{ext}	UnknownToken("")
+path	dots	{Name}{ext}	UnknownToken("Name")
+path	dots	{ name }{ext}	UnknownToken(" name ")
+path	dots	{num}{ext}	UnknownToken("num")
+path	dots	{w}{ext}	UnknownToken("w")
+path	dots	{subsec}{ext}	UnknownToken("subsec")
+path	dots	{folder}/{name}{ext}	UnknownToken("folder")
+path	dots	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	dots	{exif:}{ext}	UnknownToken("exif:")
+path	dots	{name}{ext|lower}	UnknownToken("ext|lower")
+path	dots	{name|upper}{ext}	UnknownToken("name|upper")
+path	dots	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	dots	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	dots	{name|}{ext}	UnknownToken("name|")
+path	dots	{|lower}{ext}	UnknownToken("|lower")
+path	dots	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	dots	{name|what}{ext}	UnknownToken("name|what")
+album	dots	Photos	Some("Photos")
+album	dots	 {session} 	Some("..")
+album	dots	{YYYY}/{date} – {session}	Some("2026/2026-03-05 – ..")
+album	dots	{session}, {YYYY}	Some(".., 2026")
+album	dots	{date}	Some("2026-03-05")
+album	dots		is one: false
+album	dots	{name}	NotInAlbum
+album	dots	{num}	UnknownToken("num")
+album	dots	{session|lower}	UnknownToken("session|lower")
+album	dots	{where}	UnknownToken("where")
+album	dots	{date	UnclosedBrace
+album	dots	}	StrayBrace
+path	no extension	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/P1021394" session false counter false
+path	no extension	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05/P1021394" session true counter false
+path	no extension	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_0042" session false counter true
+path	no extension	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/P1021394" session false counter false
+path	no extension	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/DC-S5M2/Photos/0042" session true counter true
+path	no extension	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/DC-S5M2/2026-03-05/P1021394" session true counter false
+path	no extension	{session}{ext}	"P1021394" session true counter false
+path	no extension	{session}/{name}{ext}	"P1021394" session true counter false
+path	no extension	{session}/{session}{ext}	"P1021394" session true counter false
+path	no extension	{counter}{ext}	"0042" session false counter true
+path	no extension	{name}{ext}	"P1021394" session false counter false
+path	no extension	{ext}	"P1021394" session false counter false
+path	no extension	{ext}{name}	"P1021394" session false counter false
+path	no extension	{name}{ext}.bak	"P1021394.bak" session false counter false
+path	no extension	{name}{ext}{ext}	"P1021394" session false counter false
+path	no extension	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_P1021394" session false counter false
+path	no extension	{type}//{name}{ext}	"Photos/P1021394" session false counter false
+path	no extension	 {name} {ext}	" P1021394" session false counter false
+path	no extension	{name}. {ext}	"P1021394" session false counter false
+path	no extension	a:b/{name}{ext}	"a_b/P1021394" session false counter false
+path	no extension	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/-0042-DC-S5M2" session true counter true
+path	no extension	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_0042" session false counter true
+path	no extension	ż/{name}{ext}	"ż/P1021394" session false counter false
+path	no extension		Empty
+path	no extension	  	Empty
+path	no extension	/	OutsideDestination
+path	no extension	/{name}{ext}	OutsideDestination
+path	no extension	../{name}{ext}	OutsideDestination
+path	no extension	a/./{name}{ext}	OutsideDestination
+path	no extension	a/ . /{name}{ext}	OutsideDestination
+path	no extension	{date}/	NoFileName
+path	no extension	{date}/{name}	NoExtension
+path	no extension	{ext}/{name}	NoExtension
+path	no extension	{nope}{ext}	UnknownToken("nope")
+path	no extension	{name{ext}	UnclosedBrace
+path	no extension	{name	UnclosedBrace
+path	no extension	name}{ext}	StrayBrace
+path	no extension	{}{ext}	UnknownToken("")
+path	no extension	{Name}{ext}	UnknownToken("Name")
+path	no extension	{ name }{ext}	UnknownToken(" name ")
+path	no extension	{num}{ext}	UnknownToken("num")
+path	no extension	{w}{ext}	UnknownToken("w")
+path	no extension	{subsec}{ext}	UnknownToken("subsec")
+path	no extension	{folder}/{name}{ext}	UnknownToken("folder")
+path	no extension	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	no extension	{exif:}{ext}	UnknownToken("exif:")
+path	no extension	{name}{ext|lower}	UnknownToken("ext|lower")
+path	no extension	{name|upper}{ext}	UnknownToken("name|upper")
+path	no extension	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	no extension	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	no extension	{name|}{ext}	UnknownToken("name|")
+path	no extension	{|lower}{ext}	UnknownToken("|lower")
+path	no extension	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	no extension	{name|what}{ext}	UnknownToken("name|what")
+album	no extension	Photos	Some("Photos")
+album	no extension	 {session} 	None
+album	no extension	{YYYY}/{date} – {session}	Some("2026/2026-03-05")
+album	no extension	{session}, {YYYY}	Some("2026")
+album	no extension	{date}	Some("2026-03-05")
+album	no extension		is one: false
+album	no extension	{name}	NotInAlbum
+album	no extension	{num}	UnknownToken("num")
+album	no extension	{session|lower}	UnknownToken("session|lower")
+album	no extension	{where}	UnknownToken("where")
+album	no extension	{date	UnclosedBrace
+album	no extension	}	StrayBrace
+path	unicode	{YYYY}/{date}/{name}{ext}	"2026/2026-03-05/żółw 🐢.Jpeg" session false counter false
+path	unicode	{YYYY}/{date} {session}/{name}{ext}	"2026/2026-03-05 Zażółć/żółw 🐢.Jpeg" session true counter false
+path	unicode	{YYYY}/{date}/{date}_{counter}{ext}	"2026/2026-03-05/2026-03-05_0042.Jpeg" session false counter true
+path	unicode	{YYYY} {YY} {MM} {DD} {HH} {mm} {ss}/{name}{ext}	"2026 26 03 05 07 08 09/żółw 🐢.Jpeg" session false counter false
+path	unicode	{date}/{session}/{camera}/{type}/{counter}{ext}	"2026-03-05/Zażółć/DC-S5M2/Photos/0042.Jpeg" session true counter true
+path	unicode	{YYYY}/{camera}/{date} {session}/{name}{ext}	"2026/DC-S5M2/2026-03-05 Zażółć/żółw 🐢.Jpeg" session true counter false
+path	unicode	{session}{ext}	"Zażółć.Jpeg" session true counter false
+path	unicode	{session}/{name}{ext}	"Zażółć/żółw 🐢.Jpeg" session true counter false
+path	unicode	{session}/{session}{ext}	"Zażółć/Zażółć.Jpeg" session true counter false
+path	unicode	{counter}{ext}	"0042.Jpeg" session false counter true
+path	unicode	{name}{ext}	"żółw 🐢.Jpeg" session false counter false
+path	unicode	{ext}	"żółw 🐢.Jpeg" session false counter false
+path	unicode	{ext}{name}	".Jpegżółw 🐢" session false counter false
+path	unicode	{name}{ext}.bak	"żółw 🐢.Jpeg.bak" session false counter false
+path	unicode	{name}{ext}{ext}	"żółw 🐢.Jpeg.Jpeg" session false counter false
+path	unicode	{date}_{HH}{mm}{ss}_{name}{ext}	"2026-03-05_070809_żółw 🐢.Jpeg" session false counter false
+path	unicode	{type}//{name}{ext}	"Photos/żółw 🐢.Jpeg" session false counter false
+path	unicode	 {name} {ext}	" żółw 🐢 .Jpeg" session false counter false
+path	unicode	{name}. {ext}	"żółw 🐢. .Jpeg" session false counter false
+path	unicode	a:b/{name}{ext}	"a_b/żółw 🐢.Jpeg" session false counter false
+path	unicode	{date}/{session}-{counter}-{camera}{ext}	"2026-03-05/Zażółć-0042-DC-S5M2.Jpeg" session true counter true
+path	unicode	{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext}	"2026-03-05_070809_0042.Jpeg" session false counter true
+path	unicode	ż/{name}{ext}	"ż/żółw 🐢.Jpeg" session false counter false
+path	unicode		Empty
+path	unicode	  	Empty
+path	unicode	/	OutsideDestination
+path	unicode	/{name}{ext}	OutsideDestination
+path	unicode	../{name}{ext}	OutsideDestination
+path	unicode	a/./{name}{ext}	OutsideDestination
+path	unicode	a/ . /{name}{ext}	OutsideDestination
+path	unicode	{date}/	NoFileName
+path	unicode	{date}/{name}	NoExtension
+path	unicode	{ext}/{name}	NoExtension
+path	unicode	{nope}{ext}	UnknownToken("nope")
+path	unicode	{name{ext}	UnclosedBrace
+path	unicode	{name	UnclosedBrace
+path	unicode	name}{ext}	StrayBrace
+path	unicode	{}{ext}	UnknownToken("")
+path	unicode	{Name}{ext}	UnknownToken("Name")
+path	unicode	{ name }{ext}	UnknownToken(" name ")
+path	unicode	{num}{ext}	UnknownToken("num")
+path	unicode	{w}{ext}	UnknownToken("w")
+path	unicode	{subsec}{ext}	UnknownToken("subsec")
+path	unicode	{folder}/{name}{ext}	UnknownToken("folder")
+path	unicode	{exif:Model}{ext}	UnknownToken("exif:Model")
+path	unicode	{exif:}{ext}	UnknownToken("exif:")
+path	unicode	{name}{ext|lower}	UnknownToken("ext|lower")
+path	unicode	{name|upper}{ext}	UnknownToken("name|upper")
+path	unicode	{name|1:4}{ext}	UnknownToken("name|1:4")
+path	unicode	{session|default:none}{ext}	UnknownToken("session|default:none")
+path	unicode	{name|}{ext}	UnknownToken("name|")
+path	unicode	{|lower}{ext}	UnknownToken("|lower")
+path	unicode	{name|lower|upper}{ext}	UnknownToken("name|lower|upper")
+path	unicode	{name|what}{ext}	UnknownToken("name|what")
+album	unicode	Photos	Some("Photos")
+album	unicode	 {session} 	Some("Zażółć")
+album	unicode	{YYYY}/{date} – {session}	Some("2026/2026-03-05 – Zażółć")
+album	unicode	{session}, {YYYY}	Some("Zażółć, 2026")
+album	unicode	{date}	Some("2026-03-05")
+album	unicode		is one: false
+album	unicode	{name}	NotInAlbum
+album	unicode	{num}	UnknownToken("num")
+album	unicode	{session|lower}	UnknownToken("session|lower")
+album	unicode	{where}	UnknownToken("where")
+album	unicode	{date	UnclosedBrace
+album	unicode	}	StrayBrace
