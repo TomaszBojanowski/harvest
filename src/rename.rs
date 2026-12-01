@@ -6,16 +6,19 @@
 
 pub mod plan;
 pub mod replace;
+pub mod run;
 #[cfg(test)]
 mod tests;
 
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use crate::at::{self, Stat};
+use crate::copy;
 use crate::guard;
 
 /// Why files are not renamed in a folder.
@@ -84,7 +87,8 @@ impl Place {
                 return Err(astray());
             }
         }
-        Ok(Folder { folder })
+        let resolution = copy::time_resolution_ns(&folder);
+        Ok(Folder { folder, resolution })
     }
 }
 
@@ -106,9 +110,16 @@ fn is_card(root: &Path) -> bool {
 /// An open folder of a [`Place`].
 pub struct Folder {
     folder: File,
+    /// How closely its file system keeps a time, in nanoseconds.
+    resolution: i64,
 }
 
 impl Folder {
+    /// The path to `name` in the folder that is open, wherever it is now.
+    fn path(&self, name: &str) -> PathBuf {
+        PathBuf::from(format!("/proc/self/fd/{}", self.folder.as_raw_fd())).join(name)
+    }
+
     /// What `name` is, a link as itself; none when there is nothing.
     pub fn stat(&self, name: &str) -> io::Result<Option<Stat>> {
         match at::stat(&self.folder, OsStr::new(name)) {
@@ -116,6 +127,12 @@ impl Folder {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    /// The numbers of its files last: they tell a file from another one
+    /// after a restart too. FAT and exFAT, and what is not known, have none.
+    fn has_lasting_numbers(&self) -> bool {
+        self.resolution == 1
     }
 
     /// Its file system takes `a` and `A` for one name, told from the files

@@ -158,8 +158,8 @@ pub struct Plan {
     /// Some name is free only once another file has left it, also by the
     /// case of its letters: everything goes by a name in between.
     pub two_phases: bool,
-    /// The number after the last one given, of [`Count::On`].
-    pub next_number: Option<u64>,
+    /// The first number given and the one after the last, of [`Count::On`].
+    pub numbers: Option<(u64, u64)>,
     pub moves: Vec<Move>,
 }
 
@@ -175,7 +175,7 @@ impl Plan {
 }
 
 /// A name split before its last dot; a dot at the start begins no extension.
-fn split(name: &str) -> (&str, &str) {
+pub fn split(name: &str) -> (&str, &str) {
     match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
@@ -511,7 +511,8 @@ pub fn plan(found: &Files, asked: &Asked) -> Plan {
     give_names(&mut kits, &groups, &wants, found);
 
     let mut plan = Plan {
-        next_number: (counts && asked.counter.count == Count::On).then_some(after),
+        numbers: (counts && asked.counter.count == Count::On)
+            .then_some((asked.counter.start, after)),
         left_out,
         ..Plan::default()
     };

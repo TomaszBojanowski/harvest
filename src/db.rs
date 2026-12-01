@@ -11,6 +11,8 @@
 //! or a reserved number that was committed survives a power cut.
 
 mod deletion;
+#[cfg(test)]
+mod renames;
 mod uploads;
 
 use std::collections::HashMap;
@@ -23,11 +25,15 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 pub use deletion::{CardFile, CardImport};
+#[cfg(test)]
+pub use renames::{
+    BegunUndo, FileOfRename, NewRename, Phase, PlannedRename, RenameState, RenamedState,
+};
 pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 13] = [
+const MIGRATIONS: [&str; 14] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -126,6 +132,34 @@ const MIGRATIONS: [&str; 13] = [
     ALTER TABLE files ADD COLUMN deleted_at INTEGER;",
     // A file that stays on the card: there it is not the one of the plan.
     "ALTER TABLE files ADD COLUMN stays INTEGER NOT NULL DEFAULT 0;",
+    // The renames of files on disk (D62): each file with its old name, the
+    // one in between and the new one, written before the first of them
+    // moves. The phase says between which two of them the files are: 0 the
+    // old and the new, 1 the old and the one in between, 2 that and the new.
+    "CREATE TABLE renames (
+        id INTEGER PRIMARY KEY,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        root TEXT NOT NULL,
+        pattern TEXT NOT NULL,
+        phase INTEGER NOT NULL CHECK (phase IN (0, 1, 2)),
+        state TEXT NOT NULL CHECK (state IN ('running', 'done', 'undone', 'failed'))
+    );
+    CREATE TABLE renamed (
+        rename_id INTEGER NOT NULL REFERENCES renames (id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        kit INTEGER NOT NULL,
+        old_path TEXT NOT NULL,
+        temp_path TEXT NOT NULL,
+        new_path TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        mtime_ns INTEGER NOT NULL,
+        inode INTEGER NOT NULL,
+        state TEXT NOT NULL
+            CHECK (state IN ('planned', 'temp', 'done', 'undone', 'failed')),
+        PRIMARY KEY (rename_id, position)
+    ) WITHOUT ROWID;
+    CREATE INDEX renamed_by_old_path ON renamed (old_path);",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -1148,7 +1182,9 @@ mod tests {
         assert_eq!(user_version(connection), MIGRATIONS.len() as i64);
         assert_eq!(
             tables(connection),
-            ["counter", "files", "imports", "on_disk", "uploads"]
+            [
+                "counter", "files", "imports", "on_disk", "renamed", "renames", "uploads"
+            ]
         );
         assert_eq!(database.next_number().unwrap(), 1);
         let mode: String = connection
@@ -1267,6 +1303,7 @@ mod tests {
                 "files_by_sha1",
                 "files_of_import",
                 "on_disk_by_key",
+                "renamed_by_old_path",
                 "uploads_of_server"
             ]
         );

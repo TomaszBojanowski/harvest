@@ -276,15 +276,15 @@ fn the_counter_starts_where_it_is_asked_to() {
             .iter()
             .map(|path| kit(&plan, &dir, path).names[0].split(' ').next().unwrap())
             .collect();
-        (names.join(" "), plan.next_number)
+        (names.join(" "), plan.numbers)
     };
     assert_eq!(
         numbers(Count::On, 42, 1, 4),
-        ("0042 0043 0044 0045".into(), Some(46))
+        ("0042 0043 0044 0045".into(), Some((42, 46)))
     );
     assert_eq!(
         numbers(Count::On, 7, 10, 1),
-        ("7 17 27 37".into(), Some(38))
+        ("7 17 27 37".into(), Some((7, 38)))
     );
     assert_eq!(
         numbers(Count::InFolder, 1, 1, 2),
@@ -297,7 +297,7 @@ fn the_counter_starts_where_it_is_asked_to() {
     // Without {counter} no number of the imports is used up.
     let mut without = asked("{name}");
     without.counter.count = Count::On;
-    assert_eq!(plan(&dir.0, &without).next_number, None);
+    assert_eq!(plan(&dir.0, &without).numbers, None);
 }
 
 #[test]

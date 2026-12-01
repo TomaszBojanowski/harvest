@@ -1,0 +1,1534 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
+
+use sha1::{Digest, Sha1};
+
+use super::super::plan::{
+    Asked, Count, Counter, Files, Found, Media, Naming, plan as make_plan, split,
+};
+use super::*;
+use crate::pattern::Pattern;
+use crate::scan::Kind;
+use crate::testutil::TestDir;
+
+const NOW: i64 = 1_800_000_000;
+const PHOTOS: [&str; 4] = ["JPG", "jpg", "RW2", "HEIC"];
+
+/// The contents, the time and the size of every file in a folder, by path.
+type Sums = BTreeMap<String, (String, i64)>;
+
+/// What a test makes of a step of the system or of the database.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum How {
+    CrashBefore,
+    CrashAfter,
+    FailBefore,
+    FailAfter,
+    /// Everything fails from there on.
+    FailOn,
+}
+
+/// What is done before the rename to a name that ends so.
+type Before = (&'static str, Box<dyn Fn() + Sync>);
+
+/// Files, and the new names of photos by the old ones.
+type Case = (
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+);
+
+/// What a crash unwinds with.
+struct Crash;
+
+/// The real system, but for one step.
+struct Faulty {
+    at: usize,
+    /// Another step that fails.
+    also: usize,
+    how: How,
+    next: AtomicUsize,
+    /// Renames that never replace are not known.
+    by_links: bool,
+    /// Links are not known either.
+    no_links: bool,
+    /// No file can be moved at all.
+    no_moves: bool,
+    /// The file at a name that ends so cannot be moved.
+    stuck: Option<&'static str>,
+    /// How often the database can be written.
+    writes: AtomicUsize,
+    /// What was done: renames, syncs and what was written down.
+    log: Mutex<String>,
+    before: Option<Before>,
+}
+
+impl Faulty {
+    fn new(at: usize, how: How) -> Self {
+        Self {
+            at,
+            also: usize::MAX,
+            how,
+            next: AtomicUsize::new(0),
+            by_links: false,
+            no_links: false,
+            no_moves: false,
+            stuck: None,
+            writes: AtomicUsize::new(usize::MAX),
+            log: Mutex::new(String::new()),
+            before: None,
+        }
+    }
+
+    fn none() -> Self {
+        Self::new(usize::MAX, How::FailBefore)
+    }
+
+    fn steps(&self) -> usize {
+        self.next.load(Ordering::Relaxed)
+    }
+
+    fn act(&self, what: char, step: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+        self.log.lock().unwrap().push(what);
+        let n = self.next.fetch_add(1, Ordering::Relaxed);
+        let fails = || Err(io::Error::from_raw_os_error(libc::EIO));
+        if n == self.also {
+            return fails();
+        }
+        if n != self.at {
+            return if self.how == How::FailOn && n > self.at {
+                fails()
+            } else {
+                step()
+            };
+        }
+        match self.how {
+            How::CrashBefore => resume_unwind(Box::new(Crash)),
+            How::CrashAfter => {
+                let _ = step();
+                resume_unwind(Box::new(Crash))
+            }
+            How::FailAfter => {
+                let _ = step();
+                fails()
+            }
+            How::FailBefore | How::FailOn => fails(),
+        }
+    }
+}
+
+impl Fs for Faulty {
+    fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if let Some((name, act)) = &self.before
+            && to.to_string_lossy().ends_with(name)
+        {
+            act();
+        }
+        if self.by_links {
+            return Err(io::Error::from_raw_os_error(libc::EINVAL));
+        }
+        let stuck = |name: &str| from.to_string_lossy().ends_with(name);
+        if self.no_moves || self.stuck.is_some_and(stuck) {
+            return Err(io::Error::from_raw_os_error(libc::EACCES));
+        }
+        self.act('r', || RealFs.rename_no_replace(from, to))
+    }
+
+    fn hard_link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if self.no_links {
+            return Err(io::Error::from_raw_os_error(libc::EPERM));
+        }
+        self.act('l', || RealFs.hard_link(from, to))
+    }
+
+    fn sync_folder(&self, folder: &File) -> io::Result<()> {
+        self.act('s', || RealFs.sync_folder(folder))
+    }
+
+    fn sync_file_system(&self, folder: &File) -> io::Result<()> {
+        self.act('S', || RealFs.sync_file_system(folder))
+    }
+}
+
+impl Steps for Faulty {
+    fn remove_name(&self, path: &Path) -> io::Result<()> {
+        self.act('d', || RealFs.remove_name(path))
+    }
+
+    fn write_down(&self) -> Result<(), DbError> {
+        let left = self.writes.load(Ordering::Relaxed);
+        if left == 0 {
+            let full = io::Error::from_raw_os_error(libc::ENOSPC);
+            return Err(DbError::Io(full));
+        }
+        self.writes.store(left - 1, Ordering::Relaxed);
+        self.act('w', || Ok(())).map_err(DbError::Io)
+    }
+}
+
+/// Photos on a disk, and a database.
+struct World {
+    dir: TestDir,
+    photos: PathBuf,
+}
+
+impl World {
+    fn new(files: &[&str]) -> Self {
+        let dir = TestDir::new();
+        let photos = dir.path().join("photos");
+        Self::at(dir, photos, files)
+    }
+
+    fn at(dir: TestDir, photos: PathBuf, files: &[&str]) -> Self {
+        fs::create_dir_all(&photos).unwrap();
+        let world = Self { dir, photos };
+        for file in files {
+            world.write(file, &format!("{file} of the person"));
+        }
+        world
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.photos.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn database(&self) -> Database {
+        Database::open(&self.dir.path().join("harvest.sqlite3")).unwrap()
+    }
+
+    fn place(&self) -> Place {
+        Place::open(&self.photos).unwrap()
+    }
+
+    fn sums(&self) -> Sums {
+        fn walk(folder: &Path, root: &Path, sums: &mut Sums) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, root, sums);
+                    continue;
+                }
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .to_owned();
+                // Left by a crash in looking for what the file system does.
+                if name.contains(".harvest-probe-") {
+                    continue;
+                }
+                let sum = copy::hex(&Sha1::digest(fs::read(&path).unwrap()));
+                sums.insert(name, (sum, fs::metadata(&path).unwrap().mtime()));
+            }
+        }
+        let mut sums = Sums::new();
+        walk(&self.photos, &self.photos, &mut sums);
+        sums
+    }
+
+    fn without_probes(&self) {
+        for entry in fs::read_dir(&self.photos).unwrap() {
+            let path = entry.unwrap().path();
+            if path.to_string_lossy().contains(".harvest-probe-") {
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
+    /// The files as a scan finds them; `names` has the new names of photos
+    /// without their extensions, by their paths without theirs.
+    fn files(&self, names: &[(&str, &str)]) -> Files {
+        let place = self.place();
+        let mut files = Files::default();
+        let mut folders: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+        for path in self.sums().keys() {
+            let path = Path::new(path);
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            let folder = path.parent().unwrap().to_owned();
+            let stat = place.folder(&folder).unwrap().stat(&name).unwrap().unwrap();
+            let (stem, ext) = split(&name);
+            let of_photo = PHOTOS.contains(&ext.trim_start_matches('.'));
+            let at = folder.join(stem);
+            let wanted = names.iter().find(|(old, _)| Path::new(old) == at);
+            files.files.push(Found {
+                media: of_photo.then(|| Media {
+                    kind: Kind::Photo,
+                    taken: None,
+                    camera: String::new(),
+                    session: wanted.map_or("", |(_, new)| new).to_owned(),
+                    exif: BTreeMap::new(),
+                    original: None,
+                    selected: wanted.is_some(),
+                }),
+                size: stat.size,
+                mtime_ns: stat.mtime_ns,
+                inode: stat.inode,
+                folder: folder.clone(),
+                name: name.clone(),
+            });
+            folders.entry(folder).or_default().push(name);
+        }
+        for (folder, names) in folders {
+            if place.folder(&folder).unwrap().ignores_case(&names).unwrap() {
+                files.ignore_case.insert(folder);
+            }
+        }
+        files
+    }
+
+    fn plan(&self, names: &[(&str, &str)]) -> Plan {
+        make_plan(&self.files(names), &asked("{session}", 1))
+    }
+
+    fn run(&self, steps: &Faulty, plan: &Plan) -> Result<Done, Failed> {
+        self.run_until(steps, plan, usize::MAX)
+    }
+
+    /// Told to stop after `moves` moves.
+    fn run_until(&self, steps: &Faulty, plan: &Plan, moves: usize) -> Result<Done, Failed> {
+        let stop = AtomicBool::new(moves == 0);
+        let progress = |n: usize, all: usize| {
+            assert!(n <= all);
+            stop.store(n >= moves, Ordering::Relaxed);
+        };
+        let request = Request {
+            place: &self.place(),
+            plan,
+            pattern: "{session}",
+            now: NOW,
+            stop: &stop,
+        };
+        run(&mut self.database(), steps, &request, progress)
+    }
+
+    fn recover(&self) -> Vec<Recovered> {
+        self.recover_by(false)
+    }
+
+    /// With links alone, as it was begun.
+    fn recover_by(&self, by_links: bool) -> Vec<Recovered> {
+        let steps = Faulty {
+            by_links,
+            ..Faulty::none()
+        };
+        recover(&mut self.database(), &steps, NOW).unwrap()
+    }
+
+    fn undo(&self, id: i64) -> Result<TakenBack, CannotUndo> {
+        undo(&mut self.database(), &RealFs, id, NOW)
+    }
+
+    fn state(&self, id: i64) -> RenameState {
+        self.database().rename(id).unwrap().unwrap().state
+    }
+
+    fn file_states(&self, id: i64) -> Vec<RenamedState> {
+        let files = self.database().files_of_rename(id).unwrap();
+        files.iter().map(|f| f.state).collect()
+    }
+}
+
+fn asked(pattern: &str, start: u64) -> Asked {
+    Asked {
+        naming: Naming::Pattern(Pattern::of_renaming(pattern).unwrap()),
+        counter: Counter {
+            count: Count::On,
+            start,
+            step: 1,
+            digits: 4,
+            grow: false,
+        },
+        replace: None,
+        photos: String::new(),
+        videos: String::new(),
+    }
+}
+
+/// The files by their new names: the same files, each only once.
+fn renamed(before: &Sums, names: &[(&str, &str)]) -> Sums {
+    let mut after = Sums::new();
+    for (path, sum) in before {
+        let path = Path::new(path);
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let wanted = names.iter().find(|(old, _)| {
+            let old = Path::new(old);
+            let stem = old.file_name().unwrap().to_str().unwrap();
+            old.parent() == path.parent()
+                && name
+                    .strip_prefix(stem)
+                    .is_some_and(|rest| rest.starts_with('.'))
+        });
+        let name = match wanted {
+            Some((old, new)) => {
+                let stem = Path::new(old).file_name().unwrap().to_str().unwrap();
+                name.replacen(stem, new, 1)
+            }
+            None => name.to_owned(),
+        };
+        let path = path.with_file_name(name).to_str().unwrap().to_owned();
+        assert!(after.insert(path, sum.clone()).is_none());
+    }
+    after
+}
+
+/// A swap with sidecars, a chain in a folder, and files that stay.
+const SWAP: Case = (
+    &[
+        "a.JPG",
+        "a.RW2",
+        "a.xmp",
+        "b.JPG",
+        "b.JPG.xmp",
+        "sub/x.JPG",
+        "sub/y.JPG",
+        "sub/z.JPG",
+        "stays.JPG",
+        "stays.txt",
+    ],
+    &[
+        ("a", "b"),
+        ("b", "a"),
+        ("sub/x", "y"),
+        ("sub/y", "z"),
+        ("sub/z", "w"),
+    ],
+);
+
+/// Names that are free.
+const DIRECT: Case = (
+    &["a.JPG", "a.RW2", "a.xmp", "sub/b.JPG", "stays.JPG"],
+    &[("a", "p"), ("sub/b", "q")],
+);
+
+const CASES: [Case; 2] = [SWAP, DIRECT];
+
+fn crashes<T>(act: impl FnOnce() -> T) -> Option<T> {
+    match catch_unwind(AssertUnwindSafe(act)) {
+        Ok(result) => Some(result),
+        Err(payload) if payload.is::<Crash>() => None,
+        Err(payload) => resume_unwind(payload),
+    }
+}
+
+#[test]
+fn every_file_gets_its_new_name_and_its_old_one_again() {
+    for by_links in [false, true] {
+        for (files, names) in CASES {
+            let world = World::new(files);
+            let before = world.sums();
+            let steps = Faulty {
+                by_links,
+                ..Faulty::none()
+            };
+            let plan = world.plan(names);
+            assert_eq!(plan.two_phases, names == SWAP.1);
+            let done = world.run(&steps, &plan).unwrap();
+            assert_eq!(done.files, plan.moves.len());
+            assert_eq!(world.sums(), renamed(&before, names));
+            assert_eq!(world.state(done.id), RenameState::Done);
+            let states = world.file_states(done.id);
+            assert_eq!(states, vec![RenamedState::Done; done.files]);
+            // Nothing is broken off, and nothing is taken back at the start.
+            assert!(world.recover().is_empty());
+
+            let taken = world.undo(done.id).unwrap();
+            let (back, of) = (taken.back, taken.of);
+            assert_eq!((back, of, taken.again), (done.files, done.files, false));
+            assert_eq!(world.sums(), before);
+            assert_eq!(world.state(done.id), RenameState::Undone);
+            let states = world.file_states(done.id);
+            assert_eq!(states, vec![RenamedState::Undone; done.files]);
+            assert!(matches!(world.undo(done.id), Err(CannotUndo::NotDone)));
+            assert_eq!(world.sums(), before);
+        }
+    }
+}
+
+/// The program ends at any step: at the next start every file has its old
+/// name, also when that start ends at any step.
+#[test]
+fn after_a_crash_at_any_step_every_file_has_its_old_name() {
+    let mut crashed = 0;
+    for how in [How::CrashBefore, How::CrashAfter] {
+        for by_links in [false, true] {
+            for (files, names) in CASES {
+                for at in 0.. {
+                    let world = World::new(files);
+                    let before = world.sums();
+                    let plan = world.plan(names);
+                    let steps = Faulty {
+                        by_links,
+                        ..Faulty::new(at, how)
+                    };
+                    if let Some(result) = crashes(|| world.run(&steps, &plan)) {
+                        result.unwrap();
+                        assert!(steps.steps() <= at);
+                        break;
+                    }
+                    crashed += 1;
+                    let recovered = world.recover_by(by_links);
+                    let what = format!("{how:?} at {at}, by links {by_links}: {recovered:?}");
+                    assert_eq!(world.sums(), before, "{what}");
+                    for one in &recovered {
+                        let taken = one.taken.as_ref().unwrap();
+                        assert_eq!((taken.back, &taken.left[..]), (taken.of, &[][..]), "{what}");
+                    }
+                    assert!(world.recover().is_empty(), "{what}");
+                    if !recovered.is_empty() {
+                        assert_eq!(world.state(1), RenameState::Failed);
+                    }
+                    // Nothing stands in the way of doing it again: the next
+                    // program has probes of its own.
+                    world.without_probes();
+                    let id = world.run(&Faulty::none(), &world.plan(names)).unwrap().id;
+                    assert_eq!(world.sums(), renamed(&before, names), "{what}");
+                    assert_eq!(world.state(id), RenameState::Done);
+                }
+            }
+        }
+    }
+    assert!(crashed > 150, "{crashed}");
+}
+
+#[test]
+fn a_crash_while_a_rename_is_taken_back_changes_nothing_of_it() {
+    for how in [How::CrashBefore, How::CrashAfter] {
+        for by_links in [false, true] {
+            for (files, names) in CASES {
+                // Broken off at every step, in an undo of it all too.
+                for at in (0..).step_by(5) {
+                    let mut over = false;
+                    for again in 0.. {
+                        let world = World::new(files);
+                        let before = world.sums();
+                        let plan = world.plan(names);
+                        let first = Faulty {
+                            by_links,
+                            ..Faulty::new(at, how)
+                        };
+                        let second = Faulty {
+                            by_links,
+                            ..Faulty::new(again, how)
+                        };
+                        let done = crashes(|| world.run(&first, &plan));
+                        over = done.is_some();
+                        let finished = crashes(|| match done {
+                            Some(done) => {
+                                let id = done.unwrap().id;
+                                undo(&mut world.database(), &second, id, NOW).unwrap();
+                            }
+                            None => {
+                                recover(&mut world.database(), &second, NOW).unwrap();
+                            }
+                        });
+                        world.recover_by(by_links);
+                        let what = format!("{how:?} at {at} and {again}, by links {by_links}");
+                        // Before the first step of an undo it is done still.
+                        let expected = if over && again == 0 && finished.is_none() {
+                            renamed(&before, names)
+                        } else {
+                            before
+                        };
+                        assert_eq!(world.sums(), expected, "{what}");
+                        assert!(
+                            world.database().running_renames().unwrap().is_empty(),
+                            "{what}"
+                        );
+                        if finished.is_some() {
+                            break;
+                        }
+                    }
+                    if over {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn after_an_error_at_any_step_every_file_has_its_old_name() {
+    let (mut failed, mut happened) = (0, 0);
+    for how in [How::FailBefore, How::FailAfter] {
+        for by_links in [false, true] {
+            for (files, names) in CASES {
+                for at in 0.. {
+                    let world = World::new(files);
+                    let before = world.sums();
+                    let plan = world.plan(names);
+                    let steps = Faulty {
+                        by_links,
+                        ..Faulty::new(at, how)
+                    };
+                    let result = world.run(&steps, &plan);
+                    let what = format!("{how:?} at {at}, by links {by_links}: {result:?}");
+                    if steps.steps() <= at {
+                        result.unwrap();
+                        break;
+                    }
+                    match result {
+                        // It had happened all the same.
+                        Ok(_) => {
+                            happened += 1;
+                            assert_eq!(how, How::FailAfter, "{what}");
+                            assert_eq!(world.sums(), renamed(&before, names), "{what}");
+                        }
+                        Err(error) => {
+                            failed += 1;
+                            assert!(error.left.is_empty(), "{what}");
+                            assert!(!error.again, "{what}");
+                            assert_eq!(world.sums(), before, "{what}");
+                        }
+                    }
+                    assert!(world.recover().is_empty(), "{what}");
+                }
+            }
+        }
+    }
+    assert!(failed > 100 && happened > 20, "{failed} {happened}");
+}
+
+/// The disk goes wrong for good, or the database does: what could not be
+/// taken back is at the next start.
+#[test]
+fn what_cannot_be_taken_back_is_at_the_next_start() {
+    for by_links in [false, true] {
+        for (files, names) in CASES {
+            for at in 0.. {
+                let world = World::new(files);
+                let before = world.sums();
+                let plan = world.plan(names);
+                let steps = Faulty {
+                    by_links,
+                    ..Faulty::new(at, How::FailOn)
+                };
+                let result = world.run(&steps, &plan);
+                if steps.steps() <= at {
+                    result.unwrap();
+                    break;
+                }
+                let Failed { left, again, .. } = result.unwrap_err();
+                let sums = world.sums();
+                let of = |sums: &Sums| sums.values().cloned().collect::<BTreeSet<_>>();
+                assert_eq!(of(&sums), of(&before), "{at}: nothing is lost");
+                for path in &left {
+                    assert!(path.exists(), "{at}: {}", path.display());
+                }
+                let waits = !world.database().running_renames().unwrap().is_empty();
+                assert_eq!(waits, again, "{at}");
+                world.recover_by(by_links);
+                assert_eq!(world.sums(), before, "{at}");
+                assert!(world.database().running_renames().unwrap().is_empty());
+            }
+        }
+    }
+}
+
+/// A program may have 1024 files open.
+#[test]
+fn not_every_folder_is_open_at_once() {
+    let paths: Vec<String> = (0..700).map(|n| format!("{n}/a.JPG")).collect();
+    let files: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let world = World::new(&files);
+    let before = world.sums();
+    let old: Vec<String> = (0..700).map(|n| format!("{n}/a")).collect();
+    let names: Vec<(&str, &str)> = old.iter().map(|old| (old.as_str(), "b")).collect();
+    let plan = world.plan(&names);
+    let open = AtomicUsize::new(0);
+    let request = Request {
+        place: &world.place(),
+        plan: &plan,
+        pattern: "",
+        now: NOW,
+        stop: &AtomicBool::new(false),
+    };
+    let done = run(&mut world.database(), &RealFs, &request, |_, _| {
+        let now = fs::read_dir("/proc/self/fd").unwrap().count();
+        open.fetch_max(now, Ordering::Relaxed);
+    });
+    assert_eq!(world.sums(), renamed(&before, &names));
+    assert_eq!(world.undo(done.unwrap().id).unwrap().back, 700);
+    assert_eq!(world.sums(), before);
+    // Those of the other tests are open too.
+    let open = open.load(Ordering::Relaxed);
+    assert!(open < 400, "{open}");
+}
+
+#[test]
+fn told_to_stop_it_takes_back_what_it_did() {
+    for (files, names) in CASES {
+        let world = World::new(files);
+        let before = world.sums();
+        let plan = world.plan(names);
+        let all = plan.moves.len() * if plan.two_phases { 2 } else { 1 };
+        for moves in 0..all {
+            let stopped = world.run_until(&Faulty::none(), &plan, moves).unwrap_err();
+            assert!(matches!(stopped.why, Why::Stopped), "{moves}: {stopped:?}");
+            assert_eq!(world.sums(), before, "{moves}");
+        }
+        world.run_until(&Faulty::none(), &plan, all).unwrap();
+        assert_eq!(world.sums(), renamed(&before, names));
+    }
+}
+
+#[test]
+fn a_plan_that_is_old_by_now_changes_nothing() {
+    type Change = fn(&Path);
+    let changes: [(&str, Change); 5] = [
+        ("a.JPG", |p| {
+            fs::write(p.join("a.JPG"), "longer than it was before").unwrap()
+        }),
+        ("a.JPG", |p| fs::remove_file(p.join("a.JPG")).unwrap()),
+        ("a.RW2", |p| {
+            // The same size, another time.
+            let text = fs::read(p.join("a.RW2")).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            fs::write(p.join("a.RW2"), text).unwrap();
+        }),
+        ("a.xmp", |p| {
+            // The same size and time, another file.
+            let time = fs::metadata(p.join("a.xmp")).unwrap().modified().unwrap();
+            fs::copy(p.join("a.xmp"), p.join("other")).unwrap();
+            let file = File::options().write(true).open(p.join("other")).unwrap();
+            file.set_modified(time).unwrap();
+            fs::rename(p.join("other"), p.join("a.xmp")).unwrap();
+        }),
+        ("p.RW2", |p| fs::write(p.join("p.RW2"), "new").unwrap()),
+    ];
+    for (n, (path, change)) in changes.into_iter().enumerate() {
+        let world = World::new(DIRECT.0);
+        let plan = world.plan(DIRECT.1);
+        change(&world.photos);
+        let before = world.sums();
+        let failed = world.run(&Faulty::none(), &plan).unwrap_err();
+        assert!(
+            matches!(&failed.why, Why::Changed(at) if at == Path::new(path)),
+            "{n}: {failed:?}"
+        );
+        assert_eq!(world.sums(), before);
+        assert!(
+            world.database().rename(1).unwrap().is_none(),
+            "{n}: nothing was written down"
+        );
+    }
+    // A link in the place of a file, and of a folder.
+    let world = World::new(DIRECT.0);
+    let plan = world.plan(DIRECT.1);
+    fs::rename(world.photos.join("sub"), world.dir.path().join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(world.dir.path().join("elsewhere"), world.photos.join("sub"))
+        .unwrap();
+    let failed = world.run(&Faulty::none(), &plan).unwrap_err();
+    assert!(matches!(failed.why, Why::File(..)), "{failed:?}");
+    assert!(world.dir.path().join("elsewhere/b.JPG").exists());
+    // Nothing to do, and a plan with a problem.
+    let world = World::new(&["a.JPG", "b.JPG", "c.JPG"]);
+    for names in [&[("a", "a")][..], &[("a", "b"), ("c", "d")]] {
+        let failed = world.run(&Faulty::none(), &world.plan(names)).unwrap_err();
+        assert!(matches!(failed.why, Why::NotReady), "{failed:?}");
+    }
+}
+
+/// A file appears at a new name after everything was looked at.
+#[test]
+fn a_file_that_is_in_the_way_is_never_replaced() {
+    for by_links in [false, true] {
+        for (files, names, taken) in [(DIRECT.0, DIRECT.1, "q.JPG"), (SWAP.0, SWAP.1, "w.JPG")] {
+            let world = World::new(files);
+            let before = world.sums();
+            let plan = world.plan(names);
+            let path = world.photos.join("sub").join(taken);
+            let theirs = path.clone();
+            let steps = Faulty {
+                by_links,
+                before: Some((
+                    taken,
+                    Box::new(move || fs::write(&theirs, "theirs").unwrap()),
+                )),
+                ..Faulty::none()
+            };
+            let failed = world.run(&steps, &plan).unwrap_err();
+            let exists = |e: &io::Error| e.raw_os_error() == Some(libc::EEXIST);
+            assert!(
+                matches!(&failed.why, Why::File(_, e) if exists(e)),
+                "{failed:?}"
+            );
+            assert!(failed.left.is_empty());
+            assert_eq!(fs::read(&path).unwrap(), b"theirs");
+            fs::remove_file(&path).unwrap();
+            assert_eq!(world.sums(), before);
+        }
+    }
+}
+
+#[test]
+fn without_a_way_to_keep_files_nothing_begins() {
+    let world = World::new(DIRECT.0);
+    let before = world.sums();
+    let steps = Faulty {
+        by_links: true,
+        no_links: true,
+        ..Faulty::none()
+    };
+    let failed = world.run(&steps, &world.plan(DIRECT.1)).unwrap_err();
+    assert!(matches!(failed.why, Why::CannotKeepFiles), "{failed:?}");
+    assert_eq!(world.sums(), before);
+    assert!(world.database().rename(1).unwrap().is_none());
+}
+
+/// Each name is on the disk before what comes next is written down.
+#[test]
+fn a_phase_is_on_the_disk_before_the_next_one() {
+    for (files, names, of_run, of_undo) in [
+        (
+            &["a.JPG", "b.JPG"][..],
+            &[("a", "b"), ("b", "a")][..],
+            "r w rwrw s w rwrw s w",
+            "w rr s w rr s w",
+        ),
+        (
+            &["a.JPG", "sub/b.JPG"],
+            &[("a", "x"), ("sub/b", "y")],
+            "r w rwrw ss w",
+            "w rr ss w",
+        ),
+    ] {
+        let world = World::new(files);
+        let before = world.sums();
+        let steps = Faulty::none();
+        let id = world.run(&steps, &world.plan(names)).unwrap().id;
+        assert_eq!(*steps.log.lock().unwrap(), of_run.replace(' ', ""));
+        let steps = Faulty::none();
+        undo(&mut world.database(), &steps, id, NOW).unwrap();
+        assert_eq!(*steps.log.lock().unwrap(), of_undo.replace(' ', ""));
+        assert_eq!(world.sums(), before);
+    }
+}
+
+/// The folder cannot be written in for now: nothing is given up.
+#[test]
+fn what_cannot_be_moved_now_is_not_given_up() {
+    let stuck = || Faulty {
+        no_moves: true,
+        ..Faulty::none()
+    };
+    for (files, names) in CASES {
+        for at in (2..).step_by(4) {
+            let world = World::new(files);
+            let before = world.sums();
+            let steps = Faulty::new(at, How::CrashAfter);
+            let over = crashes(|| world.run(&steps, &world.plan(names)));
+            let sums = world.sums();
+            match over {
+                None => {
+                    let recovered = recover(&mut world.database(), &stuck(), NOW).unwrap();
+                    let taken = recovered[0].taken.as_ref().unwrap();
+                    assert_eq!(taken.again, sums != before, "{at}");
+                }
+                // All of them have their new names, and are to be undone.
+                Some(done) => {
+                    let id = done.unwrap().id;
+                    let taken = undo(&mut world.database(), &stuck(), id, NOW).unwrap();
+                    assert!(taken.again && taken.back == 0, "{taken:?}");
+                    assert_eq!(world.state(id), RenameState::Running);
+                }
+            }
+            assert_eq!(world.sums(), sums);
+            world.recover();
+            assert_eq!(world.sums(), before, "{at}");
+            assert!(world.database().running_renames().unwrap().is_empty());
+            if steps.steps() <= at {
+                break;
+            }
+        }
+    }
+}
+
+/// The disk was put back from a copy since: its files have other numbers,
+/// and those with hidden names are known by their names, sizes and times.
+#[test]
+fn a_hidden_file_comes_out_of_a_copy_of_the_disk_too() {
+    let world = World::new(&["a.JPG", "b.JPG"]);
+    let before = world.sums();
+    let plan = world.plan(&[("a", "b"), ("b", "c")]);
+    let steps = Faulty {
+        before: Some(("/b.JPG", Box::new(|| resume_unwind(Box::new(Crash))))),
+        ..Faulty::none()
+    };
+    assert!(crashes(|| world.run(&steps, &plan)).is_none());
+    for name in [".harvest-1-0", ".harvest-1-1"] {
+        let (path, copy) = (world.photos.join(name), world.photos.join("copy"));
+        let time = fs::metadata(&path).unwrap().modified().unwrap();
+        fs::copy(&path, &copy).unwrap();
+        let file = File::options().write(true).open(&copy).unwrap();
+        file.set_modified(time).unwrap();
+        fs::rename(&copy, &path).unwrap();
+    }
+    world.recover();
+    assert_eq!(world.sums(), before);
+}
+
+/// One that cannot be moved keeps the others off its old name: until it can
+/// they have their new ones, and none is hidden.
+#[test]
+fn files_that_wait_for_another_one_can_be_seen() {
+    let world = World::new(SWAP.0);
+    let before = world.sums();
+    let id = world.run(&Faulty::none(), &world.plan(SWAP.1)).unwrap().id;
+    let after = world.sums();
+    let steps = Faulty {
+        stuck: Some("/b.JPG"),
+        ..Faulty::none()
+    };
+    let taken = undo(&mut world.database(), &steps, id, NOW).unwrap();
+    assert_eq!((taken.back, taken.of, taken.again), (0, 8, true));
+    assert_eq!(world.sums(), after);
+    assert!(taken.left.iter().all(|path| path.exists()), "{taken:?}");
+    world.recover();
+    assert_eq!(world.sums(), before);
+    assert_eq!(world.state(id), RenameState::Undone);
+}
+
+/// The database cannot be written any more: the files go back all the same,
+/// and the next start writes it down.
+#[test]
+fn without_the_database_the_files_go_back_all_the_same() {
+    for (files, names) in CASES {
+        for writes in 0.. {
+            let world = World::new(files);
+            let before = world.sums();
+            let steps = Faulty::none();
+            steps.writes.store(writes, Ordering::Relaxed);
+            let Err(failed) = world.run(&steps, &world.plan(names)) else {
+                break;
+            };
+            assert!(matches!(failed.why, Why::Database(_)), "{failed:?}");
+            assert_eq!(world.sums(), before, "{writes}");
+            assert_eq!(
+                (failed.again, failed.left.len()),
+                (writes > 0, 0),
+                "{writes}"
+            );
+            let waits = world.database().running_renames().unwrap().len();
+            assert_eq!(waits, usize::from(writes > 0));
+            world.recover();
+            assert_eq!(world.sums(), before, "{writes}");
+            assert!(world.database().running_renames().unwrap().is_empty());
+        }
+    }
+}
+
+/// Two errors: one that takes the rename back, and one in taking it back;
+/// or one in taking it back at the start after a crash.
+#[test]
+fn an_error_while_a_rename_is_taken_back_loses_nothing() {
+    let mut twice = 0;
+    for how in [How::FailBefore, How::CrashAfter] {
+        for by_links in [false, true] {
+            for (files, names) in CASES {
+                for at in (1..).step_by(3) {
+                    let mut over = false;
+                    for also in 0.. {
+                        let world = World::new(files);
+                        let before = world.sums();
+                        let plan = world.plan(names);
+                        let mut first = Faulty {
+                            by_links,
+                            ..Faulty::new(at, how)
+                        };
+                        if how == How::FailBefore {
+                            first.also = at + 1 + also;
+                        }
+                        let done = crashes(|| world.run(&first, &plan));
+                        over = matches!(done, Some(Ok(_)));
+                        let last = match done {
+                            Some(Ok(_)) => true,
+                            Some(Err(_)) => first.steps() <= first.also,
+                            None => {
+                                let second = Faulty {
+                                    by_links,
+                                    ..Faulty::new(also, How::FailBefore)
+                                };
+                                let _ = recover(&mut world.database(), &second, NOW);
+                                second.steps() <= also
+                            }
+                        };
+                        let what = format!("{how:?} at {at} and {also}, by links {by_links}");
+                        let sums = |sums: &Sums| sums.values().cloned().collect::<BTreeSet<_>>();
+                        assert_eq!(sums(&world.sums()), sums(&before), "{what}");
+                        world.recover_by(by_links);
+                        let expected = if over {
+                            renamed(&before, names)
+                        } else {
+                            before
+                        };
+                        assert_eq!(world.sums(), expected, "{what}");
+                        assert!(
+                            world.database().running_renames().unwrap().is_empty(),
+                            "{what}"
+                        );
+                        if last {
+                            break;
+                        }
+                        twice += 1;
+                    }
+                    if over {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(twice > 400, "{twice}");
+}
+
+/// A second name of the file itself is at the new one, or something else
+/// comes of a link: the old name stays.
+#[test]
+fn only_a_link_of_the_file_takes_its_old_name() {
+    let world = World::new(&["a.JPG", "c.JPG"]);
+    let plan = world.plan(&[("a", "x")]);
+    let (from, to) = (world.photos.join("a.JPG"), world.photos.join("x.JPG"));
+    let (old, new) = (from.clone(), to.clone());
+    let steps = Faulty {
+        before: Some((
+            "x.JPG",
+            Box::new(move || fs::hard_link(&old, &new).unwrap()),
+        )),
+        ..Faulty::none()
+    };
+    assert!(world.run(&steps, &plan).is_err());
+    assert!(from.exists() && to.exists());
+    let folder = world.place().folder(Path::new("")).unwrap();
+    let steps = Faulty {
+        by_links: true,
+        ..Faulty::none()
+    };
+    assert!(change_name(&steps, &folder, "a.JPG", "x.JPG").is_err());
+    assert!(from.exists() && to.exists());
+    assert_eq!(fs::metadata(&from).unwrap().nlink(), 2);
+
+    struct Astray;
+    impl Fs for Astray {
+        fn hard_link(&self, from: &Path, to: &Path) -> io::Result<()> {
+            fs::hard_link(from, to.with_file_name("third.JPG"))?;
+            fs::write(to, "theirs")?;
+            Err(io::Error::from_raw_os_error(libc::EIO))
+        }
+        fn rename_no_replace(&self, _: &Path, _: &Path) -> io::Result<()> {
+            Err(io::Error::from_raw_os_error(libc::EINVAL))
+        }
+    }
+    impl Steps for Astray {}
+    let world = World::new(&["a.JPG"]);
+    let folder = world.place().folder(Path::new("")).unwrap();
+    assert!(change_name(&Astray, &folder, "a.JPG", "x.JPG").is_err());
+    assert!(world.photos.join("a.JPG").exists());
+    assert_eq!(fs::read(world.photos.join("x.JPG")).unwrap(), b"theirs");
+}
+
+/// The photo is deleted after a crash, and a hidden file of another program
+/// has the name that it would have had in between.
+#[test]
+fn a_file_that_is_not_the_one_of_the_plan_gets_no_name_of_it() {
+    let world = World::new(&["a.JPG", "b.JPG"]);
+    let plan = world.plan(&[("a", "b"), ("b", "a")]);
+    let steps = Faulty {
+        before: Some((".harvest-1-0", Box::new(|| resume_unwind(Box::new(Crash))))),
+        ..Faulty::none()
+    };
+    assert!(crashes(|| world.run(&steps, &plan)).is_none());
+    fs::remove_file(world.photos.join("a.JPG")).unwrap();
+    world.write(".harvest-1-0", "theirs");
+    let before = world.sums();
+    let recovered = world.recover();
+    let taken = recovered[0].taken.as_ref().unwrap();
+    assert_eq!((taken.back, taken.of, taken.again), (1, 2, false));
+    assert_eq!(taken.left, [world.photos.join("a.JPG")]);
+    assert_eq!(world.sums(), before);
+}
+
+/// Names of one file, as of a copy that takes no room: each goes its own
+/// way, also by links.
+#[test]
+fn a_file_with_several_names_keeps_them_all() {
+    for by_links in [false, true] {
+        for crash in [None, Some(4), Some(9), Some(12), Some(15), Some(20)] {
+            let world = World::new(&["a.JPG", "c.JPG"]);
+            fs::hard_link(world.photos.join("a.JPG"), world.photos.join("b.JPG")).unwrap();
+            fs::hard_link(world.photos.join("a.JPG"), world.photos.join("d.JPG")).unwrap();
+            let before = world.sums();
+            let names = [("a", "b"), ("b", "a"), ("c", "e")];
+            let plan = world.plan(&names);
+            let steps = match crash {
+                None => Faulty {
+                    by_links,
+                    ..Faulty::none()
+                },
+                Some(at) => Faulty {
+                    by_links,
+                    ..Faulty::new(at, How::CrashAfter)
+                },
+            };
+            match crashes(|| world.run(&steps, &plan)) {
+                None => {
+                    world.recover_by(by_links);
+                    assert_eq!(world.sums(), before, "{by_links} {crash:?}");
+                }
+                Some(result) => {
+                    let id = result.unwrap().id;
+                    assert_eq!(world.sums(), renamed(&before, &names));
+                    assert_eq!(world.undo(id).unwrap().back, 3);
+                    assert_eq!(world.sums(), before);
+                }
+            }
+            assert_eq!(fs::metadata(world.photos.join("d.JPG")).unwrap().nlink(), 3);
+        }
+    }
+}
+
+#[test]
+fn a_kit_that_cannot_go_back_whole_stays_and_the_rest_goes() {
+    type Change = fn(&Path);
+    let changes: [Change; 5] = [
+        |p| fs::write(p.join("p.RW2"), "edited since").unwrap(),
+        |p| fs::rename(p.join("p.RW2"), p.join("elsewhere.RW2")).unwrap(),
+        |p| fs::write(p.join("a.xmp"), "in its way").unwrap(),
+        |p| {
+            // Another file of the same size and time.
+            let time = fs::metadata(p.join("p.JPG")).unwrap().modified().unwrap();
+            fs::copy(p.join("p.JPG"), p.join("other")).unwrap();
+            let file = File::options().write(true).open(p.join("other")).unwrap();
+            file.set_modified(time).unwrap();
+            fs::rename(p.join("other"), p.join("p.JPG")).unwrap();
+        },
+        |p| {
+            // The same size, another time.
+            let file = File::options().write(true).open(p.join("p.JPG")).unwrap();
+            file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
+        },
+    ];
+    for (n, change) in changes.into_iter().enumerate() {
+        let world = World::new(DIRECT.0);
+        let id = world
+            .run(&Faulty::none(), &world.plan(DIRECT.1))
+            .unwrap()
+            .id;
+        change(&world.photos);
+        let mut expected = world.sums();
+        let photo = expected.remove("sub/q.JPG").unwrap();
+        expected.insert("sub/b.JPG".to_owned(), photo);
+        let taken = world.undo(id).unwrap();
+        assert_eq!((taken.back, taken.of, taken.again), (1, 4, false), "{n}");
+        let mut left = taken.left;
+        left.sort();
+        let names = ["p.JPG", "p.RW2", "p.xmp"].map(|name| world.photos.join(name));
+        assert_eq!(left, names, "{n}");
+        assert_eq!(world.sums(), expected, "{n}");
+        assert_eq!(world.state(id), RenameState::Undone);
+        let mut states = world.file_states(id);
+        states.sort_by_key(|s| *s == RenamedState::Failed);
+        let failed = RenamedState::Failed;
+        assert_eq!(
+            states,
+            [RenamedState::Undone, failed, failed, failed],
+            "{n}"
+        );
+        assert!(world.recover().is_empty());
+    }
+}
+
+/// The one that stays holds the old name of another, and so on.
+#[test]
+fn a_kit_that_stays_keeps_those_whose_names_it_has() {
+    let names = [("a", "b"), ("b", "c"), ("c", "a"), ("d", "e")];
+    let world = World::new(&["a.JPG", "b.JPG", "c.JPG", "c.RW2", "d.JPG"]);
+    let id = world.run(&Faulty::none(), &world.plan(&names)).unwrap().id;
+    fs::write(world.photos.join("b.JPG"), "edited since").unwrap();
+    let mut expected = world.sums();
+    let photo = expected.remove("e.JPG").unwrap();
+    expected.insert("d.JPG".to_owned(), photo);
+    // The RW2 of a kit stays with its JPG.
+    let taken = world.undo(id).unwrap();
+    assert_eq!((taken.back, taken.of, taken.left.len()), (1, 5, 4));
+    assert_eq!(world.sums(), expected);
+    // Nothing at all can go back: it is done still.
+    let world = World::new(&["a.JPG", "b.JPG"]);
+    let id = world
+        .run(&Faulty::none(), &world.plan(&[("a", "b"), ("b", "a")]))
+        .unwrap()
+        .id;
+    fs::write(world.photos.join("b.JPG"), "edited since").unwrap();
+    let before = world.sums();
+    let taken = world.undo(id).unwrap();
+    assert_eq!((taken.back, taken.of, taken.left.len()), (0, 2, 2));
+    assert_eq!((world.sums(), world.state(id)), (before, RenameState::Done));
+}
+
+#[test]
+fn a_later_rename_is_undone_first() {
+    let world = World::new(&["a.JPG", "b.JPG", "c.JPG"]);
+    let before = world.sums();
+    let first = world
+        .run(&Faulty::none(), &world.plan(&[("a", "x"), ("b", "y")]))
+        .unwrap()
+        .id;
+    let between = world.sums();
+    let second = world
+        .run(&Faulty::none(), &world.plan(&[("x", "z")]))
+        .unwrap()
+        .id;
+    let other = world
+        .run(&Faulty::none(), &world.plan(&[("c", "d")]))
+        .unwrap()
+        .id;
+    assert!(matches!(world.undo(first), Err(CannotUndo::Newer)));
+    assert_eq!(world.undo(other).unwrap().back, 1);
+    assert_eq!(world.undo(second).unwrap().back, 1);
+    assert_eq!(world.sums(), between);
+    assert_eq!(world.undo(first).unwrap().back, 2);
+    assert_eq!(world.sums(), before);
+    assert!(matches!(world.undo(99), Err(CannotUndo::NotDone)));
+}
+
+/// Another program has made a file with the old name since the crash: the
+/// file with the hidden name can be seen again, and replaces nothing.
+#[test]
+fn a_file_whose_old_name_is_taken_after_a_crash_comes_out_under_another() {
+    for (theirs, name) in [
+        (&["a.JPG"][..], "x.JPG"),
+        (&["a.JPG", "x.JPG"], "a-1.JPG"),
+        (&["a.JPG", "x.JPG", "a-1.JPG", "a-2.JPG"], "a-3.JPG"),
+    ] {
+        let world = World::new(&["a.JPG", "b.JPG", "c.JPG"]);
+        let before = world.sums();
+        let plan = world.plan(&[("a", "x"), ("b", "c"), ("c", "b")]);
+        // All of them have the names in between.
+        let steps = Faulty {
+            before: Some(("x.JPG", Box::new(|| resume_unwind(Box::new(Crash))))),
+            ..Faulty::none()
+        };
+        assert!(crashes(|| world.run(&steps, &plan)).is_none());
+        for file in theirs {
+            world.write(file, &format!("theirs: {file}"));
+        }
+        let recovered = world.recover();
+        let taken = recovered[0].taken.as_ref().unwrap();
+        assert!(!taken.again);
+        let sums = world.sums();
+        for path in sums.keys() {
+            assert!(!path.contains(".harvest-"), "{path} is hidden");
+            if theirs.contains(&path.as_str()) {
+                let text = fs::read_to_string(world.photos.join(path)).unwrap();
+                assert_eq!(text, format!("theirs: {path}"));
+            }
+        }
+        assert!(
+            before.values().all(|s| sums.values().any(|t| s == t)),
+            "{sums:?}"
+        );
+        assert!(
+            taken.left.iter().all(|path| path.exists()),
+            "{:?}",
+            taken.left
+        );
+        let a = &before["a.JPG"];
+        assert_eq!(
+            sums.iter().find(|(_, s)| *s == a).unwrap().0,
+            name,
+            "{theirs:?}"
+        );
+        assert!(world.database().running_renames().unwrap().is_empty());
+        let moved = world.database().files_of_rename(1).unwrap();
+        let paths: Vec<PathBuf> = (moved.iter())
+            .filter(|f| f.state == RenamedState::Failed)
+            .map(|f| PathBuf::from(&f.new_path))
+            .collect();
+        let mut left = taken.left.clone();
+        left.sort();
+        assert_eq!(paths, left);
+    }
+}
+
+#[test]
+fn a_rename_whose_folder_is_not_there_waits_for_it() {
+    let world = World::new(SWAP.0);
+    let before = world.sums();
+    let plan = world.plan(SWAP.1);
+    let steps = Faulty::new(20, How::CrashAfter);
+    assert!(crashes(|| world.run(&steps, &plan)).is_none());
+    let away = world.dir.path().join("unplugged");
+    fs::rename(&world.photos, &away).unwrap();
+    let recovered = world.recover();
+    assert!(recovered.len() == 1 && recovered[0].taken.is_none());
+    assert_eq!(recovered[0].root, world.photos);
+    // Nothing is renamed there meanwhile, above or below it.
+    fs::create_dir_all(&world.photos).unwrap();
+    let files = World::at(TestDir::new(), world.photos.join("sub"), &["n.JPG"]);
+    let plan = files.plan(&[("n", "m")]);
+    let request = Request {
+        place: &files.place(),
+        plan: &plan,
+        pattern: "",
+        now: NOW,
+        stop: &AtomicBool::new(false),
+    };
+    let busy = run(&mut world.database(), &RealFs, &request, |_, _| {}).unwrap_err();
+    assert!(matches!(busy.why, Why::Busy), "{busy:?}");
+    fs::remove_dir_all(&world.photos).unwrap();
+    fs::rename(&away, &world.photos).unwrap();
+    assert!(!world.recover()[0].taken.as_ref().unwrap().again);
+    assert_eq!(world.sums(), before);
+    assert!(world.recover().is_empty());
+}
+
+#[test]
+fn two_renames_of_one_place_do_not_run_at_once() {
+    let world = World::new(&["a.JPG", "sub/b.JPG"]);
+    let before = world.sums();
+    let done = world
+        .run(&Faulty::none(), &world.plan(&[("a", "x")]))
+        .unwrap()
+        .id;
+    let plan = world.plan(&[("sub/b", "y")]);
+    let steps = Faulty::new(3, How::CrashAfter);
+    assert!(crashes(|| world.run(&steps, &plan)).is_none());
+    let sums = world.sums();
+    let busy = world
+        .run(&Faulty::none(), &world.plan(&[("x", "z")]))
+        .unwrap_err();
+    assert!(matches!(busy.why, Why::Busy), "{busy:?}");
+    assert!(matches!(world.undo(done), Err(CannotUndo::Busy)));
+    assert_eq!(world.sums(), sums);
+    world.recover();
+    assert_eq!(world.undo(done).unwrap().back, 1);
+    assert_eq!(world.sums(), before);
+}
+
+/// The numbers are used up as the plan is written down, and only then (D35).
+#[test]
+fn the_numbers_of_the_counter_are_taken_with_the_plan() {
+    let world = World::new(&["a.JPG", "b.JPG", "c.JPG"]);
+    let before = world.sums();
+    world.database().set_next_number(41).unwrap();
+    let files = world.files(&[("a", ""), ("b", "")]);
+    let plan = make_plan(&files, &asked("n{counter}", 41));
+    assert_eq!(world.database().next_number().unwrap(), 41);
+    let id = world.run(&Faulty::none(), &plan).unwrap().id;
+    assert!(world.photos.join("n0041.JPG").exists() && world.photos.join("n0042.JPG").exists());
+    let numbers = |world: &World| {
+        let database = world.database();
+        (
+            database.next_number().unwrap(),
+            database.given_numbers().unwrap(),
+        )
+    };
+    assert_eq!(numbers(&world), (43, 43));
+    assert_eq!(
+        world.sums(),
+        renamed(&before, &[("a", "n0041"), ("b", "n0042")])
+    );
+    // Undone, they stay given.
+    world.undo(id).unwrap();
+    assert_eq!(numbers(&world), (43, 43));
+    // An import has taken some since the plan was made.
+    let plan = make_plan(&world.files(&[("a", "")]), &asked("n{counter}", 41));
+    let gone = world.run(&Faulty::none(), &plan).unwrap_err();
+    assert!(matches!(gone.why, Why::NumbersGone), "{gone:?}");
+    assert_eq!((numbers(&world), world.sums()), ((43, 43), before));
+    assert!(world.database().running_renames().unwrap().is_empty());
+}
+
+/// A hidden file of a crash whose database was lost has the name in between:
+/// the rename is taken back and the next one has others.
+#[test]
+fn a_name_in_between_that_is_taken_is_left_alone() {
+    for (files, names) in [SWAP] {
+        for taken in [".harvest-1-0", ".harvest-1-3"] {
+            let world = World::new(files);
+            world.write(taken, "left");
+            let before = world.sums();
+            let plan = world.plan(names);
+            let failed = world.run(&Faulty::none(), &plan).unwrap_err();
+            assert!(matches!(failed.why, Why::File(..)), "{failed:?}");
+            assert!(failed.left.is_empty());
+            assert_eq!(world.sums(), before);
+            world.run(&Faulty::none(), &world.plan(names)).unwrap();
+            assert_eq!(world.sums(), renamed(&before, names));
+        }
+    }
+}
+
+#[test]
+fn a_folder_of_a_place_is_in_it() {
+    let world = World::new(&["sub/b.JPG"]);
+    fs::create_dir_all(world.dir.path().join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink("../elsewhere", world.photos.join("link")).unwrap();
+    let place = world.place();
+    assert!(place.folder(Path::new("sub")).is_ok() && place.folder(Path::new("")).is_ok());
+    for folder in ["link", "..", "sub/..", "/", "missing", "sub/b.JPG"] {
+        assert!(place.folder(Path::new(folder)).is_err(), "{folder}");
+    }
+}
+
+/// `udisksctl` for the device of the image, which belongs to the test.
+fn udisks(command: &str) -> bool {
+    let device = std::env::var("HARVEST_TEST_CARD_DEVICE").unwrap();
+    std::process::Command::new("udisksctl")
+        .args([command, "--no-user-interaction", "-b", &device])
+        .output()
+        .is_ok_and(|out| out.status.success())
+}
+
+/// Photos on the image. They are of one size and time, so that on FAT and
+/// exFAT nothing but the plan tells one from another.
+fn on_image(files: &[&str]) -> World {
+    let image = PathBuf::from(std::env::var("HARVEST_TEST_CARD").unwrap());
+    let photos = image.join("photos");
+    let _ = fs::remove_dir_all(&photos);
+    let world = World::at(TestDir::new(), photos, &[]);
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_000);
+    for file in files {
+        let path = world.photos.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, format!("{file:20}")).unwrap();
+        File::open(&path).unwrap().set_modified(time).unwrap();
+    }
+    world
+}
+
+#[test]
+#[ignore = "needs the image of a card: build-aux/na-obrazach.sh"]
+fn files_keep_their_contents_whatever_breaks_off_on_an_image() {
+    let pair: Case = (&["a.JPG", "b.JPG"], &[("a", "b"), ("b", "a")]);
+    for (files, names) in CASES.into_iter().chain([pair]) {
+        let world = on_image(files);
+        assert!(
+            !world
+                .place()
+                .folder(Path::new(""))
+                .unwrap()
+                .has_lasting_numbers()
+        );
+        let before = world.sums();
+        let id = world.run(&Faulty::none(), &world.plan(names)).unwrap().id;
+        assert_eq!(world.sums(), renamed(&before, names));
+        assert_eq!(world.undo(id).unwrap().left, Vec::<PathBuf>::new());
+        assert_eq!(world.sums(), before);
+        // Not at every step: these file systems are slow to sync.
+        for (how, each) in [
+            (How::CrashBefore, 2),
+            (How::CrashAfter, 4),
+            (How::FailBefore, 5),
+            (How::FailOn, 5),
+        ] {
+            for at in (1..).step_by(each) {
+                let steps = Faulty::new(at, how);
+                let ended = crashes(|| world.run(&steps, &world.plan(names)));
+                world.without_probes();
+                if steps.steps() <= at {
+                    world.undo(ended.unwrap().unwrap().id).unwrap();
+                    break;
+                }
+                // Some of them after the medium was out, as after a restart.
+                if at % 8 == 1 && how == How::CrashAfter {
+                    assert!(udisks("unmount") && udisks("mount"));
+                    assert!(world.photos.exists());
+                }
+                world.recover();
+                assert_eq!(world.sums(), before, "{how:?} at {at}");
+                assert!(world.database().running_renames().unwrap().is_empty());
+            }
+        }
+        // An undo of it all that breaks off.
+        for at in (1..).step_by(4) {
+            let id = world.run(&Faulty::none(), &world.plan(names)).unwrap().id;
+            let steps = Faulty::new(at, How::CrashAfter);
+            let database = &mut world.database();
+            let over = crashes(|| undo(database, &steps, id, NOW).unwrap()).is_some();
+            world.recover();
+            assert_eq!(world.sums(), before, "undo at {at}");
+            if over {
+                break;
+            }
+        }
+        fs::remove_dir_all(&world.photos).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "needs the image of a card: build-aux/na-obrazach.sh"]
+fn names_that_differ_in_letters_only_are_one_on_an_image() {
+    let world = on_image(&["IMG.JPG", "IMG.RW2", "b.JPG", "Stays.JPG", "sub/x.JPG"]);
+    let before = world.sums();
+    assert_eq!(world.files(&[]).ignore_case.len(), 2);
+    // The letters of a name alone.
+    let names = [("IMG", "img"), ("b", "B")];
+    let plan = world.plan(&names);
+    assert!(plan.two_phases && plan.can_run());
+    let id = world.run(&Faulty::none(), &plan).unwrap().id;
+    assert_eq!(world.sums(), renamed(&before, &names));
+    assert_eq!(world.undo(id).unwrap().back, 3);
+    assert_eq!(world.sums(), before);
+    // The name of another one in other letters.
+    let names = [("IMG", "B"), ("b", "Img")];
+    let plan = world.plan(&names);
+    assert!(plan.two_phases);
+    let id = world.run(&Faulty::none(), &plan).unwrap().id;
+    assert_eq!(world.sums(), renamed(&before, &names));
+    assert_eq!(world.undo(id).unwrap().back, 3);
+    assert_eq!(world.sums(), before);
+    // One that stays.
+    let plan = world.plan(&[("b", "stays")]);
+    assert_eq!(plan.problems(), 1);
+    let failed = world.run(&Faulty::none(), &plan).unwrap_err();
+    assert!(matches!(failed.why, Why::NotReady));
+    // Even a plan that does not know refuses, and replaces nothing.
+    let mut plan = world.plan(&[("b", "free")]);
+    plan.moves[0].new = "stays.JPG".to_owned();
+    let failed = world.run(&Faulty::none(), &plan).unwrap_err();
+    assert!(matches!(failed.why, Why::Changed(_)), "{failed:?}");
+    assert_eq!(world.sums(), before);
+    for how in [How::CrashBefore, How::CrashAfter] {
+        for at in 0.. {
+            let plan = world.plan(&names);
+            let crashed = crashes(|| world.run(&Faulty::new(at, how), &plan));
+            world.without_probes();
+            if let Some(done) = crashed {
+                world.undo(done.unwrap().id).unwrap();
+                break;
+            }
+            world.recover();
+            assert_eq!(world.sums(), before, "{how:?} at {at}");
+        }
+    }
+    assert_eq!(world.sums(), before);
+    fs::remove_dir_all(&world.photos).unwrap();
+}
+
+#[test]
+#[ignore = "needs the image of a card: build-aux/na-obrazach.sh"]
+fn nothing_is_renamed_on_a_card_on_an_image() {
+    let image = PathBuf::from(std::env::var("HARVEST_TEST_CARD").unwrap());
+    fs::create_dir_all(image.join("DCIM/100TEST")).unwrap();
+    fs::write(image.join("DCIM/100TEST/P1.JPG"), "photo").unwrap();
+    fs::create_dir_all(image.join("photos")).unwrap();
+    for folder in ["", "DCIM", "DCIM/100TEST", "photos"] {
+        let opened = Place::open(&image.join(folder));
+        assert!(
+            matches!(opened, Err(CannotOpen::Card)),
+            "{folder}: {opened:?}"
+        );
+    }
+    fs::remove_dir_all(image.join("DCIM")).unwrap();
+    assert!(Place::open(&image.join("photos")).is_ok());
+    fs::remove_dir(image.join("photos")).unwrap();
+}

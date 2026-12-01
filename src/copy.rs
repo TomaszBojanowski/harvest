@@ -31,7 +31,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha1::{Digest, Sha1};
 
-pub use sys::file_system_type;
+pub use sys::{file_system_type, time_resolution_ns};
 
 /// How much is read and written at a time.
 pub const CHUNK: usize = 4 * 1024 * 1024;
@@ -177,7 +177,7 @@ pub fn target_error(e: io::Error) -> CopyError {
 }
 
 /// The file system does not have this kind of rename.
-fn unsupported(e: &io::Error) -> bool {
+pub fn unsupported(e: &io::Error) -> bool {
     matches!(
         e.raw_os_error(),
         Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
@@ -380,7 +380,7 @@ impl Part {
 /// `file` has the time `mtime_ns`, as closely as its file system keeps one.
 pub fn has_time(file: &File, mtime_ns: i64) -> Result<bool, CopyError> {
     let kept = file.metadata().map_err(CopyError::Target)?.mtime_ns_total();
-    Ok((kept - i128::from(mtime_ns)).abs() < i128::from(sys::time_resolution_ns(file)))
+    Ok((kept - i128::from(mtime_ns)).abs() < i128::from(time_resolution_ns(file)))
 }
 
 /// Gives the open `file` at `from` the name `to`: the rename that never
