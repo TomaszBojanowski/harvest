@@ -63,6 +63,11 @@ unnecessary_wraps = "warn"
 unused_self = "warn"
 redundant_else = "warn"
 
+[dev-dependencies]
+# “Find and replace” of renaming files (D60), with the rest of renaming only
+# in the tests; in the program once there is a window for it.
+regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
+
 [build-dependencies]
 glib-build-tools = "0.22.8"
 # Links gexiv2 0.16, the EXIF reader (as in Kadr).

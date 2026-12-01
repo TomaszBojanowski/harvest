@@ -66,6 +66,12 @@ unsafe extern "C" {
         tag: *const c_char,
         error: *mut *mut GError,
     ) -> *mut c_char;
+    #[cfg(test)]
+    pub fn gexiv2_metadata_get_tag_interpreted_string(
+        this: *mut GExiv2Metadata,
+        tag: *const c_char,
+        error: *mut *mut GError,
+    ) -> *mut c_char;
     pub fn gexiv2_metadata_get_orientation(
         this: *mut GExiv2Metadata,
         error: *mut *mut GError,

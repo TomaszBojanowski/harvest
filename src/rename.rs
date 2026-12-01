@@ -4,6 +4,7 @@
 //! touched and nothing is overwritten; everything is done below an open
 //! folder, which [`Place`] opens only where a build may rename.
 
+pub mod replace;
 #[cfg(test)]
 mod tests;
 

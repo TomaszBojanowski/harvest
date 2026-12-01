@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The pattern of a path, relative to the destination folder (PLAN.md 4.4):
-//! `{YYYY}/{date}/{name}{ext}`. It knows nothing of imports or windows, so
-//! that renaming files uses it as well.
+//! `{YYYY}/{date}/{name}{ext}`. It knows nothing of imports or windows:
+//! renaming files uses it as well, with more tokens (`{num}`, `{w}`,
+//! `{subsec}`, `{folder}`, `{exif:Key}`) and with modifiers
+//! (`{camera|lower}`, PLAN.md 4.11, D60). An import takes its own tokens and
+//! no modifiers.
 //!
 //! Whatever a token brings, the result stays inside the destination and is
 //! a valid name on every file system (D39): the characters FAT forbids
@@ -13,7 +16,7 @@
 #[cfg(test)]
 mod import_tests;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::dates::LocalTime;
@@ -47,7 +50,7 @@ pub struct Preset {
     pub pattern: &'static str,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Token {
     Year,
     ShortYear,
@@ -63,9 +66,20 @@ enum Token {
     Ext,
     Counter,
     Type,
+    /// The number in the original name: `1234` of `P1001234`.
+    Number,
+    /// The day of the week, 1 to 7 from Monday on.
+    Weekday,
+    /// The digits of the fraction of a second.
+    Subsec,
+    /// The name of the folder the file is in.
+    Folder,
+    /// A field of EXIF, by its key.
+    Exif(String),
 }
 
 impl Token {
+    /// A token of an import.
     fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "YYYY" => Self::Year,
@@ -85,12 +99,120 @@ impl Token {
             _ => return None,
         })
     }
+
+    /// Any token.
+    fn of_renaming(name: &str) -> Option<Self> {
+        if let Some(key) = name.strip_prefix("exif:") {
+            return (!key.is_empty()).then(|| Self::Exif(key.to_owned()));
+        }
+        Some(match name {
+            "num" => Self::Number,
+            "w" => Self::Weekday,
+            "subsec" => Self::Subsec,
+            "folder" => Self::Folder,
+            _ => return Self::from_name(name),
+        })
+    }
+
+    /// It says nothing of a file without a date.
+    fn is_of_date(&self) -> bool {
+        matches!(
+            self,
+            Self::Year
+                | Self::ShortYear
+                | Self::Month
+                | Self::Day
+                | Self::Hour
+                | Self::Minute
+                | Self::Second
+                | Self::Date
+                | Self::Weekday
+        )
+    }
+}
+
+/// What is done to the value of a token, from the left.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Modifier {
+    Lower,
+    Upper,
+    /// The characters from this one to that one, counted from 1.
+    Slice(usize, usize),
+    /// What stands there when the value is empty.
+    Default(String),
+}
+
+impl Modifier {
+    fn parse(text: &str) -> Result<Self, PatternError> {
+        if let Some(default) = text.strip_prefix("default:") {
+            return Ok(Self::Default(default.to_owned()));
+        }
+        if let Some((from, to)) = text.split_once(':') {
+            let number = |s: &str| s.parse::<usize>().ok().filter(|n| *n > 0);
+            return match (number(from), number(to)) {
+                (Some(from), Some(to)) if from <= to => Ok(Self::Slice(from, to)),
+                _ => Err(PatternError::BadSlice(text.to_owned())),
+            };
+        }
+        match text {
+            "lower" => Ok(Self::Lower),
+            "upper" => Ok(Self::Upper),
+            _ => Err(PatternError::UnknownModifier(text.to_owned())),
+        }
+    }
+
+    fn apply(&self, value: String) -> String {
+        match self {
+            Self::Lower => value.to_lowercase(),
+            Self::Upper => value.to_uppercase(),
+            Self::Slice(from, to) => value.chars().skip(from - 1).take(to + 1 - from).collect(),
+            Self::Default(default) if value.is_empty() => default.clone(),
+            Self::Default(_) => value,
+        }
+    }
+}
+
+/// A token with what is done to its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Field {
+    token: Token,
+    modifiers: Vec<Modifier>,
+}
+
+impl Field {
+    /// What is between the braces.
+    fn parse(text: &str, renaming: bool) -> Result<Self, PatternError> {
+        let unknown = |name: &str| PatternError::UnknownToken(name.to_owned());
+        if !renaming {
+            return Ok(Self {
+                token: Token::from_name(text).ok_or_else(|| unknown(text))?,
+                modifiers: Vec::new(),
+            });
+        }
+        let mut parts = text.split('|');
+        let name = parts.next().unwrap_or_default();
+        Ok(Self {
+            token: Token::of_renaming(name).ok_or_else(|| unknown(name))?,
+            modifiers: parts.map(Modifier::parse).collect::<Result<_, _>>()?,
+        })
+    }
+
+    /// It has a value of its own for a file without one.
+    fn has_default(&self) -> bool {
+        (self.modifiers.iter()).any(|m| matches!(m, Modifier::Default(_)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Piece {
     Text(String),
-    Token(Token),
+    Field(Field),
+}
+
+impl Piece {
+    fn is(&self, token: &Token) -> bool {
+        matches!(self, Self::Field(field) if field.token == *token)
+    }
 }
 
 /// Why a pattern cannot be used.
@@ -113,6 +235,10 @@ pub enum PatternError {
     NoExtension,
     /// The name of an album has a token for files only.
     NotInAlbum,
+    /// `{name|what}`: no such modifier.
+    UnknownModifier(String),
+    /// `{name|4:1}`: no such part of a value.
+    BadSlice(String),
 }
 
 /// What the tokens of a pattern stand for, for one file.
@@ -131,6 +257,10 @@ pub struct Fields<'a> {
     pub digits: usize,
     /// The name of the kind of file: Photos or Videos.
     pub kind: &'a str,
+    /// The name of the folder it is in.
+    pub folder: &'a str,
+    /// The fields of its EXIF that the pattern names, by their keys.
+    pub exif: Option<&'a BTreeMap<String, String>>,
 }
 
 /// A pattern that can be used.
@@ -141,7 +271,18 @@ pub struct Pattern {
 }
 
 impl Pattern {
+    /// The pattern of an import.
     pub fn parse(text: &str) -> Result<Self, PatternError> {
+        let pattern = Self::parsed(text, false)?;
+        let has_ext =
+            (pattern.segments.last()).is_some_and(|s| s.iter().any(|p| p.is(&Token::Ext)));
+        if !has_ext {
+            return Err(PatternError::NoExtension);
+        }
+        Ok(pattern)
+    }
+
+    fn parsed(text: &str, renaming: bool) -> Result<Self, PatternError> {
         if text.trim().is_empty() {
             return Err(PatternError::Empty);
         }
@@ -156,32 +297,23 @@ impl Pattern {
             if matches!(segment.trim_end_matches([' ', '.']), "") {
                 return Err(PatternError::OutsideDestination);
             }
-            segments.push(pieces(segment)?);
-        }
-        let has_ext = segments
-            .last()
-            .is_some_and(|s| s.contains(&Piece::Token(Token::Ext)));
-        if !has_ext {
-            return Err(PatternError::NoExtension);
+            segments.push(pieces(segment, renaming)?);
         }
         Ok(Self { segments })
     }
 
     /// The pattern has `{session}`, so a session needs a name (PLAN.md 4.3).
     pub fn uses_session(&self) -> bool {
-        self.uses(Token::Session)
+        self.uses(&Token::Session)
     }
 
     /// The pattern has `{counter}`, so an import reserves numbers.
     pub fn uses_counter(&self) -> bool {
-        self.uses(Token::Counter)
+        self.uses(&Token::Counter)
     }
 
-    fn uses(&self, token: Token) -> bool {
-        self.segments
-            .iter()
-            .flatten()
-            .any(|p| *p == Piece::Token(token))
+    fn uses(&self, token: &Token) -> bool {
+        self.segments.iter().flatten().any(|p| p.is(token))
     }
 
     /// The path of a file with `fields`, relative to the destination. A
@@ -204,6 +336,74 @@ impl Pattern {
     }
 }
 
+/// What renaming asks of a pattern: only the name of a file changes.
+// Only in the tests, as `rename` is.
+#[cfg(test)]
+impl Pattern {
+    /// A pattern with any token and modifier. Without `{ext}` at its end it
+    /// gets one, so that no extension is lost (D60).
+    pub fn of_renaming(text: &str) -> Result<Self, PatternError> {
+        let mut pattern = Self::parsed(text, true)?;
+        if let Some(name) = pattern.segments.last_mut()
+            && !name.last().is_some_and(|p| p.is(&Token::Ext))
+        {
+            name.push(Piece::Field(Field {
+                token: Token::Ext,
+                modifiers: Vec::new(),
+            }));
+        }
+        Ok(pattern)
+    }
+
+    /// The fields of the name of a file.
+    fn fields(&self) -> impl Iterator<Item = &Field> {
+        let name = self.segments.last().into_iter().flatten();
+        name.filter_map(|piece| match piece {
+            Piece::Field(field) => Some(field),
+            Piece::Text(_) => None,
+        })
+    }
+
+    /// A file without a date can have no name of this pattern.
+    pub fn needs_date(&self) -> bool {
+        self.fields()
+            .any(|field| field.token.is_of_date() && !field.has_default())
+    }
+
+    /// The name of a file has `{counter}`.
+    pub fn counts(&self) -> bool {
+        self.fields().any(|field| field.token == Token::Counter)
+    }
+
+    /// The keys of EXIF that the name asks for.
+    pub fn exif_keys(&self) -> Vec<&str> {
+        self.fields()
+            .filter_map(|field| match &field.token {
+                Token::Exif(key) => Some(key.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The name of a file without its extension, as it is before it is made
+    /// valid.
+    pub fn stem(&self, fields: &Fields<'_>) -> String {
+        let name = self.segments.last().map_or(&[][..], Vec::as_slice);
+        let (_, stem) = name
+            .split_last()
+            .unwrap_or((&Piece::Text(String::new()), &[]));
+        stem.iter().map(|p| piece_text(p, fields)).collect()
+    }
+
+    /// The extension of a file with `ext`, as the end of the pattern has it.
+    pub fn extension(&self, ext: &str, fields: &Fields<'_>) -> String {
+        let last = self.segments.last().and_then(|name| name.last());
+        last.map_or_else(String::new, |piece| {
+            piece_text(piece, &Fields { ext, ..*fields })
+        })
+    }
+}
+
 /// The name of an album with `{session}`, `{date}` and `{YYYY}` in it
 /// (D52).
 #[derive(Clone, Debug)]
@@ -212,10 +412,10 @@ pub struct AlbumName(Vec<Piece>);
 impl AlbumName {
     /// `None` for a blank text: no album.
     pub fn parse(text: &str) -> Result<Option<Self>, PatternError> {
-        let pieces = pieces(text.trim())?;
+        let pieces = pieces(text.trim(), false)?;
         for piece in &pieces {
-            if let Piece::Token(token) = piece
-                && !matches!(token, Token::Session | Token::Date | Token::Year)
+            if let Piece::Field(field) = piece
+                && !matches!(field.token, Token::Session | Token::Date | Token::Year)
             {
                 return Err(PatternError::NotInAlbum);
             }
@@ -236,9 +436,11 @@ impl AlbumName {
             counter: 0,
             digits: 0,
             kind: "",
+            folder: "",
+            exif: None,
         };
         let name: String = self.0.iter().map(|p| piece_text(p, &fields)).collect();
-        let without = fields.session.is_empty() && self.0.contains(&Piece::Token(Token::Session));
+        let without = fields.session.is_empty() && self.0.iter().any(|p| p.is(&Token::Session));
         let name = if without {
             name.trim_matches([' ', '-', '–', '—', '_', '·', ',', '/'])
         } else {
@@ -249,7 +451,7 @@ impl AlbumName {
 }
 
 /// A part of the pattern between two slashes.
-fn pieces(segment: &str) -> Result<Vec<Piece>, PatternError> {
+fn pieces(segment: &str, renaming: bool) -> Result<Vec<Piece>, PatternError> {
     let mut pieces = Vec::new();
     let mut rest = segment;
     while !rest.is_empty() {
@@ -267,19 +469,27 @@ fn pieces(segment: &str) -> Result<Vec<Piece>, PatternError> {
         if name.contains('{') {
             return Err(PatternError::UnclosedBrace);
         }
-        let token =
-            Token::from_name(name).ok_or_else(|| PatternError::UnknownToken(name.to_owned()))?;
-        pieces.push(Piece::Token(token));
+        pieces.push(Piece::Field(Field::parse(name, renaming)?));
         rest = &rest[end + 1..];
     }
     Ok(pieces)
 }
 
 fn piece_text(piece: &Piece, fields: &Fields<'_>) -> String {
-    let token = match piece {
+    let field = match piece {
         Piece::Text(text) => return text.clone(),
-        Piece::Token(token) => *token,
+        Piece::Field(field) => field,
     };
+    // Zeros, but where something else is to stand there.
+    let value = if fields.time.is_none() && field.token.is_of_date() && field.has_default() {
+        String::new()
+    } else {
+        token_text(&field.token, fields)
+    };
+    (field.modifiers.iter()).fold(value, |value, modifier| modifier.apply(value))
+}
+
+fn token_text(token: &Token, fields: &Fields<'_>) -> String {
     let time = fields.time;
     let of = |part: fn(&LocalTime) -> u8| format!("{:02}", time.map_or(0, part));
     let year = time.map_or(0, |t| t.year);
@@ -298,7 +508,36 @@ fn piece_text(piece: &Piece, fields: &Fields<'_>) -> String {
         Token::Ext => fields.ext.to_owned(),
         Token::Counter => format!("{:0width$}", fields.counter, width = fields.digits),
         Token::Type => fields.kind.to_owned(),
+        Token::Number => number_of(fields.name).to_owned(),
+        Token::Weekday => time.map_or(0, LocalTime::weekday).to_string(),
+        Token::Subsec => time.and_then(|t| t.subsec.clone()).unwrap_or_default(),
+        Token::Folder => fields.folder.to_owned(),
+        Token::Exif(key) => {
+            (fields.exif.and_then(|exif| exif.get(key)).cloned()).unwrap_or_default()
+        }
     }
+}
+
+/// The number in a name: the last four digits of a name as cameras give
+/// them (`P1001234`, `IMG_1234`: four characters and four digits), otherwise
+/// the last digits there are, but for a suffix such as `-1`.
+fn number_of(name: &str) -> &str {
+    let digits = |s: &str| s.len() - s.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let without = match name.rsplit_once('-') {
+        Some((rest, suffix))
+            if digits(rest) > 2
+                && digits(suffix) == suffix.len()
+                && (1..=3).contains(&suffix.len()) =>
+        {
+            rest
+        }
+        _ => name,
+    };
+    if without.len() == 8 && without.is_ascii() && digits(without) >= 4 {
+        return &without[4..];
+    }
+    let end = without.trim_end_matches(|c: char| !c.is_ascii_digit());
+    &end[end.len() - digits(end)..]
 }
 
 /// The name of the file. When its tokens leave nothing before the
@@ -416,6 +655,8 @@ mod tests {
             counter: 42,
             digits: 4,
             kind: "Photos",
+            folder: "100_PANA",
+            exif: None,
         }
     }
 
@@ -548,6 +789,180 @@ mod tests {
         assert!(of("session").uses_session() && !of("session").uses_counter());
         assert!(of("counter").uses_counter() && !of("counter").uses_session());
         assert!(!of("date").uses_session() && !of("date").uses_counter());
+    }
+
+    /// The name of a renamed file.
+    fn renamed(pattern: &str, fields: &Fields<'_>) -> String {
+        let pattern = Pattern::of_renaming(pattern).unwrap();
+        pattern.stem(fields) + &pattern.extension(fields.ext, fields)
+    }
+
+    #[test]
+    fn every_token_of_renaming_gives_its_value() {
+        let time = LocalTime::from_exif("2026:03:05 07:08:09", Some("05")).unwrap();
+        let exif = BTreeMap::from([("LensModel".to_owned(), "LUMIX S 20-60/F3.5".to_owned())]);
+        let f = Fields {
+            exif: Some(&exif),
+            ..fields(&time)
+        };
+        // Those of an import, and the folder of the pattern left out.
+        assert_eq!(
+            renamed(
+                "{YYYY}/{date}_{HH}{mm}{ss}_{session}_{camera}_{counter}{ext}",
+                &f
+            ),
+            "2026-03-05_070809_Hel_DC-S5M2_0042.JPG"
+        );
+        assert_eq!(
+            renamed("{YY} {MM} {DD} {type} {name}", &f),
+            "26 03 05 Photos P1021394.JPG"
+        );
+        assert_eq!(renamed("{num}", &f), "1394.JPG");
+        assert_eq!(renamed("{w}{subsec}", &f), "405.JPG");
+        assert_eq!(renamed("{folder}-{num}{ext}", &f), "100_PANA-1394.JPG");
+        assert_eq!(renamed("{exif:LensModel}", &f), "LUMIX S 20-60/F3.5.JPG");
+        // Without it there, nothing.
+        assert_eq!(renamed("a{exif:ISOSpeedRatings}b", &f), "ab.JPG");
+        let bare = Fields {
+            exif: None,
+            time: None,
+            ..f
+        };
+        assert_eq!(renamed("a{exif:LensModel}{subsec}b", &bare), "ab.JPG");
+    }
+
+    #[test]
+    fn every_modifier_does_what_it_says_from_the_left() {
+        let time = time();
+        let f = Fields {
+            session: "Żółw na Helu",
+            ..fields(&time)
+        };
+        assert_eq!(renamed("{camera|lower}{ext|lower}", &f), "dc-s5m2.jpg");
+        assert_eq!(renamed("{session|upper}", &f), "ŻÓŁW NA HELU.JPG");
+        // Characters, from 1 and both of them in.
+        assert_eq!(renamed("{session|1:4}", &f), "Żółw.JPG");
+        assert_eq!(renamed("{session|3:3}", &f), "ł.JPG");
+        assert_eq!(renamed("{session|10:99}", &f), "elu.JPG");
+        assert_eq!(renamed("{session|50:60}x", &f), "x.JPG");
+        assert_eq!(renamed("{session|1:4|upper|2:3}", &f), "ÓŁ.JPG");
+        assert_eq!(renamed("{session|default:none}", &f), "Żółw na Helu.JPG");
+        let bare = Fields { session: "", ..f };
+        assert_eq!(
+            renamed("{session|default:bez-nazwy}", &bare),
+            "bez-nazwy.JPG"
+        );
+        assert_eq!(renamed("{session|default:a b|upper}", &bare), "A B.JPG");
+        assert_eq!(renamed("{session|upper|default:a b}", &bare), "a b.JPG");
+        assert_eq!(renamed("{session|default:}x", &bare), "x.JPG");
+        // An empty part of a value is one.
+        assert_eq!(renamed("{name|50:60|default:none}", &f), "none.JPG");
+    }
+
+    #[test]
+    fn the_number_in_a_name_is_the_one_of_the_camera() {
+        for (name, number) in [
+            ("P1001234", "1234"),
+            ("IMG_1234", "1234"),
+            ("DSC01234", "1234"),
+            ("P1001234-1", "1234"),
+            ("IMG_12345", "12345"),
+            ("IMG_20240817_073012", "073012"),
+            ("2024-08-17", "17"),
+            ("scan 7 of the album", "7"),
+            ("12345678", "5678"),
+            ("photo", ""),
+            ("", ""),
+        ] {
+            assert_eq!(number_of(name), number, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_name_without_an_extension_gets_one_at_its_end() {
+        let time = time();
+        let f = fields(&time);
+        assert_eq!(renamed("{name}", &f), "P1021394.JPG");
+        assert_eq!(renamed("{name}{ext}x", &f), "P1021394.JPGx.JPG");
+        assert_eq!(renamed("{ext}{name}", &f), ".JPGP1021394.JPG");
+        assert_eq!(renamed("{name}{ext|lower}", &f), "P1021394.jpg");
+        assert_eq!(renamed("{ext}/{name}", &f), "P1021394.JPG");
+        // The extension is that of each file of a kit.
+        let pattern = Pattern::of_renaming("{date}{ext|lower}").unwrap();
+        assert_eq!(pattern.extension(".RW2", &f), ".rw2");
+        assert_eq!(pattern.extension("", &f), "");
+    }
+
+    #[test]
+    fn a_pattern_says_what_it_needs_of_a_file() {
+        let of = |text: &str| Pattern::of_renaming(text).unwrap();
+        for text in [
+            "{YYYY}", "{YY}", "{MM}", "{DD}", "{HH}", "{mm}", "{ss}", "{date}", "{w}",
+        ] {
+            assert!(of(text).needs_date(), "{text}");
+        }
+        assert!(!of("{name}_{subsec}_{counter}").needs_date());
+        // With something to stand there, and in the folder of an import.
+        assert!(!of("{date|default:bez daty}_{name}").needs_date());
+        assert!(of("{date|default:x}_{HH}").needs_date());
+        assert!(!of("{YYYY}/{name}").needs_date());
+        let time = time();
+        let f = Fields {
+            time: None,
+            ..fields(&time)
+        };
+        assert_eq!(
+            renamed("{date|default:bez daty} {w|default:x}", &f),
+            "bez daty x.JPG"
+        );
+        assert!(of("{counter|1:2}").counts() && !of("{counter}/{name}").counts());
+        assert_eq!(of("{exif:A}{exif:B|lower}").exif_keys(), ["A", "B"]);
+        assert!(of("{exif:A}/{name}").exif_keys().is_empty());
+    }
+
+    #[test]
+    fn a_pattern_of_renaming_that_cannot_work_says_why() {
+        let unknown = |text: &str| PatternError::UnknownToken(text.to_owned());
+        let modifier = |text: &str| PatternError::UnknownModifier(text.to_owned());
+        let slice = |text: &str| PatternError::BadSlice(text.to_owned());
+        for (text, error) in [
+            ("{nope}", unknown("nope")),
+            ("{nope|lower}", unknown("nope")),
+            ("{}", unknown("")),
+            ("{|lower}", unknown("")),
+            ("{exif:}", unknown("exif:")),
+            ("{exif}", unknown("exif")),
+            ("{name|what}", modifier("what")),
+            ("{name|}", modifier("")),
+            ("{name|Lower}", modifier("Lower")),
+            ("{name|default}", modifier("default")),
+            ("{name|lower|what}", modifier("what")),
+            ("{name|0:4}", slice("0:4")),
+            ("{name|4:1}", slice("4:1")),
+            ("{name|a:b}", slice("a:b")),
+            ("{name|1:}", slice("1:")),
+            ("{name|:4}", slice(":4")),
+            ("{name|1:2:3}", slice("1:2:3")),
+            ("{name", PatternError::UnclosedBrace),
+            ("name}", PatternError::StrayBrace),
+            ("", PatternError::Empty),
+            ("../{name}", PatternError::OutsideDestination),
+            ("{name}/", PatternError::NoFileName),
+        ] {
+            assert_eq!(Pattern::of_renaming(text), Err(error), "{text:?}");
+        }
+        // None of it is for an import.
+        for text in [
+            "{num}",
+            "{name|lower}",
+            "{exif:A}",
+            "{w}",
+            "{subsec}",
+            "{folder}",
+        ] {
+            let error = Pattern::parse(&format!("{text}{{ext}}")).unwrap_err();
+            assert_eq!(error, unknown(&text[1..text.len() - 1]));
+        }
     }
 
     fn free(_: &Path) -> bool {

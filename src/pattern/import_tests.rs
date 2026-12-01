@@ -22,6 +22,8 @@ fn cases() -> Vec<(&'static str, Option<LocalTime>, Fields<'static>)> {
         counter: 42,
         digits: 4,
         kind: "Photos",
+        folder: "100_PANA",
+        exif: None,
     };
     let long = "Wakacje nad morzem i w górach, dzień pierwszy, rano i po południu, \
                 z przystankami w Krakowie, Łodzi, Gdańsku i na Helu, gdzie wiał wiatr, \

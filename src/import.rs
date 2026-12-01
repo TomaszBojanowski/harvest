@@ -307,6 +307,8 @@ pub fn target_path(
         counter,
         digits,
         kind,
+        folder: "",
+        exif: None,
     })
 }
 

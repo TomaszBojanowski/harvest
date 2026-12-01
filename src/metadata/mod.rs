@@ -43,6 +43,33 @@ pub fn photo_details(path: &Path) -> PhotoDetails {
     }
 }
 
+/// The fields of the EXIF of the photo at `path` by their `keys`, for
+/// people: `LensModel` of `Exif.Photo`, `Exif.Image` or `Exif.GPSInfo`, or
+/// a whole key such as `Exif.Photo.FNumber`. One that is not there, or is
+/// empty, is left out.
+// Only in the tests, as `rename` is.
+#[cfg(test)]
+pub fn exif_values(path: &Path, keys: &[&str]) -> std::collections::BTreeMap<String, String> {
+    let Some(metadata) = open(path) else {
+        return std::collections::BTreeMap::new();
+    };
+    let value = |key: &str| {
+        let whole = key.contains('.').then(|| key.to_owned());
+        let groups = ["Exif.Photo", "Exif.Image", "Exif.GPSInfo"];
+        let tags = match whole {
+            Some(tag) => vec![tag],
+            None => groups.map(|group| format!("{group}.{key}")).to_vec(),
+        };
+        (tags.iter())
+            .find_map(|tag| metadata.tag_for_people(tag).ok().flatten())
+            .map(|value| value.trim_matches([' ', '\0']).to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    (keys.iter())
+        .filter_map(|key| Some(((*key).to_owned(), value(key)?)))
+        .collect()
+}
+
 /// How much of another file is read first: its metadata is usually there.
 const FIRST_READ: u64 = 4 * 1024 * 1024;
 
@@ -220,5 +247,37 @@ pub mod tests {
         assert_eq!(camera("P1000002.RW2").as_deref(), Some("DC-S5M2"));
         // A photo without EXIF.
         assert_eq!(camera("P1000004.JPG"), None);
+    }
+
+    /// Any field by its key, as people read it; one that is not there is
+    /// left out.
+    #[test]
+    fn a_field_of_exif_comes_by_its_key() {
+        if let Err(e) = init() {
+            crate::test_env::skip("a_field_of_exif_comes_by_its_key", &e.to_string());
+            return;
+        }
+        let card = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/karta/DCIM/100TEST");
+        let values = exif_values(
+            &card.join("P1000001.JPG"),
+            &[
+                "Model",
+                "Exif.Image.Model",
+                "DateTimeOriginal",
+                "ExifVersion",
+                "LensModel",
+                "",
+                "Exif.No.Such",
+                "a b",
+            ],
+        );
+        let get = |key: &str| values.get(key).map(String::as_str);
+        assert_eq!(get("Model"), Some("DC-S5M2"));
+        assert_eq!(get("Exif.Image.Model"), Some("DC-S5M2"));
+        // Not the bytes of it.
+        assert_eq!(get("ExifVersion"), Some("2.32"));
+        assert_eq!(values.len(), 4, "{values:?}");
+        assert!(exif_values(&card.join("P1000004.JPG"), &["Model"]).is_empty());
+        assert!(exif_values(&card.join("missing.JPG"), &["Model"]).is_empty());
     }
 }

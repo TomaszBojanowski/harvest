@@ -151,6 +151,16 @@ pub fn error_text(error: &PatternError) -> String {
         PatternError::NotInAlbum => {
             gettext("The name of an album may have {session}, {date} and {YYYY}")
         }
+        PatternError::UnknownModifier(modifier) => {
+            // Translators: {modifier} is what was typed after a “|” in a
+            // token of a pattern.
+            gettext("There is no modifier {modifier}").replace("{modifier}", modifier)
+        }
+        PatternError::BadSlice(slice) => {
+            // Translators: {slice} is what was typed after a “|” in a token
+            // of a pattern, 1:4 is an example: keep it as it is.
+            gettext("{slice} is no part of a value, such as 1:4").replace("{slice}", slice)
+        }
     }
 }
 

@@ -233,4 +233,22 @@ impl Metadata {
         // SAFETY: transfer full.
         Ok(unsafe { take_string(p) })
     }
+
+    /// The value of `tag` for people, such as `F2.8` or `1/250 s`; `None`
+    /// when the file has no such tag.
+    // Only in the tests, as `rename` is.
+    #[cfg(test)]
+    pub fn tag_for_people(&self, tag: &str) -> Result<Option<String>, Error> {
+        if !self.has_tag(tag)? {
+            return Ok(None);
+        }
+        let c = c_string(tag)?;
+        // SAFETY: `self` and `c` are alive for the call; the string it
+        // returns is taken below.
+        let p = call(|e| unsafe {
+            ffi::gexiv2_metadata_get_tag_interpreted_string(self.ptr(), c.as_ptr(), e)
+        })?;
+        // SAFETY: transfer full.
+        Ok(unsafe { take_string(p) })
+    }
 }

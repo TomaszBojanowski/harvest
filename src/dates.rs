@@ -83,6 +83,19 @@ impl LocalTime {
             && self.second <= 60
     }
 
+    /// The day of the week, 1 to 7 from Monday on.
+    pub fn weekday(&self) -> u8 {
+        // Sakamoto's method: 0 is Sunday.
+        const MONTHS: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+        let year = self.year - i32::from(self.month < 3);
+        let month = MONTHS[usize::from(self.month.clamp(1, 12)) - 1];
+        let day = year + year / 4 - year / 100 + year / 400 + month + i32::from(self.day);
+        match u8::try_from(day.rem_euclid(7)) {
+            Ok(day) if day > 0 => day,
+            _ => 7,
+        }
+    }
+
     fn nanos(&self) -> u32 {
         self.subsec.as_deref().map_or(0, |digits| {
             let value: u32 = digits.parse().unwrap_or(0);
@@ -149,6 +162,27 @@ mod tests {
 
     fn exif(s: &str) -> Option<String> {
         LocalTime::from_exif(s, None).map(|t| t.iso())
+    }
+
+    /// As GLib has it, over leap years and the turn of a century.
+    #[test]
+    fn the_day_of_the_week_starts_on_monday() {
+        for (year, month, day) in [
+            (2026, 3, 5),
+            (2026, 1, 1),
+            (2024, 2, 29),
+            (2024, 12, 31),
+            (2000, 2, 29),
+            (1999, 12, 31),
+            (2100, 3, 1),
+            (2026, 8, 23),
+        ] {
+            let date = glib::DateTime::from_local(year, month, day, 12, 0, 0.0).unwrap();
+            let time =
+                LocalTime::from_exif(&format!("{year:04}:{month:02}:{day:02} 12:00:00"), None);
+            let weekday = i32::from(time.unwrap().weekday());
+            assert_eq!(weekday, date.day_of_week(), "{year}-{month}-{day}");
+        }
     }
 
     #[test]
