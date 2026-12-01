@@ -725,14 +725,18 @@ fn a_plan_that_is_old_by_now_changes_nothing() {
     fs::rename(world.photos.join("sub"), world.dir.path().join("elsewhere")).unwrap();
     std::os::unix::fs::symlink(world.dir.path().join("elsewhere"), world.photos.join("sub"))
         .unwrap();
+    let before = world.sums();
+    assert!(before.contains_key("sub/b.JPG"), "by the link");
     let failed = world.run(&Faulty::none(), &plan).unwrap_err();
     assert!(matches!(failed.why, Why::File(..)), "{failed:?}");
-    assert!(world.dir.path().join("elsewhere/b.JPG").exists());
+    assert_eq!(world.sums(), before);
     // Nothing to do, and a plan with a problem.
     let world = World::new(&["a.JPG", "b.JPG", "c.JPG"]);
+    let before = world.sums();
     for names in [&[("a", "a")][..], &[("a", "b"), ("c", "d")]] {
         let failed = world.run(&Faulty::none(), &world.plan(names)).unwrap_err();
         assert!(matches!(failed.why, Why::NotReady), "{failed:?}");
+        assert_eq!(world.sums(), before);
     }
 }
 
@@ -995,8 +999,11 @@ fn an_error_while_a_rename_is_taken_back_loses_nothing() {
 fn only_a_link_of_the_file_takes_its_old_name() {
     let world = World::new(&["a.JPG", "c.JPG"]);
     let plan = world.plan(&[("a", "x")]);
+    // The second name is a file of the folder from now on.
+    let mut before = world.sums();
+    before.insert("x.JPG".to_owned(), before["a.JPG"].clone());
     let (from, to) = (world.photos.join("a.JPG"), world.photos.join("x.JPG"));
-    let (old, new) = (from.clone(), to.clone());
+    let (old, new) = (from.clone(), to);
     let steps = Faulty {
         before: Some((
             "x.JPG",
@@ -1005,14 +1012,14 @@ fn only_a_link_of_the_file_takes_its_old_name() {
         ..Faulty::none()
     };
     assert!(world.run(&steps, &plan).is_err());
-    assert!(from.exists() && to.exists());
+    assert_eq!(world.sums(), before);
     let folder = world.place().folder(Path::new("")).unwrap();
     let steps = Faulty {
         by_links: true,
         ..Faulty::none()
     };
     assert!(change_name(&steps, &folder, "a.JPG", "x.JPG").is_err());
-    assert!(from.exists() && to.exists());
+    assert_eq!(world.sums(), before);
     assert_eq!(fs::metadata(&from).unwrap().nlink(), 2);
 
     struct Astray;
@@ -1028,9 +1035,13 @@ fn only_a_link_of_the_file_takes_its_old_name() {
     }
     impl Steps for Astray {}
     let world = World::new(&["a.JPG"]);
+    let mut before = world.sums();
+    before.insert("third.JPG".to_owned(), before["a.JPG"].clone());
     let folder = world.place().folder(Path::new("")).unwrap();
     assert!(change_name(&Astray, &folder, "a.JPG", "x.JPG").is_err());
-    assert!(world.photos.join("a.JPG").exists());
+    let mut after = world.sums();
+    assert!(after.remove("x.JPG").is_some());
+    assert_eq!(after, before);
     assert_eq!(fs::read(world.photos.join("x.JPG")).unwrap(), b"theirs");
 }
 
@@ -1220,31 +1231,23 @@ fn a_file_whose_old_name_is_taken_after_a_crash_comes_out_under_another() {
         for file in theirs {
             world.write(file, &format!("theirs: {file}"));
         }
+        // Those of the other program as they are, two photos under their
+        // old names, and the third one under another; nothing hidden.
+        let mut expected = world.sums();
+        expected.retain(|path, _| !path.contains(".harvest-"));
+        assert_eq!(expected.len(), theirs.len());
+        for (path, old) in [(name, "a.JPG"), ("b.JPG", "b.JPG"), ("c.JPG", "c.JPG")] {
+            let there = expected.insert(path.to_owned(), before[old].clone());
+            assert!(there.is_none(), "{path}");
+        }
         let recovered = world.recover();
         let taken = recovered[0].taken.as_ref().unwrap();
         assert!(!taken.again);
-        let sums = world.sums();
-        for path in sums.keys() {
-            assert!(!path.contains(".harvest-"), "{path} is hidden");
-            if theirs.contains(&path.as_str()) {
-                let text = fs::read_to_string(world.photos.join(path)).unwrap();
-                assert_eq!(text, format!("theirs: {path}"));
-            }
-        }
-        assert!(
-            before.values().all(|s| sums.values().any(|t| s == t)),
-            "{sums:?}"
-        );
+        assert_eq!(world.sums(), expected, "{theirs:?}");
         assert!(
             taken.left.iter().all(|path| path.exists()),
             "{:?}",
             taken.left
-        );
-        let a = &before["a.JPG"];
-        assert_eq!(
-            sums.iter().find(|(_, s)| *s == a).unwrap().0,
-            name,
-            "{theirs:?}"
         );
         assert!(world.database().running_renames().unwrap().is_empty());
         let moved = world.database().files_of_rename(1).unwrap();
