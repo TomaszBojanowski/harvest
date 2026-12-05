@@ -233,15 +233,6 @@ impl World {
         sums
     }
 
-    fn without_probes(&self) {
-        for entry in fs::read_dir(&self.photos).unwrap() {
-            let path = entry.unwrap().path();
-            if path.to_string_lossy().contains(".harvest-probe-") {
-                fs::remove_file(path).unwrap();
-            }
-        }
-    }
-
     /// The files as a scan finds them; `names` has the new names of photos
     /// without their extensions, by their paths without theirs.
     fn files(&self, names: &[(&str, &str)]) -> Files {
@@ -310,6 +301,12 @@ impl World {
 
     fn recover(&self) -> Vec<Recovered> {
         self.recover_by(false)
+    }
+
+    /// With the database of `dir`.
+    fn recover_in(dir: &Path) -> Vec<Recovered> {
+        let mut database = Database::open(&dir.join("harvest.sqlite3")).unwrap();
+        recover(&mut database, &RealFs, NOW).unwrap()
     }
 
     /// With links alone, as it was begun.
@@ -484,9 +481,6 @@ fn after_a_crash_at_any_step_every_file_has_its_old_name() {
                     if !recovered.is_empty() {
                         assert_eq!(world.state(1), RenameState::Failed);
                     }
-                    // Nothing stands in the way of doing it again: the next
-                    // program has probes of its own.
-                    world.without_probes();
                     let id = world.run(&Faulty::none(), &world.plan(names)).unwrap().id;
                     assert_eq!(world.sums(), renamed(&before, names), "{what}");
                     assert_eq!(world.state(id), RenameState::Done);
@@ -784,7 +778,7 @@ fn without_a_way_to_keep_files_nothing_begins() {
     let failed = world.run(&steps, &world.plan(DIRECT.1)).unwrap_err();
     assert!(matches!(failed.why, Why::CannotKeepFiles), "{failed:?}");
     assert_eq!(world.sums(), before);
-    assert!(world.database().rename(1).unwrap().is_none());
+    assert_eq!(world.state(1), RenameState::Failed);
 }
 
 /// Each name is on the disk before what comes next is written down.
@@ -794,13 +788,13 @@ fn a_phase_is_on_the_disk_before_the_next_one() {
         (
             &["a.JPG", "b.JPG"][..],
             &[("a", "b"), ("b", "a")][..],
-            "r w rwrw s w rwrw s w",
+            "w r rwrw s w rwrw s w",
             "w rr s w rr s w",
         ),
         (
             &["a.JPG", "sub/b.JPG"],
             &[("a", "x"), ("sub/b", "y")],
-            "r w rwrw ss w",
+            "w r rwrw ss w",
             "w rr ss w",
         ),
     ] {
@@ -929,6 +923,154 @@ fn without_the_database_the_files_go_back_all_the_same() {
     }
 }
 
+/// Where the program that is killed renames, and what.
+const KILLED: &str = "HARVEST_TEST_KILLED";
+
+/// How many times the program is killed.
+const KILLS: usize = 40;
+
+/// A folder of `~/.cache/harvest`, where a program that is not a test
+/// renames too.
+struct Cached(PathBuf);
+
+impl Drop for Cached {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The files of the program that is killed: a chain of new names, every
+/// tenth file with a sidecar, and in the second half names that are free.
+fn killed_names(n: usize) -> (Vec<String>, Vec<(String, String)>) {
+    let mut files = Vec::new();
+    let mut names = Vec::new();
+    for i in 0..n {
+        files.push(format!("P{i:04}.JPG"));
+        if i % 10 == 0 {
+            files.push(format!("P{i:04}.xmp"));
+        }
+        let new = if i < n / 2 {
+            format!("P{:04}", (i + 1) % (n / 2))
+        } else {
+            format!("free-{i:04}")
+        };
+        names.push((format!("P{i:04}"), new));
+    }
+    (files, names)
+}
+
+/// Run by the test below in a program of its own, which it kills.
+#[test]
+#[ignore = "run and killed by after_a_kill_at_any_moment_every_file_has_its_old_name"]
+fn killed_while_it_renames() {
+    let Some(dir) = std::env::var_os(KILLED) else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    let world = World {
+        dir: TestDir::new(),
+        photos: dir.join("photos"),
+    };
+    let (_, names) = killed_names(KILLED_FILES);
+    let names: Vec<(&str, &str)> = names
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let plan = world.plan(&names);
+    let mut database = Database::open(&dir.join("harvest.sqlite3")).unwrap();
+    let request = Request {
+        place: &world.place(),
+        plan: &plan,
+        pattern: "{session}",
+        now: NOW,
+        stop: &AtomicBool::new(false),
+    };
+    println!("renaming");
+    run(&mut database, &RealFs, &request, |_, _| {}).unwrap();
+    println!("renamed");
+}
+
+/// The files the program renames.
+const KILLED_FILES: usize = 160;
+
+/// The program is killed by SIGKILL at a moment of a rename it chose at
+/// random: at its next start every file has its old name and contents,
+/// none is lost, and none is left with a hidden name.
+#[test]
+fn after_a_kill_at_any_moment_every_file_has_its_old_name() {
+    let base = gtk::glib::user_cache_dir().join("harvest");
+    let dir = Cached(base.join(format!("test-killed-{}", std::process::id())));
+    let mut seed = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos() as u64;
+    let mut next = |below: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % below.max(1)
+    };
+    let (files, names) = killed_names(KILLED_FILES);
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let names: Vec<(&str, &str)> = names
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let (mut whole, mut halfway) = (None, 0);
+    for round in 0..=KILLS {
+        let _ = fs::remove_dir_all(&dir.0);
+        let world = World::at(TestDir::new(), dir.0.join("photos"), &files);
+        let before = world.sums();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "rename::run::tests::killed_while_it_renames"])
+            .args(["--ignored", "--nocapture", "--test-threads=1"])
+            .env(KILLED, &dir.0)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut out = io::BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        // After the name of the test, on its line.
+        while !line.contains("renaming") {
+            line.clear();
+            assert!(
+                io::BufRead::read_line(&mut out, &mut line).unwrap() > 0,
+                "{round}"
+            );
+        }
+        let started = std::time::Instant::now();
+        // The first time it is not killed: how long it takes.
+        let Some(takes) = whole else {
+            assert!(child.wait().unwrap().success());
+            assert_eq!(world.sums(), renamed(&before, &names));
+            whole = Some(started.elapsed());
+            continue;
+        };
+        let at = takes.mul_f64(next(1000) as f64 / 1000.0);
+        std::thread::sleep(at.saturating_sub(started.elapsed()));
+        child.kill().unwrap();
+        let status = child.wait().unwrap();
+        let killed = std::os::unix::process::ExitStatusExt::signal(&status) == Some(libc::SIGKILL);
+        let sums = world.sums();
+        if killed && sums != before {
+            halfway += 1;
+        }
+        // The next start.
+        let recovered = World::recover_in(&dir.0);
+        let what = format!("{round}: killed after {at:?} of {takes:?}: {recovered:?}");
+        let database = Database::open(&dir.0.join("harvest.sqlite3")).unwrap();
+        assert!(database.running_renames().unwrap().is_empty(), "{what}");
+        // Killed after the end of it, but for its last word.
+        let done = database.rename(1).unwrap().map(|r| r.state);
+        let expected = if done == Some(RenameState::Done) {
+            renamed(&before, &names)
+        } else {
+            before
+        };
+        assert_eq!(world.sums(), expected, "{what}");
+    }
+    // Most of the kills were in the middle of it.
+    assert!(halfway * 2 > KILLS, "{halfway} of {KILLS}");
+}
+
 /// Two errors: one that takes the rename back, and one in taking it back;
 /// or one in taking it back at the start after a crash.
 #[test]
@@ -965,7 +1107,14 @@ fn an_error_while_a_rename_is_taken_back_loses_nothing() {
                             }
                         };
                         let what = format!("{how:?} at {at} and {also}, by links {by_links}");
-                        let sums = |sums: &Sums| sums.values().cloned().collect::<BTreeSet<_>>();
+                        // But for the empty files of a probe that the next
+                        // start takes away.
+                        let sums = |sums: &Sums| {
+                            (sums.iter())
+                                .filter(|(path, _)| !path.contains("-probe-"))
+                                .map(|(_, sum)| sum.clone())
+                                .collect::<BTreeSet<_>>()
+                        };
                         assert_eq!(sums(&world.sums()), sums(&before), "{what}");
                         world.recover_by(by_links);
                         let expected = if over {
@@ -1436,7 +1585,6 @@ fn files_keep_their_contents_whatever_breaks_off_on_an_image() {
             for at in (1..).step_by(each) {
                 let steps = Faulty::new(at, how);
                 let ended = crashes(|| world.run(&steps, &world.plan(names)));
-                world.without_probes();
                 if steps.steps() <= at {
                     world.undo(ended.unwrap().unwrap().id).unwrap();
                     break;
@@ -1504,7 +1652,6 @@ fn names_that_differ_in_letters_only_are_one_on_an_image() {
         for at in 0.. {
             let plan = world.plan(&names);
             let crashed = crashes(|| world.run(&Faulty::new(at, how), &plan));
-            world.without_probes();
             if let Some(done) = crashed {
                 world.undo(done.unwrap().id).unwrap();
                 break;

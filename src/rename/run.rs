@@ -262,7 +262,7 @@ pub fn run<S: Steps>(
         return Err(not_begun(Why::NotReady));
     }
     let mut folders = Folders::new(place);
-    check(steps, &mut folders, plan).map_err(not_begun)?;
+    check(&mut folders, plan).map_err(not_begun)?;
     let id = write_plan(database, steps, request).map_err(not_begun)?;
     let files = plan.moves.len();
     match carry_out(database, steps, &mut folders, request, id, &mut progress) {
@@ -283,7 +283,7 @@ fn file_error(m: &Move, e: io::Error) -> Why {
 
 /// Every file is as it was when the plan was made, and no new name is taken
 /// but by a file that leaves it.
-fn check<S: Steps>(steps: &S, folders: &mut Folders<'_>, plan: &Plan) -> Result<(), Why> {
+fn check(folders: &mut Folders<'_>, plan: &Plan) -> Result<(), Why> {
     let mut leaving: HashSet<(&Path, u64)> = HashSet::new();
     for m in &plan.moves {
         let folder = folders.get(&m.folder).map_err(|e| file_error(m, e))?;
@@ -306,13 +306,22 @@ fn check<S: Steps>(steps: &S, folders: &mut Folders<'_>, plan: &Plan) -> Result<
             return Err(Why::Changed(m.folder.join(&m.new)));
         }
     }
+    Ok(())
+}
+
+/// The name of a file of rename `id` that tells what its file system does.
+fn probe_name(id: i64, suffix: &str) -> String {
+    format!(".harvest-{id}-probe-{suffix}")
+}
+
+/// The file system of the first file can refuse to replace one (D39). The
+/// rename is written down first: after a crash its files are taken away.
+fn probe<S: Steps>(steps: &S, folders: &mut Folders<'_>, plan: &Plan, id: i64) -> Result<(), Why> {
     let Some(first) = plan.moves.first() else {
         return Err(Why::NotReady);
     };
-    let folder = folders
-        .get(&first.folder)
-        .map_err(|e| file_error(first, e))?;
-    match copy::check_keeps_files(steps, &folder.path("")) {
+    let folder = (folders.get(&first.folder)).map_err(|e| file_error(first, e))?;
+    match copy::keeps_files_with(steps, |suffix| folder.path(&probe_name(id, suffix))) {
         Ok(()) => Ok(()),
         Err(CopyError::CannotKeepFiles) => Err(Why::CannotKeepFiles),
         Err(e) => Err(file_error(first, io::Error::other(e.to_string()))),
@@ -365,6 +374,7 @@ fn carry_out<S: Steps>(
     progress: &mut impl FnMut(usize, usize),
 ) -> Result<(), Why> {
     let plan = request.plan;
+    probe(steps, folders, plan, id)?;
     let temp = |position: i64| format!(".harvest-{id}-{position}");
     let passes: &[RenamedState] = if plan.two_phases {
         &[RenamedState::Temp, RenamedState::Done]
@@ -588,6 +598,24 @@ fn take_back<S: Steps>(
             Ok(()) => {}
         }
     }
+    // What a crash left of finding out what the file system does: empty
+    // files of this rename alone.
+    let mut probed = HashSet::new();
+    let mut probe_left = false;
+    for back in &backs {
+        if let Ok(folder) = folders.get(&back.folder)
+            && probed.insert(back.folder.clone())
+        {
+            for name in copy::PROBES.map(|suffix| probe_name(id, suffix)) {
+                if let Ok(Some(found)) = folder.stat(&name)
+                    && found.is_file
+                    && found.size == 0
+                {
+                    probe_left |= steps.remove_name(&folder.path(&name)).is_err();
+                }
+            }
+        }
+    }
     let mut each = |backs: &mut Vec<Back>, act: &dyn Fn(&mut Back, &Folder)| {
         for back in backs.iter_mut().rev() {
             if let Ok(folder) = folders.get(&back.folder) {
@@ -629,7 +657,7 @@ fn take_back<S: Steps>(
         }
     });
 
-    let again = !synced || backs.iter().any(|b| b.again || b.at == At::Temp);
+    let again = !synced || probe_left || backs.iter().any(|b| b.again || b.at == At::Temp);
     let mut taken = TakenBack {
         of,
         again,

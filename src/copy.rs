@@ -495,7 +495,15 @@ pub fn sum_on_disk<F: Fs>(
 pub fn check_keeps_files<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
     let name =
         |suffix: &str| folder.join(format!(".harvest-probe-{}-{suffix}", std::process::id()));
-    let (first, second, third) = (name("a"), name("b"), name("c"));
+    keeps_files_with(fs, name)
+}
+
+/// The suffixes of the names of the files [`keeps_files_with`] makes.
+pub const PROBES: [&str; 3] = ["a", "b", "c"];
+
+/// The same with files of the names `name` gives for [`PROBES`].
+pub fn keeps_files_with<F: Fs>(fs: &F, name: impl Fn(&str) -> PathBuf) -> Result<(), CopyError> {
+    let [first, second, third] = PROBES.map(name);
     let result = (|| {
         File::create_new(&first).map_err(target_error)?;
         File::create_new(&second).map_err(target_error)?;
