@@ -154,7 +154,7 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55).
 
 ### 4.10. Po imporcie
-- Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”, która nie działa, gdy bramka jest otwarta i nic jeszcze nie usunięto (D58).
+- Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”, która nie działa, gdy bramka jest otwarta i nic jeszcze nie usunięto; wtedy kartę wysuwa „Gotowe” (D58).
 - Powiadomienie systemowe z podsumowaniem (ile plików, ile pominiętych, ewentualne problemy).
 - Przycisk „Otwórz w Plikach” dla katalogu z importem.
 
