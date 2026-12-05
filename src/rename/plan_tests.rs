@@ -132,6 +132,7 @@ fn a_kit_is_a_photo_with_the_files_of_its_name() {
     dir.file("a/P1.JPG.xmp");
     dir.file("a/p1.rw2.XMP");
     dir.file("a/P1.JPG.pp3");
+    dir.file("a/P1.JPG.out.pp3");
     dir.file("a/P1.pp3");
     dir.media("a/IMG_1.MOV", NOON);
     dir.media("a/IMG_1.HEIC", NOON);
@@ -145,6 +146,7 @@ fn a_kit_is_a_photo_with_the_files_of_its_name() {
             "a/IMG_1.HEIC -> a_dc-s5m2_1.heic",
             "a/IMG_1.MOV -> a_dc-s5m2_1.mov",
             "a/P1.JPG -> a_dc-s5m2_1-1.jpg",
+            "a/P1.JPG.pp3 -> a_dc-s5m2_1-1.jpg.pp3",
             "a/P1.JPG.xmp -> a_dc-s5m2_1-1.jpg.xmp",
             "a/P1.RW2 -> a_dc-s5m2_1-1.rw2",
             "a/P1.pp3 -> a_dc-s5m2_1-1.pp3",
@@ -153,7 +155,8 @@ fn a_kit_is_a_photo_with_the_files_of_its_name() {
             "b/P1.JPG -> b_dc-s5m2_1.jpg",
         ]
     );
-    // P1.JPG.pp3, b/P2.xmp and P1.xmp go with nothing.
+    // With two more extensions, and of no photo: P1.JPG.out.pp3, b/P2.xmp
+    // and P1.xmp go with nothing.
     assert_eq!(plan.left_out, 3);
     assert_eq!(plan.kits.len(), 3);
     let names = |path: &str| {
@@ -173,6 +176,42 @@ fn a_kit_is_a_photo_with_the_files_of_its_name() {
     );
     let m = plan.moves.iter().find(|m| m.old == "P1.RW2").unwrap();
     assert_eq!((m.size, m.mtime_ns, m.inode), (1000, 5, 100));
+}
+
+/// Any file of the whole name of a photo with one more extension goes with
+/// it (D60), and one that is in the way of it keeps the kit where it is.
+#[test]
+fn a_file_of_the_whole_name_of_a_photo_goes_with_it() {
+    let mut dir = Dir::new();
+    dir.media("P1.JPG", NOON);
+    dir.media("P1.RW2", NOON);
+    dir.file("P1.RW2.dop");
+    dir.file("P1.JPG.pp3");
+    dir.file("p1.jpg.ON1");
+    assert_eq!(
+        dir.renamed("x"),
+        [
+            "P1.JPG -> x.JPG",
+            "P1.JPG.pp3 -> x.JPG.pp3",
+            "P1.RW2 -> x.RW2",
+            "P1.RW2.dop -> x.RW2.dop",
+            "p1.jpg.ON1 -> x.JPG.ON1",
+        ]
+    );
+    // Its new name is that of a file that stays.
+    dir.other("", "x.RW2.dop");
+    let plan = dir.plan("x");
+    assert_eq!(
+        kit(&plan, &dir, "P1.JPG").problem,
+        Some(taken_by("x.RW2.dop"))
+    );
+    assert!(plan.moves.is_empty() && !plan.can_run());
+    // Even where the kit has no such file: it would be one of it.
+    let mut dir = Dir::new();
+    dir.media("P2.JPG", NOON);
+    dir.file("x.JPG.pp3");
+    assert_eq!(problem(&dir, "x", "P2.JPG"), Some(taken_by("x.JPG.pp3")));
+    assert_eq!(problem(&dir, "y", "P2.JPG"), None);
 }
 
 #[test]

@@ -5,8 +5,9 @@
 //! the way. A function of what was found and what was asked for.
 //!
 //! A kit is a photo or video with the files of the same name in its folder:
-//! its RAW file, a film next to it, sidecars in both conventions (`IMG.xmp`
-//! and `IMG.JPG.xmp`). All of it is renamed or nothing.
+//! its RAW file, a film next to it, any other file of its base name
+//! (`IMG.xmp`), and any of its whole name with one more extension
+//! (`IMG.JPG.xmp`, `IMG.JPG.pp3`; D60). All of it is renamed or nothing.
 
 #[cfg(test)]
 #[path = "plan_tests.rs"]
@@ -196,7 +197,8 @@ fn key(name: &str, ignores_case: bool) -> String {
 enum Part {
     /// The shared name with its own extension.
     Own,
-    /// `IMG.JPG.xmp`: the whole new name of this file of the kit, and more.
+    /// `IMG.JPG.xmp`: the whole new name of this file of the kit, and one
+    /// more extension.
     Of(usize),
 }
 
@@ -277,11 +279,9 @@ fn groups(files: &[Found]) -> (Vec<Group>, usize) {
     }
     let mut left_out = 0;
     for (i, file) in files.iter().enumerate().filter(|(_, f)| f.media.is_none()) {
-        let (stem, ext) = split(&file.name);
+        let stem = split(&file.name).0;
         let at = [false, true].map(|lowered| (file.folder.as_path(), key(stem, lowered)));
-        let whole = (at.iter())
-            .filter(|_| ext.eq_ignore_ascii_case(".xmp"))
-            .find_map(|at| of_name.get(at));
+        let whole = at.iter().find_map(|at| of_name.get(at));
         let shared = at.iter().find_map(|at| of_stem.get(at));
         if let Some((group, at)) = whole {
             groups[*group].files.push((i, Part::Of(*at)));
