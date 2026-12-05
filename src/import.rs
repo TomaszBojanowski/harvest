@@ -307,7 +307,10 @@ pub fn target_path(
         counter,
         digits,
         kind,
-        folder: "",
+        folder: (file.path.parent())
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            .unwrap_or_default(),
         exif: None,
     })
 }

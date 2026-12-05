@@ -276,6 +276,17 @@ impl Fs for Disk {
     }
 }
 
+/// `{folder}` is the folder the file is in on the card, `{num}` the number
+/// of its name.
+#[test]
+fn a_file_has_the_name_of_its_folder_on_the_card() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1021394.JPG", 10)]);
+    let pattern = Pattern::parse("{folder}/{num}{ext|lower}").unwrap();
+    let path = target_path(&pattern, &card.files[0], "", 1, 4, "Photos");
+    assert_eq!(path, Path::new("100/1394.jpg"));
+}
+
 #[test]
 fn the_margin_is_one_percent_of_the_import_and_at_least_100_mb() {
     assert_eq!(space_needed(0), 100_000_000);

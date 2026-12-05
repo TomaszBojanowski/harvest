@@ -211,7 +211,7 @@ impl HarvestWindow {
     pub(super) fn show_pattern_tokens(&self) {
         let dialog = adw::AlertDialog::new(Some(&gettext("Path Tokens")), None);
         dialog.set_body_use_markup(true);
-        dialog.set_body(&tokens_markup());
+        dialog.set_body(&tokens_markup(false));
         dialog.add_response("close", &gettext("_Close"));
         dialog.present(Some(self));
     }

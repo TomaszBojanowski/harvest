@@ -2,8 +2,9 @@
 
 //! What the patterns of imports give, for every case of
 //! `tests/fixtures/import-patterns.tsv`: a pattern, the file it is for and
-//! its path, or why the pattern cannot be used. The tokens and modifiers of
-//! renaming change nothing of it.
+//! its path, or why the pattern cannot be used. The tokens and modifiers
+//! that imports have from renaming on change nothing of it but what was an
+//! error for them: that is as renaming has it.
 
 use super::*;
 
@@ -182,8 +183,9 @@ const ALBUMS: &[&str] = &[
     "}",
 ];
 
-/// The lines of the table as the engine gives them.
-fn lines() -> Vec<String> {
+/// The lines of the table as the engine gives them, with patterns of paths
+/// as `parse` reads them.
+fn lines(parse: fn(&str) -> Result<Pattern, PatternError>) -> Vec<String> {
     let mut lines = Vec::new();
     for (case, time, fields) in cases() {
         let fields = Fields {
@@ -191,7 +193,7 @@ fn lines() -> Vec<String> {
             ..fields
         };
         for pattern in PATTERNS {
-            let given = match Pattern::parse(pattern) {
+            let given = match parse(pattern) {
                 Ok(p) => format!(
                     "{:?} session {} counter {}",
                     p.render(&fields),
@@ -217,10 +219,28 @@ fn lines() -> Vec<String> {
 #[test]
 fn the_patterns_of_imports_give_what_they_did() {
     let expected: Vec<&str> = TABLE.lines().filter(|l| !l.starts_with('#')).collect();
-    let given = lines();
-    for (given, expected) in given.iter().zip(&expected) {
-        assert_eq!(given, expected);
+    let given = lines(Pattern::parse);
+    let of_renaming = lines(Pattern::of_renaming);
+    // The tokens and modifiers that only renaming had.
+    let new = |line: &str| {
+        let Some(name) = line.split("UnknownToken(\"").nth(1) else {
+            return false;
+        };
+        let name = name.trim_end_matches("\")");
+        line.starts_with("path\t")
+            && (["num", "w", "subsec", "folder"].contains(&name) || name.contains('|'))
+    };
+    let mut changed = 0;
+    for ((given, expected), renamed) in given.iter().zip(&expected).zip(&of_renaming) {
+        if new(expected) {
+            changed += 1;
+            assert_eq!(given, renamed);
+        } else {
+            assert_eq!(given, expected);
+        }
     }
     assert_eq!(given.len(), expected.len());
     assert!(expected.len() > 600, "{}", expected.len());
+    // 12 patterns, for each of 10 files.
+    assert_eq!(changed, 120);
 }

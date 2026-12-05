@@ -2,10 +2,10 @@
 
 //! The pattern of a path, relative to the destination folder (PLAN.md 4.4):
 //! `{YYYY}/{date}/{name}{ext}`. It knows nothing of imports or windows:
-//! renaming files uses it as well, with more tokens (`{num}`, `{w}`,
-//! `{subsec}`, `{folder}`, `{exif:Key}`) and with modifiers
-//! (`{camera|lower}`, PLAN.md 4.11, D60). An import takes its own tokens and
-//! no modifiers.
+//! renaming files uses it as well (PLAN.md 4.11, D60). Both have the tokens
+//! `{num}`, `{w}`, `{subsec}` and `{folder}`, and modifiers such as
+//! `{camera|lower}`; only renaming has `{exif:Key}`, and the name of an
+//! album only `{session}`, `{date}` and `{YYYY}`.
 //!
 //! Whatever a token brings, the result stays inside the destination and is
 //! a valid name on every file system (D39): the characters FAT forbids
@@ -172,6 +172,16 @@ impl Modifier {
     }
 }
 
+/// What a pattern is for: which tokens and modifiers it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Use {
+    /// The tokens of a file, and no modifier.
+    Album,
+    Import,
+    /// With fields of EXIF too.
+    Renaming,
+}
+
 /// A token with what is done to its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Field {
@@ -181,9 +191,9 @@ struct Field {
 
 impl Field {
     /// What is between the braces.
-    fn parse(text: &str, renaming: bool) -> Result<Self, PatternError> {
+    fn parse(text: &str, used: Use) -> Result<Self, PatternError> {
         let unknown = |name: &str| PatternError::UnknownToken(name.to_owned());
-        if !renaming {
+        if used == Use::Album {
             return Ok(Self {
                 token: Token::from_name(text).ok_or_else(|| unknown(text))?,
                 modifiers: Vec::new(),
@@ -191,8 +201,10 @@ impl Field {
         }
         let mut parts = text.split('|');
         let name = parts.next().unwrap_or_default();
+        let token = Token::of_renaming(name)
+            .filter(|token| used == Use::Renaming || !matches!(token, Token::Exif(_)));
         Ok(Self {
-            token: Token::of_renaming(name).ok_or_else(|| unknown(name))?,
+            token: token.ok_or_else(|| unknown(name))?,
             modifiers: parts.map(Modifier::parse).collect::<Result<_, _>>()?,
         })
     }
@@ -281,7 +293,7 @@ pub struct Pattern {
 impl Pattern {
     /// The pattern of an import.
     pub fn parse(text: &str) -> Result<Self, PatternError> {
-        let pattern = Self::parsed(text, false)?;
+        let pattern = Self::parsed(text, Use::Import)?;
         let has_ext =
             (pattern.segments.last()).is_some_and(|s| s.iter().any(|p| p.is(&Token::Ext)));
         if !has_ext {
@@ -290,7 +302,7 @@ impl Pattern {
         Ok(pattern)
     }
 
-    fn parsed(text: &str, renaming: bool) -> Result<Self, PatternError> {
+    fn parsed(text: &str, used: Use) -> Result<Self, PatternError> {
         if text.trim().is_empty() {
             return Err(PatternError::Empty);
         }
@@ -305,7 +317,7 @@ impl Pattern {
             if matches!(segment.trim_end_matches([' ', '.']), "") {
                 return Err(PatternError::OutsideDestination);
             }
-            segments.push(pieces(segment, renaming)?);
+            segments.push(pieces(segment, used)?);
         }
         Ok(Self { segments })
     }
@@ -351,7 +363,7 @@ impl Pattern {
     /// A pattern with any token and modifier. Without `{ext}` at its end it
     /// gets one, so that no extension is lost (D60).
     pub fn of_renaming(text: &str) -> Result<Self, PatternError> {
-        let mut pattern = Self::parsed(text, true)?;
+        let mut pattern = Self::parsed(text, Use::Renaming)?;
         if let Some(name) = pattern.segments.last_mut()
             && !name.last().is_some_and(Piece::is_whole_extension)
         {
@@ -420,7 +432,7 @@ pub struct AlbumName(Vec<Piece>);
 impl AlbumName {
     /// `None` for a blank text: no album.
     pub fn parse(text: &str) -> Result<Option<Self>, PatternError> {
-        let pieces = pieces(text.trim(), false)?;
+        let pieces = pieces(text.trim(), Use::Album)?;
         for piece in &pieces {
             if let Piece::Field(field) = piece
                 && !matches!(field.token, Token::Session | Token::Date | Token::Year)
@@ -459,7 +471,7 @@ impl AlbumName {
 }
 
 /// A part of the pattern between two slashes.
-fn pieces(segment: &str, renaming: bool) -> Result<Vec<Piece>, PatternError> {
+fn pieces(segment: &str, used: Use) -> Result<Vec<Piece>, PatternError> {
     let mut pieces = Vec::new();
     let mut rest = segment;
     while !rest.is_empty() {
@@ -477,7 +489,7 @@ fn pieces(segment: &str, renaming: bool) -> Result<Vec<Piece>, PatternError> {
         if name.contains('{') {
             return Err(PatternError::UnclosedBrace);
         }
-        pieces.push(Piece::Field(Field::parse(name, renaming)?));
+        pieces.push(Piece::Field(Field::parse(name, used)?));
         rest = &rest[end + 1..];
     }
     Ok(pieces)
@@ -963,18 +975,49 @@ mod tests {
         ] {
             assert_eq!(Pattern::of_renaming(text), Err(error), "{text:?}");
         }
-        // None of it is for an import.
-        for text in [
-            "{num}",
-            "{name|lower}",
-            "{exif:A}",
-            "{w}",
-            "{subsec}",
-            "{folder}",
-        ] {
-            let error = Pattern::parse(&format!("{text}{{ext}}")).unwrap_err();
-            assert_eq!(error, unknown(&text[1..text.len() - 1]));
+        // A field of EXIF is not for an import, and nothing new for the
+        // name of an album.
+        let error = Pattern::parse("{exif:A}{ext}").unwrap_err();
+        assert_eq!(error, unknown("exif:A"));
+        assert_eq!(Pattern::parse("{name|what}{ext}"), Err(modifier("what")));
+        for text in ["{num}", "{session|lower}", "{w}", "{subsec}", "{folder}"] {
+            let error = AlbumName::parse(text).unwrap_err();
+            assert_eq!(error, unknown(&text[1..text.len() - 1]), "{text}");
         }
+    }
+
+    /// An import has the tokens and modifiers of renaming but `{exif:}`,
+    /// and they give the same there.
+    #[test]
+    fn the_new_tokens_give_the_same_in_an_import_and_in_renaming() {
+        let time = LocalTime::from_exif("2026:03:05 07:08:09", Some("05")).unwrap();
+        let f = fields(&time);
+        let bare = Fields {
+            time: None,
+            session: "",
+            ..f
+        };
+        for pattern in [
+            "{w}/{num}_{subsec}{ext}",
+            "{YYYY}/{folder}/{name|lower}{ext|lower}",
+            "{session|upper|1:2}-{camera|lower}{ext}",
+            "{date|default:no date}/{session|default:none}_{counter|3:4}{ext}",
+            "{name|2:3}{ext|upper}",
+        ] {
+            let import = Pattern::parse(pattern).unwrap();
+            let renaming = Pattern::of_renaming(pattern).unwrap();
+            for fields in [&f, &bare] {
+                let given = import.render(fields);
+                assert_eq!(given, renaming.render(fields), "{pattern}");
+                let name = given.file_name().unwrap().to_str().unwrap();
+                let renamed = renaming.stem(fields) + &renaming.extension(fields.ext, fields);
+                assert_eq!(name, renamed, "{pattern}");
+            }
+        }
+        let import = Pattern::parse("{w}/{num}_{subsec}{ext|lower}").unwrap();
+        assert_eq!(import.render(&f), Path::new("4/1394_05.jpg"));
+        let folders = Pattern::parse("{folder}/{date|default:no date}{ext}").unwrap();
+        assert_eq!(folders.render(&bare), Path::new("100_PANA/no date.JPG"));
     }
 
     fn free(_: &Path) -> bool {

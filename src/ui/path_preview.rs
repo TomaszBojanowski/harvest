@@ -166,8 +166,10 @@ pub fn error_text(error: &PatternError) -> String {
 
 /// The tokens of a pattern with what each stands for, as the body of a
 /// dialog.
-pub fn tokens_markup() -> String {
-    [
+/// The tokens of a pattern and its modifiers, with `{exif:Key}` where
+/// files are renamed.
+pub fn tokens_markup(with_exif: bool) -> String {
+    let mut tokens = vec![
         // Translators: what a token of a path pattern stands for.
         ("{YYYY}", gettext("year")),
         // Translators: what a token of a path pattern stands for.
@@ -199,9 +201,37 @@ pub fn tokens_markup() -> String {
         ),
         // Translators: what a token of a path pattern stands for.
         ("{type}", gettext("Photos or Videos")),
-    ]
-    .iter()
-    .map(|(token, what)| format!("<tt>{token}</tt> {}", glib::markup_escape_text(what)))
-    .collect::<Vec<_>>()
-    .join("\n")
+        // Translators: what a token of a path pattern stands for.
+        ("{num}", gettext("number of the original name, as 1234")),
+        // Translators: what a token of a path pattern stands for.
+        ("{w}", gettext("day of the week, 1 for Monday")),
+        // Translators: what a token of a path pattern stands for.
+        ("{subsec}", gettext("fraction of the second")),
+        // Translators: what a token of a path pattern stands for.
+        ("{folder}", gettext("name of the folder of the file")),
+    ];
+    if with_exif {
+        // Translators: what a token of a path pattern stands for; keep
+        // {exif:LensModel} as it is.
+        tokens.push(("{exif:Key}", gettext("field of EXIF, as {exif:LensModel}")));
+    }
+    let modifiers = [
+        // Translators: what a modifier of a token of a path pattern does.
+        ("{camera|lower}", gettext("lower case")),
+        // Translators: what a modifier of a token of a path pattern does.
+        ("{camera|upper}", gettext("upper case")),
+        // Translators: what a modifier of a token of a path pattern does.
+        ("{name|1:4}", gettext("characters 1 to 4")),
+        // Translators: what a modifier of a token of a path pattern does.
+        (
+            "{session|default:none}",
+            gettext("“none” where it is empty"),
+        ),
+    ];
+    let line = |(token, what): &(&str, String)| {
+        format!("<tt>{token}</tt> {}", glib::markup_escape_text(what))
+    };
+    let tokens: Vec<String> = tokens.iter().map(line).collect();
+    let modifiers: Vec<String> = modifiers.iter().map(line).collect();
+    format!("{}\n\n{}", tokens.join("\n"), modifiers.join("\n"))
 }

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 21:37+0100\n"
+"POT-Creation-Date: 2026-12-01 21:56+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1083,73 +1083,118 @@ msgid "{slice} is no part of a value, such as 1:4"
 msgstr "{slice} nie jest wycinkiem wartości, takim jak 1:4"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:172
+#: src/ui/path_preview.rs:174
 msgid "year"
 msgstr "rok"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:174
+#: src/ui/path_preview.rs:176
 msgid "year, two digits"
 msgstr "rok, dwie cyfry"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:176
+#: src/ui/path_preview.rs:178
 msgid "month"
 msgstr "miesiąc"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:178
+#: src/ui/path_preview.rs:180
 msgid "day"
 msgstr "dzień"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:180
+#: src/ui/path_preview.rs:182
 msgid "hour"
 msgstr "godzina"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:182
+#: src/ui/path_preview.rs:184
 msgid "minute"
 msgstr "minuta"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:184
+#: src/ui/path_preview.rs:186
 msgid "second"
 msgstr "sekunda"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:186
+#: src/ui/path_preview.rs:188
 msgid "date, as 2026-10-25"
 msgstr "data, np. 2026-10-25"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:188
+#: src/ui/path_preview.rs:190
 msgid "name of the session"
 msgstr "nazwa sesji"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:190
+#: src/ui/path_preview.rs:192
 msgid "camera model"
 msgstr "model aparatu"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:192
+#: src/ui/path_preview.rs:194
 msgid "original name, without the extension"
 msgstr "oryginalna nazwa bez rozszerzenia"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:194
+#: src/ui/path_preview.rs:196
 msgid "original extension"
 msgstr "oryginalne rozszerzenie"
 
-#: src/ui/path_preview.rs:198
+#: src/ui/path_preview.rs:200
 msgid "counter that continues between imports"
 msgstr "licznik ciągły między importami"
 
 #. Translators: what a token of a path pattern stands for.
-#: src/ui/path_preview.rs:201
+#: src/ui/path_preview.rs:203
 msgid "Photos or Videos"
 msgstr "Zdjęcia albo Filmy"
+
+#. Translators: what a token of a path pattern stands for.
+#: src/ui/path_preview.rs:205
+msgid "number of the original name, as 1234"
+msgstr "numer z oryginalnej nazwy, np. 1234"
+
+#. Translators: what a token of a path pattern stands for.
+#: src/ui/path_preview.rs:207
+msgid "day of the week, 1 for Monday"
+msgstr "dzień tygodnia, 1 to poniedziałek"
+
+#. Translators: what a token of a path pattern stands for.
+#: src/ui/path_preview.rs:209
+msgid "fraction of the second"
+msgstr "ułamek sekundy"
+
+#. Translators: what a token of a path pattern stands for.
+#: src/ui/path_preview.rs:211
+msgid "name of the folder of the file"
+msgstr "nazwa katalogu pliku"
+
+#. Translators: what a token of a path pattern stands for; keep
+#. {exif:LensModel} as it is.
+#: src/ui/path_preview.rs:216
+msgid "field of EXIF, as {exif:LensModel}"
+msgstr "pole EXIF, np. {exif:LensModel}"
+
+#. Translators: what a modifier of a token of a path pattern does.
+#: src/ui/path_preview.rs:220
+msgid "lower case"
+msgstr "małe litery"
+
+#. Translators: what a modifier of a token of a path pattern does.
+#: src/ui/path_preview.rs:222
+msgid "upper case"
+msgstr "wielkie litery"
+
+#. Translators: what a modifier of a token of a path pattern does.
+#: src/ui/path_preview.rs:224
+msgid "characters 1 to 4"
+msgstr "znaki od 1 do 4"
+
+#: src/ui/path_preview.rs:228
+msgid "“none” where it is empty"
+msgstr "„none”, gdy pole jest puste"
 
 #: src/ui/preferences/immich.rs:171 src/ui/upload_group.rs:374
 msgid "Cannot read the key from the keyring"
