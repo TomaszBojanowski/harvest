@@ -639,6 +639,9 @@ impl Tour {
             let header = self.imp().undo_rename_button.is_visible();
             self.check(header, "the header bar can undo the last rename");
             if undo == "toast" {
+                // The folder is read again first.
+                until(5_000, || self.shown_rename_rows().len() == KITS).await;
+                pause(SETTLE).await;
                 self.survey("the Rename view after a rename", &self.rename_targets());
             }
             match undo {
@@ -737,7 +740,8 @@ impl Tour {
     }
 
     /// Files opened with the app from Files, or dropped: only they are
-    /// shown; then the folder, as it is opened so.
+    /// shown. A folder under the destination of the imports is renamed, any
+    /// other one is imported from (D63).
     async fn rename_opened(&self, folder: &Path) {
         let files = [folder.join("P1021394.JPG"), folder.join("IMG_2041.MOV")];
         self.window.open_paths(&files);
@@ -748,9 +752,59 @@ impl Tour {
             .map(|r| r.old.clone())
             .collect();
         self.check(only, &format!("two files opened are the rows: {old:?}"));
+        // The folder of the tour is the destination for a while.
+        let settings = self.window.settings().clone();
+        let destination = settings.string("destination-folder");
+        let above = folder
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let set = settings.set_string("destination-folder", &above);
         self.window.open_paths(&[folder.to_owned()]);
         let all = until(5_000, || self.shown_rename_rows().len() == KITS).await;
-        self.check(all, "a folder opened has all its files");
+        self.check(
+            set.is_ok()
+                && all
+                && self.imp().view_stack.visible_child_name().as_deref() == Some("rename"),
+            "a folder opened under the destination has all its files on the Rename view",
+        );
+        let _ = settings.set_string("destination-folder", &destination);
+        // The folder added at the start is not under it: it is imported from.
+        if let Some(name) = self.folder.clone()
+            && let Some(source) = std::env::var_os("HARVEST_DEBUG_FOLDERS")
+        {
+            let source = std::path::PathBuf::from(
+                source
+                    .to_string_lossy()
+                    .split(':')
+                    .next()
+                    .unwrap_or_default(),
+            );
+            let shown = self.window.shown_source_path();
+            self.window.open_paths(&[source]);
+            let imported = until(5_000, || {
+                self.imp().view_stack.visible_child_name().as_deref() == Some("import")
+                    && self.title() == name
+            })
+            .await;
+            self.check(
+                imported,
+                &format!(
+                    "a folder opened elsewhere is imported from: {}",
+                    self.title()
+                ),
+            );
+            // The source shown before, again.
+            if let Some(shown) = shown {
+                self.window.open_card(&shown);
+                until(5_000, || {
+                    self.window.shown_source_path().as_ref() == Some(&shown)
+                })
+                .await;
+            }
+            self.imp().view_stack.set_visible_child_name("rename");
+            pause(SETTLE).await;
+        }
     }
 
     /// The rename in the Log: its row opens its details, whose “Undo Rename”

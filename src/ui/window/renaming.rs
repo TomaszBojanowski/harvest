@@ -281,15 +281,17 @@ impl HarvestWindow {
         });
     }
 
-    /// What the app was opened with: the folder of a card is imported from,
-    /// other folders and files are renamed.
+    /// What the app was opened with: a folder under the destination of the
+    /// imports, or a file, is renamed; any other folder, a card or not, is
+    /// imported from (D63).
     pub fn open_paths(&self, paths: &[PathBuf]) {
         let paths: Vec<PathBuf> = paths.iter().map(|p| crate::portal::host_path(p)).collect();
-        let (cards, rest): (Vec<PathBuf>, Vec<PathBuf>) = paths
+        let destination = self.destination();
+        let (rest, imported): (Vec<PathBuf>, Vec<PathBuf>) = paths
             .into_iter()
-            .partition(|path| path.join("DCIM").is_dir());
-        for card in &cards {
-            self.open_card(card);
+            .partition(|path| is_renamed_when_opened(path, &destination));
+        for folder in &imported {
+            self.open_card(folder);
         }
         if !rest.is_empty() {
             self.imp().view_stack.set_visible_child_name("rename");
@@ -334,6 +336,16 @@ fn more_files_text(more: usize) -> String {
     let n = u32::try_from(more).unwrap_or(u32::MAX);
     // Translators: under the files listed in the details of a rename.
     ngettext("and {n} more file", "and {n} more files", n).replace("{n}", &more.to_string())
+}
+
+/// Opened from Files, `path` is renamed: a file, or a folder in
+/// `destination`, where the imports put their copies.
+fn is_renamed_when_opened(path: &Path, destination: &Path) -> bool {
+    if !path.is_dir() {
+        return true;
+    }
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    real(path).starts_with(real(destination))
 }
 
 fn undo_error(e: &CannotUndo) -> String {
@@ -392,4 +404,30 @@ fn folder_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TestDir;
+
+    #[test]
+    fn a_folder_opened_from_files_is_renamed_only_in_the_destination() {
+        let dir = TestDir::new();
+        dir.write("Pictures/2024/P1.JPG", b"photo");
+        dir.write("card/DCIM/100/P1.JPG", b"photo");
+        dir.write("elsewhere/P1.JPG", b"photo");
+        let destination = dir.path().join("Pictures");
+        let renamed = |path: &str| is_renamed_when_opened(&dir.path().join(path), &destination);
+        assert!(renamed("Pictures") && renamed("Pictures/2024"));
+        assert!(!renamed("card") && !renamed("elsewhere") && !renamed(""));
+        // A file is renamed wherever it is; a link goes by where it leads.
+        assert!(renamed("elsewhere/P1.JPG"));
+        std::os::unix::fs::symlink(
+            dir.path().join("elsewhere"),
+            dir.path().join("Pictures/link"),
+        )
+        .unwrap();
+        assert!(!renamed("Pictures/link"));
+    }
 }
