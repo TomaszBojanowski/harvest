@@ -46,7 +46,9 @@
 //! card and deletes the files from it, stopped at random moments, while ROOT
 //! is looked through. With `stress-rename` it renames 2000 files made of the
 //! large card in its cache, and undoes it, while they are looked through
-//! (`tour/renaming.rs`).
+//! (`tour/renaming.rs`). `rename-trial` renames, undoes and renames again
+//! the copy of a real folder that `HARVEST_DEBUG_RENAME` opens
+//! (`build-aux/proba-zmiany-nazw.sh --auto`).
 
 mod deleting;
 mod immich;
@@ -304,6 +306,7 @@ impl HarvestWindow {
                 "stress-upload" => tour.stress_upload().await,
                 "stress-delete" => tour.stress_delete().await,
                 "stress-rename" => tour.stress_rename().await,
+                "rename-trial" => tour.rename_trial().await,
                 _ => tour.run().await,
             }
         });

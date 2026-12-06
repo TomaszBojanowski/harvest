@@ -176,6 +176,87 @@ impl Tour {
         self.finish();
     }
 
+    /// The trial of renaming on a copy of a real folder, opened by
+    /// `HARVEST_DEBUG_RENAME` (`build-aux/proba-zmiany-nazw.sh --auto`): the
+    /// preset “Date and Time”, a rename, its undo by the header bar and a
+    /// rename again, as a person clicks them. After each of the three it
+    /// writes `rename-trial-N` in the cache folder and waits until the
+    /// script has read the copy and removed that file.
+    pub(super) async fn rename_trial(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        self.check(mapped, "the window is shown");
+        let at = Preset::ALL
+            .iter()
+            .position(|p| *p == Preset::DateTime)
+            .unwrap_or(0);
+        self.rename_page().imp().preset_row.set_selected(at as u32);
+        for (n, step) in ["the first rename", "the undo", "the second rename"]
+            .into_iter()
+            .enumerate()
+        {
+            self.imp().toast_overlay.dismiss_all();
+            let done = if n == 1 {
+                self.undo_in_trial().await
+            } else {
+                self.rename_in_trial().await
+            };
+            self.check(done, &format!("{step} is done"));
+            let marker = glib::user_cache_dir().join(format!("rename-trial-{}", n + 1));
+            if !done || fs::write(&marker, "").is_err() {
+                break;
+            }
+            let read = until(600_000, || !marker.exists()).await;
+            self.check(read, &format!("the copy is read after {step}"));
+            if !read {
+                break;
+            }
+        }
+        self.finish();
+    }
+
+    fn last_rename(&self) -> Option<i64> {
+        self.window
+            .with_database(|db| db.last_rename())
+            .and_then(Result::ok)
+            .flatten()
+    }
+
+    /// Renames the files as the plan of the preset “Date and Time” says,
+    /// once it is made; true when the rename is done.
+    async fn rename_in_trial(&self) -> bool {
+        let page = self.rename_page();
+        let pattern = Preset::DateTime.pattern().unwrap_or_default();
+        let planned = until(600_000, || {
+            let state = page.imp().state.borrow();
+            state.plan_timer.is_none()
+                && state.shown == state.planned
+                && page.pattern_text() == pattern
+                && page.imp().rename_button.is_sensitive()
+        })
+        .await;
+        self.check(planned, "the plan of “Date and Time” is shown");
+        let before = self.last_rename();
+        page.activate_action("rename.run", None).ok();
+        planned
+            && until(600_000, || {
+                !page.is_renaming() && self.last_rename().is_some_and(|id| Some(id) != before)
+            })
+            .await
+    }
+
+    /// Undoes the last rename with “Undo Last Rename”; true when it is
+    /// undone and the toast says so.
+    async fn undo_in_trial(&self) -> bool {
+        let button = &self.imp().undo_rename_button;
+        let can = until(10_000, || button.is_visible() && button.is_sensitive()).await;
+        self.check(can, "“Undo Last Rename” can be clicked");
+        button.emit_clicked();
+        can && until(600_000, || {
+            self.last_rename().is_none() && !self.toast_texts().is_empty()
+        })
+        .await
+    }
+
     fn rename_page(&self) -> &RenamePage {
         &self.imp().rename_page
     }
