@@ -53,6 +53,10 @@ foreach check : ['gettext_extract', 'resources', 'options', 'history', 'spdx', '
     env: strict,
   )
 endforeach
+test('third-party-licenses', python,
+  args: [meson.project_source_root() / 'build-aux' / 'third-party-licenses.py', '--check', meson.project_source_root()],
+  env: strict,
+)
 test('translations', find_program('sh'),
   args: [meson.project_source_root() / 'tests' / 'translations.sh', meson.project_source_root() / 'po'],
   env: strict,

@@ -42,6 +42,10 @@ modules:
   - name: harvest
     buildsystem: meson
     builddir: true
+    # The license of the app and those of the crates built into it.
+    license-files:
+      - LICENSE
+      - THIRD-PARTY-LICENSES.md
     config-opts:
       - -Dbuildtype=debug
       - -Dprofile=development
