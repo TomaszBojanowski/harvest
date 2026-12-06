@@ -54,16 +54,18 @@ impl HarvestWindow {
     /// The system started the app for the card at `path`, or told it of one:
     /// the window shows it.
     pub fn open_card(&self, path: &Path) {
-        let path = portal::host_path(path);
+        // A card is listed by its own path; a folder of the portal is read
+        // where the sandbox has it.
+        let card = portal::host_path(path);
         let listed = (self.imp().sources.borrow().iter())
-            .any(|e| e.source.is_card() && e.source.path == path);
+            .any(|e| e.source.is_card() && e.source.path == card);
         if listed {
-            self.show_source_at(&path);
-            self.card_inserted(&path);
+            self.show_source_at(&card);
+            self.card_inserted(&card);
         } else if self.imp().ready.get() {
-            self.add_folder(path);
+            self.add_folder(path.to_owned());
         } else {
-            self.imp().auto_import.opened.replace(Some(path));
+            self.imp().auto_import.opened.replace(Some(path.to_owned()));
         }
     }
 

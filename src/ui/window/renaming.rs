@@ -285,11 +285,11 @@ impl HarvestWindow {
     /// imports, or a file, is renamed; any other folder, a card or not, is
     /// imported from (D63).
     pub fn open_paths(&self, paths: &[PathBuf]) {
-        let paths: Vec<PathBuf> = paths.iter().map(|p| crate::portal::host_path(p)).collect();
         let destination = self.destination();
         let (rest, imported): (Vec<PathBuf>, Vec<PathBuf>) = paths
-            .into_iter()
-            .partition(|path| is_renamed_when_opened(path, &destination));
+            .iter()
+            .cloned()
+            .partition(|path| is_renamed_when_opened(path, &destination, crate::portal::host_path));
         for folder in &imported {
             self.open_card(folder);
         }
@@ -339,13 +339,20 @@ fn more_files_text(more: usize) -> String {
 }
 
 /// Opened from Files, `path` is renamed: a file, or a folder in
-/// `destination`, where the imports put their copies.
-fn is_renamed_when_opened(path: &Path, destination: &Path) -> bool {
+/// `destination`, where the imports put their copies. A folder the document
+/// portal gives to a sandbox is where `host` says it is on the computer;
+/// there the sandbox may not see it.
+fn is_renamed_when_opened(
+    path: &Path,
+    destination: &Path,
+    host: impl Fn(&Path) -> PathBuf,
+) -> bool {
     if !path.is_dir() {
         return true;
     }
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    real(path).starts_with(real(destination))
+    let place = |path: &Path| real(&host(&real(path)));
+    place(path).starts_with(place(destination))
 }
 
 fn undo_error(e: &CannotUndo) -> String {
@@ -418,7 +425,9 @@ mod tests {
         dir.write("card/DCIM/100/P1.JPG", b"photo");
         dir.write("elsewhere/P1.JPG", b"photo");
         let destination = dir.path().join("Pictures");
-        let renamed = |path: &str| is_renamed_when_opened(&dir.path().join(path), &destination);
+        let renamed = |path: &str| {
+            is_renamed_when_opened(&dir.path().join(path), &destination, Path::to_owned)
+        };
         assert!(renamed("Pictures") && renamed("Pictures/2024"));
         assert!(!renamed("card") && !renamed("elsewhere") && !renamed(""));
         // A file is renamed wherever it is; a link goes by where it leads.
@@ -429,5 +438,33 @@ mod tests {
         )
         .unwrap();
         assert!(!renamed("Pictures/link"));
+    }
+
+    /// A folder of the portal is seen by the sandbox where the portal has
+    /// it, and is in the destination by the path it has on the computer.
+    #[test]
+    fn a_folder_of_the_portal_goes_by_its_place_on_the_computer() {
+        let dir = TestDir::new();
+        dir.write("doc/ab12/sesja/P1.JPG", b"photo");
+        dir.write("doc/cd34/karta/P1.JPG", b"photo");
+        let on_computer = |path: &Path| {
+            let inside = path
+                .strip_prefix(dir.path().join("doc"))
+                .map(Path::to_owned);
+            match inside
+                .ok()
+                .and_then(|p| p.iter().next().map(ToOwned::to_owned))
+            {
+                Some(id) if id == "ab12" => PathBuf::from("/home/ala/Obrazy/sesja"),
+                Some(id) if id == "cd34" => PathBuf::from("/home/ala/Pobrane/karta"),
+                _ => path.to_owned(),
+            }
+        };
+        let renamed = |path: &str| {
+            let path = dir.path().join(path);
+            is_renamed_when_opened(&path, Path::new("/home/ala/Obrazy"), on_computer)
+        };
+        assert!(renamed("doc/ab12/sesja"));
+        assert!(!renamed("doc/cd34/karta"));
     }
 }

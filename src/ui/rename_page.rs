@@ -633,7 +633,10 @@ impl RenamePage {
         imp.stack.set_visible_child_name("work");
         self.emit_by_name::<()>("opened", &[]);
         imp.folder_row
-            .set_title(&glib::markup_escape_text(&home_relative(&asked.root)));
+            .set_title(&glib::markup_escape_text(&crate::sources::display_path(
+                &asked.root,
+                &glib::home_dir(),
+            )));
         imp.folder_row.set_subtitle("");
         imp.reading_page.set_description(None);
         imp.files_stack.set_visible_child_name("reading");
@@ -1730,15 +1733,6 @@ fn count_name(count: Count) -> &'static str {
         Count::On => "on",
         Count::InFolder => "folder",
         Count::InDay => "day",
-    }
-}
-
-fn home_relative(path: &Path) -> String {
-    let home = glib::home_dir();
-    match path.strip_prefix(&home) {
-        Ok(inside) if inside.as_os_str().is_empty() => "~".to_owned(),
-        Ok(inside) => format!("~/{}", inside.display()),
-        Err(_) => path.display().to_string(),
     }
 }
 
