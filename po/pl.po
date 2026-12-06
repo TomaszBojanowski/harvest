@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 04:09+0100\n"
+"POT-Creation-Date: 2026-12-06 04:33+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -26,12 +26,12 @@ msgstr "Harvest"
 
 #: data/me.bojanowski.Harvest.desktop.in:5
 #: data/me.bojanowski.Harvest.metainfo.xml.in:8 src/application.rs:108
-msgid "Import photos and videos from camera cards"
-msgstr "Importowanie zdjęć i filmów z kart pamięci aparatu"
+msgid "Import photos from camera cards"
+msgstr "Importuj zdjęcia z kart aparatu"
 
 #: data/me.bojanowski.Harvest.desktop.in:12
-msgid "photo;picture;video;import;camera;card;SD;"
-msgstr "zdjęcie;zdjęcia;obraz;film;wideo;import;aparat;karta;SD;photo;picture;video;camera;card;"
+msgid "photo;picture;video;import;camera;card;SD;rename;Immich;"
+msgstr "zdjęcie;obraz;film;import;aparat;karta;SD;zmiana nazw;Immich;"
 
 #: data/me.bojanowski.Harvest.gschema.xml:7
 msgid "Destination folder"
@@ -299,13 +299,119 @@ msgstr "Zmaksymalizowane okno"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:10
 msgid ""
-"Harvest copies photos and videos from the memory card of a camera to the "
-"pictures folder and checks every copy. The files stay exactly as the camera "
-"wrote them."
+"Harvest copies photos and videos from a camera's memory card to your "
+"pictures folder and verifies every copy against the card. Files stay exactly "
+"as the camera wrote them: nothing is converted, rotated or modified."
 msgstr ""
-"Aplikacja Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do "
-"katalogu z obrazami i sprawdza każdą kopię. Pliki pozostają dokładnie takie, "
-"jakie zapisał aparat."
+"Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów "
+"i sprawdza każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, "
+"jakie zapisał aparat: nic nie jest konwertowane, obracane ani zmieniane."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:11
+msgid ""
+"Photos you have already imported are recognized and skipped, and an import "
+"interrupted by removing the card resumes where it stopped. Folders and file "
+"names follow a pattern based on the date each photo was taken, and an XMP "
+"sidecar can carry the author, copyright, keywords and location."
+msgstr ""
+"Zdjęcia zaimportowane wcześniej są rozpoznawane i pomijane, a import "
+"przerwany wyjęciem karty idzie dalej od miejsca, w którym stanął. Katalogi "
+"i nazwy plików powstają ze wzorca z datą wykonania zdjęcia, a plik poboczny "
+"XMP może nieść autora, prawa autorskie, słowa kluczowe i miejsce."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:12
+msgid ""
+"After an import, Harvest can upload the photos to an album on your own "
+"Immich server, free up space on the card once every file has a verified "
+"copy, and eject the card. It can also start importing as soon as a card is "
+"inserted. The Log keeps a record of every import and its files."
+msgstr ""
+"Po imporcie Harvest może wysłać zdjęcia do albumu na własnym serwerze "
+"Immich, zwolnić miejsce na karcie, gdy każdy plik ma sprawdzoną kopię, "
+"i wysunąć kartę. Może też zacząć import zaraz po włożeniu karty. Dziennik "
+"przechowuje każdy import z jego plikami."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:13
+msgid ""
+"Photos already on disk can be renamed by the date they were taken. Every new "
+"name is shown before anything changes, folders can be arranged by the same "
+"pattern, and a rename can be undone. A preset produces names that keep a "
+"Kdenlive slideshow in the order the photos were taken."
+msgstr ""
+"Zdjęciom już na dysku można zmienić nazwy według daty wykonania. Każda nowa "
+"nazwa jest widoczna, zanim cokolwiek się zmieni, katalogi można uporządkować "
+"tym samym wzorcem, a zmianę nazw można cofnąć. Preset daje nazwy, które "
+"w Kdenlive układają pokaz slajdów w kolejności wykonania zdjęć."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:39
+msgid "Photos on a card, with already imported ones marked"
+msgstr "Zdjęcia na karcie, zaimportowane wcześniej oznaczone"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:43
+msgid "Every copy is verified, then uploaded to Immich"
+msgstr "Każda kopia jest sprawdzana, potem wysyłana do Immicha"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:47
+msgid "Space on the card is freed only when nothing can be lost"
+msgstr ""
+"Miejsce na karcie jest zwalniane dopiero wtedy, gdy nic nie może zginąć"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:51
+msgid "New names by date taken, previewed before anything changes"
+msgstr "Nowe nazwy według daty wykonania, widoczne, zanim cokolwiek się zmieni"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:55
+msgid "Every import and rename is kept in the Log"
+msgstr "Każdy import i każda zmiana nazw zostają w Dzienniku"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:68
+msgid "The first release."
+msgstr "Pierwsze wydanie."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:70
+msgid ""
+"Import from camera cards, with every copy read back and verified byte for "
+"byte"
+msgstr ""
+"Import z kart aparatu, każda kopia odczytana ponownie i sprawdzona bajt "
+"w bajt"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:71
+msgid "Recognizes photos imported before and resumes interrupted imports"
+msgstr ""
+"Rozpoznawanie zdjęć zaimportowanych wcześniej i wznawianie przerwanych "
+"importów"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:72
+msgid ""
+"Folder and name patterns, session names and XMP sidecars from a metadata "
+"template"
+msgstr ""
+"Wzorce katalogów i nazw, nazwy sesji i pliki poboczne XMP z szablonu "
+"metadanych"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:73
+msgid "Upload to an album on an Immich server"
+msgstr "Wysyłka do albumu na serwerze Immich"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:74
+msgid ""
+"Frees space on the card only when nothing can be lost, and ejects the card"
+msgstr ""
+"Zwalnianie miejsca na karcie dopiero wtedy, gdy nic nie może zginąć, "
+"i wysuwanie karty"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:75
+msgid "Optional import when a card is inserted"
+msgstr "Import po włożeniu karty, jeśli się tego chce"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:76
+msgid "Rename photos on disk with a preview and undo"
+msgstr "Zmiana nazw zdjęć na dysku z podglądem i cofaniem"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:77
+msgid "English and Polish"
+msgstr "Angielski i polski"
 
 #. Translators: your name and email, one translator per line.
 #: src/application.rs:112

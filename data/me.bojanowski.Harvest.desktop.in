@@ -2,12 +2,12 @@
 
 [Desktop Entry]
 Name=Harvest
-Comment=Import photos and videos from camera cards
+Comment=Import photos from camera cards
 Exec=harvest %U
 Icon=@app_id@
 Terminal=false
 Type=Application
 MimeType=x-content/image-dcf;x-content/video-dcf;inode/directory;
 Categories=Graphics;Photography;GTK;
-Keywords=photo;picture;video;import;camera;card;SD;
+Keywords=photo;picture;video;import;camera;card;SD;rename;Immich;
 StartupNotify=true

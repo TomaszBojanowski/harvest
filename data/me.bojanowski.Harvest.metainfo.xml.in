@@ -5,10 +5,17 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Harvest</name>
-  <summary>Import photos and videos from camera cards</summary>
+  <summary>Import photos from camera cards</summary>
   <description>
-    <p>Harvest copies photos and videos from the memory card of a camera to the pictures folder and checks every copy. The files stay exactly as the camera wrote them.</p>
+    <p>Harvest copies photos and videos from a camera's memory card to your pictures folder and verifies every copy against the card. Files stay exactly as the camera wrote them: nothing is converted, rotated or modified.</p>
+    <p>Photos you have already imported are recognized and skipped, and an import interrupted by removing the card resumes where it stopped. Folders and file names follow a pattern based on the date each photo was taken, and an XMP sidecar can carry the author, copyright, keywords and location.</p>
+    <p>After an import, Harvest can upload the photos to an album on your own Immich server, free up space on the card once every file has a verified copy, and eject the card. It can also start importing as soon as a card is inserted. The Log keeps a record of every import and its files.</p>
+    <p>Photos already on disk can be renamed by the date they were taken. Every new name is shown before anything changes, folders can be arranged by the same pattern, and a rename can be undone. A preset produces names that keep a Kdenlive slideshow in the order the photos were taken.</p>
   </description>
+  <url type="homepage">https://harvest.bojanowski.me</url>
+  <url type="bugtracker">https://github.com/TomaszBojanowski/harvest/issues</url>
+  <url type="vcs-browser">https://github.com/TomaszBojanowski/harvest</url>
+  <url type="donation">https://buymeacoffee.com/sojer2005</url>
   <developer id="me.bojanowski">
     <name translate="no">Tomasz Bojanowski</name>
   </developer>
@@ -25,5 +32,51 @@
     <control>keyboard</control>
     <control>touch</control>
   </supports>
+  <!-- Screenshots at addresses that never change: a new release gets a
+       folder of its own on the website (build-aux/zrzuty-sklepu.sh). -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>Photos on a card, with already imported ones marked</caption>
+      <image>https://harvest.bojanowski.me/screenshots/0.1.0/card.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Every copy is verified, then uploaded to Immich</caption>
+      <image>https://harvest.bojanowski.me/screenshots/0.1.0/uploading.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Space on the card is freed only when nothing can be lost</caption>
+      <image>https://harvest.bojanowski.me/screenshots/0.1.0/free-space.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>New names by date taken, previewed before anything changes</caption>
+      <image>https://harvest.bojanowski.me/screenshots/0.1.0/rename.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Every import and rename is kept in the Log</caption>
+      <image>https://harvest.bojanowski.me/screenshots/0.1.0/log.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#deddda</color>
+    <color type="primary" scheme_preference="dark">#5e5c64</color>
+  </branding>
   <content_rating type="oars-1.1"/>
+  <!-- The date of a release is the day of its tag. -->
+  <releases>
+    <release version="0.1.0" date="2026-12-06">
+      <description>
+        <p>The first release.</p>
+        <ul>
+          <li>Import from camera cards, with every copy read back and verified byte for byte</li>
+          <li>Recognizes photos imported before and resumes interrupted imports</li>
+          <li>Folder and name patterns, session names and XMP sidecars from a metadata template</li>
+          <li>Upload to an album on an Immich server</li>
+          <li>Frees space on the card only when nothing can be lost, and ejects the card</li>
+          <li>Optional import when a card is inserted</li>
+          <li>Rename photos on disk with a preview and undo</li>
+          <li>English and Polish</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
 </component>

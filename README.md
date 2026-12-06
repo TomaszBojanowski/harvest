@@ -1,7 +1,38 @@
 # Harvest
 
-Import photos and videos from camera cards on GNOME. The files stay byte for
-byte as the camera wrote them.
+Import photos from camera cards on GNOME. Harvest copies photos and videos
+from a camera's memory card to your pictures folder and verifies every copy
+against the card. Files stay exactly as the camera wrote them: nothing is
+converted, rotated or modified.
+
+Photos you have already imported are recognized and skipped, and an import
+interrupted by removing the card resumes where it stopped. After an import,
+Harvest can upload the photos to an album on your own Immich server, free up
+space on the card once every file has a verified copy, and eject the card.
+Photos already on disk can be renamed by the date they were taken, with a
+preview and an undo.
+
+Website: <https://harvest.bojanowski.me>
+
+![Photos on a card, with already imported ones marked](data/screenshots/0.1.0/card.png)
+
+## Install
+
+Harvest comes as a Flatpak from the bojanowski.me repository, which is
+signed and shared with the author's other apps:
+
+    flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref
+
+Or with the repository added once:
+
+    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
+    flatpak install --user bojanowski me.bojanowski.Harvest
+
+Updates come with `flatpak update`; the GNOME runtime comes from Flathub.
+Each release on GitHub also has a file `me.bojanowski.Harvest.flatpak`,
+which installs with `flatpak install --user me.bojanowski.Harvest.flatpak`
+and does not update itself.
 
 ## Building
 
@@ -34,12 +65,7 @@ it is inserted. Nothing else is written to a card: its files are opened for
 reading only and without a change of their times of access, and none is
 made, renamed or changed there.
 
-Known limits of the sandbox: in a folder chosen through the portal the times
-of access of the folders change, those of the files do not; the Flatpak has
-a database of its own, so its Log starts empty and does not know the imports
-of another installation; and it trusts the certificates of its runtime, so
-an Immich server with a certificate of an own authority, added to the
-system, is not trusted.
+The limits of the sandbox are under [Known limits](#known-limits).
 
 ## Checking
 
@@ -61,6 +87,34 @@ Deleting is tested in temporary folders, on a card in memory and on images
 of cards (`build-aux/na-obrazach.sh`); a build for tests or for debugging
 refuses to delete from anything else. `build-aux/proba-usuwania.sh`, for a
 spare card, is the only exception.
+
+## Known limits
+
+- Harvest reads cards in a card reader and folders you choose. Cameras and
+  phones connected by a USB cable (PTP, MTP, iPhone) are not supported yet.
+- Harvest never writes to a photo: no rotation, no conversion and no
+  metadata in the file. The metadata template goes into an XMP sidecar.
+- When renaming, the date a photo was taken comes from the photo itself
+  (its EXIF data, or the header of a video), or else from the time the file
+  was last modified. Dates in XMP sidecars are not used.
+- The Flatpak keeps a database of its own, so its Log starts empty and does
+  not know the imports made by another installation.
+- In the Flatpak, a folder chosen through the portal gets new access times
+  on its subfolders, though not on its files.
+- The Flatpak trusts only the certificates of its runtime: an Immich server
+  with a certificate from a private certificate authority, added to the
+  system, is not trusted.
+
+## Not yet tried on real hardware
+
+- Reading a UHS-II card at 90% of its speed.
+- Importing to an NFS or SMB share.
+- A card that digiKam works with at the same time, and finishing an
+  interrupted import on a real card.
+- A Kdenlive slideshow from the preset made for it, and renaming in a
+  folder that Kadr is watching.
+- The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak;
+  their thumbnails were tried in the sandbox.
 
 ## License
 
