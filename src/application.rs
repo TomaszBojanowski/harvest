@@ -188,8 +188,10 @@ pub(crate) mod debug {
             .and_then(|s| s.parse().ok())
             .unwrap_or(3);
         if let Some(fraction) = var("HARVEST_DEBUG_SCROLL").and_then(|s| s.parse().ok()) {
+            // Two seconds before: the indicator of the scrollbar is hidden
+            // again a second after the list stops moving.
             glib::timeout_add_seconds_local_once(
-                delay.saturating_sub(1),
+                delay.saturating_sub(2),
                 glib::clone!(
                     #[weak]
                     window,
