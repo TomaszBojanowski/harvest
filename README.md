@@ -107,7 +107,8 @@ spare card, is the only exception.
 
 ## Not yet tried on real hardware
 
-- Reading a UHS-II card at 90% of its speed.
+- The speed of an import from a UHS-II card has not been measured; the aim
+  is 90% of the speed at which the card can be read.
 - Importing to an NFS or SMB share.
 - A card that digiKam works with at the same time, and finishing an
   interrupted import on a real card.
