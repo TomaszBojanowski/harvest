@@ -597,15 +597,29 @@ fn video_badge(file: &MediaFile) -> String {
     }
 }
 
-/// `0:42`, `12:05`, `1:02:03`.
+/// `0:42`, `12:05`, `1:02:03`, with the colon of the language.
 fn duration_text(seconds: f64) -> String {
     let total = seconds.round() as u64;
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
+    let text = if h > 0 {
+        // Translators: how long a video is, in hours, minutes and seconds,
+        // the last two with two digits; as in GNOME, in Polish
+        // “{hours}∶{minutes}∶{seconds}”, with U+2236 RATIO instead of both
+        // colons.
+        gettext("{hours}:{minutes}:{seconds}").replace("{hours}", &h.to_string())
     } else {
-        format!("{m}:{s:02}")
-    }
+        // Translators: how long a video is, in minutes and seconds, the
+        // seconds with two digits; as in GNOME, in Polish
+        // “{minutes}∶{seconds}”, with U+2236 RATIO instead of the colon.
+        gettext("{minutes}:{seconds}")
+    };
+    let minutes = if h > 0 {
+        format!("{m:02}")
+    } else {
+        m.to_string()
+    };
+    text.replace("{minutes}", &minutes)
+        .replace("{seconds}", &format!("{s:02}"))
 }
 
 fn reading_title(source: &Source) -> String {
