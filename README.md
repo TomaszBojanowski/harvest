@@ -116,6 +116,12 @@ spare card, is the only exception.
 - The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak;
   their thumbnails were tried in the sandbox.
 
+## How Harvest is developed
+
+Harvest is developed with the help of an AI assistant (Claude Code). The
+direction, the design decisions, the review of changes and the tests on the
+hardware are by Tomasz Bojanowski.
+
 ## License
 
 The program is licensed under the GNU General Public License, version 3 or
