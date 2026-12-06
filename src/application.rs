@@ -96,6 +96,7 @@ fn setup_actions(app: &adw::Application) {
     app.set_accels_for_action("win.eject", &["<Control>e"]);
     app.set_accels_for_action("win.select-all", &["<Control>a"]);
     app.set_accels_for_action("win.select-none", &["<Control><Shift>a"]);
+    app.set_accels_for_action("win.undo-rename", &["<Control>z"]);
 }
 
 fn show_about(app: &adw::Application) {
@@ -143,6 +144,7 @@ pub(crate) mod debug {
     /// Before the window is shown: `HARVEST_DEBUG_SIZE=360x700` gives it
     /// that size, `HARVEST_DEBUG_FOLDERS=/a:/b` adds those folders as
     /// sources, `HARVEST_DEBUG_VIEW=rename` opens that view,
+    /// `HARVEST_DEBUG_RENAME=/a` opens that folder on the Rename view,
     /// `HARVEST_DEBUG_TOUR=1` walks through the window (`tests/tour.sh`).
     pub fn prepare(window: &HarvestWindow) {
         if let Some((w, h)) = var("HARVEST_DEBUG_SIZE").and_then(|s| {
@@ -160,6 +162,9 @@ pub(crate) mod debug {
         }
         if let Some(view) = var("HARVEST_DEBUG_VIEW") {
             window.show_view(&view);
+        }
+        if let Some(folder) = var("HARVEST_DEBUG_RENAME") {
+            window.open_for_renaming(folder.into(), None);
         }
         window.start_tour();
     }
@@ -243,8 +248,11 @@ pub(crate) mod debug {
                         let activated =
                             gio::Action::parse_detailed_name(&action).and_then(|(name, target)| {
                                 let dialog = window.visible_dialog().map(Cast::upcast);
+                                // Those of the Rename view are its own.
+                                let view =
+                                    name.starts_with("rename.").then(|| window.rename_page());
                                 let from: gtk::Widget =
-                                    dialog.unwrap_or_else(|| window.clone().upcast());
+                                    dialog.or(view).unwrap_or_else(|| window.clone().upcast());
                                 WidgetExt::activate_action(&from, &name, target.as_ref()).map_err(
                                     |e| glib::Error::new(gio::IOErrorEnum::Failed, &e.to_string()),
                                 )

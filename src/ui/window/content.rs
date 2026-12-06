@@ -119,8 +119,12 @@ impl HarvestWindow {
         );
         let journal = self.update_journal_header();
         if imp.view_stack.visible_child_name().as_deref() != Some("import") {
-            imp.window_title
-                .set_title(journal.as_deref().unwrap_or(app_name()));
+            let renaming = self
+                .shows_renaming()
+                .then(|| imp.rename_page.title())
+                .flatten();
+            let title = journal.as_deref().or(renaming.as_deref());
+            imp.window_title.set_title(title.unwrap_or(app_name()));
             imp.window_title.set_subtitle("");
             return;
         }

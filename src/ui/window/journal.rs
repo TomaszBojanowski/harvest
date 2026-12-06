@@ -214,6 +214,11 @@ impl HarvestWindow {
             && imp.journal_view.visible_page_tag().as_deref() != Some("details")
         {
             imp.journal_view.push_by_tag("details");
+            // Escape and Alt+← go back from where the focus is.
+            let focus = RootExt::focus(self);
+            if !focus.is_some_and(|f| f.is_ancestor(&*imp.journal_view)) {
+                imp.journal_view.child_focus(gtk::DirectionType::TabForward);
+            }
         }
     }
 

@@ -236,8 +236,6 @@ impl Metadata {
 
     /// The value of `tag` for people, such as `F2.8` or `1/250 s`; `None`
     /// when the file has no such tag.
-    // Only in the tests, as `rename` is.
-    #[cfg(test)]
     pub fn tag_for_people(&self, tag: &str) -> Result<Option<String>, Error> {
         if !self.has_tag(tag)? {
             return Ok(None);

@@ -4,7 +4,8 @@
 //! written down whole before its first file moves, so that after a crash it
 //! is known which files are where they were not.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use rusqlite::{OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
@@ -344,6 +345,49 @@ impl Database {
     }
 }
 
+/// The copies of imports by where they are, with the name of the file on
+/// its card and the session.
+pub type Imported = HashMap<PathBuf, (String, Option<String>)>;
+
+impl Database {
+    /// The latest rename that is done and not undone: the one to undo.
+    pub fn last_rename(&self) -> Result<Option<i64>, DbError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT id FROM renames WHERE state = 'done' ORDER BY id DESC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// The copies that imports verified, by where they are.
+    pub fn imported_files(&self) -> Result<Imported, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT i.destination, f.target_path, f.source_path, f.session
+             FROM files f JOIN imports i ON i.id = f.import_id
+             WHERE f.state IN ('verified', 'uploaded', 'deleted_from_card')",
+        )?;
+        let rows = query.query_map([], |row| {
+            let (destination, target, source): (String, String, String) =
+                (row.get(0)?, row.get(1)?, row.get(2)?);
+            let session: Option<String> = row.get(3)?;
+            Ok((destination, target, source, session))
+        })?;
+        let mut imported = Imported::new();
+        for row in rows {
+            let (destination, target, source, session) = row?;
+            let Some(name) = Path::new(&source).file_name() else {
+                continue;
+            };
+            let name = name.to_string_lossy().into_owned();
+            imported.insert(Path::new(&destination).join(target), (name, session));
+        }
+        Ok(imported)
+    }
+}
+
 /// A later rename that is done, or being undone, has files of this one.
 fn has_newer(transaction: &Transaction<'_>, rename: i64) -> Result<bool, DbError> {
     Ok(transaction.query_row(
@@ -432,5 +476,56 @@ mod tests {
                 .unwrap();
             assert_eq!(planned == PlannedRename::Busy, busy, "{root}");
         }
+    }
+
+    #[test]
+    fn the_last_rename_is_the_latest_one_done() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        assert_eq!(database.last_rename().unwrap(), None);
+        let new = NewRename {
+            started_at: 1,
+            root: "/p",
+            pattern: "{name}",
+            two_phases: false,
+            numbers: None,
+        };
+        let mut ids = Vec::new();
+        for _ in 0..3 {
+            let PlannedRename::Written(id) = database.plan_rename(&new, &[]).unwrap() else {
+                panic!("written")
+            };
+            database
+                .finish_rename(id, RenameState::Done, 2, &[])
+                .unwrap();
+            ids.push(id);
+        }
+        assert_eq!(database.last_rename().unwrap(), Some(ids[2]));
+        database
+            .finish_rename(ids[2], RenameState::Undone, 3, &[])
+            .unwrap();
+        database
+            .finish_rename(ids[1], RenameState::Failed, 3, &[])
+            .unwrap();
+        assert_eq!(database.last_rename().unwrap(), Some(ids[0]));
+    }
+
+    #[test]
+    fn the_copies_of_imports_are_known_by_where_they_are() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let import = super::super::tests::import();
+        let files = vec![
+            super::super::tests::file(0, "P1.JPG"),
+            super::super::tests::file(1, "P2.JPG"),
+        ];
+        let id = database.plan_import(&import, 0, |_| files).unwrap();
+        let rows = database.files(id).unwrap();
+        let verified = super::super::tests::verified("2026/P1.JPG", "abc", false, None);
+        database.mark_verified(rows[0].id, &verified).unwrap();
+        let imported = database.imported_files().unwrap();
+        let copy = Path::new(&import.destination).join("2026/P1.JPG");
+        assert_eq!(imported.len(), 1, "only verified copies: {imported:?}");
+        assert_eq!(imported.get(&copy), Some(&("P1.JPG".to_owned(), None)));
     }
 }

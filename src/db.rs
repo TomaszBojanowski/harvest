@@ -11,7 +11,6 @@
 //! or a reserved number that was committed survives a power cut.
 
 mod deletion;
-#[cfg(test)]
 mod renames;
 mod uploads;
 
@@ -25,7 +24,6 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 pub use deletion::{CardFile, CardImport};
-#[cfg(test)]
 pub use renames::{
     BegunUndo, FileOfRename, NewRename, Phase, PlannedRename, RenameState, RenamedState,
 };

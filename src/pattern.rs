@@ -227,7 +227,6 @@ impl Piece {
     }
 
     /// `{ext}`, at most in other letters: nothing of the extension is lost.
-    #[cfg(test)]
     fn is_whole_extension(&self) -> bool {
         let letters = |m: &Modifier| matches!(m, Modifier::Lower | Modifier::Upper);
         matches!(self, Self::Field(field)
@@ -357,8 +356,6 @@ impl Pattern {
 }
 
 /// What renaming asks of a pattern: only the name of a file changes.
-// Only in the tests, as `rename` is.
-#[cfg(test)]
 impl Pattern {
     /// A pattern with any token and modifier. Without `{ext}` at its end it
     /// gets one, so that no extension is lost (D60).

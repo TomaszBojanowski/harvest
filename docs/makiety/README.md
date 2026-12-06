@@ -80,17 +80,18 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | Element | Widżet |
 |---|---|
 | Lewy panel 380 px z grupami „Pliki”, „Wzorzec nazwy”, „Więcej opcji” | `AdwOverlaySplitView` (sidebar po lewej, zawsze widoczny ≥ 1000 px) → `AdwPreferencesPage` z `AdwPreferencesGroup` |
-| „Katalog · ~/Obrazy/2024/Rower — Kaszuby · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie |
+| „Katalog · ~/Obrazy/2024/Rower — Kaszuby · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie; tytuł to ścieżka od `~`, podtytuł liczy zdjęcia i filmy („7 zdjęć lub filmów”) |
 | „Z podkatalogami” | `AdwSwitchRow` |
 | „Typy: Zdjęcia · Filmy · Wszystko” | `AdwActionRow` z `AdwToggleGroup` w sufiksie |
+| „Pominięto 14 innych plików.” | `GtkLabel` `.caption .dimmed` pod grupą „Pliki”; liczy pliki, które nie są zdjęciem ani filmem |
 | Presety: Data i godzina · Data, sesja, licznik · **Do pokazu slajdów (Kdenlive)** · Oryginalna z aparatu · Własny… | `AdwComboRow` „Preset” zamiast grupy przycisków (D60, makieta 10) |
-| Pole wzorca + „Przykład: 2024-08-17_073012_0001.jpg · lista tokenów” | `AdwEntryRow` monospace + `GtkLabel` `.caption` |
-| Szara notka o presecie Kdenlive (zegary, HEIC) | `GtkLabel` `.caption .dimmed` z marginesem, bez własnego tła (na makiecie tło jest tylko rysunkowe) |
+| Pole wzorca + „Przykład: 2024-08-17_073012_0001.jpg · lista tokenów” | `AdwEntryRow` monospace; pod grupą w `AdwWrapBox` `GtkLabel` `.caption .dimmed` z przykładem (albo z tym, czego we wzorcu brakuje) i `GtkLabel` z odnośnikiem „lista tokenów” do `AdwAlertDialog` z tokenami, `{exif:Klucz}` i modyfikatorami; wpisanie wzorca zmienia preset na „Własny” |
+| Szara notka o presecie Kdenlive (zegary, HEIC) | `GtkLabel` `.caption .dimmed` z marginesem, bez własnego tła (na makiecie tło jest tylko rysunkowe); taka sama notka przy „Oryginalna z aparatu” |
 | „Uporządkuj też katalogi” | `AdwSwitchRow` |
 | „Więcej opcji → licznik, znajdź i zamień, rozszerzenia” | `AdwActionRow` z `activatable = true` i ikoną `go-next-symbolic`, otwiera `AdwNavigationPage` (w `AdwNavigationView` panelu) z resztą opcji |
-| Tabela: miniatura, obecna nazwa, →, nowa nazwa, data wykonania, uwagi | `GtkColumnView` z pięcioma `GtkColumnViewColumn`; nowa nazwa pogrubiona; kolumna uwag z `GtkLabel` `.caption` w plakietce (klasy `.success` / `.warning` / `.error` / `.dimmed`); wiersze z ostrzeżeniem i błędem dostają klasę przez `AdwCssClassBinding` (1.10) lub ręcznie |
-| Dolny pasek: ostrzeżenie „1 plik bez daty EXIF…”, „312 do zmiany · zawartość plików nietknięta”, przycisk „Zmień nazwy 312 plików” | `GtkActionBar`: ikona `dialog-warning-symbolic` `.warning` + `GtkLabel`; przycisk `.suggested-action .pill`, `sensitive = false` gdy jest konflikt |
-| „Cofnij ostatnią zmianę” w pasku nagłówka | `GtkButton` `.flat` w `AdwHeaderBar`; po wykonaniu zmiany dodatkowo `AdwToast` z akcją „Cofnij” |
+| Tabela: miniatura, obecna nazwa, →, nowa nazwa, data wykonania, uwagi | `GtkColumnView` `.data-table`: pole wyboru (`GtkCheckButton`), miniatura `HarvestPreview` 48 × 32, obecna nazwa, nowa nazwa (`.heading`), data wykonania („~” przy dacie z pliku), uwagi; kolumny nazw i daty sortują się po kliknięciu w nagłówek. Uwaga to `GtkButton` `.flat` z `GtkLabel` `.caption` z klasą `.dimmed` / `.warning` / `.error`; kliknięcie zostawia tylko wiersze z uwagą tego rodzaju, nad tabelą `AdwBanner` z „Pokaż wszystkie” | Bez kolumny „→”; klasę ma etykieta uwagi, nie cały wiersz; zaznaczanie wszystkich Ctrl+A i Ctrl+Shift+A, bez pola wyboru w nagłówku |
+| Dolny pasek: ostrzeżenie „1 plik bez daty EXIF…”, „312 do zmiany · zawartość plików nietknięta”, przycisk „Zmień nazwy 312 plików” | `GtkActionBar`: ikona `dialog-warning-symbolic` (`.error` przy konflikcie, `.warning` przy dacie z pliku albo imporcie do tego katalogu) + `GtkLabel`; `GtkLabel` `.dimmed .numeric` „312 plików · zawartość plików nietknięta”; przycisk `.suggested-action .pill`, nieaktywny przy konflikcie i w trakcie importu do tego drzewa. W trakcie: „Zmienianie nazw: 120 z 312” i przycisk `.pill` „Anuluj”, panel i tabela nieaktywne |
+| „Cofnij ostatnią zmianę” w pasku nagłówka | `GtkButton` z `AdwButtonContent` (`edit-undo-symbolic`) w `AdwHeaderBar`, tylko na widoku „Zmień nazwy”, gdy jest co cofnąć; to samo Ctrl+Z; po wykonaniu zmiany `AdwToast` „Zmieniono nazwy 312 plików” z „Cofnij”, po cofnięciu `AdwToast` „Cofnięto zmianę nazw 312 plików” albo „Cofnięto 310 z 312 plików” |
 
 ## 06 — Okno główne, ciemny motyw (`06-okno-glowne-ciemny`)
 
@@ -169,6 +170,8 @@ Osiem okien, uzupełnia 05: okno wąskie, konflikty, więcej opcji, Dziennik i c
 | Dolny pasek | `GtkActionBar`: ostrzeżenie z `dialog-warning-symbolic` `.error`, „312 plików · zawartość plików nietknięta”, „Zmień nazwy 310 plików” `.suggested-action .pill` nieaktywny przy konflikcie |
 | Zmiana nazw w Dzienniku | wiersz jak import, z `document-edit-symbolic` zamiast miniatury; szczegóły: lista „nowa nazwa, pod nią stara”, „Cofnij zmianę nazw” i „Otwórz w Plikach” `.pill` (D63) |
 | Pusty stan | `AdwStatusPage` z „Wybierz katalog…”; przyjmuje upuszczone katalogi i pliki |
+| Odczyt katalogu (nie ma na makiecie) | `AdwStatusPage` z `AdwSpinnerPaintable`, „Odczytywanie katalogu”, opis „120 z 312 plików” |
+| Przerwana zmiana nazw przy starcie (nie ma na makiecie) | `AdwToast` „Przerwana zmiana nazw w katalogu Rower — Kaszuby została cofnięta”; gdy katalogu nie ma, „…zostanie cofnięta przy następnym uruchomieniu” |
 
 ## 11 — Preferencje (`11-preferencje`)
 

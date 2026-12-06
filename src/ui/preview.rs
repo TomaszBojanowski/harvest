@@ -132,17 +132,26 @@ impl Preview {
     /// cache, or made from `copy`, its copy on the disk; its name is the
     /// tooltip and is told to a screen reader.
     pub fn show(&self, file: &FileRecord, root: &Path, copy: PathBuf) {
-        let imp = self.imp();
         let key = ThumbKey {
             path: root.join(&file.source_path),
             size: file.size,
             mtime_ns: i128::from(file.mtime_ns),
         };
+        self.show_key(key, file.name(), copy);
+    }
+
+    /// Shows the thumbnail of a file on the disk, named `name`.
+    pub fn show_file(&self, key: &ThumbKey, name: &str) {
+        self.show_key(key.clone(), name, key.path.clone());
+    }
+
+    fn show_key(&self, key: ThumbKey, name: &str, copy: PathBuf) {
+        let imp = self.imp();
         if imp.key.borrow().as_ref() == Some(&key) {
             return;
         }
-        self.set_tooltip_text(Some(file.name()));
-        self.update_property(&[gtk::accessible::Property::Description(file.name())]);
+        self.set_tooltip_text(Some(name));
+        self.update_property(&[gtk::accessible::Property::Description(name)]);
         let video = scan::kind_of(&key.path) == Some(Kind::Video);
         let cache = super::thumbnails::cache_root();
         imp.key.replace(Some(key.clone()));

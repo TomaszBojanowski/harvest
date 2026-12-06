@@ -106,6 +106,33 @@
       <summary>Notify when nobody looks at the window</summary>
       <description>Whether the end of an import or of a deletion, an ejected card and an upload that stopped are told by a notification when the window is not the active one.</description>
     </key>
+    <key name="rename-preset" type="s">
+      <choices>
+        <choice value="date-time"/>
+        <choice value="date-session-counter"/>
+        <choice value="slide-show"/>
+        <choice value="original"/>
+        <choice value="own"/>
+      </choices>
+      <default>"date-time"</default>
+      <summary>Preset of renaming</summary>
+      <description>The preset of the names of renamed files used last.</description>
+    </key>
+    <key name="rename-pattern" type="s">
+      <default>"{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}"</default>
+      <summary>Own pattern of renaming</summary>
+      <description>The pattern of one’s own of the names of renamed files.</description>
+    </key>
+    <key name="rename-subfolders" type="b">
+      <default>false</default>
+      <summary>Rename in subfolders</summary>
+      <description>Whether the files in the folders of the folder to rename in are renamed too.</description>
+    </key>
+    <key name="rename-remove-empty" type="b">
+      <default>false</default>
+      <summary>Remove emptied folders</summary>
+      <description>Whether the folders that arranging files emptied are removed after renaming.</description>
+    </key>
     <key name="folders" type="as">
       <default>[]</default>
       <summary>Folders to import from</summary>

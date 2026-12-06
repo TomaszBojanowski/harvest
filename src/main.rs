@@ -18,8 +18,6 @@ mod mp4;
 mod on_disk;
 mod pattern;
 mod portal;
-// Only in the tests: nothing of the window renames files yet.
-#[cfg(test)]
 mod rename;
 mod scan;
 mod selection;

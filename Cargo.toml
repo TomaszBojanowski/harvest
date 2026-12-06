@@ -28,6 +28,8 @@ oo7 = { version = "0.6.0", default-features = false, features = ["async-std", "n
 # The log of imports, their state and the counter, in the SQLite of the
 # system (PLAN.md 3, D34).
 rusqlite = "0.43.0"
+# “Find and replace” of renaming files on disk (D60).
+regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 # The answers of an Immich server (PLAN.md 4.9).
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -62,11 +64,6 @@ needless_pass_by_value = "warn"
 unnecessary_wraps = "warn"
 unused_self = "warn"
 redundant_else = "warn"
-
-[dev-dependencies]
-# “Find and replace” of renaming files (D60), with the rest of renaming only
-# in the tests; in the program once there is a window for it.
-regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 
 [build-dependencies]
 glib-build-tools = "0.22.8"

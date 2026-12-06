@@ -15,6 +15,7 @@ mod journal;
 mod keyboard;
 mod notifying;
 mod preferences;
+mod renaming;
 mod rows;
 mod selecting;
 mod shot_list;
@@ -116,6 +117,10 @@ mod imp {
         pub journal_summary: TemplateChild<ImportSummary>,
         #[template_child]
         pub journal_back: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub rename_page: TemplateChild<crate::ui::rename_page::RenamePage>,
+        #[template_child]
+        pub undo_rename_button: TemplateChild<gtk::Button>,
         pub import_panel: OnceCell<ImportPanel>,
         /// The import shown in the window.
         pub job: RefCell<Option<job::Job>>,
@@ -176,9 +181,29 @@ mod imp {
         fn class_init(klass: &mut Self::Class) {
             ImportProgress::ensure_type();
             ImportSummary::ensure_type();
+            crate::ui::rename_page::RenamePage::ensure_type();
             klass.bind_template();
+            klass.install_action("win.undo-rename", None, |window, _, _| {
+                window.undo_last_rename();
+            });
+            // The rename with this number.
+            klass.install_action(
+                "win.undo-rename-id",
+                Some(glib::VariantTy::INT64),
+                |window, _, id| {
+                    if let Some(id) = id.and_then(|i| i.get::<i64>()) {
+                        window.undo_rename(id);
+                    }
+                },
+            );
             klass.install_action_async("win.choose-folder", None, |window, _, _| async move {
-                window.choose_folder().await;
+                // On the Rename view, the folder to rename in.
+                if window.shows_renaming() {
+                    let page = window.imp().rename_page.get();
+                    let _ = page.activate_action("rename.choose-folder", None);
+                } else {
+                    window.choose_folder().await;
+                }
             });
             klass.install_action_async("win.choose-destination", None, |window, _, _| async move {
                 window.choose_destination().await;
@@ -320,6 +345,7 @@ mod imp {
             obj.setup_uploading();
             obj.setup_deleting();
             obj.setup_notifying();
+            obj.setup_renaming();
             #[cfg(debug_assertions)]
             obj.setup_frames();
         }

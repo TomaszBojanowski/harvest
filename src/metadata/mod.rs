@@ -47,8 +47,6 @@ pub fn photo_details(path: &Path) -> PhotoDetails {
 /// people: `LensModel` of `Exif.Photo`, `Exif.Image` or `Exif.GPSInfo`, or
 /// a whole key such as `Exif.Photo.FNumber`. One that is not there, or is
 /// empty, is left out.
-// Only in the tests, as `rename` is.
-#[cfg(test)]
 pub fn exif_values(path: &Path, keys: &[&str]) -> std::collections::BTreeMap<String, String> {
     let Some(metadata) = open(path) else {
         return std::collections::BTreeMap::new();

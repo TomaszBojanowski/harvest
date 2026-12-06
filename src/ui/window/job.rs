@@ -145,6 +145,14 @@ impl HarvestWindow {
     }
 
     /// An import is copying.
+    /// Where the import under way copies to.
+    pub(super) fn import_destination(&self) -> Option<PathBuf> {
+        let job = self.imp().job.borrow();
+        job.as_ref()
+            .filter(|job| job.running)
+            .map(|job| job.destination.clone())
+    }
+
     pub(super) fn import_is_running(&self) -> bool {
         self.imp()
             .job
@@ -648,6 +656,7 @@ impl HarvestWindow {
         self.action_set_enabled("win.stop-deleting", deleting);
         self.show_gates();
         self.pause_browsing_for_import(running);
+        self.update_rename_lock();
         self.upload_again();
         if !running && self.imp().recognize_later.take() {
             self.recognize_again();

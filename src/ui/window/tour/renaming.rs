@@ -1,0 +1,616 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The tour of the Rename view (PLAN.md 4.11): its empty state and its
+//! chooser, a folder of files made in the cache of the tour, the presets, a
+//! pattern of one's own, the kinds and the check boxes, a conflict that
+//! keeps the button off, “More Options”, a rename and its undo by the toast,
+//! by the header bar and by Ctrl+Z, and a rename that was broken off taken
+//! back as at a start. Every rename compares the files before and after.
+//! Nothing is renamed but in the cache of the tour (`tests/tour.sh` gives
+//! the program a cache of its own).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::glib;
+use sha1::{Digest, Sha1};
+
+use super::{SETTLE, Target, Tour, find_all, pause, until};
+use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
+use crate::ui::rename_page::{Preset, RenamePage, choose_folder_title};
+
+/// The files of the folder: a photo with its RAW file and sidecar, another
+/// photo, and a video, each with its own time.
+const FILES: [(&str, u64); 5] = [
+    ("P1021394.JPG", 0),
+    ("P1021394.RW2", 0),
+    ("P1021394.xmp", 0),
+    ("P1021395.JPG", 60),
+    ("IMG_2041.MOV", 120),
+];
+
+/// When the first was taken: 2024-08-17 07:30:12 in the zone of the tour.
+const TAKEN: u64 = 1_723_879_812;
+
+/// The rows of the folder: one a kit.
+const KITS: usize = 3;
+
+/// The contents and times of the files of a folder, by their names.
+fn sums(folder: &Path) -> BTreeMap<String, (String, SystemTime)> {
+    let mut sums = BTreeMap::new();
+    let Ok(entries) = fs::read_dir(folder) else {
+        return sums;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let (Ok(bytes), Ok(meta)) = (fs::read(&path), fs::metadata(&path)) else {
+            continue;
+        };
+        let sum = crate::copy::hex(&Sha1::digest(&bytes));
+        let time = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        sums.insert(
+            entry.file_name().to_string_lossy().into_owned(),
+            (sum, time),
+        );
+    }
+    sums
+}
+
+impl Tour {
+    fn rename_page(&self) -> &RenamePage {
+        &self.imp().rename_page
+    }
+
+    /// What can be clicked on the Rename view, as it is now.
+    pub(super) fn rename_targets(&self) -> Vec<Target> {
+        let mut targets = self.header_targets();
+        let imp = self.imp();
+        if imp.undo_rename_button.is_visible() {
+            targets.push(Target::UndoRename);
+        }
+        if !self.toast_texts().is_empty() {
+            targets.extend([Target::ToastUndo, Target::ToastDismiss]);
+        }
+        let page = self.rename_page().imp();
+        if page.stack.visible_child_name().as_deref() != Some("work") {
+            targets.push(Target::RenameChooseFolder);
+            return targets;
+        }
+        let state = page.state.borrow();
+        let running = state.running.is_some();
+        let panel_shown = if page.sheet.sheet().is_some() {
+            page.sheet.is_open()
+        } else {
+            !page.split.is_collapsed() || page.split.shows_sidebar()
+        };
+        if panel_shown {
+            if page.panel.visible_page_tag().as_deref() == Some("more") {
+                targets.extend([
+                    Target::RenameBack,
+                    Target::RenameCounting,
+                    Target::RenameSpin,
+                    Target::RenameFind,
+                    Target::RenameRegex,
+                ]);
+            } else {
+                targets.extend([
+                    Target::RenameChange,
+                    Target::RenameSubfolders,
+                    Target::RenameKinds,
+                    Target::RenamePreset,
+                    Target::RenameMore,
+                ]);
+                if page.pattern_row.is_sensitive() {
+                    targets.push(Target::RenamePattern);
+                }
+            }
+        }
+        // Under the sheet the rest is still there.
+        let covered = page.split.is_collapsed() && page.split.shows_sidebar();
+        if !covered {
+            if page.panel_button.is_visible() {
+                targets.push(Target::RenamePanel);
+            }
+            let shown_rows = self.shown_rename_rows();
+            if !shown_rows.is_empty()
+                && page.files_stack.visible_child_name().as_deref() != Some("reading")
+            {
+                targets.push(Target::RenameCheck);
+                if page.files_stack.visible_child_name().as_deref() == Some("table")
+                    && shown_rows.iter().any(|r| !r.notes.is_empty())
+                {
+                    targets.push(Target::RenameNote);
+                }
+            }
+            targets.push(if running {
+                Target::RenameStop
+            } else {
+                Target::RenameRun
+            });
+            if page.filter_banner.is_revealed() {
+                targets.push(Target::RenameShowAll);
+            }
+        }
+        targets
+    }
+
+    /// The window is narrow: a list, no notes to click.
+    fn is_narrow_rename(&self) -> bool {
+        let page = self.rename_page().imp();
+        page.files_stack.visible_child_name().as_deref() == Some("list")
+    }
+
+    /// The rows the table or the list shows.
+    fn shown_rename_rows(&self) -> Vec<crate::ui::rename_page::RowData> {
+        let page = self.rename_page().imp();
+        let Some(model) = page.table.model() else {
+            return Vec::new();
+        };
+        (0..model.n_items())
+            .filter_map(|i| {
+                model
+                    .item(i)
+                    .and_downcast::<crate::ui::rename_page::RenameRow>()
+            })
+            .map(|row| row.data().clone())
+            .collect()
+    }
+
+    /// A button of a toast, “Undo Last Rename” or a widget of the Rename
+    /// view, which [`Tour::toast_or_rename_target`] tells.
+    pub(super) fn is_toast_or_renaming(&self, widget: &gtk::Widget) -> bool {
+        let imp = self.imp();
+        let in_toast = std::iter::successors(Some(widget.clone()), |w| w.parent())
+            .any(|w| w.type_().name() == "AdwToastWidget");
+        let undo = imp.undo_rename_button.upcast_ref::<gtk::Widget>();
+        in_toast
+            || widget == undo
+            || widget.is_ancestor(undo)
+            || widget.is_ancestor(&*imp.rename_page)
+    }
+
+    pub(super) fn toast_or_rename_target(&self, widget: &gtk::Widget) -> Option<Target> {
+        let imp = self.imp();
+        let undo = imp.undo_rename_button.upcast_ref::<gtk::Widget>();
+        if widget == undo || widget.is_ancestor(undo) {
+            return Some(Target::UndoRename);
+        }
+        if widget.is_ancestor(&*imp.rename_page) {
+            return self.rename_target(widget);
+        }
+        let action = widget
+            .dynamic_cast_ref::<gtk::Actionable>()
+            .and_then(|a| a.action_name());
+        Some(match action.as_deref() {
+            Some("win.undo-rename-id") => Target::ToastUndo,
+            _ => Target::ToastDismiss,
+        })
+    }
+
+    /// What a widget of the Rename view is.
+    pub(super) fn rename_target(&self, widget: &gtk::Widget) -> Option<Target> {
+        let page = self.rename_page().imp();
+        let inside = |other: &gtk::Widget| widget == other || widget.is_ancestor(other);
+        let action = widget
+            .dynamic_cast_ref::<gtk::Actionable>()
+            .and_then(|a| a.action_name())
+            .map(|a| a.to_string());
+        match action.as_deref() {
+            Some("rename.choose-folder") if inside(page.folder_row.upcast_ref()) => {
+                return Some(Target::RenameChange);
+            }
+            Some("rename.choose-folder") => return Some(Target::RenameChooseFolder),
+            Some("rename.run") => return Some(Target::RenameRun),
+            Some("rename.stop") => return Some(Target::RenameStop),
+            Some("rename.show-panel") => return Some(Target::RenamePanel),
+            Some("rename.more") => return Some(Target::RenameMore),
+            Some("rename.show-all") => return Some(Target::RenameShowAll),
+            Some("navigation.pop") => return Some(Target::RenameBack),
+            _ => {}
+        }
+        if inside(page.filter_banner.upcast_ref()) {
+            return Some(Target::RenameShowAll);
+        }
+        let rows: [(&gtk::Widget, Target); 13] = [
+            (page.subfolders_row.upcast_ref(), Target::RenameSubfolders),
+            (page.kinds.upcast_ref(), Target::RenameKinds),
+            (page.preset_row.upcast_ref(), Target::RenamePreset),
+            (page.pattern_row.upcast_ref(), Target::RenamePattern),
+            (page.folders_row.upcast_ref(), Target::RenameArrange),
+            (page.count_group.upcast_ref(), Target::RenameCounting),
+            (page.start_row.upcast_ref(), Target::RenameSpin),
+            (page.step_row.upcast_ref(), Target::RenameSpin),
+            (page.digits_row.upcast_ref(), Target::RenameSpin),
+            (page.find_row.upcast_ref(), Target::RenameFind),
+            (page.replace_row.upcast_ref(), Target::RenameFind),
+            (page.regex_row.upcast_ref(), Target::RenameRegex),
+            (
+                page.remove_empty_row.upcast_ref(),
+                Target::RenameRemoveEmpty,
+            ),
+        ];
+        for (row, target) in rows {
+            if inside(row) {
+                return Some(target);
+            }
+        }
+        if widget.is::<gtk::CheckButton>() {
+            return Some(Target::RenameCheck);
+        }
+        let in_files = inside(page.table.upcast_ref()) || inside(page.list.upcast_ref());
+        if in_files && widget.is::<gtk::Button>() {
+            return Some(Target::RenameNote);
+        }
+        None
+    }
+
+    /// The Rename view, from its empty state on.
+    pub(super) async fn renaming(&self) {
+        let page = self.rename_page();
+        if page.imp().stack.visible_child_name().as_deref() == Some("empty") {
+            let found = self.survey("the empty Rename view", &self.rename_targets());
+            if let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::RenameChooseFolder)
+            {
+                button.activate();
+                self.chooser("Choose Folder… of the Rename view", &choose_folder_title())
+                    .await;
+            }
+        }
+        let folder = glib::user_cache_dir().join("harvest").join("tour-renaming");
+        let _ = fs::remove_dir_all(&folder);
+        let made = fs::create_dir_all(&folder).is_ok()
+            && FILES.iter().all(|(name, after)| {
+                let path = folder.join(name);
+                fs::write(&path, format!("{name} of the tour")).is_ok()
+                    && fs::File::options()
+                        .write(true)
+                        .open(&path)
+                        .and_then(|file| {
+                            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(TAKEN + after);
+                            file.set_modified(time)
+                        })
+                        .is_ok()
+            });
+        self.check(
+            made,
+            "the folder to rename in is made in the cache of the tour",
+        );
+        let before = sums(&folder);
+        self.window.open_for_renaming(folder.clone(), None);
+        let rows = until(10_000, || self.shown_rename_rows().len() == KITS).await;
+        self.check(
+            rows,
+            &format!(
+                "{KITS} rows, a row a kit: {}",
+                self.shown_rename_rows().len()
+            ),
+        );
+        pause(SETTLE).await;
+        self.check(
+            self.title() == "tour-renaming",
+            &format!("the window is named after the folder: {}", self.title()),
+        );
+        self.survey("the Rename view with a folder", &self.rename_targets());
+        self.rename_preview().await;
+        self.rename_kinds_and_checks().await;
+        self.rename_conflict(&folder).await;
+        self.rename_more().await;
+        self.rename_and_undo(&folder, &before).await;
+        self.rename_broken_off(&folder, &before).await;
+        self.check(sums(&folder) == before, "the files are as they were");
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// The new names as the presets give them, and a pattern of one's own.
+    async fn rename_preview(&self) {
+        let page = self.rename_page().imp();
+        let names = || {
+            let mut names: Vec<String> = (self.shown_rename_rows().iter())
+                .filter_map(|r| r.new.clone())
+                .collect();
+            names.sort();
+            names
+        };
+        let at = |preset: Preset| Preset::ALL.iter().position(|p| *p == preset).unwrap_or(0) as u32;
+        page.preset_row.set_selected(at(Preset::DateTime));
+        let local = glib::DateTime::from_unix_local(TAKEN as i64)
+            .ok()
+            .and_then(|t| t.format("%Y-%m-%d_%H%M%S").ok())
+            .map(|t| t.to_string())
+            .unwrap_or_default();
+        let shown = until(3_000, || names().iter().any(|n| n.starts_with(&local))).await;
+        self.check(
+            shown
+                && names()
+                    .iter()
+                    .all(|n| n.ends_with(".jpg") || n.ends_with(".mov")),
+            &format!("the date and time of each file name it: {:?}", names()),
+        );
+        let notes: Vec<String> = self
+            .shown_rename_rows()
+            .iter()
+            .map(|r| r.notes_text())
+            .collect();
+        self.check(
+            notes.iter().any(|n| n.contains("RW2") && n.contains("xmp")),
+            &format!("the RAW file and the sidecar go with their photo: {notes:?}"),
+        );
+        page.pattern_row.set_text("{name}-{counter|3:4}{ext|lower}");
+        // The counter goes on from the imports of the tour.
+        let own = until(3_000, || {
+            names()
+                .iter()
+                .any(|n| n.starts_with("P1021394-") && n.ends_with(".jpg"))
+        })
+        .await;
+        self.check(
+            own && page.preset_row.selected() == at(Preset::Own),
+            &format!("a pattern typed is one's own: {:?}", names()),
+        );
+        page.preset_row.set_selected(at(Preset::DateTime));
+        until(3_000, || names().iter().all(|n| n.starts_with(&local[..4]))).await;
+    }
+
+    /// Only the videos, then all; a file taken off and back.
+    async fn rename_kinds_and_checks(&self) {
+        let page = self.rename_page().imp();
+        page.kinds.set_active_name(Some("videos"));
+        let videos = until(2_000, || self.shown_rename_rows().len() == 1).await;
+        self.check(videos, "only the video is shown with Videos");
+        page.kinds.set_active_name(Some("all"));
+        until(2_000, || self.shown_rename_rows().len() == KITS).await;
+        let moves = || {
+            let state = page.state.borrow();
+            state.plan.as_ref().map_or(0, |plan| plan.moves.len())
+        };
+        let all = until(2_000, || moves() == 5).await;
+        self.check(
+            all,
+            &format!("all five files are to be renamed: {}", moves()),
+        );
+        let files = if self.is_narrow_rename() {
+            page.list.upcast_ref::<gtk::Widget>()
+        } else {
+            page.table.upcast_ref()
+        };
+        let checks = find_all::<gtk::CheckButton>(files);
+        if let Some(first) = checks.iter().find(|c| c.is_mapped()) {
+            first.set_active(false);
+            let fewer = until(2_000, || moves() < 5).await;
+            self.check(
+                fewer,
+                &format!("a file taken off is not renamed: {}", moves()),
+            );
+            first.set_active(true);
+            until(2_000, || moves() == 5).await;
+        } else {
+            self.check(false, "each row has a check box");
+        }
+    }
+
+    /// A file that stays has the new name of one: nothing can be renamed.
+    async fn rename_conflict(&self, folder: &Path) {
+        let page = self.rename_page();
+        let rows = self.shown_rename_rows();
+        let Some(new) = rows.iter().find_map(|r| r.new.clone()) else {
+            self.check(false, "a row has a new name");
+            return;
+        };
+        let stem = new.rsplit_once('.').map_or(new.as_str(), |(stem, _)| stem);
+        let other = folder.join(format!("{stem}.txt"));
+        self.check(
+            fs::write(&other, "in the way").is_ok(),
+            "a file is in the way",
+        );
+        page.look_again();
+        let blocked = until(5_000, || {
+            page.imp().warning_box.is_visible() && !page.imp().rename_button.is_sensitive()
+        })
+        .await;
+        self.check(
+            blocked,
+            "a conflict keeps the button off and is told in the bar",
+        );
+        let found = self.survey("the Rename view with a conflict", &self.rename_targets());
+        let error = |widget: &gtk::Widget| {
+            find_all::<gtk::Label>(widget)
+                .iter()
+                .any(|l| l.has_css_class("error"))
+        };
+        let note = found
+            .iter()
+            .find(|(t, w)| *t == Target::RenameNote && error(w));
+        if let Some((_, note)) = note {
+            note.activate();
+            let only = until(2_000, || self.shown_rename_rows().len() == 1).await;
+            pause(SETTLE).await;
+            self.check(
+                only && page.imp().filter_banner.is_revealed(),
+                "a click on the note shows only the files with it",
+            );
+            self.survey(
+                "the Rename view with only the conflict",
+                &self.rename_targets(),
+            );
+            page.activate_action("rename.show-all", None).ok();
+            until(2_000, || self.shown_rename_rows().len() == KITS).await;
+        } else if !self.is_narrow_rename() {
+            self.check(false, "the conflict has a note to click");
+        }
+        let _ = fs::remove_file(&other);
+        page.look_again();
+        let free = until(5_000, || page.imp().rename_button.is_sensitive()).await;
+        self.check(free, "without it the files can be renamed");
+    }
+
+    /// “More Options”, and back.
+    async fn rename_more(&self) {
+        let page = self.rename_page().imp();
+        if page.split.is_collapsed() {
+            self.rename_page()
+                .activate_action("rename.show-panel", None)
+                .ok();
+            pause(SETTLE).await;
+        }
+        self.rename_page().activate_action("rename.more", None).ok();
+        let more = until(2_000, || {
+            page.panel.visible_page_tag().as_deref() == Some("more")
+        })
+        .await;
+        self.check(more, "More Options opens");
+        pause(SETTLE).await;
+        self.survey("More Options", &self.rename_targets());
+        page.panel.pop();
+        until(2_000, || {
+            page.panel.visible_page_tag().as_deref() == Some("options")
+        })
+        .await;
+        if page.split.is_collapsed() {
+            page.split.set_show_sidebar(false);
+            page.sheet.set_open(false);
+            pause(SETTLE).await;
+        }
+    }
+
+    /// Waits for a rename to end; its toast is there then.
+    async fn renamed(&self) -> bool {
+        let page = self.rename_page();
+        until(10_000, || {
+            !page.is_renaming() && !self.toast_texts().is_empty()
+        })
+        .await
+    }
+
+    /// A rename, undone by the toast, by the header bar and by Ctrl+Z.
+    async fn rename_and_undo(
+        &self,
+        folder: &Path,
+        before: &BTreeMap<String, (String, SystemTime)>,
+    ) {
+        let page = self.rename_page();
+        let contents = |sums: &BTreeMap<String, (String, SystemTime)>| {
+            let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
+            all.sort();
+            all
+        };
+        for undo in ["toast", "header bar", "Ctrl+Z"] {
+            self.imp().toast_overlay.dismiss_all();
+            let ready = until(5_000, || page.imp().rename_button.is_sensitive()).await;
+            self.check(ready, "the files can be renamed");
+            page.activate_action("rename.run", None).ok();
+            let done = self.renamed().await;
+            let after = sums(folder);
+            self.check(
+                done && after != *before && contents(&after) == contents(before),
+                &format!(
+                    "the files have new names and the same contents: {:?}",
+                    after.keys()
+                ),
+            );
+            let toast = self.toast_texts();
+            self.check(
+                toast.iter().any(|t| t.contains('5')),
+                &format!("a toast says that 5 files were renamed: {toast:?}"),
+            );
+            let header = self.imp().undo_rename_button.is_visible();
+            self.check(header, "the header bar can undo the last rename");
+            if undo == "toast" {
+                self.survey("the Rename view after a rename", &self.rename_targets());
+            }
+            match undo {
+                "toast" => {
+                    let button = find_all::<gtk::Button>(self.imp().toast_overlay.upcast_ref())
+                        .into_iter()
+                        .find(|b| b.action_name().as_deref() == Some("win.undo-rename-id"));
+                    self.check(button.is_some(), "the toast has Undo");
+                    if let Some(button) = button {
+                        button.activate();
+                    }
+                }
+                "header bar" => {
+                    self.imp().undo_rename_button.activate();
+                }
+                _ => {
+                    let keys = self
+                        .window
+                        .application()
+                        .map(|app| app.accels_for_action("win.undo-rename"))
+                        .unwrap_or_default();
+                    self.check(
+                        keys.iter().any(|k| k == "<Control>z"),
+                        &format!("Ctrl+Z undoes the last rename: {keys:?}"),
+                    );
+                    WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+                }
+            }
+            let back = until(10_000, || sums(folder) == *before).await;
+            self.check(back, &format!("the {undo} undoes the rename"));
+            until(5_000, || self.shown_rename_rows().len() == KITS).await;
+        }
+        self.imp().toast_overlay.dismiss_all();
+    }
+
+    /// A rename that was broken off, as the program finds it at a start: a
+    /// file has the name in between. The start takes it back and says so.
+    async fn rename_broken_off(
+        &self,
+        folder: &Path,
+        before: &BTreeMap<String, (String, SystemTime)>,
+    ) {
+        let Ok(mut database) = Database::open(&crate::db::default_path()) else {
+            self.check(false, "the database can be opened");
+            return;
+        };
+        let root = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+        let old = root.join("P1021395.JPG");
+        let Ok(meta) = fs::metadata(&old) else {
+            self.check(false, "the photo is there");
+            return;
+        };
+        use std::os::unix::fs::MetadataExt;
+        let file = FileOfRename {
+            position: 0,
+            kit: 0,
+            old_path: old.to_string_lossy().into_owned(),
+            temp_path: String::new(),
+            new_path: root.join("new.JPG").to_string_lossy().into_owned(),
+            size: meta.len(),
+            mtime_ns: meta.mtime() * 1_000_000_000 + meta.mtime_nsec(),
+            inode: meta.ino(),
+            state: RenamedState::Planned,
+        };
+        let new = NewRename {
+            started_at: 1,
+            root: &root.to_string_lossy(),
+            pattern: "{name}",
+            two_phases: true,
+            numbers: None,
+        };
+        let Ok(PlannedRename::Written(id)) = database.plan_rename(&new, &[file]) else {
+            self.check(false, "a rename is written down");
+            return;
+        };
+        let moved = fs::rename(&old, root.join(format!(".harvest-{id}-0"))).is_ok();
+        self.check(
+            moved && sums(folder) != *before,
+            "the photo has the hidden name in between",
+        );
+        self.imp().toast_overlay.dismiss_all();
+        self.window.recover_renames();
+        let back = until(5_000, || sums(folder) == *before).await;
+        self.check(back, "a start takes back the rename that was broken off");
+        let told = until(3_000, || !self.toast_texts().is_empty()).await;
+        self.check(
+            told && self
+                .toast_texts()
+                .iter()
+                .any(|t| t.contains("tour-renaming")),
+            &format!("a toast says so: {:?}", self.toast_texts()),
+        );
+        self.imp().toast_overlay.dismiss_all();
+    }
+}

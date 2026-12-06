@@ -8,6 +8,7 @@ mod import_summary;
 mod path_preview;
 mod preferences;
 mod preview;
+mod rename_page;
 mod thumbnails;
 mod tile;
 mod upload_group;

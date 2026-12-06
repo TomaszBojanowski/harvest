@@ -17,6 +17,8 @@ src/ui/path_preview.rs
 src/ui/preferences/immich.rs
 src/ui/preferences.rs
 src/ui/preferences.ui
+src/ui/rename-page.ui
+src/ui/rename_page.rs
 src/ui/shortcuts-dialog.ui
 src/ui/tile.rs
 src/ui/upload-group.ui
@@ -29,6 +31,7 @@ src/ui/window/deleting.rs
 src/ui/window/ejecting.rs
 src/ui/window/import.rs
 src/ui/window/job.rs
+src/ui/window/renaming.rs
 src/ui/window/journal.rs
 src/ui/window/shot_list.rs
 src/ui/window/sidebar.rs

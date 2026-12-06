@@ -1,0 +1,1700 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Rename view (PLAN.md 4.11, D60–D63, docs/makiety/README.md, 05 and
+//! 10): a folder is looked through on a thread, its photos and videos are
+//! shown with their new names as the pattern gives them, the plan is made
+//! again on a thread 150 ms after the last change, and carried out on one.
+//! Nothing is renamed but by `rename::run`, nothing is overwritten.
+//!
+//! The panel is on the side; in a window of up to 1000 sp it hides behind a
+//! button of the bar, and in one of up to 600 sp it comes from the bottom,
+//! where the table is a list. The preset, “With Subfolders” and “Remove
+//! Empty Folders” are those used last (D60).
+
+mod row;
+mod work;
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::{gio, glib};
+
+use crate::config;
+use crate::dates::LocalTime;
+use crate::pattern::PatternError;
+use crate::rename::CannotOpen;
+use crate::rename::look::{self, Looked};
+use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem, split};
+use crate::rename::replace::Replace;
+use crate::rename::run::Done;
+use crate::scan::{DateSource, Kind};
+use crate::thumbs::ThumbKey;
+use crate::ui::path_preview::{error_text, tokens_markup};
+use crate::ui::preview::Preview;
+pub use row::{Level, RenameRow, RowData};
+pub use work::Kinds;
+use work::{Told, Wish};
+
+/// How long after the last change the plan is made again.
+const PLAN_DELAY: Duration = Duration::from_millis(150);
+
+/// The presets of the pattern, in the order of the row (D60).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preset {
+    DateTime,
+    DateSessionCounter,
+    SlideShow,
+    Original,
+    Own,
+}
+
+impl Preset {
+    pub const ALL: [Self; 5] = [
+        Self::DateTime,
+        Self::DateSessionCounter,
+        Self::SlideShow,
+        Self::Original,
+        Self::Own,
+    ];
+
+    /// Its value in the settings.
+    fn key(self) -> &'static str {
+        match self {
+            Self::DateTime => "date-time",
+            Self::DateSessionCounter => "date-session-counter",
+            Self::SlideShow => "slide-show",
+            Self::Original => "original",
+            Self::Own => "own",
+        }
+    }
+
+    fn of_key(key: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|p| p.key() == key)
+            .unwrap_or(Self::DateTime)
+    }
+
+    pub fn title(self) -> String {
+        match self {
+            // Translators: a preset of the names of renamed files.
+            Self::DateTime => gettext("Date and Time"),
+            // Translators: a preset of the names of renamed files.
+            Self::DateSessionCounter => gettext("Date, Session, Counter"),
+            // Translators: a preset of the names of renamed files, for the
+            // video editor Kdenlive; keep its name as it is.
+            Self::SlideShow => gettext("For a Slide Show (Kdenlive)"),
+            // Translators: a preset of the names of renamed files: the name
+            // the camera gave them.
+            Self::Original => gettext("Original from the Camera"),
+            // Translators: a preset of the names of renamed files: a pattern
+            // of one's own.
+            Self::Own => gettext("Own"),
+        }
+    }
+
+    /// Its pattern; that of a pattern of one's own is in the settings.
+    pub fn pattern(self) -> Option<&'static str> {
+        match self {
+            Self::DateTime => Some("{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}"),
+            Self::DateSessionCounter => Some("{date}_{session}_{counter}{ext|lower}"),
+            Self::SlideShow => Some("{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}"),
+            Self::Original | Self::Own => None,
+        }
+    }
+
+    /// How it counts (D13, D60): the slide show from 1 in each folder, with
+    /// four digits and a fifth above 9999.
+    fn counter(self) -> Option<(Count, Counter)> {
+        let counter = |count, grow| Counter {
+            count,
+            start: 1,
+            step: 1,
+            digits: 4,
+            grow,
+        };
+        match self {
+            Self::DateSessionCounter => Some((Count::On, counter(Count::On, false))),
+            Self::SlideShow => Some((Count::InFolder, counter(Count::InFolder, true))),
+            _ => None,
+        }
+    }
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default, gtk::CompositeTemplate)]
+    #[template(resource = "/me/bojanowski/Harvest/ui/rename-page.ui")]
+    pub struct RenamePage {
+        #[template_child]
+        pub stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub narrow: TemplateChild<adw::Breakpoint>,
+        #[template_child]
+        pub sheet: TemplateChild<adw::BottomSheet>,
+        #[template_child]
+        pub split: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
+        pub filter_banner: TemplateChild<adw::Banner>,
+        #[template_child]
+        pub files_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub reading_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub none_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub table: TemplateChild<gtk::ColumnView>,
+        #[template_child]
+        pub table_scroll: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub list: TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub panel_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub warning_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub warning_icon: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub warning_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub rename_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub stop_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub count_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub panel: TemplateChild<adw::NavigationView>,
+        #[template_child]
+        pub folder_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub subfolders_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub kinds: TemplateChild<adw::ToggleGroup>,
+        #[template_child]
+        pub skipped_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub preset_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
+        pub pattern_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub folders_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub example_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub tokens_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub note_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub count_group: TemplateChild<adw::ToggleGroup>,
+        #[template_child]
+        pub start_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub step_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub digits_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub find_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub replace_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub regex_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub remove_empty_row: TemplateChild<adw::SwitchRow>,
+        pub settings: OnceCell<gio::Settings>,
+        /// The rows of the kits, in the order of the plan.
+        pub store: OnceCell<gio::ListStore>,
+        pub filter: OnceCell<gtk::CustomFilter>,
+        pub state: RefCell<State>,
+        /// The panel is filled in by the code, not by the user.
+        pub quiet: Cell<bool>,
+        /// The window is up to 600 sp wide.
+        pub is_narrow: Cell<bool>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for RenamePage {
+        const NAME: &'static str = "RenamePage";
+        type Type = super::RenamePage;
+        type ParentType = adw::Bin;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+            klass.install_action_async("rename.choose-folder", None, |page, _, _| async move {
+                page.choose_folder().await;
+            });
+            klass.install_action("rename.run", None, |page, _, _| page.run());
+            klass.install_action("rename.stop", None, |page, _, _| page.stop());
+            klass.install_action("rename.show-panel", None, |page, _, _| page.show_panel());
+            klass.install_action("rename.more", None, |page, _, _| {
+                page.imp().panel.push_by_tag("more");
+            });
+            klass.install_action("rename.show-all", None, |page, _, _| page.show_all());
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for RenamePage {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.obj().setup();
+        }
+
+        fn signals() -> &'static [glib::subclass::Signal] {
+            static SIGNALS: std::sync::OnceLock<Vec<glib::subclass::Signal>> =
+                std::sync::OnceLock::new();
+            SIGNALS.get_or_init(|| {
+                vec![
+                    // A rename with this number of so many files is done.
+                    glib::subclass::Signal::builder("renamed")
+                        .param_types([i64::static_type(), u32::static_type()])
+                        .build(),
+                    // Something to tell in a toast.
+                    glib::subclass::Signal::builder("told")
+                        .param_types([String::static_type()])
+                        .build(),
+                    // Another folder is shown, or none.
+                    glib::subclass::Signal::builder("opened").build(),
+                ]
+            })
+        }
+    }
+
+    impl WidgetImpl for RenamePage {}
+    impl BinImpl for RenamePage {}
+}
+
+glib::wrapper! {
+    pub struct RenamePage(ObjectSubclass<imp::RenamePage>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+/// What the view works with.
+#[derive(Default)]
+pub struct State {
+    /// The folder, and the files in it when they were opened from Files.
+    pub asked: Option<look::Asked>,
+    /// What was found there.
+    pub looked: Option<Arc<Mutex<Looked>>>,
+    /// Stops the look through the folder when set, or when dropped.
+    pub looking: Option<Arc<AtomicBool>>,
+    /// The selection that the user changed, by the places of the files.
+    pub selected: HashMap<usize, bool>,
+    /// The plan of what is shown, and of which wish.
+    pub plan: Option<Arc<Plan>>,
+    /// Counts the plans asked for: the answer to an older one is late.
+    pub planned: u64,
+    pub plan_timer: Option<glib::SourceId>,
+    /// The rows by the place of their main file.
+    pub rows: HashMap<usize, RenameRow>,
+    /// Set to stop the rename under way.
+    pub running: Option<Arc<AtomicBool>>,
+    /// How far it is: done of all.
+    pub progress: (usize, usize),
+    /// An import goes into this folder.
+    pub importing: Option<PathBuf>,
+    /// Only the rows with notes of this level are shown.
+    pub only: Option<Level>,
+    /// The pattern cannot be read.
+    pub pattern_error: Option<PatternError>,
+}
+
+impl RenamePage {
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    fn settings(&self) -> &gio::Settings {
+        self.imp()
+            .settings
+            .get_or_init(|| gio::Settings::new(config::BASE_ID))
+    }
+
+    fn database_path() -> PathBuf {
+        crate::db::default_path()
+    }
+
+    fn setup(&self) {
+        let imp = self.imp();
+        imp.quiet.set(true);
+        let presets: Vec<String> = Preset::ALL.iter().map(|p| p.title()).collect();
+        let presets: Vec<&str> = presets.iter().map(String::as_str).collect();
+        imp.preset_row
+            .set_model(Some(&gtk::StringList::new(&presets)));
+        let settings = self.settings();
+        let preset = Preset::of_key(&settings.string("rename-preset"));
+        let at = Preset::ALL.iter().position(|p| *p == preset).unwrap_or(0);
+        imp.preset_row.set_selected(u32::try_from(at).unwrap_or(0));
+        self.show_preset(preset);
+        settings
+            .bind("rename-subfolders", &*imp.subfolders_row, "active")
+            .build();
+        settings
+            .bind("rename-remove-empty", &*imp.remove_empty_row, "active")
+            .build();
+        imp.tokens_label.set_markup(&format!(
+            "<a href=\"tokens\">{}</a>",
+            glib::markup_escape_text(&gettext("list of tokens"))
+        ));
+        imp.tokens_label.connect_activate_link(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Stop,
+            move |_, _| {
+                page.show_tokens();
+                glib::Propagation::Stop
+            }
+        ));
+        imp.quiet.set(false);
+
+        imp.preset_row.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |row| {
+                if page.imp().quiet.get() {
+                    return;
+                }
+                let preset = Preset::ALL[row.selected() as usize % Preset::ALL.len()];
+                page.choose_preset(preset);
+            }
+        ));
+        imp.pattern_row.connect_changed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |row| {
+                if !page.imp().quiet.get() {
+                    page.pattern_typed(&row.text());
+                }
+            }
+        ));
+        imp.subfolders_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.look_again()
+        ));
+        for row in [&*imp.find_row, &*imp.replace_row] {
+            row.connect_changed(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |_| page.plan_later()
+            ));
+        }
+        imp.regex_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.plan_later()
+        ));
+        for row in [&*imp.start_row, &*imp.step_row, &*imp.digits_row] {
+            row.connect_notify_local(
+                Some("value"),
+                glib::clone!(
+                    #[weak(rename_to = page)]
+                    self,
+                    move |_, _| page.counter_changed()
+                ),
+            );
+        }
+        imp.count_group.connect_active_name_notify(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.counter_changed()
+        ));
+        imp.kinds.connect_active_name_notify(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.plan_later()
+        ));
+
+        self.setup_rows();
+        self.place_panel();
+        imp.split.connect_collapsed_notify(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.place_panel()
+        ));
+        for apply in [true, false] {
+            let page = self.downgrade();
+            let change = move |_: &adw::Breakpoint| {
+                if let Some(page) = page.upgrade() {
+                    page.imp().is_narrow.set(apply);
+                    page.place_panel();
+                }
+            };
+            if apply {
+                imp.narrow.connect_apply(change);
+            } else {
+                imp.narrow.connect_unapply(change);
+            }
+        }
+        self.update_bar();
+    }
+
+    /// The window is up to 600 sp wide.
+    fn is_narrow(&self) -> bool {
+        self.imp().is_narrow.get()
+    }
+
+    /// Puts the panel where the width wants it: on the side, or in the
+    /// sheet; the table is a list in a narrow window.
+    fn place_panel(&self) {
+        let imp = self.imp();
+        let narrow = self.is_narrow();
+        let open = imp.sheet.is_open() || (imp.split.is_collapsed() && imp.split.shows_sidebar());
+        imp.sheet.set_open(false);
+        if narrow {
+            imp.split.set_sidebar(gtk::Widget::NONE);
+            imp.sheet.set_sheet(Some(&*imp.panel));
+            imp.sheet.set_open(open);
+        } else {
+            imp.sheet.set_sheet(gtk::Widget::NONE);
+            imp.split.set_sidebar(Some(&*imp.panel));
+            imp.split
+                .set_show_sidebar(!imp.split.is_collapsed() || open);
+        }
+        self.show_files();
+        self.update_bar();
+    }
+
+    fn show_panel(&self) {
+        let imp = self.imp();
+        if self.is_narrow() {
+            imp.sheet.set_open(true);
+        } else {
+            imp.split.set_show_sidebar(true);
+        }
+    }
+
+    /// Opens `root` for renaming, with only `only` of its files when they
+    /// were dropped or opened from Files.
+    pub fn open(&self, root: PathBuf, only: Option<HashSet<PathBuf>>) {
+        let deep = only.is_none() && self.imp().subfolders_row.is_active();
+        self.imp().state.borrow_mut().asked = Some(look::Asked { root, deep, only });
+        self.look();
+    }
+
+    /// The name of the folder shown, for the title of the window.
+    pub fn title(&self) -> Option<String> {
+        let root = self.root()?;
+        Some(root.file_name()?.to_string_lossy().into_owned())
+    }
+
+    /// The folder shown, when one is.
+    pub fn root(&self) -> Option<PathBuf> {
+        let state = self.imp().state.borrow();
+        state.asked.as_ref().map(|asked| asked.root.clone())
+    }
+
+    /// Looks through the folder again: “With Subfolders” changed, or files
+    /// were renamed.
+    pub fn look_again(&self) {
+        let deep = self.imp().subfolders_row.is_active();
+        let mut state = self.imp().state.borrow_mut();
+        let Some(asked) = state.asked.as_mut() else {
+            return;
+        };
+        if asked.only.is_none() {
+            asked.deep = deep;
+        }
+        drop(state);
+        self.look();
+    }
+
+    fn look(&self) {
+        let imp = self.imp();
+        let Some(asked) = imp.state.borrow().asked.clone() else {
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut state = imp.state.borrow_mut();
+            if let Some(before) = state.looking.replace(stop.clone()) {
+                before.store(true, Ordering::Relaxed);
+            }
+            state.looked = None;
+            state.plan = None;
+            state.selected.clear();
+            state.rows.clear();
+            state.only = None;
+        }
+        if let Some(store) = imp.store.get() {
+            store.remove_all();
+        }
+        imp.stack.set_visible_child_name("work");
+        self.emit_by_name::<()>("opened", &[]);
+        imp.folder_row
+            .set_title(&glib::markup_escape_text(&home_relative(&asked.root)));
+        imp.folder_row.set_subtitle("");
+        imp.reading_page.set_description(None);
+        imp.files_stack.set_visible_child_name("reading");
+        self.update_bar();
+        let replies = work::look(asked, Self::database_path(), stop.clone());
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            async move {
+                while let Ok(told) = replies.recv().await {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    match told {
+                        Told::Progress(done, all) => {
+                            page.imp()
+                                .reading_page
+                                .set_description(Some(&reading_text(done, all)));
+                        }
+                        Told::Done(looked) => page.looked(looked),
+                    }
+                }
+            }
+        ));
+    }
+
+    fn looked(&self, looked: Result<Looked, CannotOpen>) {
+        let imp = self.imp();
+        imp.state.borrow_mut().looking = None;
+        let looked = match looked {
+            Ok(looked) => looked,
+            Err(e) => {
+                let text = cannot_open_text(&e);
+                imp.state.borrow_mut().asked = None;
+                imp.stack.set_visible_child_name("empty");
+                self.emit_by_name::<()>("opened", &[]);
+                self.emit_by_name::<()>("told", &[&text]);
+                return;
+            }
+        };
+        imp.folder_row.set_subtitle(&files_text(&looked));
+        let skipped = skipped_text(&looked);
+        imp.skipped_label.set_label(&skipped);
+        imp.skipped_label.set_visible(!skipped.is_empty());
+        let none = looked.shown.is_empty();
+        imp.state.borrow_mut().looked = Some(Arc::new(Mutex::new(looked)));
+        if none {
+            imp.files_stack.set_visible_child_name("none");
+        }
+        self.plan_now();
+    }
+
+    fn choose_preset(&self, preset: Preset) {
+        if let Err(e) = self.settings().set_string("rename-preset", preset.key()) {
+            glib::g_warning!("harvest", "cannot save the preset: {e}");
+        }
+        self.show_preset(preset);
+        self.plan_later();
+    }
+
+    /// Fills in the panel with a preset.
+    fn show_preset(&self, preset: Preset) {
+        let imp = self.imp();
+        imp.quiet.set(true);
+        let pattern = match preset.pattern() {
+            Some(pattern) => pattern.to_owned(),
+            None => self.settings().string("rename-pattern").to_string(),
+        };
+        imp.pattern_row.set_text(&pattern);
+        imp.pattern_row.set_sensitive(preset != Preset::Original);
+        if let Some((count, counter)) = preset.counter() {
+            imp.count_group.set_active_name(Some(count_name(count)));
+            imp.start_row.set_value(counter.start as f64);
+            imp.step_row.set_value(counter.step as f64);
+            imp.digits_row.set_value(counter.digits as f64);
+        }
+        let note = match preset {
+            // Translators: the note under the preset for Kdenlive.
+            Preset::SlideShow => gettext(
+                "The names sort as the photos were taken, also from several cameras. Their clocks must agree; HEIC photos are to be exported to JPEG first. Above 9999 files in a folder the counter has five digits.",
+            ),
+            // Translators: the note under the preset of the names on the card.
+            Preset::Original => {
+                gettext("The names the files had on the card, as the log of imports has them.")
+            }
+            _ => String::new(),
+        };
+        imp.note_label.set_label(&note);
+        imp.note_label.set_visible(!note.is_empty());
+        imp.quiet.set(false);
+    }
+
+    fn preset(&self) -> Preset {
+        let selected = self.imp().preset_row.selected() as usize;
+        Preset::ALL
+            .get(selected)
+            .copied()
+            .unwrap_or(Preset::DateTime)
+    }
+
+    /// A pattern typed over that of a preset makes it one's own.
+    fn pattern_typed(&self, text: &str) {
+        let imp = self.imp();
+        if let Err(e) = self.settings().set_string("rename-pattern", text) {
+            glib::g_warning!("harvest", "cannot save the pattern: {e}");
+        }
+        if self.preset().pattern().is_some_and(|p| p != text) {
+            imp.quiet.set(true);
+            let own = Preset::ALL
+                .iter()
+                .position(|p| *p == Preset::Own)
+                .unwrap_or(4);
+            imp.preset_row.set_selected(u32::try_from(own).unwrap_or(4));
+            let _ = self
+                .settings()
+                .set_string("rename-preset", Preset::Own.key());
+            imp.note_label.set_visible(false);
+            imp.quiet.set(false);
+        }
+        self.plan_later();
+    }
+
+    fn counter_changed(&self) {
+        if !self.imp().quiet.get() {
+            self.plan_later();
+        }
+    }
+
+    /// The wish of the panel, or why the pattern cannot be read.
+    fn wish(&self) -> Result<Wish, String> {
+        let imp = self.imp();
+        let naming = if self.preset() == Preset::Original {
+            Naming::Original
+        } else {
+            let text = imp.pattern_row.text();
+            let pattern = work::parsed(&text).map_err(|e| error_text(&e))?;
+            Naming::Pattern(pattern)
+        };
+        let count = match imp.count_group.active_name().as_deref() {
+            Some("folder") => Count::InFolder,
+            Some("day") => Count::InDay,
+            _ => Count::On,
+        };
+        let replace = Replace::new(
+            &imp.find_row.text(),
+            &imp.replace_row.text(),
+            imp.regex_row.is_active(),
+        )?;
+        let number = |row: &adw::SpinRow| row.value().max(1.0) as u64;
+        let counter = Counter {
+            count,
+            start: number(&imp.start_row),
+            step: number(&imp.step_row),
+            digits: number(&imp.digits_row) as usize,
+            grow: self.preset() == Preset::SlideShow,
+        };
+        let kinds = match imp.kinds.active_name().as_deref() {
+            Some("photos") => Kinds::Photos,
+            Some("videos") => Kinds::Videos,
+            _ => Kinds::All,
+        };
+        Ok(Wish {
+            naming,
+            counter,
+            continuous: count == Count::On,
+            replace,
+            selected: imp.state.borrow().selected.clone(),
+            kinds,
+            photos: gettext("Photos"),
+            videos: gettext("Videos"),
+        })
+    }
+
+    /// Makes the plan again a moment after the last change.
+    fn plan_later(&self) {
+        let imp = self.imp();
+        let mut state = imp.state.borrow_mut();
+        if let Some(timer) = state.plan_timer.take() {
+            timer.remove();
+        }
+        state.plan_timer = Some(glib::timeout_add_local_once(
+            PLAN_DELAY,
+            glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move || {
+                    page.imp().state.borrow_mut().plan_timer = None;
+                    page.plan_now();
+                }
+            ),
+        ));
+    }
+
+    fn plan_now(&self) {
+        let imp = self.imp();
+        let wish = self.wish();
+        let looked = imp.state.borrow().looked.clone();
+        let example = match &wish {
+            Ok(_) => String::new(),
+            Err(e) => e.clone(),
+        };
+        self.show_example(None, &example);
+        let (Ok(wish), Some(looked)) = (wish, looked) else {
+            imp.state.borrow_mut().plan = None;
+            self.update_bar();
+            return;
+        };
+        let planned = {
+            let mut state = imp.state.borrow_mut();
+            state.planned += 1;
+            state.planned
+        };
+        let database = Self::database_path();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            async move {
+                let made = {
+                    let looked = looked.clone();
+                    gio::spawn_blocking(move || {
+                        let plan = work::plan(&looked, &wish, &database);
+                        (plan, wish)
+                    })
+                    .await
+                };
+                let Ok((plan, wish)) = made else {
+                    return;
+                };
+                if page.imp().state.borrow().planned != planned {
+                    return;
+                }
+                page.show_plan(Arc::new(plan), &wish, &looked);
+            }
+        ));
+    }
+
+    /// The rows, the example and the bar of a plan.
+    fn show_plan(&self, plan: Arc<Plan>, wish: &Wish, looked: &Mutex<Looked>) {
+        let imp = self.imp();
+        let looked = looked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let shown: HashSet<usize> = looked.shown.iter().copied().collect();
+        let store = imp.store.get().expect("made at the start");
+        let mut state = imp.state.borrow_mut();
+        let fresh = state.rows.is_empty();
+        let mut added = Vec::new();
+        let mut example = None;
+        for kit in &plan.kits {
+            let main = kit.files[0];
+            if !shown.contains(&main) {
+                continue;
+            }
+            let data = row_data(&looked, kit, wish);
+            if example.is_none() && kit.selected && kit.problem.is_none() {
+                example = data.new.clone();
+            }
+            match state.rows.get(&main) {
+                Some(row) => row.set_data(data),
+                None => {
+                    let row = RenameRow::new(data);
+                    state.rows.insert(main, row.clone());
+                    added.push(row);
+                }
+            }
+        }
+        drop(looked);
+        state.plan = Some(plan);
+        drop(state);
+        if fresh || !added.is_empty() {
+            store.extend_from_slice(&added);
+        } else {
+            store.items_changed(0, store.n_items(), store.n_items());
+        }
+        if let Some(filter) = imp.filter.get() {
+            filter.changed(gtk::FilterChange::Different);
+        }
+        if store.n_items() > 0 {
+            imp.files_stack.set_visible_child_name(self.files_page());
+        }
+        self.show_example(example.as_deref(), "");
+        self.update_bar();
+    }
+
+    fn files_page(&self) -> &'static str {
+        if self.is_narrow() { "list" } else { "table" }
+    }
+
+    /// The table, or the list in a narrow window, once there are rows.
+    fn show_files(&self) {
+        let imp = self.imp();
+        let page = imp.files_stack.visible_child_name();
+        if matches!(page.as_deref(), Some("table" | "list")) {
+            imp.files_stack.set_visible_child_name(self.files_page());
+        }
+    }
+
+    fn show_example(&self, name: Option<&str>, error: &str) {
+        let imp = self.imp();
+        let text = match name {
+            // Translators: under the pattern of renaming, as
+            // “Example: 2024-08-17_073012.jpg”.
+            Some(name) => gettext("Example: {name}").replace("{name}", name),
+            None => error.to_owned(),
+        };
+        imp.example_label.set_label(&text);
+        imp.example_label.set_visible(!text.is_empty());
+    }
+
+    fn show_tokens(&self) {
+        let dialog = adw::AlertDialog::new(Some(&gettext("Path Tokens")), None);
+        dialog.set_body_use_markup(true);
+        dialog.set_body(&tokens_markup(true));
+        dialog.add_response("close", &gettext("_Close"));
+        dialog.present(Some(self));
+    }
+
+    /// The text and buttons of the bar.
+    fn update_bar(&self) {
+        let imp = self.imp();
+        let state = imp.state.borrow();
+        let running = state.running.is_some();
+        imp.rename_button.set_visible(!running);
+        imp.stop_button.set_visible(running);
+        imp.panel.set_sensitive(!running);
+        imp.table.set_sensitive(!running);
+        imp.list.set_sensitive(!running);
+        if running {
+            let (done, all) = state.progress;
+            imp.count_label.set_label(&renaming_text(done, all));
+            imp.count_label.set_visible(true);
+            imp.warning_box.set_visible(false);
+            return;
+        }
+        imp.count_label.set_visible(!self.is_narrow());
+        let plan = state.plan.clone();
+        let (files, moves, problems, of_file) = plan.as_ref().map_or((0, 0, 0, 0), |plan| {
+            let selected = plan.kits.iter().filter(|k| k.selected);
+            let files = selected.clone().map(|k| k.files.len()).sum::<usize>();
+            let of_file = (selected.clone())
+                .filter(|k| {
+                    k.notes.contains(&Note::DateOfFile) && !k.notes.contains(&Note::Unchanged)
+                })
+                .count();
+            (files, plan.moves.len(), plan.problems(), of_file)
+        });
+        imp.count_label.set_label(&count_text(files));
+        let busy = state.importing.is_some();
+        let (warning, level) = if problems > 0 && self.is_narrow() {
+            (conflicts_text(problems), Level::Error)
+        } else if problems > 0 {
+            (problems_text(problems), Level::Error)
+        } else if busy {
+            (gettext("An import goes into this folder"), Level::Warning)
+        } else if of_file > 0 {
+            (date_of_file_text(of_file), Level::Warning)
+        } else {
+            (String::new(), Level::Quiet)
+        };
+        imp.warning_label.set_label(&warning);
+        imp.warning_box.set_visible(!warning.is_empty());
+        for class in ["warning", "error"] {
+            imp.warning_icon.remove_css_class(class);
+        }
+        imp.warning_icon.add_css_class(level.class());
+        let label = if self.is_narrow() {
+            gettext("_Rename…")
+        } else {
+            rename_label(moves)
+        };
+        imp.rename_button.set_label(&label);
+        let can = plan.as_ref().is_some_and(|p| p.can_run()) && !busy;
+        drop(state);
+        self.action_set_enabled("rename.run", can);
+    }
+
+    /// Carries out the plan shown.
+    fn run(&self) {
+        let imp = self.imp();
+        let (plan, root) = {
+            let state = imp.state.borrow();
+            let (Some(plan), Some(asked)) = (state.plan.clone(), state.asked.as_ref()) else {
+                return;
+            };
+            (plan, asked.root.clone())
+        };
+        if !plan.can_run() || imp.state.borrow().running.is_some() {
+            return;
+        }
+        let pattern = match self.preset() {
+            Preset::Original => self.preset().title(),
+            _ => imp.pattern_row.text().to_string(),
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut state = imp.state.borrow_mut();
+            state.running = Some(stop.clone());
+            state.progress = (0, plan.moves.len());
+        }
+        self.update_bar();
+        let replies = work::rename(root, plan, pattern, Self::database_path(), stop);
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            async move {
+                while let Ok(told) = replies.recv().await {
+                    match told {
+                        Told::Progress(done, all) => {
+                            page.imp().state.borrow_mut().progress = (done, all);
+                            page.update_bar();
+                        }
+                        Told::Done(done) => page.renamed(done),
+                    }
+                }
+            }
+        ));
+    }
+
+    fn renamed(&self, done: Result<Done, work::NotRenamed>) {
+        let imp = self.imp();
+        imp.state.borrow_mut().running = None;
+        match done {
+            Ok(done) => {
+                let files = u32::try_from(done.files).unwrap_or(u32::MAX);
+                self.emit_by_name::<()>("renamed", &[&done.id, &files]);
+            }
+            Err(e) => {
+                let text = not_renamed_text(&e);
+                self.emit_by_name::<()>("told", &[&text]);
+            }
+        }
+        self.look_again();
+    }
+
+    fn stop(&self) {
+        if let Some(stop) = self.imp().state.borrow().running.as_ref() {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// A rename is under way.
+    pub fn is_renaming(&self) -> bool {
+        self.imp().state.borrow().running.is_some()
+    }
+
+    /// An import goes into `destination`, or none.
+    pub fn set_importing(&self, destination: Option<PathBuf>) {
+        let root = self.root();
+        let into = destination.filter(|destination| {
+            root.as_ref()
+                .is_some_and(|root| root.starts_with(destination) || destination.starts_with(root))
+        });
+        self.imp().state.borrow_mut().importing = into;
+        self.update_bar();
+    }
+
+    async fn choose_folder(&self) {
+        let Some(window) = self.root_window() else {
+            return;
+        };
+        let dialog = gtk::FileDialog::builder()
+            .title(choose_folder_title())
+            .modal(true)
+            .build();
+        match dialog.select_folder_future(Some(&window)).await {
+            Ok(file) => match file.path().filter(|_| file.is_native()) {
+                Some(path) => self.open(path, None),
+                None => {
+                    let text = gettext("Files in this location cannot be renamed");
+                    self.emit_by_name::<()>("told", &[&text]);
+                }
+            },
+            Err(e) if e.matches(gtk::DialogError::Dismissed) => {}
+            Err(e) => glib::g_warning!("harvest", "cannot choose a folder: {e}"),
+        }
+    }
+
+    fn root_window(&self) -> Option<gtk::Window> {
+        self.root()
+            .and(gtk::Widget::root(self.upcast_ref()))
+            .and_downcast()
+            .or_else(|| gtk::Widget::root(self.upcast_ref()).and_downcast())
+    }
+
+    /// Selects every row shown, or none.
+    pub fn select_all(&self, selected: bool) {
+        let imp = self.imp();
+        let mut state = imp.state.borrow_mut();
+        let files: Vec<usize> = state.rows.keys().copied().collect();
+        for file in files {
+            state.selected.insert(file, selected);
+        }
+        for row in state.rows.values() {
+            row.update(|data| data.selected = selected);
+        }
+        drop(state);
+        if let Some(store) = imp.store.get() {
+            store.items_changed(0, store.n_items(), store.n_items());
+        }
+        self.plan_later();
+    }
+
+    fn toggle(&self, file: usize, selected: bool) {
+        let imp = self.imp();
+        let mut state = imp.state.borrow_mut();
+        if let Some(row) = state.rows.get(&file) {
+            if row.data().selected == selected {
+                return;
+            }
+            row.update(|data| data.selected = selected);
+        }
+        state.selected.insert(file, selected);
+        drop(state);
+        self.plan_later();
+    }
+
+    /// Only the rows with notes of `level` are shown.
+    fn show_only(&self, level: Level) {
+        let imp = self.imp();
+        imp.state.borrow_mut().only = Some(level);
+        let title = match level {
+            Level::Error => gettext("Only the files that cannot get their new names"),
+            Level::Warning => gettext("Only the files with a note"),
+            Level::Quiet => gettext("Only the files that stay as they are"),
+        };
+        imp.filter_banner.set_title(&title);
+        imp.filter_banner.set_revealed(true);
+        if let Some(filter) = imp.filter.get() {
+            filter.changed(gtk::FilterChange::Different);
+        }
+    }
+
+    fn show_all(&self) {
+        let imp = self.imp();
+        imp.state.borrow_mut().only = None;
+        imp.filter_banner.set_revealed(false);
+        if let Some(filter) = imp.filter.get() {
+            filter.changed(gtk::FilterChange::Different);
+        }
+    }
+
+    /// The model of the table and the list, and the widgets of their rows.
+    fn setup_rows(&self) {
+        let imp = self.imp();
+        let store = gio::ListStore::new::<RenameRow>();
+        let page = self.downgrade();
+        let filter = gtk::CustomFilter::new(move |item| {
+            let Some(row) = item.downcast_ref::<RenameRow>() else {
+                return false;
+            };
+            let Some(page) = page.upgrade() else {
+                return true;
+            };
+            let data = row.data();
+            let kinds_ok = data.kind.is_none_or(|kind| page.kinds().takes(kind));
+            let only = page.imp().state.borrow().only;
+            kinds_ok && only.is_none_or(|level| data.level() == level && !data.notes.is_empty())
+        });
+        let filtered = gtk::FilterListModel::new(Some(store.clone()), Some(filter.clone()));
+        let sorted = gtk::SortListModel::new(Some(filtered), imp.table.sorter());
+        let selection = gtk::NoSelection::new(Some(sorted.clone()));
+        imp.table.set_model(Some(&selection));
+        imp.list
+            .set_model(Some(&gtk::NoSelection::new(Some(sorted))));
+        imp.list.set_factory(Some(&self.list_factory()));
+        self.add_columns();
+        let _ = imp.store.set(store);
+        let _ = imp.filter.set(filter);
+    }
+
+    fn kinds(&self) -> Kinds {
+        match self.imp().kinds.active_name().as_deref() {
+            Some("photos") => Kinds::Photos,
+            Some("videos") => Kinds::Videos,
+            _ => Kinds::All,
+        }
+    }
+
+    fn add_columns(&self) {
+        let imp = self.imp();
+        let by = |key: fn(&RowData) -> String| {
+            gtk::CustomSorter::new(move |a, b| {
+                let (Some(a), Some(b)) =
+                    (a.downcast_ref::<RenameRow>(), b.downcast_ref::<RenameRow>())
+                else {
+                    return gtk::Ordering::Equal;
+                };
+                key(&a.data()).cmp(&key(&b.data())).into()
+            })
+        };
+        // Translators: the title of a column of the table of renaming: the
+        // check boxes of the files.
+        let columns: [(
+            String,
+            gtk::SignalListItemFactory,
+            Option<gtk::CustomSorter>,
+            bool,
+        ); 6] = [
+            (String::new(), self.check_factory(), None, false),
+            (String::new(), preview_factory(), None, false),
+            // Translators: the title of a column of the table of renaming.
+            (
+                gettext("Current Name"),
+                label_factory(|d| d.old.clone(), false),
+                Some(by(|d| d.old.clone())),
+                true,
+            ),
+            // Translators: the title of a column of the table of renaming.
+            (
+                gettext("New Name"),
+                label_factory(|d| d.new.clone().unwrap_or_else(|| "—".to_owned()), true),
+                Some(by(|d| d.new.clone().unwrap_or_default())),
+                true,
+            ),
+            // Translators: the title of a column of the table of renaming.
+            (
+                gettext("Taken"),
+                label_factory(|d| d.date.clone(), false),
+                Some(by(|d| d.sort_date.clone())),
+                false,
+            ),
+            // Translators: the title of a column of the table of renaming.
+            (gettext("Notes"), self.notes_factory(), None, true),
+        ];
+        for (title, factory, sorter, expand) in columns {
+            let column = gtk::ColumnViewColumn::new(Some(&title), Some(factory));
+            column.set_expand(expand);
+            if let Some(sorter) = sorter {
+                column.set_sorter(Some(&sorter));
+            }
+            imp.table.append_column(&column);
+        }
+    }
+
+    fn check_factory(&self) -> gtk::SignalListItemFactory {
+        let factory = gtk::SignalListItemFactory::new();
+        let page = self.downgrade();
+        factory.connect_setup(move |_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let check = gtk::CheckButton::new();
+            check.update_property(&[gtk::accessible::Property::Label(&gettext("Rename"))]);
+            let page = page.clone();
+            let bound = item.downgrade();
+            check.connect_toggled(move |check| {
+                let (Some(page), Some(item)) = (page.upgrade(), bound.upgrade()) else {
+                    return;
+                };
+                if let Some(row) = item.item().and_downcast::<RenameRow>() {
+                    let file = row.data().file;
+                    page.toggle(file, check.is_active());
+                }
+            });
+            item.set_child(Some(&check));
+        });
+        factory.connect_bind(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let (Some(row), Some(check)) = (
+                item.item().and_downcast::<RenameRow>(),
+                item.child().and_downcast::<gtk::CheckButton>(),
+            ) else {
+                return;
+            };
+            check.set_active(row.data().selected);
+        });
+        factory
+    }
+
+    fn notes_factory(&self) -> gtk::SignalListItemFactory {
+        let factory = gtk::SignalListItemFactory::new();
+        let page = self.downgrade();
+        factory.connect_setup(move |_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let button = gtk::Button::new();
+            button.add_css_class("flat");
+            button.set_halign(gtk::Align::Start);
+            let label = gtk::Label::new(None);
+            label.add_css_class("caption");
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            button.set_child(Some(&label));
+            let page = page.clone();
+            let bound = item.downgrade();
+            button.connect_clicked(move |_| {
+                let (Some(page), Some(item)) = (page.upgrade(), bound.upgrade()) else {
+                    return;
+                };
+                if let Some(row) = item.item().and_downcast::<RenameRow>() {
+                    let level = row.data().level();
+                    page.show_only(level);
+                }
+            });
+            item.set_child(Some(&button));
+        });
+        factory.connect_bind(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let (Some(row), Some(button)) = (
+                item.item().and_downcast::<RenameRow>(),
+                item.child().and_downcast::<gtk::Button>(),
+            ) else {
+                return;
+            };
+            let data = row.data();
+            let Some(label) = button.child().and_downcast::<gtk::Label>() else {
+                return;
+            };
+            label.set_label(&data.notes_text());
+            for class in ["dimmed", "warning", "error"] {
+                label.remove_css_class(class);
+            }
+            label.add_css_class(data.level().class());
+            button.set_visible(!data.notes.is_empty());
+            button.set_tooltip_text(Some(&gettext("Show only these")));
+        });
+        factory
+    }
+
+    /// The rows of a narrow window: thumbnail, the old name over the new
+    /// one and the note, and the check box at the end.
+    fn list_factory(&self) -> gtk::SignalListItemFactory {
+        let factory = gtk::SignalListItemFactory::new();
+        let page = self.downgrade();
+        factory.connect_setup(move |_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            item.set_activatable(false);
+            let grid = gtk::Grid::builder()
+                .column_spacing(12)
+                .row_spacing(2)
+                .build();
+            let preview = glib::Object::new::<Preview>();
+            preview.set_size_request(48, 32);
+            preview.set_natural_width(48);
+            preview.set_valign(gtk::Align::Center);
+            grid.attach(&preview, 0, 0, 1, 3);
+            let old = gtk::Label::builder()
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                .build();
+            old.add_css_class("caption");
+            old.add_css_class("dimmed");
+            let new = gtk::Label::builder()
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                .build();
+            let note = gtk::Label::builder().xalign(0.0).wrap(true).build();
+            note.add_css_class("caption");
+            grid.attach(&old, 1, 0, 1, 1);
+            grid.attach(&new, 1, 1, 1, 1);
+            grid.attach(&note, 1, 2, 1, 1);
+            let check = gtk::CheckButton::new();
+            check.set_valign(gtk::Align::Center);
+            check.update_property(&[gtk::accessible::Property::Label(&gettext("Rename"))]);
+            let page = page.clone();
+            let bound = item.downgrade();
+            check.connect_toggled(move |check| {
+                let (Some(page), Some(item)) = (page.upgrade(), bound.upgrade()) else {
+                    return;
+                };
+                if let Some(row) = item.item().and_downcast::<RenameRow>() {
+                    let file = row.data().file;
+                    page.toggle(file, check.is_active());
+                }
+            });
+            grid.attach(&check, 2, 0, 1, 3);
+            item.set_child(Some(&grid));
+        });
+        factory.connect_bind(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let (Some(row), Some(grid)) = (
+                item.item().and_downcast::<RenameRow>(),
+                item.child().and_downcast::<gtk::Grid>(),
+            ) else {
+                return;
+            };
+            let data = row.data();
+            let at = |column, row| grid.child_at(column, row);
+            if let Some(preview) = at(0, 0).and_downcast::<Preview>() {
+                show_thumbnail(&preview, &data);
+            }
+            if let Some(label) = at(1, 0).and_downcast::<gtk::Label>() {
+                label.set_label(&data.old);
+            }
+            if let Some(label) = at(1, 1).and_downcast::<gtk::Label>() {
+                label.set_label(data.new.as_deref().unwrap_or("—"));
+            }
+            if let Some(label) = at(1, 2).and_downcast::<gtk::Label>() {
+                label.set_label(&data.notes_text());
+                label.set_visible(!data.notes.is_empty());
+                for class in ["dimmed", "warning", "error"] {
+                    label.remove_css_class(class);
+                }
+                label.add_css_class(data.level().class());
+            }
+            if let Some(check) = at(2, 0).and_downcast::<gtk::CheckButton>() {
+                check.set_active(data.selected);
+            }
+        });
+        factory
+    }
+}
+
+impl Default for RenamePage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn preview_factory() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let preview = glib::Object::new::<Preview>();
+        preview.set_size_request(48, 32);
+        preview.set_natural_width(48);
+        item.set_child(Some(&preview));
+    });
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let (Some(row), Some(preview)) = (
+            item.item().and_downcast::<RenameRow>(),
+            item.child().and_downcast::<Preview>(),
+        ) else {
+            return;
+        };
+        show_thumbnail(&preview, &row.data());
+    });
+    factory
+}
+
+fn show_thumbnail(preview: &Preview, data: &RowData) {
+    match &data.thumb {
+        Some(key) => preview.show_file(key, &data.old),
+        None => preview.clear(),
+    }
+}
+
+fn label_factory(text: fn(&RowData) -> String, bold: bool) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let label = gtk::Label::builder()
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .build();
+        if bold {
+            label.add_css_class("heading");
+        }
+        item.set_child(Some(&label));
+    });
+    factory.connect_bind(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let (Some(row), Some(label)) = (
+            item.item().and_downcast::<RenameRow>(),
+            item.child().and_downcast::<gtk::Label>(),
+        ) else {
+            return;
+        };
+        let text = text(&row.data());
+        label.set_label(&text);
+        label.set_tooltip_text(Some(&text));
+    });
+    factory
+}
+
+/// What a row of `kit` shows.
+fn row_data(looked: &Looked, kit: &Kit, wish: &Wish) -> RowData {
+    let files = &looked.files.files;
+    let main = &files[kit.files[0]];
+    let media = main.media.as_ref();
+    let old = main.folder.join(&main.name).to_string_lossy().into_owned();
+    let others: Vec<String> = (kit.files[1..].iter())
+        .map(|i| split(&files[*i].name).1.trim_start_matches('.').to_owned())
+        .collect();
+    let mut notes = Vec::new();
+    match &kit.problem {
+        // Translators: a note of the table of renaming.
+        Some(Problem::Taken(_)) => {
+            notes.push((gettext("A file with this name exists"), Level::Error))
+        }
+        // Translators: a note of the table of renaming.
+        Some(Problem::NoDate) => notes.push((gettext("No date"), Level::Error)),
+        // Translators: a note of the table of renaming.
+        Some(Problem::BadName) => notes.push((gettext("Name not allowed"), Level::Error)),
+        None => {}
+    }
+    for note in &kit.notes {
+        notes.push(match note {
+            // Translators: a note of the table of renaming.
+            Note::Unchanged => (gettext("Unchanged"), Level::Quiet),
+            // Translators: a note of the table of renaming: the date is that
+            // of the file.
+            Note::DateOfFile => (gettext("date of the file"), Level::Warning),
+            Note::Suffix(n) => (format!("-{n}"), Level::Quiet),
+            // Translators: a note of the table of renaming: the name on the
+            // card is not known.
+            Note::NotInLog => (gettext("Not in the log"), Level::Warning),
+        });
+    }
+    if !others.is_empty() {
+        notes.push((format!("+ {}", others.join(", ")), Level::Quiet));
+    }
+    notes.sort_by_key(|(_, level)| std::cmp::Reverse(*level));
+    let taken = media.and_then(|m| m.taken.as_ref());
+    let date = taken.map_or_else(
+        || gettext("no date"),
+        |taken| {
+            let text = date_text(&taken.time);
+            if taken.source == DateSource::Modified {
+                format!("~{text}")
+            } else {
+                text
+            }
+        },
+    );
+    let path = looked.root.join(&main.folder).join(&main.name);
+    RowData {
+        file: kit.files[0],
+        kind: media.map(|m| m.kind),
+        thumb: Some(ThumbKey {
+            path,
+            size: main.size,
+            mtime_ns: i128::from(main.mtime_ns),
+        }),
+        old,
+        new: kit
+            .problem
+            .is_none()
+            .then(|| kit.names[0].clone())
+            .filter(|_| kit.selected),
+        sort_date: taken.map(|t| t.time.iso()).unwrap_or_default(),
+        date,
+        others,
+        notes,
+        selected: media.is_some_and(|m| m.selected)
+            && media.is_some_and(|m| wish.kinds.takes(m.kind))
+            && wish.selected.get(&kit.files[0]).copied().unwrap_or(true),
+    }
+}
+
+/// “17 Aug 2024, 07:30:12”.
+fn date_text(time: &LocalTime) -> String {
+    let Some(date) = glib::DateTime::from_local(
+        time.year,
+        i32::from(time.month),
+        i32::from(time.day),
+        i32::from(time.hour),
+        i32::from(time.minute),
+        f64::from(time.second),
+    )
+    .ok() else {
+        return time.iso();
+    };
+    // Translators: the date a photo was taken, in the table of renaming, in
+    // the codes of g_date_time_format(): in Polish “%-d %b %Y, %H∶%M∶%S”.
+    let format = gettext("%b %-d %Y, %H:%M:%S");
+    date.format(&format)
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+fn cannot_open_text(e: &CannotOpen) -> String {
+    match e {
+        // Translators: the folder chosen for renaming is on a card.
+        CannotOpen::Card => {
+            gettext("This is the card of a camera. Files on a card are not renamed.")
+        }
+        // Translators: {reason} says why a folder cannot be opened.
+        CannotOpen::Io(e) => {
+            gettext("The folder cannot be opened: {reason}").replace("{reason}", &e.to_string())
+        }
+    }
+}
+
+/// Why files were not renamed, and what became of them.
+fn not_renamed_text(e: &work::NotRenamed) -> String {
+    use crate::rename::run::Why;
+    let failed = match e {
+        work::NotRenamed::Open(e) => return cannot_open_text(e),
+        // Translators: {reason} says why the log cannot be written.
+        work::NotRenamed::Database(e) => {
+            return gettext("The log cannot be written: {reason}").replace("{reason}", e);
+        }
+        work::NotRenamed::Run(failed) => failed,
+    };
+    let name = |path: &Path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let why = match &failed.why {
+        // Translators: renaming stopped when asked to.
+        Why::Stopped => gettext("Renaming stopped"),
+        // Translators: {name} is a file.
+        Why::Changed(path) => {
+            gettext("{name} has changed: the preview is made again").replace("{name}", &name(path))
+        }
+        Why::Busy => gettext("Another rename goes on in this folder"),
+        Why::NumbersGone => {
+            gettext("An import used the numbers of the counter: the preview is made again")
+        }
+        Why::CannotKeepFiles => {
+            gettext("This file system could replace files: nothing is renamed on it")
+        }
+        // Translators: {name} is a file, {reason} what the system said.
+        Why::File(path, e) => gettext("{name} cannot be renamed: {reason}")
+            .replace("{name}", &name(path))
+            .replace("{reason}", &e.to_string()),
+        // Translators: {reason} says why the log cannot be written.
+        Why::Database(e) => {
+            gettext("The log cannot be written: {reason}").replace("{reason}", &e.to_string())
+        }
+        Why::NotReady => gettext("Nothing to rename"),
+    };
+    let left = u32::try_from(failed.left.len()).unwrap_or(u32::MAX);
+    let rest = if failed.again {
+        // Translators: after renaming failed.
+        gettext("What was renamed is undone at the next start.")
+    } else if left > 0 {
+        // Translators: after renaming failed: {n} files keep other names.
+        ngettext(
+            "Every file has its old name but {n}.",
+            "Every file has its old name but {n}.",
+            left,
+        )
+        .replace("{n}", &left.to_string())
+    } else {
+        // Translators: after renaming failed.
+        gettext("Every file has its old name.")
+    };
+    format!("{why}. {rest}")
+}
+
+fn count_name(count: Count) -> &'static str {
+    match count {
+        Count::On => "on",
+        Count::InFolder => "folder",
+        Count::InDay => "day",
+    }
+}
+
+fn home_relative(path: &Path) -> String {
+    let home = glib::home_dir();
+    match path.strip_prefix(&home) {
+        Ok(inside) if inside.as_os_str().is_empty() => "~".to_owned(),
+        Ok(inside) => format!("~/{}", inside.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+pub fn choose_folder_title() -> String {
+    gettext("Rename Files in a Folder")
+}
+
+fn reading_text(done: usize, all: usize) -> String {
+    let all_ = u32::try_from(all).unwrap_or(u32::MAX);
+    // Translators: while a folder is read for renaming.
+    ngettext("{done} of {n} file", "{done} of {n} files", all_)
+        .replace("{done}", &done.to_string())
+        .replace("{n}", &all.to_string())
+}
+
+/// “312 files, 298 photos”.
+fn files_text(looked: &Looked) -> String {
+    let media = looked.files.files.iter().filter_map(|f| f.media.as_ref());
+    let photos = media.clone().filter(|m| m.kind != Kind::Video).count();
+    let files = looked.shown.len();
+    let n = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    // Translators: the photos and videos of a folder to rename in.
+    let files = ngettext("{n} photo or video", "{n} photos and videos", n(files))
+        .replace("{n}", &files.to_string());
+    let _ = photos;
+    files
+}
+
+fn skipped_text(looked: &Looked) -> String {
+    let others = looked
+        .files
+        .files
+        .iter()
+        .filter(|f| f.media.is_none())
+        .count();
+    if others == 0 {
+        return String::new();
+    }
+    let n = u32::try_from(others).unwrap_or(u32::MAX);
+    // Translators: under the folder to rename in: files that are no photos
+    // or videos, which go with one or stay.
+    ngettext("Skipped {n} other file.", "Skipped {n} other files.", n)
+        .replace("{n}", &others.to_string())
+}
+
+fn count_text(files: usize) -> String {
+    let n = u32::try_from(files).unwrap_or(u32::MAX);
+    // Translators: in the bar of renaming.
+    ngettext(
+        "{n} file · contents untouched",
+        "{n} files · contents untouched",
+        n,
+    )
+    .replace("{n}", &files.to_string())
+}
+
+fn renaming_text(done: usize, all: usize) -> String {
+    let n = u32::try_from(all).unwrap_or(u32::MAX);
+    // Translators: in the bar while files are renamed.
+    ngettext("Renaming: {done} of {n}", "Renaming: {done} of {n}", n)
+        .replace("{done}", &done.to_string())
+        .replace("{n}", &all.to_string())
+}
+
+fn problems_text(problems: usize) -> String {
+    let n = u32::try_from(problems).unwrap_or(u32::MAX);
+    // Translators: in the bar of renaming.
+    ngettext(
+        "{n} file cannot get its new name",
+        "{n} files cannot get their new names",
+        n,
+    )
+    .replace("{n}", &problems.to_string())
+}
+
+/// The same in a narrow window.
+fn conflicts_text(problems: usize) -> String {
+    let n = u32::try_from(problems).unwrap_or(u32::MAX);
+    // Translators: in the bar of renaming in a narrow window.
+    ngettext("{n} conflict", "{n} conflicts", n).replace("{n}", &problems.to_string())
+}
+
+fn date_of_file_text(files: usize) -> String {
+    let n = u32::try_from(files).unwrap_or(u32::MAX);
+    // Translators: in the bar of renaming: the photo has no date of its own.
+    ngettext(
+        "{n} file has the date of the file",
+        "{n} files have the date of the file",
+        n,
+    )
+    .replace("{n}", &files.to_string())
+}
+
+fn rename_label(moves: usize) -> String {
+    let n = u32::try_from(moves).unwrap_or(u32::MAX);
+    // Translators: the button that renames files.
+    ngettext("_Rename {n} File", "_Rename {n} Files", n).replace("{n}", &moves.to_string())
+}

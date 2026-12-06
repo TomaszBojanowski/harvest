@@ -50,6 +50,7 @@ mod deleting;
 mod immich;
 mod inserting;
 mod preferences;
+mod renaming;
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -217,6 +218,41 @@ enum Target {
     Notify,
     /// The button of a card in the sidebar, and “Eject Card” on the summary.
     EjectInSidebar,
+    /// On the Rename view: “Choose Folder…” of its empty state, and
+    /// “Change…” of its folder.
+    RenameChooseFolder,
+    RenameChange,
+    RenameSubfolders,
+    /// A toggle of the kinds of files.
+    RenameKinds,
+    RenamePreset,
+    RenamePattern,
+    /// “Arrange Folders Too”.
+    RenameArrange,
+    RenameMore,
+    /// The check box of a row, and the button of its notes.
+    RenameCheck,
+    RenameNote,
+    RenameRun,
+    RenameStop,
+    /// The button of the bar that shows the panel in a narrow window.
+    RenamePanel,
+    /// “Show All” of the banner over the rows of one note.
+    RenameShowAll,
+    /// On “More Options”: back, the counting, a button of a number, the
+    /// fields of “Find and Replace”, “Regular Expression” and “Remove Empty
+    /// Folders”.
+    RenameBack,
+    RenameCounting,
+    RenameSpin,
+    RenameFind,
+    RenameRegex,
+    RenameRemoveEmpty,
+    /// “Undo Last Rename” in the header bar.
+    UndoRename,
+    /// “Undo” of the toast after a rename, and the button that closes it.
+    ToastUndo,
+    ToastDismiss,
     EjectCard,
     /// “Open in Files” on the summary.
     OpenCopies,
@@ -2216,6 +2252,9 @@ impl Tour {
 
     fn target(&self, widget: &gtk::Widget) -> Option<Target> {
         let imp = self.imp();
+        if self.is_toast_or_renaming(widget) {
+            return self.toast_or_rename_target(widget);
+        }
         if let Some(dialog) = self.window.open_preferences()
             && widget.is_ancestor(&dialog)
         {
@@ -3105,6 +3144,9 @@ impl Tour {
             if stack.visible_child_name().as_deref() == Some("log") {
                 self.journal().await;
             }
+            if stack.visible_child_name().as_deref() == Some("rename") {
+                self.renaming().await;
+            }
         }
     }
 
@@ -3131,6 +3173,7 @@ impl Tour {
                 }
                 targets
             }
+            Some("rename") => self.rename_targets(),
             _ => self.header_targets(),
         }
     }

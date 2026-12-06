@@ -140,6 +140,23 @@
                             <property name="stack">view_stack</property>
                           </object>
                         </child>
+                        <!-- On the Rename view, while the last rename can be
+                             undone (window/renaming.rs). -->
+                        <child type="end">
+                          <object class="GtkButton" id="undo_rename_button">
+                            <property name="visible">False</property>
+                            <property name="action-name">win.undo-rename</property>
+                            <property name="tooltip-text" translatable="yes">Undo the Last Rename</property>
+                            <property name="child">
+                              <object class="AdwButtonContent">
+                                <property name="icon-name">edit-undo-symbolic</property>
+                                <property name="label" translatable="yes">_Undo Last Rename</property>
+                                <property name="use-underline">True</property>
+                                <property name="can-shrink">True</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
                         <property name="title-widget">
                           <object class="AdwWindowTitle" id="window_title">
                             <property name="title">Harvest</property>
@@ -420,11 +437,7 @@
                             <property name="title" translatable="yes">Rename</property>
                             <property name="icon-name">document-edit-symbolic</property>
                             <property name="child">
-                              <object class="AdwStatusPage">
-                                <property name="icon-name">document-edit-symbolic</property>
-                                <property name="title" translatable="yes">Rename Files</property>
-                                <property name="description" translatable="yes">Name photos and videos after the date they were taken. Their contents stay the same.</property>
-                              </object>
+                              <object class="RenamePage" id="rename_page"/>
                             </property>
                           </object>
                         </child>

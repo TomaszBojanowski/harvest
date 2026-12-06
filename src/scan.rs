@@ -325,7 +325,7 @@ pub fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
     Ok(listing)
 }
 
-fn time_of(
+pub fn time_of(
     found: &Found,
     exif: Option<LocalTime>,
     header: Option<&mp4::MovieHeader>,

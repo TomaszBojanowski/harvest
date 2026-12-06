@@ -318,6 +318,10 @@ impl HarvestWindow {
     }
 
     pub(super) fn select_all(&self, state: bool) {
+        if self.shows_renaming() {
+            self.imp().rename_page.select_all(state);
+            return;
+        }
         if let Some(list) = self.shown_list() {
             self.drag_cancel();
             list.selection_mut().set_all(state);

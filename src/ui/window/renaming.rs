@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the window does for the Rename view (PLAN.md 4.11, D62): the toast
+//! after a rename with “Undo”, “Undo Last Rename” in the header bar and
+//! Ctrl+Z, undoing on a thread, a rename that was broken off taken back at
+//! the start, and no rename while an import goes into the same folders.
+
+use std::path::{Path, PathBuf};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gettextrs::{gettext, ngettext};
+use gtk::{gio, glib};
+
+use super::HarvestWindow;
+use crate::copy::RealFs;
+use crate::db::{self, Database};
+use crate::import::unix_now;
+use crate::rename::run::{self, CannotUndo, Recovered, TakenBack};
+
+impl HarvestWindow {
+    pub(super) fn setup_renaming(&self) {
+        let imp = self.imp();
+        imp.rename_page.connect_closure(
+            "renamed",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: glib::Object, id: i64, files: u32| window.renamed(id, files)
+            ),
+        );
+        imp.rename_page.connect_closure(
+            "told",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: glib::Object, text: String| window.toast(&text)
+            ),
+        );
+        imp.rename_page.connect_closure(
+            "opened",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: glib::Object| {
+                    window.update_content();
+                    window.update_rename_lock();
+                }
+            ),
+        );
+        imp.view_stack
+            .connect_visible_child_name_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| window.update_undo_rename()
+            ));
+        self.update_undo_rename();
+        self.recover_renames();
+    }
+
+    fn renamed(&self, id: i64, files: u32) {
+        // Translators: a toast after renaming files.
+        let title = ngettext("Renamed {n} file", "Renamed {n} files", files)
+            .replace("{n}", &files.to_string());
+        let toast = adw::Toast::new(&title);
+        toast.set_button_label(Some(&gettext("_Undo")));
+        toast.set_action_name(Some("win.undo-rename-id"));
+        toast.set_action_target_value(Some(&id.to_variant()));
+        self.imp().toast_overlay.add_toast(toast);
+        self.update_undo_rename();
+        self.show_journal();
+    }
+
+    /// The rename that “Undo Last Rename” undoes.
+    fn last_rename(&self) -> Option<i64> {
+        self.with_database(|database| database.last_rename())
+            .and_then(Result::ok)
+            .flatten()
+    }
+
+    /// “Undo Last Rename” is in the header bar of the Rename view while
+    /// there is one.
+    pub(super) fn update_undo_rename(&self) {
+        let imp = self.imp();
+        let last = self.last_rename();
+        let renaming = imp.view_stack.visible_child_name().as_deref() == Some("rename");
+        let running = imp.rename_page.is_renaming();
+        imp.undo_rename_button
+            .set_visible(renaming && last.is_some());
+        self.action_set_enabled("win.undo-rename", renaming && last.is_some() && !running);
+    }
+
+    /// Undoes the last rename.
+    pub(super) fn undo_last_rename(&self) {
+        if let Some(id) = self.last_rename() {
+            self.undo_rename(id);
+        }
+    }
+
+    /// Undoes rename `id` on a thread.
+    pub(super) fn undo_rename(&self, id: i64) {
+        if self.imp().rename_page.is_renaming() {
+            return;
+        }
+        self.action_set_enabled("win.undo-rename", false);
+        self.action_set_enabled("win.undo-rename-id", false);
+        let undone = gio::spawn_blocking(move || {
+            let mut database = Database::open(&db::default_path()).map_err(|e| e.to_string())?;
+            run::undo(&mut database, &RealFs, id, unix_now()).map_err(|e| undo_error(&e))
+        });
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let undone = undone.await.unwrap_or_else(|_| Err(String::new()));
+                window.action_set_enabled("win.undo-rename-id", true);
+                match undone {
+                    Ok(taken) => window.toast(&undone_text(&taken)),
+                    Err(e) => window.toast(&not_undone_text(&e)),
+                }
+                window.update_undo_rename();
+                window.imp().rename_page.look_again();
+                window.show_journal();
+            }
+        ));
+    }
+
+    /// At the start: renames that were broken off are taken back (D62).
+    pub(super) fn recover_renames(&self) {
+        let recovered = gio::spawn_blocking(|| {
+            let mut database = Database::open(&db::default_path()).ok()?;
+            run::recover(&mut database, &RealFs, unix_now()).ok()
+        });
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let recovered = recovered.await.ok().flatten().unwrap_or_default();
+                for one in &recovered {
+                    window.toast(&recovered_text(one));
+                }
+                if !recovered.is_empty() {
+                    window.update_undo_rename();
+                    window.show_journal();
+                }
+            }
+        ));
+    }
+
+    /// No rename while an import goes into the same folders.
+    pub(super) fn update_rename_lock(&self) {
+        let destination = self
+            .import_is_running()
+            .then(|| self.import_destination())
+            .flatten();
+        self.imp().rename_page.set_importing(destination);
+    }
+
+    /// Shows `root` on the Rename view, with only `only` of its files when
+    /// some were opened or dropped.
+    pub fn open_for_renaming(
+        &self,
+        root: PathBuf,
+        only: Option<std::collections::HashSet<PathBuf>>,
+    ) {
+        let imp = self.imp();
+        imp.view_stack.set_visible_child_name("rename");
+        imp.rename_page.open(root, only);
+        self.update_rename_lock();
+    }
+
+    /// The widget of the Rename view (debug builds act on it).
+    #[cfg(debug_assertions)]
+    pub fn rename_page(&self) -> gtk::Widget {
+        self.imp().rename_page.clone().upcast()
+    }
+
+    /// The Rename view is shown.
+    pub(super) fn shows_renaming(&self) -> bool {
+        self.imp().view_stack.visible_child_name().as_deref() == Some("rename")
+    }
+}
+
+fn undo_error(e: &CannotUndo) -> String {
+    match e {
+        CannotUndo::NotDone => gettext("it is not done"),
+        CannotUndo::Newer => gettext("a later rename has moved some of its files: undo that first"),
+        CannotUndo::Busy => gettext("another rename is going on there"),
+        CannotUndo::Open(crate::rename::CannotOpen::Card) => {
+            gettext("the folder is on the card of a camera")
+        }
+        CannotUndo::Open(crate::rename::CannotOpen::Io(e)) => e.to_string(),
+        CannotUndo::Database(e) => e.to_string(),
+    }
+}
+
+fn not_undone_text(reason: &str) -> String {
+    // Translators: {reason} says why a rename cannot be undone.
+    gettext("The rename cannot be undone: {reason}").replace("{reason}", reason)
+}
+
+fn undone_text(taken: &TakenBack) -> String {
+    let of = u32::try_from(taken.of).unwrap_or(u32::MAX);
+    if taken.back == taken.of {
+        // Translators: a toast after a rename was undone.
+        ngettext(
+            "Undid the rename of {n} file",
+            "Undid the rename of {n} files",
+            of,
+        )
+        .replace("{n}", &taken.of.to_string())
+    } else {
+        // Translators: a toast after a rename was undone in part: the
+        // others were changed or moved since.
+        ngettext("Undid {done} of {n} file", "Undid {done} of {n} files", of)
+            .replace("{done}", &taken.back.to_string())
+            .replace("{n}", &taken.of.to_string())
+    }
+}
+
+fn recovered_text(recovered: &Recovered) -> String {
+    let folder = folder_name(&recovered.root);
+    match &recovered.taken {
+        Some(taken) if !taken.again => {
+            // Translators: a toast at the start: {folder} is a folder.
+            gettext("A rename in {folder} that was broken off was undone")
+                .replace("{folder}", &folder)
+        }
+        // Translators: a toast at the start: {folder} is a folder that is
+        // not there, or cannot be written now.
+        _ => gettext("A rename in {folder} that was broken off is undone at the next start")
+            .replace("{folder}", &folder),
+    }
+}
+
+fn folder_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
