@@ -251,10 +251,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1; M2 — kopiowanie z weryfikacją, wznawianie, wyjęcie karty, szablon `.xmp`, postęp i podsumowanie (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie; ikony (D18); minimum GNOME 51 (D16); M3 — rozpoznawanie zaimportowanych, przeglądanie zdjęć na dysku, Dziennik (D46–D51); miniatury HEIC; Preferencje (D64–D67); M4 — wysyłka do Immicha, album, `.xmp` (D52–D55), sprawdzona na serwerze 3.4.2; manifest Flatpaka; M5 — bramka, usuwanie z karty, wysuwanie, automatyczny import, powiadomienia (D56–D59); M6 — zmiana nazw plików na dysku z cofaniem, porządkowaniem katalogów i Dziennikiem (D60–D63).
-- **W toku:** nic; następny M7.
-- **Później:** M7.
-- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i `.xmp` na prawdziwym serwerze; 90% szybkości odczytu przy UHS-II; ścieżka `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr, i sekwencja w Kdenlive.
+- **Zrobione:** M1–M6 (D16–D63): import z weryfikacją i wznawianiem, Dziennik, Immich z albumem i `.xmp`, bramka, usuwanie i wysuwanie, automatyczny import, zmiana nazw na dysku z cofaniem; próby na prawdziwej karcie: import i dwa wyjęcia; serwer Immich 3.4.2; Flatpak sprawdzony w piaskownicy (portal dokumentów, miniatury HEIC).
+- **W toku:** M7, wydanie 0.1.0: propozycje metainfo, README, zrzutów i publikacji czekają na autora.
+- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i `.xmp` na prawdziwym serwerze; 90% szybkości odczytu przy UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
