@@ -251,9 +251,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M6 (D16–D63): import z weryfikacją i wznawianiem, Dziennik, Immich z albumem i `.xmp`, bramka, usuwanie i wysuwanie, automatyczny import, zmiana nazw na dysku z cofaniem; próby na prawdziwej karcie: import i dwa wyjęcia; serwer Immich 3.4.2; Flatpak sprawdzony w piaskownicy (portal dokumentów, miniatury HEIC).
-- **W toku:** M7, wydanie 0.1.0: propozycje metainfo, README, zrzutów i publikacji czekają na autora.
-- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i `.xmp` na prawdziwym serwerze; 90% szybkości odczytu przy UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
+- **Zrobione:** M1–M6 (D16–D63): import z weryfikacją i wznawianiem, Dziennik, Immich z albumem i `.xmp`, bramka, usuwanie i wysuwanie, automatyczny import, zmiana nazw na dysku z cofaniem; Flatpak sprawdzony w piaskownicy (portal dokumentów, miniatury HEIC); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0 z testem zgodności kopii, licencje zależności, zgodność wersji, czas w tabeli zmiany nazw według zegara GNOME (D68).
+- **W toku:** M7, próby autora na sprzęcie (`m7-proby.md`), potem publikacja 0.1.0.
+- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i `.xmp` na prawdziwym serwerze; szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
