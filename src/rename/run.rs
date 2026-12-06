@@ -7,7 +7,10 @@
 //! and its own, and only then the new one. An error takes everything back; a
 //! crash does so at the next start: which names the files may have then is
 //! said by the phase that was written down before the first of them moved,
-//! and a file is known by its number and size.
+//! and a file is known by its number and size. Where folders are arranged
+//! too, a file moves to another folder of the place: the folders it needs
+//! are written down before they are made, and those it empties after the
+//! end, so that taking it back makes and takes them away again.
 
 #[cfg(test)]
 #[path = "run_tests.rs"]
@@ -20,6 +23,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::plan::{Move, Plan};
@@ -41,6 +45,15 @@ pub trait Steps: Fs {
     /// The database is written next.
     fn write_down(&self) -> Result<(), DbError> {
         Ok(())
+    }
+
+    fn make_folder(&self, path: &Path) -> io::Result<()> {
+        fs::create_dir(path)
+    }
+
+    /// Takes away a folder, which must be empty.
+    fn remove_folder(&self, path: &Path) -> io::Result<()> {
+        fs::remove_dir(path)
     }
 }
 
@@ -148,7 +161,7 @@ const OPEN_FOLDERS: usize = 64;
 /// The folders of a rename.
 struct Folders<'a> {
     place: &'a Place,
-    open: HashMap<PathBuf, Folder>,
+    open: HashMap<PathBuf, Rc<Folder>>,
     used: BTreeSet<PathBuf>,
 }
 
@@ -161,25 +174,69 @@ impl<'a> Folders<'a> {
         }
     }
 
-    fn get(&mut self, folder: &Path) -> io::Result<&Folder> {
+    fn get(&mut self, folder: &Path) -> io::Result<Rc<Folder>> {
         if self.open.len() >= OPEN_FOLDERS && !self.open.contains_key(folder) {
             self.open.clear();
         }
         match self.open.entry(folder.to_owned()) {
-            Entry::Occupied(open) => Ok(open.into_mut()),
+            Entry::Occupied(open) => Ok(open.get().clone()),
             Entry::Vacant(place) => {
-                let opened = self.place.folder(folder)?;
+                let opened = Rc::new(self.place.folder(folder)?);
                 self.used.insert(folder.to_owned());
-                Ok(place.insert(opened))
+                Ok(place.insert(opened).clone())
             }
         }
+    }
+
+    /// Makes `folder`, and the folders above it that are not there, each on
+    /// the disk in the one above it.
+    fn make<S: Steps>(&mut self, steps: &S, folder: &Path) -> io::Result<()> {
+        let mut path = PathBuf::new();
+        for part in folder.components() {
+            let above = path.clone();
+            path.push(part);
+            match self.place.folder(&path) {
+                Ok(_) => continue,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            let above = self.get(&above)?;
+            let name = part.as_os_str().to_string_lossy();
+            match steps.make_folder(&above.path(&name)) {
+                Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+                _ => {}
+            }
+            copy::sync_open_folder(steps, &above.folder)?;
+        }
+        Ok(())
+    }
+
+    /// `folder` of the place is there and empty.
+    fn is_empty(&self, folder: &Path) -> bool {
+        let Ok(opened) = self.place.folder(folder) else {
+            return false;
+        };
+        fs::read_dir(opened.path("")).is_ok_and(|mut entries| entries.next().is_none())
+    }
+
+    /// Takes away `folder` of the place, which must be empty.
+    fn remove<S: Steps>(&mut self, steps: &S, folder: &Path) -> io::Result<()> {
+        let (Some(above), Some(name)) = (folder.parent(), folder.file_name()) else {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        };
+        self.open.remove(folder);
+        let above = self.get(above)?;
+        steps.remove_folder(&above.path(&name.to_string_lossy()))
     }
 
     /// Everything renamed so far is on the disk.
     fn sync<S: Steps>(&mut self, steps: &S) -> io::Result<()> {
         let mut system = None;
         for path in self.used.clone() {
-            let folder = self.get(&path)?;
+            // One taken away since.
+            let Ok(folder) = self.get(&path) else {
+                continue;
+            };
             copy::sync_open_folder(steps, &folder.folder)?;
             if !folder.has_lasting_numbers() {
                 system = Some(path);
@@ -193,17 +250,18 @@ impl<'a> Folders<'a> {
     }
 }
 
-/// Gives the file `from` the name `to` in `folder`, and never another file's.
-fn change_name<S: Steps>(steps: &S, folder: &Folder, from: &str, to: &str) -> io::Result<()> {
-    let Some(before) = folder.stat(from)?.filter(|found| found.is_file) else {
+/// Gives the file `from` the name `to`, and never another file's.
+fn change_name<S: Steps>(steps: &S, from: (&Folder, &str), to: (&Folder, &str)) -> io::Result<()> {
+    let ((folder, old), (into, new)) = (from, to);
+    let Some(before) = folder.stat(old)?.filter(|found| found.is_file) else {
         return Err(io::Error::from(io::ErrorKind::NotFound));
     };
-    match steps.rename_no_replace(&folder.path(from), &folder.path(to)) {
-        Err(e) if copy::unsupported(&e) => change_by_link(steps, folder, from, to),
+    match steps.rename_no_replace(&folder.path(old), &into.path(new)) {
+        Err(e) if copy::unsupported(&e) => change_by_link(steps, from, to),
         Err(e) => {
             // Over a network it can report an error and still have happened.
-            let there = folder.stat(to)?.is_some_and(|found| found == before);
-            if there && folder.stat(from)?.is_none() {
+            let there = into.stat(new)?.is_some_and(|found| found == before);
+            if there && folder.stat(old)?.is_none() {
                 Ok(())
             } else {
                 Err(e)
@@ -215,8 +273,12 @@ fn change_name<S: Steps>(steps: &S, folder: &Folder, from: &str, to: &str) -> io
 
 /// The same with a second name of the file, where the file system has no
 /// rename that never replaces. The file may have had others before.
-fn change_by_link<S: Steps>(steps: &S, folder: &Folder, from: &str, to: &str) -> io::Result<()> {
-    let (old, new) = (folder.path(from), folder.path(to));
+fn change_by_link<S: Steps>(
+    steps: &S,
+    from: (&Folder, &str),
+    to: (&Folder, &str),
+) -> io::Result<()> {
+    let (old, new) = (from.0.path(from.1), to.0.path(to.1));
     let before = fs::symlink_metadata(&old)?;
     let linked = steps.hard_link(&old, &new);
     let both = matches!(
@@ -240,6 +302,8 @@ pub struct Request<'a> {
     pub pattern: &'a str,
     pub now: i64,
     pub stop: &'a AtomicBool,
+    /// The folders that the files leave empty are taken away (D62).
+    pub remove_empty: bool,
 }
 
 /// Carries out a plan. Every file is looked at first; after an error, or
@@ -300,10 +364,15 @@ fn check(folders: &mut Folders<'_>, plan: &Plan) -> Result<(), Why> {
         leaving.insert((&m.folder, same.inode));
     }
     for m in &plan.moves {
-        let folder = folders.get(&m.folder).map_err(|e| file_error(m, e))?;
+        // A folder that is not there yet has no file in the way.
+        let folder = match folders.get(&m.new_folder) {
+            Ok(folder) => folder,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(file_error(m, e)),
+        };
         let taken = folder.stat(&m.new).map_err(|e| file_error(m, e))?;
-        if taken.is_some_and(|found| !leaving.contains(&(m.folder.as_path(), found.inode))) {
-            return Err(Why::Changed(m.folder.join(&m.new)));
+        if taken.is_some_and(|found| !leaving.contains(&(m.new_folder.as_path(), found.inode))) {
+            return Err(Why::Changed(m.new_folder.join(&m.new)));
         }
     }
     Ok(())
@@ -342,7 +411,7 @@ fn write_plan<S: Steps>(
             kit: m.kit,
             old_path: text(&place.path.join(&m.folder).join(&m.old)),
             temp_path: String::new(),
-            new_path: text(&place.path.join(&m.folder).join(&m.new)),
+            new_path: text(&place.path.join(&m.new_folder).join(&m.new)),
             size: m.size,
             mtime_ns: m.mtime_ns,
             inode: m.inode,
@@ -356,8 +425,27 @@ fn write_plan<S: Steps>(
         two_phases: plan.two_phases,
         numbers: plan.numbers,
     };
+    // The folders to make, the outer first.
+    let mut made: BTreeSet<PathBuf> = BTreeSet::new();
+    for m in &plan.moves {
+        let mut path = PathBuf::new();
+        for part in m.new_folder.components() {
+            path.push(part);
+            let missing =
+                matches!(place.folder(&path), Err(e) if e.kind() == io::ErrorKind::NotFound);
+            if missing {
+                made.insert(path.clone());
+            }
+        }
+    }
+    let mut made: Vec<PathBuf> = made.into_iter().collect();
+    made.sort_by_key(|path| path.components().count());
+    let made: Vec<String> = made
+        .iter()
+        .map(|path| text(&place.path.join(path)))
+        .collect();
     steps.write_down()?;
-    match database.plan_rename(&rename, &files)? {
+    match database.plan_rename_into(&rename, &files, &made)? {
         PlannedRename::Written(id) => Ok(id),
         PlannedRename::Busy => Err(Why::Busy),
         PlannedRename::NumbersGone => Err(Why::NumbersGone),
@@ -375,6 +463,14 @@ fn carry_out<S: Steps>(
 ) -> Result<(), Why> {
     let plan = request.plan;
     probe(steps, folders, plan, id)?;
+    let mut made: Vec<&Path> = plan.moves.iter().map(|m| m.new_folder.as_path()).collect();
+    made.sort();
+    made.dedup();
+    for folder in made {
+        folders
+            .make(steps, folder)
+            .map_err(|e| Why::File(folder.to_owned(), e))?;
+    }
     let temp = |position: i64| format!(".harvest-{id}-{position}");
     let passes: &[RenamedState] = if plan.two_phases {
         &[RenamedState::Temp, RenamedState::Done]
@@ -392,13 +488,14 @@ fn carry_out<S: Steps>(
             if request.stop.load(Ordering::Relaxed) {
                 return Err(Why::Stopped);
             }
-            let (from, to) = match (state, plan.two_phases) {
-                (RenamedState::Temp, _) => (m.old.clone(), temp(position)),
-                (_, true) => (temp(position), m.new.clone()),
-                (_, false) => (m.old.clone(), m.new.clone()),
+            let (from, into, to) = match (state, plan.two_phases) {
+                (RenamedState::Temp, _) => (m.old.clone(), &m.folder, temp(position)),
+                (_, true) => (temp(position), &m.new_folder, m.new.clone()),
+                (_, false) => (m.old.clone(), &m.new_folder, m.new.clone()),
             };
             let folder = folders.get(&m.folder).map_err(|e| file_error(m, e))?;
-            change_name(steps, folder, &from, &to).map_err(|e| file_error(m, e))?;
+            let into = folders.get(into).map_err(|e| file_error(m, e))?;
+            change_name(steps, (&folder, &from), (&into, &to)).map_err(|e| file_error(m, e))?;
             steps.write_down()?;
             database.set_renamed(id, position, *state)?;
             moved += 1;
@@ -409,7 +506,54 @@ fn carry_out<S: Steps>(
             .map_err(|e| Why::File(PathBuf::new(), e))?;
     }
     steps.write_down()?;
-    Ok(database.finish_rename(id, RenameState::Done, request.now, &[])?)
+    database.finish_rename(id, RenameState::Done, request.now, &[])?;
+    if request.remove_empty {
+        remove_emptied(database, steps, folders, request, id);
+    }
+    Ok(())
+}
+
+/// Takes away the folders that the files left empty, and those over them
+/// that are empty then, each written down first; the folder renamed in
+/// stays. Nothing that is not empty goes, and a folder that cannot go
+/// stays.
+fn remove_emptied<S: Steps>(
+    database: &mut Database,
+    steps: &S,
+    folders: &mut Folders<'_>,
+    request: &Request<'_>,
+    id: i64,
+) {
+    let mut left: BTreeSet<PathBuf> = BTreeSet::new();
+    for m in request
+        .plan
+        .moves
+        .iter()
+        .filter(|m| m.new_folder != m.folder)
+    {
+        left.extend(
+            m.folder
+                .ancestors()
+                .filter(|f| !f.as_os_str().is_empty())
+                .map(Path::to_owned),
+        );
+    }
+    let mut left: Vec<PathBuf> = left.into_iter().collect();
+    left.sort_by_key(|folder| std::cmp::Reverse(folder.components().count()));
+    for folder in left {
+        if !folders.is_empty(&folder) {
+            continue;
+        }
+        let whole = request.place.path.join(&folder);
+        if steps.write_down().is_err()
+            || database
+                .removing_folder(id, &whole.to_string_lossy())
+                .is_err()
+        {
+            return;
+        }
+        let _ = folders.remove(steps, &folder);
+    }
 }
 
 /// Where a file of a rename is.
@@ -426,6 +570,7 @@ enum At {
 struct Back {
     file: FileOfRename,
     folder: PathBuf,
+    new_folder: PathBuf,
     old: String,
     temp: String,
     new: String,
@@ -437,10 +582,19 @@ struct Back {
 impl Back {
     /// None of a file outside of `root`.
     fn new(file: FileOfRename, root: &Path) -> Option<Self> {
-        let old = Path::new(&file.old_path);
+        let in_root = |path: &str| {
+            Some(
+                Path::new(path)
+                    .parent()?
+                    .strip_prefix(root)
+                    .ok()?
+                    .to_owned(),
+            )
+        };
         let name = |path: &str| Some(Path::new(path).file_name()?.to_str()?.to_owned());
         Some(Self {
-            folder: old.parent()?.strip_prefix(root).ok()?.to_owned(),
+            folder: in_root(&file.old_path)?,
+            new_folder: in_root(&file.new_path)?,
             old: name(&file.old_path)?,
             temp: name(&file.temp_path)?,
             new: name(&file.new_path)?,
@@ -467,9 +621,22 @@ impl Back {
             }
     }
 
+    /// The folder of a name of it: the new one may be another.
+    fn folder_of(&self, at: At) -> &Path {
+        match at {
+            At::New => &self.new_folder,
+            _ => &self.folder,
+        }
+    }
+
     /// Finds the file. One that was on its way by a link has two of its names
     /// and keeps one.
-    fn find<S: Steps>(&mut self, steps: &S, folder: &Folder, phase: Phase) -> io::Result<()> {
+    fn find<S: Steps>(
+        &mut self,
+        steps: &S,
+        folders: &mut Folders<'_>,
+        phase: Phase,
+    ) -> io::Result<()> {
         // A file that was never away has its old name, whatever is there.
         let names: &[At] = match (phase, self.file.state) {
             (Phase::Direct, _) | (Phase::Away, RenamedState::Planned) => &[
@@ -483,36 +650,43 @@ impl Back {
             (Phase::Away, _) => &[At::Temp, At::Old],
             (Phase::In, _) => &[At::Temp, At::New, At::Old],
         };
-        let mut found: Vec<(At, Stat)> = Vec::new();
+        let mut found: Vec<(At, Stat, Rc<Folder>)> = Vec::new();
         for at in names {
+            // A folder that is not there has no name of it.
+            let folder = match folders.get(self.folder_of(*at)) {
+                Ok(folder) => folder,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e),
+            };
             if let Some(stat) = folder.stat(self.name(*at))?
-                && self.is(&stat, *at, folder)
+                && self.is(&stat, *at, &folder)
             {
-                found.push((*at, stat));
+                found.push((*at, stat, folder));
             }
         }
-        self.at = found.first().map_or(At::Gone, |(at, _)| *at);
+        self.at = found.first().map_or(At::Gone, |(at, ..)| *at);
         // Only the two names that it can have in this phase.
-        if let [(one, a), (other, b), ..] = &found[..]
+        if let [(one, a, one_in), (other, b, other_in), ..] = &found[..]
             && names[..2].contains(one)
             && names[..2].contains(other)
             && (a.device, a.inode) == (b.device, b.inode)
         {
             // The name in between is of this rename alone. Any other second
             // name may be of someone else where renames never replace.
-            let (stays, goes) = match (one, other) {
-                (At::Temp, stays) => (*stays, *one),
-                (stays, goes) => (*stays, *goes),
+            let ((stays, stays_in), (goes, goes_in)) = match (one, other) {
+                (At::Temp, _) => ((*other, other_in), (*one, one_in)),
+                _ => ((*one, one_in), (*other, other_in)),
             };
-            let path = folder.path(self.name(goes));
+            let path = goes_in.path(self.name(goes));
             let mine = goes == At::Temp
                 || matches!(
-                    steps.rename_no_replace(&path, &folder.path(self.name(stays))),
+                    steps.rename_no_replace(&path, &stays_in.path(self.name(stays))),
                     Err(e) if copy::unsupported(&e)
                 );
             if mine && fs::symlink_metadata(&path)?.nlink() >= 2 {
-                steps.remove_name(&path)?;
+                // Where it stays, also when its other name cannot go now.
                 self.at = stays;
+                steps.remove_name(&path)?;
             }
         }
         Ok(())
@@ -528,12 +702,23 @@ impl Back {
 
     /// Where the file is, for people.
     fn path(&self) -> PathBuf {
-        Path::new(&self.file.old_path).with_file_name(self.name(self.at))
+        let path = match self.at {
+            At::New => &self.file.new_path,
+            _ => &self.file.old_path,
+        };
+        Path::new(path).with_file_name(self.name(self.at))
     }
 
-    /// Moves the file to another of its names.
-    fn go<S: Steps>(&mut self, steps: &S, folder: &Folder, to: At) -> bool {
-        match change_name(steps, folder, self.name(self.at), self.name(to)) {
+    /// Moves the file to another of its names; the folder of that one is
+    /// made again where it is not there.
+    fn go<S: Steps>(&mut self, steps: &S, folders: &mut Folders<'_>, to: At) -> bool {
+        let moved = (|| {
+            folders.make(steps, self.folder_of(to))?;
+            let from = folders.get(self.folder_of(self.at))?;
+            let into = folders.get(self.folder_of(to))?;
+            change_name(steps, (&from, self.name(self.at)), (&into, self.name(to)))
+        })();
+        match moved {
             Ok(()) => {
                 self.at = to;
                 true
@@ -547,20 +732,22 @@ impl Back {
 
     /// Its old name is taken: the file gets another that can be seen, the
     /// new one first.
-    fn come_out<S: Steps>(&mut self, steps: &S, folder: &Folder) {
-        if self.again || self.go(steps, folder, At::New) {
+    fn come_out<S: Steps>(&mut self, steps: &S, folders: &mut Folders<'_>) {
+        if self.again || self.go(steps, folders, At::New) {
             return;
         }
+        // In its old folder.
+        self.new_folder = self.folder.clone();
         let (stem, ext) = super::plan::split(&self.old);
         let (stem, ext) = (stem.to_owned(), ext.to_owned());
         for n in 1..1000 {
             if self.again {
                 return;
             }
-            let path = Path::new(&self.file.new_path).with_file_name(format!("{stem}-{n}{ext}"));
+            let path = Path::new(&self.file.old_path).with_file_name(format!("{stem}-{n}{ext}"));
             self.new = format!("{stem}-{n}{ext}");
             self.file.new_path = path.to_string_lossy().into_owned();
-            if self.go(steps, folder, At::New) {
+            if self.go(steps, folders, At::New) {
                 return;
             }
         }
@@ -587,12 +774,8 @@ fn take_back<S: Steps>(
         .filter_map(|file| Back::new(file, &place.path))
         .collect();
     for back in &mut backs {
-        let found = match folders.get(&back.folder) {
-            Ok(folder) => back.find(steps, folder, rename.phase),
-            Err(e) => Err(e),
-        };
-        match found {
-            // Its folder is gone, and it with it.
+        match back.find(steps, &mut folders, rename.phase) {
+            // Its folders are gone, and it with them.
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(_) => back.again = true,
             Ok(()) => {}
@@ -616,28 +799,28 @@ fn take_back<S: Steps>(
             }
         }
     }
-    let mut each = |backs: &mut Vec<Back>, act: &dyn Fn(&mut Back, &Folder)| {
+    let each = |backs: &mut Vec<Back>,
+                folders: &mut Folders<'_>,
+                act: &dyn Fn(&mut Back, &mut Folders<'_>)| {
         for back in backs.iter_mut().rev() {
-            if let Ok(folder) = folders.get(&back.folder) {
-                act(back, folder);
-            }
+            act(back, folders);
         }
         folders.sync(steps).is_ok()
     };
     let mut synced = true;
     if rename.phase == Phase::In {
-        synced = each(&mut backs, &|back, folder| {
+        synced = each(&mut backs, &mut folders, &|back, folders| {
             if back.at == At::New {
-                back.go(steps, folder, At::Temp);
+                back.go(steps, folders, At::Temp);
             }
         });
         let stuck = backs.iter().any(|back| back.at == At::New && back.again);
         if stuck {
             // The old name of another one may be taken by one that cannot
             // be moved now: until then all of them have the new names.
-            synced &= each(&mut backs, &|back, folder| {
+            synced &= each(&mut backs, &mut folders, &|back, folders| {
                 if back.at == At::Temp {
-                    back.go(steps, folder, At::New);
+                    back.go(steps, folders, At::New);
                 }
             });
         } else if steps.write_down().is_ok() {
@@ -646,14 +829,14 @@ fn take_back<S: Steps>(
             let _ = database.set_phase(id, Phase::Away);
         }
     }
-    synced &= each(&mut backs, &|back, folder| {
+    synced &= each(&mut backs, &mut folders, &|back, folders| {
         let there = if rename.phase == Phase::Direct {
             At::New
         } else {
             At::Temp
         };
-        if back.at == there && !back.go(steps, folder, At::Old) && there == At::Temp {
-            back.come_out(steps, folder);
+        if back.at == there && !back.go(steps, folders, At::Old) && there == At::Temp {
+            back.come_out(steps, folders);
         }
     });
 
@@ -681,6 +864,19 @@ fn take_back<S: Steps>(
         let files: Vec<FileOfRename> = backs.into_iter().map(|b| b.file).collect();
         steps.write_down()?;
         database.finish_rename(id, state, now, &files)?;
+        // The folders it made, where they are empty, the inner first.
+        let mut made: Vec<PathBuf> = (database.folders_of_rename(id)?.into_iter())
+            .filter(|(_, made)| *made)
+            .filter_map(|(path, _)| {
+                Some(Path::new(&path).strip_prefix(&place.path).ok()?.to_owned())
+            })
+            .collect();
+        made.sort_by_key(|folder| std::cmp::Reverse(folder.components().count()));
+        for folder in made {
+            if folders.is_empty(&folder) {
+                let _ = folders.remove(steps, &folder);
+            }
+        }
     }
     Ok(taken)
 }
@@ -740,10 +936,10 @@ fn kits_that_stay(place: &Place, backs: &[Back]) -> HashSet<usize> {
     let mut stay: HashSet<usize> = HashSet::new();
     for back in backs {
         let unchanged = (|| -> io::Result<bool> {
-            let folder = folders.get(&back.folder)?;
+            let folder = folders.get(&back.new_folder)?;
             let lasting = folder.has_lasting_numbers();
             Ok(folder.stat(&back.new)?.is_some_and(|found| {
-                back.is(&found, At::New, folder)
+                back.is(&found, At::New, &folder)
                     && (!lasting || found.mtime_ns == back.file.mtime_ns)
             }))
         })();
@@ -755,20 +951,22 @@ fn kits_that_stay(place: &Place, backs: &[Back]) -> HashSet<usize> {
         // The files that leave their names, by folder and number.
         let mut leaving: HashSet<(&Path, u64)> = HashSet::new();
         for back in backs.iter().filter(|b| !stay.contains(&b.file.kit)) {
-            if let Ok(folder) = folders.get(&back.folder)
+            if let Ok(folder) = folders.get(&back.new_folder)
                 && let Ok(Some(found)) = folder.stat(&back.new)
             {
-                leaving.insert((&back.folder, found.inode));
+                leaving.insert((&back.new_folder, found.inode));
             }
         }
         let before = stay.len();
         for back in backs {
-            let taken = folders
-                .get(&back.folder)
-                .and_then(|folder| folder.stat(&back.old))
-                .map_or(true, |found| {
+            // A folder that is not there is made again for it.
+            let taken = match folders.get(&back.folder) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+                Err(_) => true,
+                Ok(folder) => folder.stat(&back.old).map_or(true, |found| {
                     found.is_some_and(|f| !leaving.contains(&(back.folder.as_path(), f.inode)))
-                });
+                }),
+            };
             if taken {
                 stay.insert(back.file.kit);
             }

@@ -355,8 +355,24 @@ impl Pattern {
     }
 }
 
-/// What renaming asks of a pattern: only the name of a file changes.
+/// What renaming asks of a pattern: the name of a file, and the folders of
+/// it where they are arranged too.
 impl Pattern {
+    /// The folders of a file in the folder renamed in, as all but the last
+    /// part of the pattern give them; empty for a pattern of a name alone.
+    pub fn folders(&self, fields: &Fields<'_>) -> PathBuf {
+        let (_, folders) = self.segments.split_last().unwrap_or((&Vec::new(), &[]));
+        let mut path = PathBuf::new();
+        for segment in folders {
+            let text: String = segment.iter().map(|p| piece_text(p, fields)).collect();
+            let name = fitted(&clean_name(&text));
+            if !name.is_empty() {
+                path.push(name);
+            }
+        }
+        path
+    }
+
     /// A pattern with any token and modifier. Without `{ext}` at its end it
     /// gets one, so that no extension is lost (D60).
     pub fn of_renaming(text: &str) -> Result<Self, PatternError> {

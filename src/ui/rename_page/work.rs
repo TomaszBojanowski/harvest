@@ -64,6 +64,8 @@ pub fn look(
 #[derive(Clone, Debug)]
 pub struct Wish {
     pub naming: Naming,
+    /// The folders of the pattern too.
+    pub organize: bool,
     pub counter: Counter,
     /// The counter goes on from the numbers of the imports.
     pub continuous: bool,
@@ -115,6 +117,7 @@ pub fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan {
     }
     let asked = Asked {
         naming: wish.naming.clone(),
+        organize: wish.organize,
         counter,
         replace: wish.replace.clone(),
         photos: wish.photos.clone(),
@@ -152,6 +155,7 @@ pub fn rename(
     pattern: String,
     database: PathBuf,
     stop: Arc<AtomicBool>,
+    remove_empty: bool,
 ) -> async_channel::Receiver<Told<Result<Done, NotRenamed>>> {
     spawn("rename", move |progress| {
         let place = Place::open(&root).map_err(NotRenamed::Open)?;
@@ -163,6 +167,7 @@ pub fn rename(
             pattern: &pattern,
             now: unix_now(),
             stop: &stop,
+            remove_empty,
         };
         let progress = |done, all| progress(done, all);
         #[cfg(debug_assertions)]

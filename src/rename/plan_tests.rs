@@ -77,6 +77,7 @@ impl Dir {
 fn asked(pattern: &str) -> Asked {
     Asked {
         naming: Naming::Pattern(Pattern::of_renaming(pattern).unwrap()),
+        organize: false,
         counter: Counter {
             count: Count::InFolder,
             start: 1,
@@ -673,6 +674,92 @@ fn find_and_replace_comes_last_and_leaves_the_extension() {
     assert_eq!(moves(&plan(&dir.0, &asked)), ["IMG_JPG.JPG -> 05_03.jpg"]);
     asked.replace = Replace::new(".*", "", true).unwrap();
     assert_eq!(plan(&dir.0, &asked).kits[0].problem, Some(Problem::BadName));
+}
+
+/// Where folders are arranged too, a kit goes to the folders of the
+/// pattern, which may hold a name already, and two of one name there.
+#[test]
+fn files_go_to_the_folders_of_the_pattern_where_they_are_arranged() {
+    let mut dir = Dir::new();
+    dir.media("P1.JPG", NOON);
+    dir.media("P1.RW2", NOON);
+    dir.file("P1.xmp");
+    dir.media("a/P2.JPG", NOON);
+    dir.media("b/P3.JPG", "2025:01:01 12:00:00");
+    let organized = |dir: &Dir, pattern: &str| {
+        let mut asked = asked(pattern);
+        asked.organize = true;
+        plan(&dir.0, &asked)
+    };
+    let plan = organized(&dir, "{YYYY}/x");
+    let moved: Vec<String> = (plan.moves.iter())
+        .map(|m| {
+            format!(
+                "{} -> {}",
+                m.folder.join(&m.old).display(),
+                m.new_folder.join(&m.new).display()
+            )
+        })
+        .collect();
+    let mut moved = moved;
+    moved.sort();
+    assert_eq!(
+        moved,
+        [
+            "P1.JPG -> 2026/x.JPG",
+            "P1.RW2 -> 2026/x.RW2",
+            "P1.xmp -> 2026/x.xmp",
+            "a/P2.JPG -> 2026/x-1.JPG",
+            "b/P3.JPG -> 2025/x.JPG",
+        ]
+    );
+    assert!(plan.can_run() && !plan.two_phases);
+    // Its name, but in another folder.
+    let plan = organized(&dir, "{YYYY}/{name}");
+    assert_eq!(kit(&plan, &dir, "a/P2.JPG").notes, []);
+    assert_eq!(kit(&plan, &dir, "a/P2.JPG").new_folder, Path::new("2026"));
+    // Without arranging, the folders of the pattern are left out.
+    let plain = dir.plan("{YYYY}/x");
+    assert!(plain.moves.iter().all(|m| m.new_folder == m.folder));
+    // A name that is there in a folder that stays as it is.
+    dir.other("2026", "x.JPG");
+    let plan = organized(&dir, "{YYYY}/x");
+    assert_eq!(kit(&plan, &dir, "P1.JPG").problem, Some(taken_by("x.JPG")));
+    // No hidden folder, and the name of a file that stays where it is.
+    let mut dir = Dir::new();
+    dir.media("P1.JPG", NOON).session = ".hidden".to_owned();
+    let plan = organized(&dir, "{session}/x");
+    assert_eq!(kit(&plan, &dir, "P1.JPG").problem, Some(Problem::BadName));
+    dir.0.files[0].media.as_mut().unwrap().session = "..".to_owned();
+    let plan = organized(&dir, "{session}/x");
+    assert_eq!(moves(&plan), ["P1.JPG -> x.JPG"]);
+    assert_eq!(plan.kits[0].new_folder, Path::new(""));
+}
+
+/// Files that swap their folders take two phases; a kit that is already in
+/// its folder with its name stays.
+#[test]
+fn files_that_swap_folders_take_two_phases() {
+    let mut dir = Dir::new();
+    dir.media("a/x.JPG", NOON).session = "b".to_owned();
+    dir.media("b/x.JPG", NOON).session = "a".to_owned();
+    dir.media("c/x.JPG", NOON).session = "c".to_owned();
+    let organized = |dir: &Dir, pattern: &str| {
+        let mut asked = asked(pattern);
+        asked.organize = true;
+        plan(&dir.0, &asked)
+    };
+    let swapped = organized(&dir, "{session}/x");
+    assert!(swapped.two_phases && swapped.can_run());
+    assert_eq!(swapped.moves.len(), 2);
+    assert_eq!(kit(&swapped, &dir, "c/x.JPG").notes, [Note::Unchanged]);
+    // The name of a file that leaves, in the folder it leaves.
+    let mut dir = Dir::new();
+    dir.media("a/x.JPG", NOON).session = "b".to_owned();
+    dir.media("a/y.JPG", NOON).session = "c".to_owned();
+    let apart = organized(&dir, "{session}/y");
+    assert_eq!(apart.moves.len(), 2);
+    assert!(!apart.two_phases);
 }
 
 /// Whatever is asked of whatever files: no name is given twice, none that

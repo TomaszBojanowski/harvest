@@ -391,6 +391,11 @@ impl RenamePage {
                 move |_| page.plan_later()
             ));
         }
+        imp.folders_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.plan_later()
+        ));
         imp.regex_row.connect_active_notify(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -418,6 +423,7 @@ impl RenamePage {
         ));
 
         self.setup_rows();
+        self.setup_drop();
         self.place_panel();
         imp.split.connect_collapsed_notify(glib::clone!(
             #[weak(rename_to = page)]
@@ -439,6 +445,32 @@ impl RenamePage {
             }
         }
         self.update_bar();
+    }
+
+    /// Folders and files dropped from Files are opened.
+    fn setup_drop(&self) {
+        let drop = gtk::DropTarget::new(
+            gtk::gdk::FileList::static_type(),
+            gtk::gdk::DragAction::COPY,
+        );
+        drop.connect_drop(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, value, _, _| {
+                let Ok(files) = value.get::<gtk::gdk::FileList>() else {
+                    return false;
+                };
+                let paths: Vec<PathBuf> = files.files().iter().filter_map(|f| f.path()).collect();
+                if paths.is_empty() || page.is_renaming() {
+                    return false;
+                }
+                page.open_paths(&paths);
+                true
+            }
+        ));
+        self.add_controller(drop);
     }
 
     /// The window is up to 600 sp wide.
@@ -479,9 +511,27 @@ impl RenamePage {
     /// Opens `root` for renaming, with only `only` of its files when they
     /// were dropped or opened from Files.
     pub fn open(&self, root: PathBuf, only: Option<HashSet<PathBuf>>) {
-        let deep = only.is_none() && self.imp().subfolders_row.is_active();
+        let deep = match &only {
+            // Files in folders of the one they share.
+            Some(files) => files.iter().any(|file| file.parent() != Some(&root)),
+            None => self.imp().subfolders_row.is_active(),
+        };
         self.imp().state.borrow_mut().asked = Some(look::Asked { root, deep, only });
         self.look();
+    }
+
+    /// Opens what was dropped or opened from Files: a folder, or files with
+    /// the folder they share.
+    pub fn open_paths(&self, paths: &[PathBuf]) {
+        if let Some(folder) = paths.iter().find(|path| path.is_dir()) {
+            self.open(folder.clone(), None);
+            return;
+        }
+        let files: HashSet<PathBuf> = paths.iter().filter(|p| p.is_file()).cloned().collect();
+        let Some(root) = shared_folder(&files) else {
+            return;
+        };
+        self.open(root, Some(files));
     }
 
     /// The name of the folder shown, for the title of the window.
@@ -698,6 +748,7 @@ impl RenamePage {
         };
         Ok(Wish {
             naming,
+            organize: imp.folders_row.is_active(),
             counter,
             continuous: count == Count::On,
             replace,
@@ -935,7 +986,15 @@ impl RenamePage {
             state.progress = (0, plan.moves.len());
         }
         self.update_bar();
-        let replies = work::rename(root, plan, pattern, Self::database_path(), stop);
+        let remove_empty = imp.folders_row.is_active() && imp.remove_empty_row.is_active();
+        let replies = work::rename(
+            root,
+            plan,
+            pattern,
+            Self::database_path(),
+            stop,
+            remove_empty,
+        );
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -1478,11 +1537,17 @@ fn row_data(looked: &Looked, kit: &Kit, wish: &Wish) -> RowData {
             mtime_ns: i128::from(main.mtime_ns),
         }),
         old,
-        new: kit
-            .problem
-            .is_none()
-            .then(|| kit.names[0].clone())
-            .filter(|_| kit.selected),
+        // With its folder where it goes to another one.
+        new: (kit.problem.is_none() && kit.selected).then(|| {
+            if kit.new_folder == kit.folder {
+                kit.names[0].clone()
+            } else {
+                kit.new_folder
+                    .join(&kit.names[0])
+                    .to_string_lossy()
+                    .into_owned()
+            }
+        }),
         sort_date: taken.map(|t| t.time.iso()).unwrap_or_default(),
         date,
         others,
@@ -1512,6 +1577,18 @@ fn date_text(time: &LocalTime) -> String {
     date.format(&format)
         .map(|s| s.to_string())
         .unwrap_or_default()
+}
+
+/// The folder that `files` are all in, nearest to them.
+fn shared_folder(files: &HashSet<PathBuf>) -> Option<PathBuf> {
+    let mut folders = files.iter().filter_map(|file| file.parent());
+    let mut shared = folders.next()?.to_owned();
+    for folder in folders {
+        while !folder.starts_with(&shared) {
+            shared = shared.parent()?.to_owned();
+        }
+    }
+    Some(shared)
 }
 
 fn cannot_open_text(e: &CannotOpen) -> String {
@@ -1697,4 +1774,27 @@ fn rename_label(moves: usize) -> String {
     let n = u32::try_from(moves).unwrap_or(u32::MAX);
     // Translators: the button that renames files.
     ngettext("_Rename {n} File", "_Rename {n} Files", n).replace("{n}", &moves.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_share_the_folder_nearest_to_them() {
+        let set = |paths: &[&str]| paths.iter().map(PathBuf::from).collect::<HashSet<_>>();
+        assert_eq!(
+            shared_folder(&set(&["/p/a/1.JPG", "/p/a/2.JPG"])),
+            Some(PathBuf::from("/p/a"))
+        );
+        assert_eq!(
+            shared_folder(&set(&["/p/a/1.JPG", "/p/b/c/2.JPG"])),
+            Some(PathBuf::from("/p"))
+        );
+        assert_eq!(
+            shared_folder(&set(&["/p/a/1.JPG", "/q/2.JPG"])),
+            Some(PathBuf::from("/"))
+        );
+        assert_eq!(shared_folder(&set(&[])), None);
+    }
 }

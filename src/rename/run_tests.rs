@@ -174,6 +174,8 @@ impl Steps for Faulty {
 struct World {
     dir: TestDir,
     photos: PathBuf,
+    /// The folders the files leave empty are taken away.
+    remove_empty: std::cell::Cell<bool>,
 }
 
 impl World {
@@ -185,7 +187,11 @@ impl World {
 
     fn at(dir: TestDir, photos: PathBuf, files: &[&str]) -> Self {
         fs::create_dir_all(&photos).unwrap();
-        let world = Self { dir, photos };
+        let world = Self {
+            dir,
+            photos,
+            remove_empty: std::cell::Cell::new(false),
+        };
         for file in files {
             world.write(file, &format!("{file} of the person"));
         }
@@ -248,12 +254,17 @@ impl World {
             let of_photo = PHOTOS.contains(&ext.trim_start_matches('.'));
             let at = folder.join(stem);
             let wanted = names.iter().find(|(old, _)| Path::new(old) == at);
+            // A new folder before the name: the camera of the pattern.
+            let (camera, session) = match wanted.map(|(_, new)| new.rsplit_once('/')) {
+                Some(Some((folder, name))) => (folder, name),
+                _ => ("", wanted.map_or("", |(_, new)| *new)),
+            };
             files.files.push(Found {
                 media: of_photo.then(|| Media {
                     kind: Kind::Photo,
                     taken: None,
-                    camera: String::new(),
-                    session: wanted.map_or("", |(_, new)| new).to_owned(),
+                    camera: camera.to_owned(),
+                    session: session.to_owned(),
                     exif: BTreeMap::new(),
                     original: None,
                     selected: wanted.is_some(),
@@ -274,8 +285,36 @@ impl World {
         files
     }
 
+    /// Names with a folder arrange folders too.
     fn plan(&self, names: &[(&str, &str)]) -> Plan {
-        make_plan(&self.files(names), &asked("{session}", 1))
+        let files = self.files(names);
+        if names.iter().any(|(_, new)| new.contains('/')) {
+            let mut asked = asked("{camera}/{session}", 1);
+            asked.organize = true;
+            return make_plan(&files, &asked);
+        }
+        make_plan(&files, &asked("{session}", 1))
+    }
+
+    /// The folders in the photos, by their paths.
+    fn folders(&self) -> BTreeSet<String> {
+        fn walk(folder: &Path, root: &Path, found: &mut BTreeSet<String>) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    found.insert(
+                        path.strip_prefix(root)
+                            .unwrap()
+                            .to_string_lossy()
+                            .into_owned(),
+                    );
+                    walk(&path, root, found);
+                }
+            }
+        }
+        let mut found = BTreeSet::new();
+        walk(&self.photos, &self.photos, &mut found);
+        found
     }
 
     fn run(&self, steps: &Faulty, plan: &Plan) -> Result<Done, Failed> {
@@ -295,6 +334,7 @@ impl World {
             pattern: "{session}",
             now: NOW,
             stop: &stop,
+            remove_empty: self.remove_empty.get(),
         };
         run(&mut self.database(), steps, &request, progress)
     }
@@ -335,6 +375,7 @@ impl World {
 fn asked(pattern: &str, start: u64) -> Asked {
     Asked {
         naming: Naming::Pattern(Pattern::of_renaming(pattern).unwrap()),
+        organize: false,
         counter: Counter {
             count: Count::On,
             start,
@@ -362,14 +403,21 @@ fn renamed(before: &Sums, names: &[(&str, &str)]) -> Sums {
                     .strip_prefix(stem)
                     .is_some_and(|rest| rest.starts_with('.'))
         });
-        let name = match wanted {
+        let path = match wanted {
+            // Into a folder of the root, which is the folder where it is
+            // empty.
+            Some((old, new)) if new.contains('/') => {
+                let stem = Path::new(old).file_name().unwrap().to_str().unwrap();
+                let rest = name.strip_prefix(stem).unwrap();
+                format!("{}{rest}", new.trim_start_matches('/'))
+            }
             Some((old, new)) => {
                 let stem = Path::new(old).file_name().unwrap().to_str().unwrap();
-                name.replacen(stem, new, 1)
+                let name = name.replacen(stem, new, 1);
+                path.with_file_name(name).to_str().unwrap().to_owned()
             }
-            None => name.to_owned(),
+            None => path.to_str().unwrap().to_owned(),
         };
-        let path = path.with_file_name(name).to_str().unwrap().to_owned();
         assert!(after.insert(path, sum.clone()).is_none());
     }
     after
@@ -404,7 +452,27 @@ const DIRECT: Case = (
     &[("a", "p"), ("sub/b", "q")],
 );
 
-const CASES: [Case; 2] = [SWAP, DIRECT];
+/// Files that go into other folders, two that swap folders, and a folder
+/// left empty.
+const ARRANGE: Case = (
+    &[
+        "a.JPG",
+        "a.RW2",
+        "sub/a.JPG",
+        "sub/deep/c.JPG",
+        "sub/deep/c.xmp",
+        "d.JPG",
+        "stays.txt",
+    ],
+    &[
+        ("a", "sub/a"),
+        ("sub/a", "/a"),
+        ("sub/deep/c", "2026/c"),
+        ("d", "2026/d"),
+    ],
+);
+
+const CASES: [Case; 3] = [SWAP, DIRECT, ARRANGE];
 
 fn crashes<T>(act: impl FnOnce() -> T) -> Option<T> {
     match catch_unwind(AssertUnwindSafe(act)) {
@@ -425,7 +493,7 @@ fn every_file_gets_its_new_name_and_its_old_one_again() {
                 ..Faulty::none()
             };
             let plan = world.plan(names);
-            assert_eq!(plan.two_phases, names == SWAP.1);
+            assert_eq!(plan.two_phases, names != DIRECT.1);
             let done = world.run(&steps, &plan).unwrap();
             assert_eq!(done.files, plan.moves.len());
             assert_eq!(world.sums(), renamed(&before, names));
@@ -643,6 +711,7 @@ fn not_every_folder_is_open_at_once() {
         pattern: "",
         now: NOW,
         stop: &AtomicBool::new(false),
+        remove_empty: false,
     };
     let done = run(&mut world.database(), &RealFs, &request, |_, _| {
         let now = fs::read_dir("/proc/self/fd").unwrap().count();
@@ -970,6 +1039,7 @@ fn killed_while_it_renames() {
     let world = World {
         dir: TestDir::new(),
         photos: dir.join("photos"),
+        remove_empty: std::cell::Cell::new(false),
     };
     let (_, names) = killed_names(KILLED_FILES);
     let names: Vec<(&str, &str)> = names
@@ -984,6 +1054,7 @@ fn killed_while_it_renames() {
         pattern: "{session}",
         now: NOW,
         stop: &AtomicBool::new(false),
+        remove_empty: false,
     };
     println!("renaming");
     run(&mut database, &RealFs, &request, |_, _| {}).unwrap();
@@ -1069,6 +1140,109 @@ fn after_a_kill_at_any_moment_every_file_has_its_old_name() {
     }
     // Most of the kills were in the middle of it.
     assert!(halfway * 2 > KILLS, "{halfway} of {KILLS}");
+}
+
+/// Folders that are made for the files, inside each other, go when the
+/// rename is taken back; those it left empty go only when asked, and come
+/// back with an undo.
+#[test]
+fn the_folders_of_a_rename_come_and_go_with_it() {
+    let (files, names) = ARRANGE;
+    // Into a folder in a folder.
+    let nested = |world: &World| {
+        let mut plan = world.plan(names);
+        for m in plan
+            .moves
+            .iter_mut()
+            .filter(|m| m.new_folder == Path::new("2026"))
+        {
+            m.new_folder = PathBuf::from("2026/03");
+        }
+        plan
+    };
+    let world = World::new(files);
+    let (before, folders) = (world.sums(), world.folders());
+    assert!(folders.contains("sub/deep"));
+    let id = world.run(&Faulty::none(), &nested(&world)).unwrap().id;
+    assert!(world.photos.join("2026/03/c.JPG").exists() && world.photos.join("sub/deep").is_dir());
+    world.undo(id).unwrap();
+    assert_eq!(
+        (world.sums(), world.folders()),
+        (before.clone(), folders.clone())
+    );
+    // Emptied folders go when asked to, and come back with the undo.
+    world.remove_empty.set(true);
+    let id = world.run(&Faulty::none(), &nested(&world)).unwrap().id;
+    let after = world.folders();
+    assert!(
+        !after.contains("sub/deep") && after.contains("sub") && after.contains("2026/03"),
+        "{after:?}"
+    );
+    // Only that one was removed; the folders it made are told too.
+    let folders_of = world.database().folders_of_rename(id).unwrap();
+    let removed: Vec<&String> = (folders_of.iter())
+        .filter(|(_, made)| !made)
+        .map(|(path, _)| path)
+        .collect();
+    assert!(
+        removed.len() == 1 && removed[0].ends_with("sub/deep"),
+        "{folders_of:?}"
+    );
+    let made: Vec<&String> = (folders_of.iter())
+        .filter(|(_, made)| *made)
+        .map(|(path, _)| path)
+        .collect();
+    assert!(
+        made.len() == 2 && made[1].ends_with("2026/03"),
+        "{folders_of:?}"
+    );
+    world.undo(id).unwrap();
+    assert_eq!(
+        (world.sums(), world.folders()),
+        (before.clone(), folders.clone())
+    );
+    // Broken off at any step.
+    for how in [How::CrashBefore, How::CrashAfter, How::FailBefore] {
+        for at in 0.. {
+            let world = World::new(files);
+            let before = world.sums();
+            world.remove_empty.set(true);
+            let steps = Faulty::new(at, how);
+            let plan = nested(&world);
+            let done = crashes(|| world.run(&steps, &plan));
+            let over = steps.steps() <= at;
+            world.recover();
+            let what = format!("{how:?} at {at}");
+            // Done, but for what was left empty.
+            let _ = done;
+            if world.database().rename(1).unwrap().map(|r| r.state) == Some(RenameState::Done) {
+                world.undo(1).unwrap();
+            }
+            assert_eq!(world.sums(), before, "{what}");
+            assert_eq!(world.folders(), folders, "{what}");
+            if over {
+                break;
+            }
+        }
+    }
+}
+
+/// A folder is in the way of one that is to be made, or a file of the
+/// same name: nothing is renamed and nothing is lost.
+#[test]
+fn a_file_where_a_folder_is_to_be_made_stops_the_rename() {
+    let (files, names) = ARRANGE;
+    let world = World::new(files);
+    let before = world.sums();
+    let plan = world.plan(names);
+    world.write("2026", "a file, not a folder");
+    let failed = world.run(&Faulty::none(), &plan).unwrap_err();
+    assert!(matches!(failed.why, Why::File(..)), "{failed:?}");
+    let mut expected = before.clone();
+    let file = &world.sums()["2026"];
+    expected.insert("2026".to_owned(), file.clone());
+    assert_eq!(world.sums(), expected);
+    assert!(world.database().running_renames().unwrap().is_empty());
 }
 
 /// Two errors: one that takes the rename back, and one in taking it back;
@@ -1167,7 +1341,7 @@ fn only_a_link_of_the_file_takes_its_old_name() {
         by_links: true,
         ..Faulty::none()
     };
-    assert!(change_name(&steps, &folder, "a.JPG", "x.JPG").is_err());
+    assert!(change_name(&steps, (&folder, "a.JPG"), (&folder, "x.JPG")).is_err());
     assert_eq!(world.sums(), before);
     assert_eq!(fs::metadata(&from).unwrap().nlink(), 2);
 
@@ -1187,7 +1361,7 @@ fn only_a_link_of_the_file_takes_its_old_name() {
     let mut before = world.sums();
     before.insert("third.JPG".to_owned(), before["a.JPG"].clone());
     let folder = world.place().folder(Path::new("")).unwrap();
-    assert!(change_name(&Astray, &folder, "a.JPG", "x.JPG").is_err());
+    assert!(change_name(&Astray, (&folder, "a.JPG"), (&folder, "x.JPG")).is_err());
     let mut after = world.sums();
     assert!(after.remove("x.JPG").is_some());
     assert_eq!(after, before);
@@ -1432,6 +1606,7 @@ fn a_rename_whose_folder_is_not_there_waits_for_it() {
         pattern: "",
         now: NOW,
         stop: &AtomicBool::new(false),
+        remove_empty: false,
     };
     let busy = run(&mut world.database(), &RealFs, &request, |_, _| {}).unwrap_err();
     assert!(matches!(busy.why, Why::Busy), "{busy:?}");

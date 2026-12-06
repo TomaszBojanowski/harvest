@@ -170,6 +170,17 @@ impl Database {
         rename: &NewRename<'_>,
         files: &[FileOfRename],
     ) -> Result<PlannedRename, DbError> {
+        self.plan_rename_into(rename, files, &[])
+    }
+
+    /// The same with the folders that are to be made for the files, by
+    /// their whole paths, the outer first.
+    pub fn plan_rename_into(
+        &mut self,
+        rename: &NewRename<'_>,
+        files: &[FileOfRename],
+        folders: &[String],
+    ) -> Result<PlannedRename, DbError> {
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -213,6 +224,14 @@ impl Database {
                     file.mtime_ns,
                     file.inode.cast_signed(),
                 ])?;
+            }
+        }
+        {
+            let mut insert = transaction.prepare(
+                "INSERT OR IGNORE INTO renamed_folders (rename_id, path, made) VALUES (?1, ?2, 1)",
+            )?;
+            for folder in folders {
+                insert.execute(params![id, folder])?;
             }
         }
         transaction.commit()?;
@@ -261,6 +280,25 @@ impl Database {
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The folders of a rename by their whole paths: made by it, or
+    /// removed by it once empty.
+    pub fn folders_of_rename(&self, id: i64) -> Result<Vec<(String, bool)>, DbError> {
+        let mut query = self
+            .connection
+            .prepare("SELECT path, made FROM renamed_folders WHERE rename_id = ?1 ORDER BY path")?;
+        let rows = query.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// A folder that rename `id` removes now that it is empty.
+    pub fn removing_folder(&self, id: i64, path: &str) -> Result<(), DbError> {
+        self.connection.execute(
+            "INSERT OR IGNORE INTO renamed_folders (rename_id, path, made) VALUES (?1, ?2, 0)",
+            params![id, path],
+        )?;
+        Ok(())
     }
 
     /// The renames that are under way, or were when the program ended.

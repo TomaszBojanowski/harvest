@@ -95,6 +95,7 @@ impl Tour {
                     Target::RenameSpin,
                     Target::RenameFind,
                     Target::RenameRegex,
+                    Target::RenameRemoveEmpty,
                 ]);
             } else {
                 targets.extend([
@@ -102,6 +103,7 @@ impl Tour {
                     Target::RenameSubfolders,
                     Target::RenameKinds,
                     Target::RenamePreset,
+                    Target::RenameArrange,
                     Target::RenameMore,
                 ]);
                 if page.pattern_row.is_sensitive() {
@@ -300,6 +302,8 @@ impl Tour {
         self.rename_conflict(&folder).await;
         self.rename_more().await;
         self.rename_and_undo(&folder, &before).await;
+        self.rename_into_folders(&folder, &before).await;
+        self.rename_opened(&folder).await;
         self.rename_broken_off(&folder, &before).await;
         self.rename_in_log(&folder, &before).await;
         self.check(sums(&folder) == before, "the files are as they were");
@@ -553,6 +557,85 @@ impl Tour {
             until(5_000, || self.shown_rename_rows().len() == KITS).await;
         }
         self.imp().toast_overlay.dismiss_all();
+    }
+
+    /// “Arrange Folders Too”: the files go to a folder of their year, and
+    /// back with the undo; the folder made for them goes then too.
+    async fn rename_into_folders(
+        &self,
+        folder: &Path,
+        before: &BTreeMap<String, (String, SystemTime)>,
+    ) {
+        let page = self.rename_page();
+        let imp = page.imp();
+        imp.pattern_row.set_text("{YYYY}/{name}{ext|lower}");
+        imp.folders_row.set_active(true);
+        let year = glib::DateTime::from_unix_local(TAKEN as i64)
+            .map(|t| t.year().to_string())
+            .unwrap_or_default();
+        let arranged = until(3_000, || {
+            let rows = self.shown_rename_rows();
+            rows.iter().all(|r| {
+                r.new
+                    .as_ref()
+                    .is_some_and(|n| n.starts_with(&format!("{year}/")))
+            })
+        })
+        .await;
+        self.check(
+            arranged,
+            &format!("the new names are in a folder of the year {year}"),
+        );
+        self.imp().toast_overlay.dismiss_all();
+        until(5_000, || imp.rename_button.is_sensitive()).await;
+        page.activate_action("rename.run", None).ok();
+        self.renamed().await;
+        let moved = folder.join(&year);
+        let contents = |sums: &BTreeMap<String, (String, SystemTime)>| {
+            let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
+            all.sort();
+            all
+        };
+        self.check(
+            sums(folder).is_empty() && contents(&sums(&moved)) == contents(before),
+            &format!(
+                "the files went to the folder {year}: {:?}",
+                sums(&moved).keys()
+            ),
+        );
+        WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+        let back = until(10_000, || sums(folder) == *before && !moved.exists()).await;
+        self.check(back, "the undo brings them back and takes the folder away");
+        imp.folders_row.set_active(false);
+        let at = Preset::ALL
+            .iter()
+            .position(|p| *p == Preset::DateTime)
+            .unwrap_or(0);
+        imp.preset_row.set_selected(at as u32);
+        until(3_000, || {
+            self.shown_rename_rows()
+                .iter()
+                .all(|r| r.new.as_ref().is_none_or(|n| !n.contains('/')))
+        })
+        .await;
+        self.imp().toast_overlay.dismiss_all();
+    }
+
+    /// Files opened with the app from Files, or dropped: only they are
+    /// shown; then the folder, as it is opened so.
+    async fn rename_opened(&self, folder: &Path) {
+        let files = [folder.join("P1021394.JPG"), folder.join("IMG_2041.MOV")];
+        self.window.open_paths(&files);
+        let only = until(5_000, || self.shown_rename_rows().len() == 2).await;
+        let old: Vec<String> = self
+            .shown_rename_rows()
+            .iter()
+            .map(|r| r.old.clone())
+            .collect();
+        self.check(only, &format!("two files opened are the rows: {old:?}"));
+        self.window.open_paths(&[folder.to_owned()]);
+        let all = until(5_000, || self.shown_rename_rows().len() == KITS).await;
+        self.check(all, "a folder opened has all its files");
     }
 
     /// The rename in the Log: its row opens its details, whose “Undo Rename”

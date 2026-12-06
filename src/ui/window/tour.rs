@@ -3219,9 +3219,14 @@ impl Tour {
             .collect();
         let page = imp.journal_stack.visible_child_name();
         if imports == 0 {
+            let empty = if renamed.is_empty() {
+                "empty"
+            } else {
+                "imports"
+            };
             self.check(
-                page.as_deref() == Some("empty") && rows.is_empty(),
-                "the Log without imports shows its empty state",
+                page.as_deref() == Some(empty) && rows.is_empty(),
+                "the Log without imports shows its empty state, or only renames",
             );
             return;
         }

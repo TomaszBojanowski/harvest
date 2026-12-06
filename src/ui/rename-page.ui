@@ -311,7 +311,6 @@
                 </child>
                 <child>
                   <object class="AdwSwitchRow" id="folders_row">
-                    <property name="visible">False</property>
                     <property name="title" translatable="yes">_Arrange Folders Too</property>
                     <property name="use-underline">True</property>
                   </object>
@@ -499,7 +498,6 @@
                 </child>
                 <child>
                   <object class="AdwPreferencesGroup" id="folders_group">
-                    <property name="visible">False</property>
                     <property name="title" translatable="yes">Folders</property>
                     <child>
                       <object class="AdwSwitchRow" id="remove_empty_row">

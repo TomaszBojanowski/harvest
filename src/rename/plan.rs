@@ -97,6 +97,8 @@ pub enum Naming {
 #[derive(Clone, Debug)]
 pub struct Asked {
     pub naming: Naming,
+    /// The folders of the pattern too: files move into them (PLAN.md 4.11).
+    pub organize: bool,
     pub counter: Counter,
     pub replace: Option<Replace>,
     /// The names of `{type}`.
@@ -129,6 +131,9 @@ pub enum Problem {
 #[derive(Clone, Debug)]
 pub struct Kit {
     pub folder: PathBuf,
+    /// The folder it goes to, which is its own but where folders are
+    /// arranged too.
+    pub new_folder: PathBuf,
     /// Its files, the main one first, by their places in [`Files::files`].
     pub files: Vec<usize>,
     /// Their new names, as they are where nothing changes.
@@ -144,6 +149,7 @@ pub struct Move {
     pub kit: usize,
     pub folder: PathBuf,
     pub old: String,
+    pub new_folder: PathBuf,
     pub new: String,
     pub size: u64,
     pub mtime_ns: i64,
@@ -360,6 +366,8 @@ struct Wanted {
     /// Before it is made valid.
     stem: String,
     extensions: Vec<String>,
+    /// Where it goes; none when the pattern gives a folder that cannot be.
+    folder: Option<PathBuf>,
 }
 
 fn wanted(group: &Group, found: &Files, asked: &Asked, number: (u64, usize)) -> Option<Wanted> {
@@ -382,6 +390,7 @@ fn wanted(group: &Group, found: &Files, asked: &Asked, number: (u64, usize)) -> 
             Some(Wanted {
                 stem: split(original).0.to_owned(),
                 extensions: group.files.iter().map(|(i, _)| extension(*i)).collect(),
+                folder: Some(group.folder.clone()),
             })
         }
         Naming::Pattern(pattern) => {
@@ -404,6 +413,17 @@ fn wanted(group: &Group, found: &Files, asked: &Asked, number: (u64, usize)) -> 
                 exif: Some(&media.exif),
             };
             let stem = pattern.stem(&fields);
+            let folder = if asked.organize {
+                let folders = pattern.folders(&fields);
+                // Hidden folders, and none out of the one renamed in.
+                let fine = folders.components().all(|part| match part {
+                    std::path::Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
+                    _ => false,
+                });
+                fine.then_some(folders)
+            } else {
+                Some(group.folder.clone())
+            };
             Some(Wanted {
                 stem: match &asked.replace {
                     Some(replace) => replace.apply(&stem),
@@ -412,6 +432,7 @@ fn wanted(group: &Group, found: &Files, asked: &Asked, number: (u64, usize)) -> 
                 extensions: (group.files.iter())
                     .map(|(i, _)| pattern.extension(&own(*i), &fields))
                     .collect(),
+                folder,
             })
         }
     }
@@ -445,8 +466,11 @@ impl Wanted {
     }
 
     /// The suffix that the names of `group` have already: 0 without one,
-    /// none when they are not those wanted at all.
+    /// none when they are not those wanted at all, or not in their folder.
     fn suffix_of(&self, group: &Group, present: &[String]) -> Option<usize> {
+        if self.folder.as_ref() != Some(&group.folder) {
+            return None;
+        }
         let has = |suffix| (self.names(group, suffix)).is_some_and(|names| names == present);
         if has(0) {
             return Some(0);
@@ -478,6 +502,7 @@ pub fn plan(found: &Files, asked: &Asked) -> Plan {
         let media = main.media.as_ref();
         let mut kit = Kit {
             folder: group.folder.clone(),
+            new_folder: group.folder.clone(),
             files: group.files.iter().map(|(i, _)| *i).collect(),
             names: group
                 .files
@@ -523,11 +548,12 @@ pub fn plan(found: &Files, asked: &Asked) -> Plan {
     {
         for (i, new) in kit.files.iter().zip(&kit.names) {
             let file = &files[*i];
-            if file.name != *new {
+            if file.name != *new || kit.new_folder != kit.folder {
                 plan.moves.push(Move {
                     kit: k,
                     folder: kit.folder.clone(),
                     old: file.name.clone(),
+                    new_folder: kit.new_folder.clone(),
                     new: new.clone(),
                     size: file.size,
                     mtime_ns: file.mtime_ns,
@@ -577,6 +603,10 @@ impl InUse {
 /// selected whose name another one selected has gets a suffix; the name of a
 /// file that stays is a problem.
 fn give_names(kits: &mut [Kit], groups: &[Group], wants: &[Option<Wanted>], found: &Files) {
+    // A folder that is made has the letters of the one renamed in.
+    let ignores_in = |folder: &Path| {
+        found.ignore_case.contains(folder) || found.ignore_case.contains(Path::new(""))
+    };
     let mut moved: HashSet<usize> = HashSet::new();
     for (kit, _) in kits.iter().zip(wants).filter(|(_, w)| w.is_some()) {
         moved.extend(&kit.files);
@@ -620,8 +650,13 @@ fn give_names(kits: &mut [Kit], groups: &[Group], wants: &[Option<Wanted>], foun
     for ((turn, ..), k) in order {
         let Some(want) = &wants[k] else { continue };
         let kit = &mut kits[k];
-        let ignores = found.ignore_case.contains(&kit.folder);
-        let given = given.entry(kit.folder.clone()).or_default();
+        let Some(target) = want.folder.clone() else {
+            kit.problem = Some(Problem::BadName);
+            continue;
+        };
+        kit.new_folder = target.clone();
+        let ignores = ignores_in(&target);
+        let given = given.entry(target.clone()).or_default();
         if turn == 0 {
             kit.notes.push(Note::Unchanged);
             kit.names.iter().for_each(|name| given.add(name, ignores));
@@ -632,7 +667,7 @@ fn give_names(kits: &mut [Kit], groups: &[Group], wants: &[Option<Wanted>], foun
             continue;
         };
         let first = next
-            .entry((kit.folder.clone(), shared_key(&plain)))
+            .entry((target.clone(), shared_key(&plain)))
             .or_default();
         let free = (*first..).find_map(|n| match want.names(&groups[k], n) {
             Some(names) if given.clash(&names, ignores).is_some() => None,
@@ -646,14 +681,14 @@ fn give_names(kits: &mut [Kit], groups: &[Group], wants: &[Option<Wanted>], foun
         // Two files of the kit itself, or one that stays.
         let mut own = HashSet::new();
         let twice = names.iter().find(|name| !own.insert(key(name, ignores)));
-        let in_use = stay.get(kit.folder.as_path());
+        let in_use = stay.get(target.as_path());
         let clash = in_use.and_then(|in_use| in_use.clash(&names, ignores));
         if let Some(name) = twice.cloned().or(clash) {
             kit.problem = Some(Problem::Taken(name));
             continue;
         }
         names.iter().for_each(|name| given.add(name, ignores));
-        if names == kit.names {
+        if names == kit.names && target == kit.folder {
             kit.notes.push(Note::Unchanged);
         } else if suffix > 0 {
             kit.notes.push(Note::Suffix(suffix));
@@ -665,10 +700,13 @@ fn give_names(kits: &mut [Kit], groups: &[Group], wants: &[Option<Wanted>], foun
 /// Some new name is, as its folder compares names, an old one: that of
 /// another file, or of the same one in other letters.
 fn needs_two_phases(moves: &[Move], found: &Files) -> bool {
-    let key_of = |m: &Move, name: &str| {
-        let ignores = found.ignore_case.contains(&m.folder);
-        (m.folder.clone(), key(name, ignores))
+    let key_of = |folder: &Path, name: &str| {
+        let ignores =
+            found.ignore_case.contains(folder) || found.ignore_case.contains(Path::new(""));
+        (folder.to_owned(), key(name, ignores))
     };
-    let old: HashSet<_> = moves.iter().map(|m| key_of(m, &m.old)).collect();
-    moves.iter().any(|m| old.contains(&key_of(m, &m.new)))
+    let old: HashSet<_> = moves.iter().map(|m| key_of(&m.folder, &m.old)).collect();
+    moves
+        .iter()
+        .any(|m| old.contains(&key_of(&m.new_folder, &m.new)))
 }

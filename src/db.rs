@@ -32,7 +32,7 @@ pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploa
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 14] = [
+const MIGRATIONS: [&str; 15] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -159,6 +159,15 @@ const MIGRATIONS: [&str; 14] = [
         PRIMARY KEY (rename_id, position)
     ) WITHOUT ROWID;
     CREATE INDEX renamed_by_old_path ON renamed (old_path);",
+    // The folders a rename made for its files, and those it removed once
+    // they were empty, so that taking it back takes them away or makes them
+    // again.
+    "CREATE TABLE renamed_folders (
+        rename_id INTEGER NOT NULL REFERENCES renames (id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        made INTEGER NOT NULL,
+        PRIMARY KEY (rename_id, path)
+    ) WITHOUT ROWID;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -1182,7 +1191,14 @@ mod tests {
         assert_eq!(
             tables(connection),
             [
-                "counter", "files", "imports", "on_disk", "renamed", "renames", "uploads"
+                "counter",
+                "files",
+                "imports",
+                "on_disk",
+                "renamed",
+                "renamed_folders",
+                "renames",
+                "uploads"
             ]
         );
         assert_eq!(database.next_number().unwrap(), 1);

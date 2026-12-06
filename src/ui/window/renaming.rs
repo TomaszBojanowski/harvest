@@ -271,6 +271,23 @@ impl HarvestWindow {
         });
     }
 
+    /// What the app was opened with: the folder of a card is imported from,
+    /// other folders and files are renamed.
+    pub fn open_paths(&self, paths: &[PathBuf]) {
+        let paths: Vec<PathBuf> = paths.iter().map(|p| crate::portal::host_path(p)).collect();
+        let (cards, rest): (Vec<PathBuf>, Vec<PathBuf>) = paths
+            .into_iter()
+            .partition(|path| path.join("DCIM").is_dir());
+        for card in &cards {
+            self.open_card(card);
+        }
+        if !rest.is_empty() {
+            self.imp().view_stack.set_visible_child_name("rename");
+            self.imp().rename_page.open_paths(&rest);
+            self.update_rename_lock();
+        }
+    }
+
     /// The Rename view is shown.
     pub(super) fn shows_renaming(&self) -> bool {
         self.imp().view_stack.visible_child_name().as_deref() == Some("rename")

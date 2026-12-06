@@ -3,11 +3,11 @@
 [Desktop Entry]
 Name=Harvest
 Comment=Import photos and videos from camera cards
-Exec=harvest %u
+Exec=harvest %U
 Icon=@app_id@
 Terminal=false
 Type=Application
-MimeType=x-content/image-dcf;x-content/video-dcf;
+MimeType=x-content/image-dcf;x-content/video-dcf;inode/directory;image/jpeg;image/heif;image/png;image/tiff;image/webp;image/x-adobe-dng;image/x-canon-cr2;image/x-canon-cr3;image/x-fuji-raf;image/x-nikon-nef;image/x-olympus-orf;image/x-panasonic-rw2;image/x-sony-arw;video/mp4;video/quicktime;
 Categories=Graphics;Photography;GTK;
 Keywords=photo;picture;video;import;camera;card;SD;
 StartupNotify=true

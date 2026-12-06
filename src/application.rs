@@ -21,15 +21,15 @@ pub fn run() -> glib::ExitCode {
             window.present();
         }
     });
-    // The system starts the app for a card, with the folder it is mounted on.
+    // The system starts the app for a card, with the folder it is mounted
+    // on; Files with folders and files to rename (PLAN.md 4.11).
     app.connect_open(|app, files, _| {
         let Some(window) = show_window(app) else {
             return;
         };
         window.present();
-        for path in files.iter().filter_map(FileExt::path) {
-            window.open_card(&path);
-        }
+        let paths: Vec<std::path::PathBuf> = files.iter().filter_map(FileExt::path).collect();
+        window.open_paths(&paths);
     });
     app.run()
 }
