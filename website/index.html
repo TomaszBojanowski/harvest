@@ -133,6 +133,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>The Flatpak keeps a database of its own, so its Log starts empty and does not know the imports made by another installation.</li>
 <li>In the Flatpak, a folder chosen through the portal gets new access times on its subfolders, though not on its files.</li>
 <li>The Flatpak trusts only the certificates of its runtime: an Immich server with a certificate from a private certificate authority, added to the system, is not trusted.</li>
+<li>In Immich 3.4.2, the keywords of the XMP sidecar uploaded with a photo are its tags when tags are turned on for the account (Account Settings → Features → Tags). Immich does not show the author or the place of the sidecar; it shows the place from the GPS data of the photo.</li>
 </ul>
 </section>
 

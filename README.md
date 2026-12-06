@@ -109,6 +109,10 @@ spare card, is the only exception.
 - The Flatpak trusts only the certificates of its runtime: an Immich server
   with a certificate from a private certificate authority, added to the
   system, is not trusted.
+- In Immich 3.4.2, the keywords of the XMP sidecar uploaded with a photo
+  are its tags when tags are turned on for the account (Account Settings →
+  Features → Tags). Immich does not show the author or the place of the
+  sidecar; it shows the place from the GPS data of the photo.
 
 ## Not yet tried on real hardware
 
