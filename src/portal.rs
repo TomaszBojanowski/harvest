@@ -163,5 +163,8 @@ mod tests {
             crate::sources::display_path(&copy, &home),
             crate::sources::display_path(&own.join("2026/P1.JPG"), &home)
         );
+        // Outside `~/.cache/harvest/` a folder of the portal is not for tests.
+        let opened = std::fs::File::open(&chosen).unwrap();
+        assert!(!crate::guard::is_for_tests(&chosen, &opened).unwrap());
     }
 }

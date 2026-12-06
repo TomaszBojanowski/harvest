@@ -1,23 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Where a build for tests or for debugging may delete or rename files: in
-//! `~/.cache/harvest/`, on the loop device of an image that is there, and in
-//! the folder of a test of the same process. No test and no mistake touches
+//! `~/.cache/harvest/`, also given by the document portal to a sandbox, on
+//! the loop device of an image that is there, and in the folder of a test of
+//! the same process. No test and no mistake touches
 //! the photos or a card of the person.
 
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use gtk::glib;
+
+use crate::portal;
 
 /// `folder`, opened at `root`, is such a place.
 pub fn is_for_tests(root: &Path, folder: &File) -> io::Result<bool> {
     let cache = glib::user_cache_dir().join("harvest");
+    let given = glib::home_dir().join(".cache/harvest");
     Ok(is_under(&cache, root, folder)?
+        || is_given_under(&given, &portal::host_path(root), root)
         || is_image_under(&cache, folder)?
         || is_of_this_test(root, folder)?)
+}
+
+/// `root` is a folder of the document portal, which says it is `host` on
+/// the computer, in `base`. A sandbox has `~/.cache/harvest/` of the person
+/// only through the portal; a folder the portal forgot has a name alone.
+fn is_given_under(base: &Path, host: &Path, root: &Path) -> bool {
+    host != root
+        && host.is_absolute()
+        && !host.components().any(|c| c == Component::ParentDir)
+        && host.starts_with(base)
 }
 
 /// `root` is in `base`, by its real path and on the same file system:
@@ -114,6 +129,26 @@ mod tests {
         fs::rename(&card, dir.path().join("away")).unwrap();
         fs::create_dir(&card).unwrap();
         assert!(!is_under(dir.path(), &card, &opened).unwrap());
+    }
+
+    #[test]
+    fn a_folder_of_the_portal_is_by_the_path_it_says() {
+        let base = Path::new("/home/ala/.cache/harvest");
+        let given = |host: &str| {
+            is_given_under(
+                base,
+                Path::new(host),
+                Path::new("/run/flatpak/doc/ab12/proba"),
+            )
+        };
+        assert!(given("/home/ala/.cache/harvest/proba"));
+        assert!(!given("/home/ala/Obrazy/proba"));
+        assert!(!given("/home/ala/.cache/harvest/../../Obrazy"));
+        assert!(!given("/home/ala/.cache/harvest-other/proba"));
+        assert!(!given("proba"));
+        // A path that is not of the portal goes by its own place.
+        let cache = Path::new("/home/ala/.cache/harvest/proba");
+        assert!(!is_given_under(base, cache, cache));
     }
 
     #[test]
