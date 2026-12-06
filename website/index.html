@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harvest: import photos from camera cards</title>
+<meta name="description" content="A GNOME app that copies photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://harvest.bojanowski.me/">
+<meta property="og:title" content="Harvest: import photos from camera cards">
+<meta property="og:description" content="A GNOME app that copies photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card.">
+<meta property="og:image" content="https://harvest.bojanowski.me/screenshots/0.1.0/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="800">
+<meta property="og:image:alt" content="The photos on a camera card in Harvest, by day, with those imported before marked.">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="pl_PL">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf3d1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#26231a" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://harvest.bojanowski.me/">
+<link rel="alternate" hreflang="en" href="https://harvest.bojanowski.me/">
+<link rel="alternate" hreflang="pl" href="https://harvest.bojanowski.me/pl/">
+<link rel="alternate" hreflang="x-default" href="https://harvest.bojanowski.me/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero">
+<div class="wrap">
+<div class="top">
+<nav class="lang" aria-label="Language">
+<a href="./" hreflang="en" lang="en" aria-current="page">English</a>
+<a href="pl/" hreflang="pl" lang="pl">Polski</a>
+</nav>
+</div>
+<div class="intro">
+<div class="icon"><img src="icon.svg" alt="" width="128" height="128"></div>
+<p class="badge">Version 0.1.0</p>
+<h1>Harvest</h1>
+<p class="lead">Import photos from camera cards on GNOME.</p>
+<p class="lead-note">Harvest copies photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card. Files stay exactly as the camera wrote them.</p>
+<div class="actions">
+<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref">Install</a>
+<a class="button source" href="https://github.com/TomaszBojanowski/harvest">Source on GitHub</a>
+</div>
+<p class="hint">Install downloads a file that opens in GNOME Software. Or in a terminal:</p>
+<pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+<details class="repository">
+<summary>Or add the repository</summary>
+<pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
+flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
+</details>
+</div>
+</div>
+</header>
+
+<section class="shots" aria-label="Screenshots">
+<figure class="shot main-shot">
+<img src="screenshots/0.1.0/card.png" width="1200" height="800" alt="The Import view with the card LUMIX: its photos by day, the two of June 13 and 14 grey and marked “Imported already”, the others selected, and the button Import 8 Files.">
+<figcaption>Photos on a card, with already imported ones marked</figcaption>
+</figure>
+<div class="shot-row">
+<figure class="shot">
+<img src="screenshots/0.1.0/uploading.png" width="1200" height="800" loading="lazy" alt="The summary of an import: 8 files imported, copied and verified, uploading 5 of 8 to Immich, and the deletion from the card waiting for 3 files to be uploaded.">
+<figcaption>Every copy is verified, then uploaded to Immich</figcaption>
+</figure>
+<figure class="shot">
+<img src="screenshots/0.1.0/free-space.png" width="1200" height="800" loading="lazy" alt="The summary of the import once the files are uploaded: Free Up Space on the Card, with the copies checked and the button Delete 8 Files From the Card.">
+<figcaption>Space on the card is freed only when nothing can be lost</figcaption>
+</figure>
+<figure class="shot">
+<img src="screenshots/0.1.0/rename.png" width="1200" height="800" loading="lazy" alt="The Rename view on a folder of imported photos: the preset Date and Time, its pattern, and a table with each file’s current name, its new name and the date it was taken.">
+<figcaption>New names by date taken, previewed before anything changes</figcaption>
+</figure>
+<figure class="shot">
+<img src="screenshots/0.1.0/log.png" width="1200" height="800" loading="lazy" alt="The Log: a rename of 10 files and two imports from the card LUMIX, each with its date, its number of files and its size.">
+<figcaption>Every import and rename is kept in the Log</figcaption>
+</figure>
+</div>
+</section>
+
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#what">What it does</a></li>
+<li><a href="#install">Install</a></li>
+<li><a href="#limits">Known limits</a></li>
+<li><a href="#untried">Not yet tried</a></li>
+</ul>
+</nav>
+<main id="main">
+<section id="what" aria-labelledby="what-title">
+<h2 id="what-title">What it does</h2>
+<p>Harvest copies photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card. Files stay exactly as the camera wrote them: nothing is converted, rotated or modified.</p>
+<p>Photos you have already imported are recognized and skipped, and an import interrupted by removing the card resumes where it stopped. Folders and file names follow a pattern based on the date each photo was taken, and an XMP sidecar can carry the author, copyright, keywords and location.</p>
+<p>After an import, Harvest can upload the photos to an album on your own Immich server, free up space on the card once every file has a verified copy, and eject the card. It can also start importing as soon as a card is inserted. The Log keeps a record of every import and its files.</p>
+<p>Photos already on disk can be renamed by the date they were taken. Every new name is shown before anything changes, folders can be arranged by the same pattern, and a rename can be undone. A preset produces names that keep a Kdenlive slideshow in the order the photos were taken.</p>
+<p>Harvest is in English and Polish.</p>
+</section>
+
+<section id="install" aria-labelledby="install-title">
+<h2 id="install-title">Install</h2>
+<p>Harvest comes as a Flatpak.</p>
+<h3>From the bojanowski.me repository (recommended)</h3>
+<p>The repository is signed and shared with the author’s other apps. Updates come with a regular <code>flatpak update</code>; the GNOME runtime comes from Flathub.</p>
+<pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
+flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
+<h3>From the release file</h3>
+<p>Download <code>me.bojanowski.Harvest.flatpak</code> from the <a href="https://github.com/TomaszBojanowski/harvest/releases/latest">latest release on GitHub</a> and install it. Flatpak takes the GNOME runtime from Flathub. A package installed this way does not update itself; install a newer release the same way.</p>
+<pre><code>flatpak install --user me.bojanowski.Harvest.flatpak</code></pre>
+<h3>From source</h3>
+<p>Requires GTK 4.24 and libadwaita 1.10 (GNOME 51) or newer, gexiv2 0.16, GStreamer 1.24, libjpeg-turbo, Rust 1.92 and Meson.</p>
+<pre><code>git clone https://github.com/TomaszBojanowski/harvest.git
+cd harvest
+meson setup build
+ninja -C build
+meson devenv -C build ./src/harvest</code></pre>
+</section>
+
+<section id="limits" aria-labelledby="limits-title">
+<h2 id="limits-title">Known limits</h2>
+<ul>
+<li>Harvest reads cards in a card reader and folders you choose. Cameras and phones connected by a USB cable (PTP, MTP, iPhone) are not supported yet.</li>
+<li>Harvest never writes to a photo: no rotation, no conversion and no metadata in the file. The metadata template goes into an XMP sidecar.</li>
+<li>When renaming, the date a photo was taken comes from the photo itself (its EXIF data, or the header of a video), or else from the time the file was last modified. Dates in XMP sidecars are not used.</li>
+<li>The Flatpak keeps a database of its own, so its Log starts empty and does not know the imports made by another installation.</li>
+<li>In the Flatpak, a folder chosen through the portal gets new access times on its subfolders, though not on its files.</li>
+<li>The Flatpak trusts only the certificates of its runtime: an Immich server with a certificate from a private certificate authority, added to the system, is not trusted.</li>
+</ul>
+</section>
+
+<section id="untried" aria-labelledby="untried-title">
+<h2 id="untried-title">Not yet tried on real hardware</h2>
+<ul>
+<li>Reading a UHS-II card at 90% of its speed.</li>
+<li>Importing to an NFS or SMB share.</li>
+<li>A card that digiKam works with at the same time, and finishing an interrupted import on a real card.</li>
+<li>A Kdenlive slideshow from the preset made for it, and renaming in a folder that Kadr is watching.</li>
+<li>The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak; their thumbnails were tried in the sandbox.</li>
+</ul>
+</section>
+</main>
+
+<footer>
+<ul>
+<li><a href="https://github.com/TomaszBojanowski/harvest">Source code on GitHub</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest/issues">Report a problem</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest/blob/main/LICENSE">License: GPL-3.0-or-later</a></li>
+<li><a href="https://flatpak.bojanowski.me/">Flatpak repository</a></li>
+<li><a href="https://buymeacoffee.com/sojer2005">Buy me a coffee</a></li>
+</ul>
+<p>This website is part of Harvest and is licensed under GPL-3.0-or-later; the icon under CC-BY-SA-4.0. It uses no cookies, no tracking and no scripts.</p>
+</footer>
+</div>
+</body>
+</html>

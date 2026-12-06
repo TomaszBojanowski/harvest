@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Harvest application icon. Copyright 2026 Tomasz Bojanowski. SPDX-License-Identifier: CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<path fill="#3d3846" d="M34,14 H82 L102,34 V110 a8,8 0 0 1 -8,8 H34 a8,8 0 0 1 -8,-8 V22 a8,8 0 0 1 8,-8 z"/>
+<path fill="#5e5c64" d="M34,10 H82 L102,30 V106 a8,8 0 0 1 -8,8 H34 a8,8 0 0 1 -8,-8 V18 a8,8 0 0 1 8,-8 z"/>
+<rect x="35.0" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="43.5" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="52.0" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="60.5" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="69.0" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="77.5" y="17" width="5.5" height="17" rx="1.5" fill="#f6d32d"/>
+<rect x="26" y="44" width="4" height="12" fill="#3d3846"/>
+<rect x="34" y="43" width="60" height="62" rx="6" fill="#f6f5f4"/>
+<clipPath id="p"><rect x="38" y="47" width="52" height="54" rx="3"/></clipPath>
+<g clip-path="url(#p)">
+<rect x="38" y="47" width="52" height="54" fill="#99c1f1"/>
+<circle cx="74.4" cy="63.2" r="7.280000000000001" fill="#f9f06b"/>
+<path fill="#f5c211" d="M38,80.47999999999999 Q53.6,70.76 70.24000000000001,79.4 T90,77.24000000000001 V101 H38 z"/>
+<path fill="#e5a50a" d="M38,90.2 Q58.8,81.56 90,91.28 V101 H38 z"/>
+</g>
+</svg>

@@ -1,0 +1,446 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Harvest website: as the website of Baseboard, one column, GNOME
+   colours, light and dark from the system setting, no web fonts and no
+   scripts; the band at the top in a tint of the icon's yellow. */
+
+:root {
+    color-scheme: light dark;
+    --bg: #fafafb;
+    --card: #ffffff;
+    --border: rgb(0 0 6 / 0.1);
+    --text: #222226;
+    --muted: #5e5c64;
+    /* GNOME Brown 4, which carries white text, next to the yellow. */
+    --accent: #865e3c;
+    --accent-bg: #865e3c;
+    --accent-bg-hover: #63452c;
+    --button: rgb(0 0 6 / 0.08);
+    --badge-bg: #f9f06b;
+    --badge-fg: #63452c;
+    --code: #f0f0f3;
+    /* The band at the top of the page, a tint of the icon's yellow lit
+       from behind the icon; its commands; the shadow under the
+       screenshots. */
+    --hero-bg: #fbf3d1;
+    --hero-glow: radial-gradient(ellipse 560px 380px at 50% 50%,
+        rgb(246 211 45 / 0.45), rgb(246 211 45 / 0.15) 55%, rgb(246 211 45 / 0) 80%);
+    --command-bg: rgb(255 255 255 / 0.7);
+    --command-border: rgb(0 0 6 / 0.18);
+    --shot-shadow: rgb(43 47 54 / 0.22);
+    font-family: "Adwaita Sans", Cantarell, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 106.25%;
+    line-height: 1.6;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #222226;
+        --card: #2e2e33;
+        --border: rgb(255 255 255 / 0.12);
+        --text: #ffffff;
+        --muted: #c0bfbc;
+        /* GNOME Yellow 2 for links on the dark background. */
+        --accent: #f8e45c;
+        --accent-bg: #865e3c;
+        --accent-bg-hover: #986a44;
+        --button: rgb(255 255 255 / 0.1);
+        --badge-bg: #4d4113;
+        --badge-fg: #f9f06b;
+        --code: #2a2a2f;
+        /* The icon's yellow in the middle, its dark grey around it. */
+        --hero-bg: #26231a;
+        --hero-glow: radial-gradient(ellipse 560px 400px at 50% 50%,
+            rgb(246 211 45 / 0.22), rgb(61 56 70 / 0.35) 45%, rgb(61 56 70 / 0) 80%);
+        --command-bg: rgb(0 0 0 / 0.3);
+        --command-border: rgb(255 255 255 / 0.16);
+        --shot-shadow: rgb(0 0 0 / 0.55);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    .button {
+        transition: background-color 150ms ease-out;
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+}
+
+a {
+    color: var(--accent);
+    text-underline-offset: 0.15em;
+}
+
+a:hover {
+    text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+.skip {
+    position: absolute;
+    left: 1rem;
+    top: -4rem;
+    z-index: 1;
+    padding: 0.5rem 1rem;
+    background: var(--card);
+    border-radius: 8px;
+}
+
+.skip:focus {
+    top: 1rem;
+}
+
+.wrap {
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+}
+
+/* Top of the page: a band of colour that the large screenshot reaches up
+   into by --overlap. */
+
+:root {
+    --overlap: clamp(64px, 14vw, 160px);
+}
+
+.hero {
+    /* The glow may reach past the sides of the screen; clip it there
+       without making the page scroll sideways. */
+    overflow-x: clip;
+    isolation: isolate;
+    background: var(--hero-bg);
+    padding-bottom: calc(var(--overlap) + 40px);
+}
+
+/* As wide as the screenshots, so that the commands fit on one line. */
+.hero .wrap {
+    max-width: calc(56.5rem + 2.5rem);
+}
+
+.top {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 1rem;
+}
+
+.lang {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.lang a {
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    text-decoration: none;
+    color: var(--text);
+}
+
+.lang a:hover {
+    background: var(--button);
+}
+
+.lang a[aria-current="page"] {
+    background: var(--button);
+    font-weight: 600;
+}
+
+.intro {
+    text-align: center;
+    padding-top: 0.5rem;
+}
+
+.icon {
+    position: relative;
+    width: 128px;
+    margin: 0 auto;
+}
+
+.icon img {
+    display: block;
+    width: 128px;
+    height: 128px;
+    filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.28));
+}
+
+/* The light behind the icon: an ellipse of 560 × 380 px (400 px in the
+   dark) around the icon, over the band. */
+.icon::before {
+    content: "";
+    position: absolute;
+    inset: -400px -560px;
+    z-index: -1;
+    background: var(--hero-glow);
+    pointer-events: none;
+}
+
+.badge {
+    display: inline-block;
+    margin: 1rem 0 0;
+    padding: 0.2rem 0.9rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    color: var(--badge-fg);
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+h1 {
+    font-size: 2.75rem;
+    line-height: 1.15;
+    margin: 0.5rem 0 0.4rem;
+}
+
+.lead {
+    font-size: 1.25rem;
+    color: var(--muted);
+    margin: 0 auto;
+    max-width: 44rem;
+    text-wrap: balance;
+}
+
+.lead-note {
+    color: var(--muted);
+    margin: 0.6rem auto 0;
+    max-width: 40rem;
+    text-wrap: balance;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+}
+
+/* Pill buttons: Install larger and in the accent colour, the source with
+   an outline. */
+.button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 10px 28px;
+    border-radius: 999px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.install {
+    padding: 10px 40px;
+    background: var(--accent-bg);
+    color: #ffffff;
+    font-size: 1.05rem;
+}
+
+.install:hover {
+    background: var(--accent-bg-hover);
+}
+
+.source {
+    border: 2px solid var(--command-border);
+    color: var(--text);
+}
+
+.source:hover {
+    background: var(--button);
+}
+
+.button:focus-visible {
+    border-radius: 999px;
+}
+
+.hint {
+    margin: 22px 0 8px;
+    color: var(--muted);
+    font-size: 0.865rem;
+}
+
+/* A command on one line: it scrolls sideways where it does not fit, and
+   one click selects all of it, ready to copy. */
+.command {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 12px 16px;
+    border: 1px solid var(--command-border);
+    border-radius: 12px;
+    background: var(--command-bg);
+    text-align: left;
+    font-size: 0.81rem;
+    white-space: pre;
+    user-select: all;
+}
+
+/* The repository's three commands, folded under the one of the reference. */
+.repository {
+    max-width: 100%;
+    margin: 14px auto 0;
+}
+
+.repository summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.865rem;
+}
+
+.repository .command {
+    margin-top: 10px;
+}
+
+/* Screenshots under the header: one large and the others two by two,
+   each the window with rounded corners and a soft shadow, wider than the
+   text column. */
+.shots {
+    max-width: calc(56.5rem + 2.5rem);
+    margin: 0 auto;
+    padding: 0 1.25rem;
+}
+
+.shot {
+    margin: 0;
+    text-align: center;
+}
+
+/* The large one reaches up over the lower edge of the band. */
+.main-shot {
+    position: relative;
+    margin-top: calc(-1 * var(--overlap));
+}
+
+.shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    filter: drop-shadow(0 8px 18px var(--shot-shadow));
+}
+
+.main-shot img {
+    filter: drop-shadow(0 14px 30px var(--shot-shadow));
+}
+
+.shot-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 26px 18px;
+    margin-top: 26px;
+}
+
+/* On a phone the smaller ones go one under the other. */
+@media (max-width: 40rem) {
+    .shot-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+figcaption {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.toc ul {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.2rem 1.1rem;
+    padding: 0;
+    margin: 1.75rem 0 0;
+    font-size: 0.95rem;
+}
+
+.toc a {
+    text-decoration: none;
+}
+
+.toc a:hover {
+    text-decoration: underline;
+}
+
+/* Sections */
+
+h2 {
+    font-size: 1.6rem;
+    line-height: 1.25;
+    margin: 3.5rem 0 1rem;
+}
+
+h3 {
+    font-size: 1.15rem;
+    margin: 2rem 0 0.5rem;
+}
+
+pre {
+    scrollbar-width: thin;
+    scrollbar-color: var(--muted) transparent;
+}
+
+code,
+pre {
+    font-family: "Adwaita Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+    font-size: 0.9em;
+}
+
+code {
+    background: var(--code);
+    border-radius: 4px;
+    padding: 0.05em 0.3em;
+    white-space: nowrap;
+}
+
+pre {
+    background: var(--code);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    overflow-x: auto;
+    line-height: 1.5;
+}
+
+pre code {
+    background: none;
+    padding: 0;
+    font-size: 1em;
+    white-space: inherit;
+}
+
+main li + li {
+    margin-top: 0.3rem;
+}
+
+footer {
+    margin-top: 4rem;
+    padding: 2rem 0 3rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+
+footer ul {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    padding: 0;
+    margin: 0 0 1rem;
+}
+
+footer p {
+    margin: 0.5rem 0;
+}
