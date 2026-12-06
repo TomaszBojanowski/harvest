@@ -3,7 +3,7 @@
 mod auto_import;
 mod bar;
 mod browsing;
-mod clock;
+pub(super) mod clock;
 mod content;
 mod deleting;
 mod ejecting;

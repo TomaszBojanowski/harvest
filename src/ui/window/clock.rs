@@ -32,6 +32,40 @@ pub(super) fn seconds_clock_text(time: &LocalTime) -> String {
     formatted(time, &seconds_format(twelve_hours()))
 }
 
+/// “June 13, 2026, 17:43:45”: when a photo was taken, in the table of
+/// renaming, the day as the Log has it and the time with seconds, which
+/// tell it from the name it gets, with the clock GNOME is set to (D68).
+pub(crate) fn taken_text(time: &LocalTime) -> String {
+    taken_with(time, twelve_hours())
+}
+
+fn taken_with(time: &LocalTime, twelve: bool) -> String {
+    // The clock of the camera has no zone: the day is shown as it is.
+    let day = glib::DateTime::from_utc(
+        time.year,
+        i32::from(time.month),
+        i32::from(time.day),
+        0,
+        0,
+        0.0,
+    )
+    .map(|date| day_with_year(&date))
+    .unwrap_or_default();
+    format!("{day}, {}", formatted(time, &seconds_format(twelve)))
+}
+
+/// “November 25, 2026”: a day with its year, in the Log and in the table
+/// of renaming.
+pub(crate) fn day_with_year(date: &glib::DateTime) -> String {
+    // Translators: a day with its year, in the title of the details of an
+    // import in the Log and in the table of renaming, in the codes of
+    // g_date_time_format(): in Polish “%-d %B %Y”.
+    let format = gettext("%B %-d, %Y");
+    date.format(&format)
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
 fn clock_format(twelve: bool) -> String {
     if twelve {
         // Translators: the time of day of a photo or video with a 12-hour
@@ -139,6 +173,20 @@ mod tests {
         assert_eq!(formatted(&at(21, 5), &tile_format(false)), "21:05");
         // The tests run with a 24-hour clock, untranslated.
         assert_eq!(clock_text(&at(9, 5)), "09:05");
+    }
+
+    /// The table of renaming has the day as the Log has it, and the time
+    /// with seconds with either clock.
+    #[test]
+    fn the_time_a_photo_was_taken_goes_by_the_clock() {
+        let time = LocalTime::from_exif("2026:06:13 17:43:45", None).unwrap();
+        assert_eq!(taken_with(&time, false), "June 13, 2026, 17:43:45");
+        assert_eq!(taken_with(&time, true), "June 13, 2026, 5:43:45 PM");
+        let morning = LocalTime::from_exif("2026:06:13 07:05:09", None).unwrap();
+        assert_eq!(taken_with(&morning, false), "June 13, 2026, 07:05:09");
+        assert_eq!(taken_with(&morning, true), "June 13, 2026, 7:05:09 AM");
+        // The tests run with a 24-hour clock.
+        assert_eq!(taken_text(&time), "June 13, 2026, 17:43:45");
     }
 
     #[test]

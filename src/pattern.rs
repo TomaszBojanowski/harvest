@@ -698,6 +698,19 @@ mod tests {
         path.to_str().unwrap().to_owned()
     }
 
+    /// The time in a name is not the time a person is shown: an hour after
+    /// noon is that of a clock of 24 hours, whatever clock GNOME has (D68).
+    #[test]
+    fn a_name_has_the_hours_of_a_clock_of_24_hours() {
+        let time = LocalTime::from_exif("2026:06:13 17:43:45", None).unwrap();
+        let f = fields(&time);
+        assert_eq!(rendered("{HH}{mm}{ss}{ext}", &f), "174345.JPG");
+        assert_eq!(
+            rendered("{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}", &f),
+            "2026-06-13_174345.jpg"
+        );
+    }
+
     #[test]
     fn every_token_gives_its_value() {
         let time = time();

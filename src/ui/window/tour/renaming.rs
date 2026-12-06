@@ -450,6 +450,22 @@ impl Tour {
                     .all(|n| n.ends_with(".jpg") || n.ends_with(".mov")),
             &format!("the date and time of each file name it: {:?}", names()),
         );
+        // When it was taken: the day as the Log has it, the time with
+        // seconds by the clock of GNOME (D68); here from the time of the
+        // file, so with “~”.
+        let taken = glib::DateTime::from_unix_local(TAKEN as i64)
+            .ok()
+            .and_then(|t| t.format("%Y:%m:%d %H:%M:%S").ok())
+            .and_then(|t| crate::dates::LocalTime::from_exif(&t, None));
+        let date = self
+            .shown_rename_rows()
+            .into_iter()
+            .find(|r| r.old == "P1021394.JPG")
+            .map(|r| r.date.trim_start_matches('~').to_owned());
+        self.check(
+            date.is_some() && date == taken.as_ref().map(super::super::clock::taken_text),
+            &format!("the row tells when the photo was taken: {date:?}"),
+        );
         let notes: Vec<String> = self
             .shown_rename_rows()
             .iter()

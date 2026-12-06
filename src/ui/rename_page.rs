@@ -27,7 +27,6 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use crate::config;
-use crate::dates::LocalTime;
 use crate::pattern::PatternError;
 use crate::rename::CannotOpen;
 use crate::rename::look::{self, Looked};
@@ -1262,21 +1261,25 @@ impl RenamePage {
             // Translators: the title of a column of the table of renaming.
             (
                 gettext("Current Name"),
-                label_factory(|d| d.old.clone(), false),
+                label_factory(|d| d.old.clone(), false, false),
                 Some(by(|d| d.old.clone())),
                 true,
             ),
             // Translators: the title of a column of the table of renaming.
             (
                 gettext("New Name"),
-                label_factory(|d| d.new.clone().unwrap_or_else(|| "—".to_owned()), true),
+                label_factory(
+                    |d| d.new.clone().unwrap_or_else(|| "—".to_owned()),
+                    true,
+                    false,
+                ),
                 Some(by(|d| d.new.clone().unwrap_or_default())),
                 true,
             ),
             // Translators: the title of a column of the table of renaming.
             (
                 gettext("Taken"),
-                label_factory(|d| d.date.clone(), false),
+                label_factory(|d| d.date.clone(), false, true),
                 Some(by(|d| d.sort_date.clone())),
                 false,
             ),
@@ -1340,9 +1343,11 @@ impl RenamePage {
             let button = gtk::Button::new();
             button.add_css_class("flat");
             button.set_halign(gtk::Align::Start);
+            // A note goes on to a second line rather than being cut short.
             let label = gtk::Label::new(None);
             label.add_css_class("caption");
-            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            label.set_wrap(true);
+            label.set_xalign(0.0);
             button.set_child(Some(&label));
             let page = page.clone();
             let bound = item.downgrade();
@@ -1510,16 +1515,25 @@ fn show_thumbnail(preview: &Preview, data: &RowData) {
     }
 }
 
-fn label_factory(text: fn(&RowData) -> String, bold: bool) -> gtk::SignalListItemFactory {
+/// A cell of text: a name is shortened in its middle where it has no room;
+/// when it was taken (`wraps`) goes on to a second line instead, so that
+/// its seconds are always seen (D68).
+fn label_factory(
+    text: fn(&RowData) -> String,
+    bold: bool,
+    wraps: bool,
+) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let label = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::Middle)
-            .build();
+        let label = gtk::Label::builder().xalign(0.0).build();
+        if wraps {
+            label.set_wrap(true);
+        } else {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        }
         if bold {
             label.add_css_class("heading");
         }
@@ -1584,7 +1598,7 @@ fn row_data(looked: &Looked, kit: &Kit, wish: &Wish) -> RowData {
     let date = taken.map_or_else(
         || gettext("no date"),
         |taken| {
-            let text = date_text(&taken.time);
+            let text = super::window::clock::taken_text(&taken.time);
             if taken.source == DateSource::Modified {
                 format!("~{text}")
             } else {
@@ -1621,27 +1635,6 @@ fn row_data(looked: &Looked, kit: &Kit, wish: &Wish) -> RowData {
             && media.is_some_and(|m| wish.kinds.takes(m.kind))
             && wish.selected.get(&kit.files[0]).copied().unwrap_or(true),
     }
-}
-
-/// “17 Aug 2024, 07:30:12”.
-fn date_text(time: &LocalTime) -> String {
-    let Some(date) = glib::DateTime::from_local(
-        time.year,
-        i32::from(time.month),
-        i32::from(time.day),
-        i32::from(time.hour),
-        i32::from(time.minute),
-        f64::from(time.second),
-    )
-    .ok() else {
-        return time.iso();
-    };
-    // Translators: the date a photo was taken, in the table of renaming, in
-    // the codes of g_date_time_format(): in Polish “%-d %b %Y, %H∶%M∶%S”.
-    let format = gettext("%b %-d %Y, %H:%M:%S");
-    date.format(&format)
-        .map(|s| s.to_string())
-        .unwrap_or_default()
 }
 
 /// The folder that `files` are all in, nearest to them.

@@ -642,13 +642,7 @@ fn details_title(import: &ImportListing, with_time: bool) -> String {
 
 /// “November 25, 2026”, with the time when there is one.
 fn long_day(date: &glib::DateTime, time: Option<LocalTime>) -> String {
-    // Translators: the day of an import in the title of its details,
-    // in the codes of g_date_time_format(): in Polish “%-d %B %Y”.
-    let format = gettext("%B %-d, %Y");
-    let day = date
-        .format(&format)
-        .map(|s| s.to_string())
-        .unwrap_or_default();
+    let day = super::clock::day_with_year(date);
     match time {
         Some(time) => format!("{day}, {}", clock_text(&time)),
         None => day,
