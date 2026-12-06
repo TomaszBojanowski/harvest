@@ -87,6 +87,8 @@
         <setter object="selection_label" property="wrap">False</setter>
         <setter object="selection_label" property="ellipsize">end</setter>
         <setter object="selection_menu_button" property="visible">True</setter>
+        <!-- The title needs the room: the icon alone, with its tooltip. -->
+        <setter object="undo_rename_content" property="label"></setter>
       </object>
     </child>
     <property name="content">
@@ -148,7 +150,7 @@
                             <property name="action-name">win.undo-rename</property>
                             <property name="tooltip-text" translatable="yes">Undo the Last Rename</property>
                             <property name="child">
-                              <object class="AdwButtonContent">
+                              <object class="AdwButtonContent" id="undo_rename_content">
                                 <property name="icon-name">edit-undo-symbolic</property>
                                 <property name="label" translatable="yes">_Undo Last Rename</property>
                                 <property name="use-underline">True</property>
