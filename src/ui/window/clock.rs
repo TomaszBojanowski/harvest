@@ -32,9 +32,11 @@ pub(super) fn seconds_clock_text(time: &LocalTime) -> String {
     formatted(time, &seconds_format(twelve_hours()))
 }
 
-/// “June 13, 2026, 17:43:45”: when a photo was taken, in the table of
-/// renaming, the day as the Log has it and the time with seconds, which
-/// tell it from the name it gets, with the clock GNOME is set to (D68).
+/// “Jun 13, 2026, 17:43:45”: when a photo was taken, in the table of
+/// renaming: the day with the month short, so that it fits on one line in
+/// a window of the size the app starts with, and the time with seconds,
+/// which tell it from the name it gets, with the clock GNOME is set to
+/// (D68).
 pub(crate) fn taken_text(time: &LocalTime) -> String {
     taken_with(time, twelve_hours())
 }
@@ -49,18 +51,28 @@ fn taken_with(time: &LocalTime, twelve: bool) -> String {
         0,
         0.0,
     )
-    .map(|date| day_with_year(&date))
+    .map(|date| short_day_with_year(&date))
     .unwrap_or_default();
     format!("{day}, {}", formatted(time, &seconds_format(twelve)))
 }
 
-/// “November 25, 2026”: a day with its year, in the Log and in the table
-/// of renaming.
+/// “November 25, 2026”: a day with its year, in the Log.
 pub(crate) fn day_with_year(date: &glib::DateTime) -> String {
     // Translators: a day with its year, in the title of the details of an
-    // import in the Log and in the table of renaming, in the codes of
-    // g_date_time_format(): in Polish “%-d %B %Y”.
+    // import in the Log, in the codes of g_date_time_format(): in Polish
+    // “%-d %B %Y”.
     let format = gettext("%B %-d, %Y");
+    date.format(&format)
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+/// “Nov 25, 2026”: a day with its year and the month short, in the table
+/// of renaming.
+fn short_day_with_year(date: &glib::DateTime) -> String {
+    // Translators: a day with its year and the month short, in the table of
+    // renaming, in the codes of g_date_time_format(): in Polish “%-d %b %Y”.
+    let format = gettext("%b %-d, %Y");
     date.format(&format)
         .map(|s| s.to_string())
         .unwrap_or_default()
@@ -175,18 +187,18 @@ mod tests {
         assert_eq!(clock_text(&at(9, 5)), "09:05");
     }
 
-    /// The table of renaming has the day as the Log has it, and the time
+    /// The table of renaming has the day with the month short, and the time
     /// with seconds with either clock.
     #[test]
     fn the_time_a_photo_was_taken_goes_by_the_clock() {
         let time = LocalTime::from_exif("2026:06:13 17:43:45", None).unwrap();
-        assert_eq!(taken_with(&time, false), "June 13, 2026, 17:43:45");
-        assert_eq!(taken_with(&time, true), "June 13, 2026, 5:43:45 PM");
-        let morning = LocalTime::from_exif("2026:06:13 07:05:09", None).unwrap();
-        assert_eq!(taken_with(&morning, false), "June 13, 2026, 07:05:09");
-        assert_eq!(taken_with(&morning, true), "June 13, 2026, 7:05:09 AM");
+        assert_eq!(taken_with(&time, false), "Jun 13, 2026, 17:43:45");
+        assert_eq!(taken_with(&time, true), "Jun 13, 2026, 5:43:45 PM");
+        let morning = LocalTime::from_exif("2026:09:30 07:05:09", None).unwrap();
+        assert_eq!(taken_with(&morning, false), "Sep 30, 2026, 07:05:09");
+        assert_eq!(taken_with(&morning, true), "Sep 30, 2026, 7:05:09 AM");
         // The tests run with a 24-hour clock.
-        assert_eq!(taken_text(&time), "June 13, 2026, 17:43:45");
+        assert_eq!(taken_text(&time), "Jun 13, 2026, 17:43:45");
     }
 
     #[test]

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 08:19+0100\n"
+"POT-Creation-Date: 2026-12-06 08:41+0100\n"
 "PO-Revision-Date: 2026-10-28 17:13+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -2334,26 +2334,33 @@ msgstr[2] "Zaznaczono {n} plików"
 msgid "{free} free on disk"
 msgstr "na dysku {free} wolne"
 
-#. / “November 25, 2026”: a day with its year, in the Log and in the table
-#. / of renaming.
+#. / “November 25, 2026”: a day with its year, in the Log.
 #. Translators: a day with its year, in the title of the details of an
-#. import in the Log and in the table of renaming, in the codes of
-#. g_date_time_format(): in Polish “%-d %B %Y”.
-#: src/ui/window/clock.rs:63
+#. import in the Log, in the codes of g_date_time_format(): in Polish
+#. “%-d %B %Y”.
+#: src/ui/window/clock.rs:64
 msgid "%B %-d, %Y"
 msgstr "%-d %B %Y"
+
+#. / “Nov 25, 2026”: a day with its year and the month short, in the table
+#. / of renaming.
+#. Translators: a day with its year and the month short, in the table of
+#. renaming, in the codes of g_date_time_format(): in Polish “%-d %b %Y”.
+#: src/ui/window/clock.rs:75
+msgid "%b %-d, %Y"
+msgstr "%-d %b %Y"
 
 #. Translators: the time of day of a photo or video with a 12-hour
 #. clock, in the codes of g_date_time_format(), as in GNOME: in
 #. Polish “%-l∶%M %p”, with U+2236 RATIO instead of the colon.
-#: src/ui/window/clock.rs:74
+#: src/ui/window/clock.rs:86
 msgid "%l:%M %p"
 msgstr "%-l∶%M %p"
 
 #. Translators: the time of day of a photo or video with a 24-hour
 #. clock, in the codes of g_date_time_format(), as in GNOME: in
 #. Polish “%H∶%M”, with U+2236 RATIO instead of the colon.
-#: src/ui/window/clock.rs:79
+#: src/ui/window/clock.rs:91
 msgid "%H:%M"
 msgstr "%H∶%M"
 
@@ -2361,7 +2368,7 @@ msgstr "%H∶%M"
 #. clock, without AM or PM, for which it has no room, in the codes
 #. of g_date_time_format(): in Polish “%-l∶%M”, with U+2236 RATIO
 #. instead of the colon.
-#: src/ui/window/clock.rs:89
+#: src/ui/window/clock.rs:101
 msgid "%l:%M"
 msgstr "%-l∶%M"
 
@@ -2369,7 +2376,7 @@ msgstr "%-l∶%M"
 #. photo or video with a 12-hour clock, in the codes of
 #. g_date_time_format(): in Polish “%-l∶%M∶%S %p”, with U+2236 RATIO
 #. instead of both colons.
-#: src/ui/window/clock.rs:101
+#: src/ui/window/clock.rs:113
 msgid "%l:%M:%S %p"
 msgstr "%-l∶%M∶%S %p"
 
@@ -2377,7 +2384,7 @@ msgstr "%-l∶%M∶%S %p"
 #. photo or video with a 24-hour clock, in the codes of
 #. g_date_time_format(): in Polish “%H∶%M∶%S”, with U+2236 RATIO
 #. instead of both colons.
-#: src/ui/window/clock.rs:107
+#: src/ui/window/clock.rs:119
 msgid "%H:%M:%S"
 msgstr "%H∶%M∶%S"
 
