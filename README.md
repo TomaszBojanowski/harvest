@@ -14,7 +14,7 @@ preview and an undo.
 
 Website: <https://harvest.bojanowski.me>
 
-![Photos on a card, with already imported ones marked](data/screenshots/0.1.0/card.png)
+![Photos on a card, with already imported ones marked](website/screenshots/0.1.0/card.webp)
 
 ## Install
 

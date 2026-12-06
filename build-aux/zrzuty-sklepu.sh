@@ -10,7 +10,9 @@
 # DCIM/100_PANA and names as a Lumix gives them (a name like P1234567.JPG
 # stays). Photos without a date taken, or all of one session, get dates in
 # four sessions over a week, in the copies only. The photos of the first
-# two days are imported first, so that the card shows them as imported.
+# FIRST_DAYS days (2) are imported first, so that the card shows them as
+# imported; the list of the card is scrolled by SCROLL (1, to its end), so
+# that the newest session is whole and one imported session shows.
 #
 # The app is a debug build, with its hooks, in the default profile (named
 # Harvest, as released), in BUILD (~/.cache/harvest/robocze/build-sklep,
@@ -25,9 +27,12 @@
 # the namespace is its loopback alone.
 #
 # The screenshots: 1 the card, 2 the summary while it uploads, 3 the space
-# on the card freed once the upload is done, 4 the files renamed, 5 the
-# Log. They go to OUT as card.png, uploading.png, free-space.png,
-# rename.png and log.png.
+# on the card freed once the upload is done, 4 the files to rename, 5 the
+# Log after they are renamed. In OUT, as for Baseboard, each is
+# NAME.png, the window with rounded corners and its shadow on a
+# transparent background (the metainfo), and NAME.webp, the window alone
+# with transparent rounded corners (the website and the README, which add
+# their own shadow): card, uploading, free-space, rename and log.
 #
 # Usage: build-aux/zrzuty-sklepu.sh FOLDER OUT
 set -eu
@@ -110,7 +115,7 @@ for name in order:
         number += 1
         names[name] = f"P{number}.JPG"
 days = sorted({dates[n].date() for n in order})
-first = [n for n in order if dates[n].date() in days[:2]]
+first = [n for n in order if dates[n].date() in days[: int(os.environ.get("FIRST_DAYS", "2"))]]
 for card, chosen in (("card-first", first), ("card", order)):
     folder = os.path.join(work, card, "DCIM", "100_PANA")
     os.makedirs(folder)
@@ -306,17 +311,46 @@ again() {
     keys true
 }
 again
-run "$live" card 6 "" 0 "$out/card.png"
+raw=$work/raw
+mkdir -p "$raw"
+run "$live" card 6 "" 0 "$raw/card.png" HARVEST_DEBUG_SCROLL="${SCROLL:-1}"
 again
-run "$live" card 14 "$import,pause=4000" 2 "$out/uploading.png"
+run "$live" card 14 "$import,pause=4000" 2 "$raw/uploading.png"
 again
-run "$live" card 16 "$import" 0 "$out/free-space.png"
-# The files of the import renamed, then the Log.
+run "$live" card 16 "$import" 0 "$raw/free-space.png"
+# The files of that import to rename, then renamed, and the Log. (An
+# import opened in the Log is its summary again, without a list of files
+# when nothing went wrong.)
 pictures=$(home_of "$live")/Pictures
 year=$(ls "$pictures" | sort | tail -n 1)
-run "$live" card 6 "" 0 "$out/rename.png" HARVEST_DEBUG_RENAME="$pictures/$year"
-run "$live" card 12 "pause=3000,rename.run" 0 "$out/log.png" \
+run "$live" card 6 "" 0 "$raw/rename.png" HARVEST_DEBUG_RENAME="$pictures/$year"
+run "$live" card 12 "pause=3000,rename.run" 0 "$raw/log.png" \
     HARVEST_DEBUG_RENAME="$pictures/$year" HARVEST_DEBUG_LOG=list
+
+# finish NAME: the window with corners of 15 px, as libadwaita has them,
+# alone (NAME.webp) and with a shadow 32 px around it (NAME.png).
+finish() {
+    window=$raw/$1.png
+    w=$(magick identify -format %w "$window") h=$(magick identify -format %h "$window")
+    magick -size "${w}x$h" xc:black -fill white \
+        -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) 15,15" "$work/mask.png"
+    magick "$window" "$work/mask.png" -alpha off -compose CopyOpacity -composite "$work/window.png"
+    magick "$work/window.png" -quality 90 "$out/$1.webp"
+    magick "$work/window.png" -background none -gravity center \
+        -extent "$((w + 64))x$((h + 64))" "$work/framed.png"
+    magick "$work/framed.png" -alpha extract \
+        \( +clone -blur 0x14 -evaluate multiply 0.28 -roll +0+6 \) \
+        \( -clone 0 -blur 0x2 -evaluate multiply 0.20 -roll +0+1 \) \
+        -delete 0 -compose lighten -composite "$work/shade.png"
+    magick -size "$((w + 64))x$((h + 64))" xc:black "$work/shade.png" \
+        -alpha off -compose CopyOpacity -composite "$work/shadow.png"
+    magick "$work/framed.png" "$work/shadow.png" -compose DstOver -composite "$out/$1.png"
+}
 for shot in card uploading free-space rename log; do
-    if [ -s "$out/$shot.png" ]; then echo "$out/$shot.png"; else echo "no $shot.png"; fi
+    if [ -s "$raw/$shot.png" ]; then
+        finish "$shot"
+        echo "$out/$shot.png $out/$shot.webp"
+    else
+        echo "no $shot.png"
+    fi
 done
