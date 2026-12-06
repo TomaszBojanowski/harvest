@@ -51,7 +51,7 @@ subdir('src')
 # Checks of the source tree; each script says what it checks. Under
 # HARVEST_TESTS_STRICT=1 a missing tool fails a check instead of skipping it.
 strict = ['HARVEST_TESTS_STRICT=1']
-foreach check : ['versions', 'gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status', 'pl_spaces', 'unused_methods', 'real_card']
+foreach check : ['versions', 'screenshots', 'gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status', 'pl_spaces', 'unused_methods', 'real_card']
   test(check.replace('_', '-'), python,
     args: [meson.project_source_root() / 'tests' / check + '.py', meson.project_source_root()],
     env: strict,
