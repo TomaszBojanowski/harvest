@@ -45,6 +45,11 @@ modules:
     license-files:
       - LICENSE
       - THIRD-PARTY-LICENSES.md
+    # And the full texts of the licenses of those crates, from their sources.
+    post-install:
+      - python3 "$FLATPAK_BUILDER_BUILDDIR/build-aux/third-party-licenses.py" --texts
+        "$FLATPAK_DEST/share/licenses/$FLATPAK_ID/harvest/THIRD-PARTY-LICENSE-TEXTS.txt"
+        "$FLATPAK_BUILDER_BUILDDIR"
     config-opts:
       - -Dbuildtype=release
       - -Dprofile=default

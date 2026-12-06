@@ -121,4 +121,6 @@ spare card, is the only exception.
 The program is licensed under the GNU General Public License, version 3 or
 later (GPL-3.0-or-later). The application icons in `data/icons/` are licensed
 under the Creative Commons Attribution-ShareAlike 4.0 International license
-(CC-BY-SA-4.0).
+(CC-BY-SA-4.0). The crates Harvest is built with are listed with their
+licenses in `THIRD-PARTY-LICENSES.md`; the Flatpak also has the full texts
+of their licenses.

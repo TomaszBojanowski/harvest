@@ -5,13 +5,17 @@
 # its license as its crate says it, in THIRD-PARTY-LICENSES.md: those in the
 # program and those used only to build it. Run it again when Cargo.lock
 # changes; with --check it says whether the file is as it would write it,
-# and nothing else is written (`meson test`). It reads `cargo metadata`
-# without the network, so the crates must have been fetched.
+# and nothing else is written (`meson test`). With --texts FILE it writes
+# the full texts of the licenses of the crates in the program to FILE
+# instead, each once, under the crates it comes with: the Flatpak installs
+# it next to the table. It reads `cargo metadata` without the network, so
+# the crates must have been fetched.
 #
-# Usage: build-aux/third-party-licenses.py [--check] [SOURCE_ROOT]
+# Usage: build-aux/third-party-licenses.py [--check | --texts FILE] [SOURCE_ROOT]
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -63,8 +67,32 @@ def crates(root):
     inside = reached({None})
     building = reached({None, "build"}) - inside
     row = lambda i: (packages[i]["name"], packages[i]["version"],
-                     packages[i].get("license") or "see its files")
+                     packages[i].get("license") or "see its files",
+                     pathlib.Path(packages[i]["manifest_path"]).parent)
     return sorted(map(row, inside)), sorted(map(row, building))
+
+
+# The files of a crate with the text of its license and its notices.
+LICENSE_FILE = re.compile(r"(LICEN[CS]E|COPYING|COPYRIGHT|NOTICE|UNLICENSE)([-._].*)?", re.I)
+
+
+def texts(inside):
+    """Each text of a license once, after the crates it comes with."""
+    holders, without = {}, []
+    for name, version, license, folder in inside:
+        found = sorted(f for f in folder.iterdir() if f.is_file() and LICENSE_FILE.fullmatch(f.name))
+        for file in found:
+            text = file.read_text(errors="replace").strip()
+            holders.setdefault(text, []).append(f"{name} {version} ({file.name})")
+        if not found:
+            without.append(f"{name} {version}: {license}, without a file of it in the crate")
+    parts = ["Full texts of the licenses of the crates in Harvest, as each crate has\n"
+             "them; THIRD-PARTY-LICENSES.md lists the crates with their licenses.\n"]
+    if without:
+        parts.append("Crates without a file of their license:\n" + "\n".join(without) + "\n")
+    for text, crates in sorted(holders.items(), key=lambda item: item[1]):
+        parts.append("=" * 72 + "\n" + "\n".join(crates) + "\n" + "-" * 72 + "\n" + text + "\n")
+    return "\n".join(parts)
 
 
 def fits(expression):
@@ -78,15 +106,25 @@ def fits(expression):
 
 def table(rows):
     lines = ["| Crate | Version | License |", "|---|---|---|"]
-    lines += [f"| {name} | {version} | {license} |" for name, version, license in rows]
+    lines += [f"| {name} | {version} | {license} |" for name, version, license, _ in rows]
     return "\n".join(lines)
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != "--check"]
+    args = sys.argv[1:]
+    written = None
+    if "--texts" in args:
+        at = args.index("--texts")
+        written = pathlib.Path(args[at + 1])
+        del args[at : at + 2]
+    args = [a for a in args if a != "--check"]
     root = pathlib.Path(args[0] if args else pathlib.Path(__file__).parent / "..").resolve()
     inside, building = crates(root)
-    unfit = [f"{n} {v}: {l}" for n, v, l in inside + building if not fits(l)]
+    if written:
+        written.parent.mkdir(parents=True, exist_ok=True)
+        written.write_text(texts(inside))
+        return
+    unfit = [f"{n} {v}: {l}" for n, v, l, _ in inside + building if not fits(l)]
     if unfit:
         print("Licenses not known to fit GPL-3.0-or-later:", *unfit, sep="\n  ")
         sys.exit(1)
