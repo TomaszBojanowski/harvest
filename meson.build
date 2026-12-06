@@ -9,6 +9,11 @@ project(
 
 i18n = import('i18n')
 gnome = import('gnome')
+python = find_program('python3')
+
+# One version in meson.build, Cargo.toml, Cargo.lock and the newest release
+# of the metainfo (tests/versions.py, also the test versions).
+run_command(python, 'tests' / 'versions.py', meson.project_source_root(), check: true)
 
 base_id = 'me.bojanowski.Harvest'
 # The development profile is another application: its own ID and icon, and
@@ -45,9 +50,8 @@ subdir('src')
 
 # Checks of the source tree; each script says what it checks. Under
 # HARVEST_TESTS_STRICT=1 a missing tool fails a check instead of skipping it.
-python = find_program('python3')
 strict = ['HARVEST_TESTS_STRICT=1']
-foreach check : ['gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status', 'pl_spaces', 'unused_methods', 'real_card']
+foreach check : ['versions', 'gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status', 'pl_spaces', 'unused_methods', 'real_card']
   test(check.replace('_', '-'), python,
     args: [meson.project_source_root() / 'tests' / check + '.py', meson.project_source_root()],
     env: strict,
