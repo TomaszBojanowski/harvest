@@ -251,10 +251,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1; M2 — silnik kopiowania z weryfikacją, wznawianie, wykrywanie wyjęcia karty, szablon `.xmp`, ekrany postępu i podsumowania (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie; ikony (D18); minimum GNOME 51 (D16); M3 — rozpoznawanie już zaimportowanych, przeglądanie zdjęć na dysku, Dziennik (D46–D51); miniatury HEIC; Preferencje (D64–D67); M4 — wysyłka do Immicha w tle, album i plik `.xmp` (D52–D55); wysyłka sprawdzona na serwerze 3.4.2; manifest Flatpaka; M5 — bramka i usuwanie z karty, wysuwanie, automatyczny import, powiadomienia (D56–D59).
-- **W toku:** nic; następny M6.
-- **Później:** M6, M7.
-- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i plik `.xmp` na prawdziwym serwerze; cel 90% szybkości odczytu przy czytniku UHS-II; ścieżka `link()` na prawdziwym NFS i SMB; rozpoznanie zdjęć zgranych digiKamem i „Dokończ” na prawdziwej karcie.
+- **Zrobione:** M1; M2 — kopiowanie z weryfikacją, wznawianie, wyjęcie karty, szablon `.xmp`, postęp i podsumowanie (D33–D45); próby na prawdziwej karcie: import i dwa wyjęcia w trakcie; ikony (D18); minimum GNOME 51 (D16); M3 — rozpoznawanie zaimportowanych, przeglądanie zdjęć na dysku, Dziennik (D46–D51); miniatury HEIC; Preferencje (D64–D67); M4 — wysyłka do Immicha, album, `.xmp` (D52–D55), sprawdzona na serwerze 3.4.2; manifest Flatpaka; M5 — bramka, usuwanie z karty, wysuwanie, automatyczny import, powiadomienia (D56–D59); M6 — zmiana nazw plików na dysku z cofaniem, porządkowaniem katalogów i Dziennikiem (D60–D63).
+- **W toku:** nic; następny M7.
+- **Później:** M7.
+- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i `.xmp` na prawdziwym serwerze; 90% szybkości odczytu przy UHS-II; ścieżka `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr, i sekwencja w Kdenlive.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
