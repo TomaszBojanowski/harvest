@@ -251,8 +251,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M6 (D16–D63): import z weryfikacją i wznawianiem, Dziennik, Immich z albumem i `.xmp`, bramka, usuwanie i wysuwanie, automatyczny import, zmiana nazw na dysku z cofaniem; Flatpak sprawdzony w piaskownicy; M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji, czas według zegara GNOME (D68). Sześć prób autora na sprzęcie (`m7-proby.md`) przeszło: zmiana nazw z cofaniem, usuwanie i wysuwanie z odczytem karty w aparacie, karta w wariancie wydania, album i `.xmp` w Immichu 3.4.2, usuwanie w wariancie wydania, otwarcie po włożeniu karty. Po próbach miniatury podsumowania mają 3:2 także przy 1–4 zdjęciach.
-- **W toku:** M7, publikacja 0.1.0 poleceniami autora.
+- **Zrobione:** M1–M6 (D16–D63); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji (D68, D69). Sześć prób autora na sprzęcie przeszło; prowadzi przez nie `build-aux/proby.sh`, a sprząta po nich `build-aux/sprzatanie-po-probach.sh`. Automatyczna próba zmiany nazw (`proba-zmiany-nazw.sh --auto`) przeszła na dwóch prawdziwych katalogach: nowe nazwy po pierwszej i drugiej zmianie (272 z 543 plików; 16 z 16, pary JPG+RW2 z `.xmp` z jedną nazwą), po cofnięciu wszystkie pierwotne, sumy i źródło bez zmian.
+- **Znane ograniczenie, do rozwiązania po 0.1.0:** zmiana nazw nie przenosi komentarzy gThumb z `.comments`.
+- **W toku:** M7: gotowe do publikacji 0.1.0, którą robi autor.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
