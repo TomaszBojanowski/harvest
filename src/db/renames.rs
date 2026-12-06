@@ -124,6 +124,18 @@ pub struct Rename {
     pub was_done: bool,
 }
 
+/// A rename as the Log lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenameListing {
+    pub id: i64,
+    pub started_at: i64,
+    pub root: String,
+    pub state: RenameState,
+    pub files: u64,
+    /// Of those, the ones that have their old names again.
+    pub back: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BegunUndo {
     Begun,
@@ -281,7 +293,10 @@ impl Database {
         Ok(())
     }
 
-    /// The end of a rename, with where `files` have come to.
+    /// The end of a rename, with where `files` have come to. The photos on
+    /// disk and the copies of imports go with the files in the same
+    /// transaction (D63): to their new paths when it is done, back to their
+    /// old ones when it is undone.
     pub fn finish_rename(
         &mut self,
         rename: i64,
@@ -289,6 +304,16 @@ impl Database {
         now: i64,
         files: &[FileOfRename],
     ) -> Result<(), DbError> {
+        let moves: Vec<(String, String)> = match state {
+            RenameState::Done => (self.files_of_rename(rename)?.into_iter())
+                .map(|file| (file.old_path, file.new_path))
+                .collect(),
+            RenameState::Undone => (files.iter())
+                .filter(|file| file.state == RenamedState::Undone)
+                .map(|file| (file.new_path.clone(), file.old_path.clone()))
+                .collect(),
+            RenameState::Running | RenameState::Failed => Vec::new(),
+        };
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -296,6 +321,7 @@ impl Database {
             "UPDATE renames SET state = ?2, finished_at = ?3 WHERE id = ?1",
             params![rename, stored_as(&RENAME_STATES, state), now],
         )?;
+        follow(&transaction, &moves)?;
         {
             let mut update = transaction.prepare(
                 "UPDATE renamed SET state = ?3, new_path = ?4
@@ -350,6 +376,29 @@ impl Database {
 pub type Imported = HashMap<PathBuf, (String, Option<String>)>;
 
 impl Database {
+    /// The renames that were done, the latest first; those that did not get
+    /// through left every file as it was.
+    pub fn renames(&self) -> Result<Vec<RenameListing>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT r.id, r.started_at, r.root, r.state, count(f.position),
+                coalesce(sum(f.state = 'undone'), 0)
+             FROM renames r LEFT JOIN renamed f ON f.rename_id = r.id
+             WHERE r.state IN ('done', 'undone')
+             GROUP BY r.id ORDER BY r.started_at DESC, r.id DESC",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok(RenameListing {
+                id: row.get(0)?,
+                started_at: row.get(1)?,
+                root: row.get(2)?,
+                state: read_as::<_, _, String>(&RENAME_STATES, row, 3)?,
+                files: row.get::<_, i64>(4)?.cast_unsigned(),
+                back: row.get::<_, i64>(5)?.cast_unsigned(),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// The latest rename that is done and not undone: the one to undo.
     pub fn last_rename(&self) -> Result<Option<i64>, DbError> {
         Ok(self
@@ -382,10 +431,104 @@ impl Database {
                 continue;
             };
             let name = name.to_string_lossy().into_owned();
-            imported.insert(Path::new(&destination).join(target), (name, session));
+            // Out of the destination after a rename, with `..`.
+            let at = lexical(&Path::new(&destination).join(target));
+            imported.insert(at, (name, session));
         }
         Ok(imported)
     }
+}
+
+/// The photos on disk and the copies of imports at the first paths of
+/// `moves` go to the second ones.
+fn follow(transaction: &Transaction<'_>, moves: &[(String, String)]) -> Result<(), DbError> {
+    if moves.is_empty() {
+        return Ok(());
+    }
+    // All of them first, as files may swap their names.
+    let mut taken = Vec::new();
+    {
+        let mut take =
+            transaction.prepare("SELECT size, mtime_ns, key, sha1 FROM on_disk WHERE path = ?1")?;
+        let mut delete = transaction.prepare("DELETE FROM on_disk WHERE path = ?1")?;
+        for (from, to) in moves {
+            let row = take
+                .query_row([from], |row| {
+                    let size: i64 = row.get(0)?;
+                    let mtime: Option<i64> = row.get(1)?;
+                    let key: Option<String> = row.get(2)?;
+                    let sha1: Option<String> = row.get(3)?;
+                    Ok((size, mtime, key, sha1))
+                })
+                .optional()?;
+            if let Some(row) = row {
+                delete.execute([from])?;
+                taken.push((to, row));
+            }
+        }
+        let mut insert = transaction.prepare(
+            "INSERT OR REPLACE INTO on_disk (path, size, mtime_ns, key, sha1)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for (to, (size, mtime, key, sha1)) in taken {
+            insert.execute(params![to, size, mtime, key, sha1])?;
+        }
+    }
+    let mut copies: HashMap<PathBuf, Vec<(i64, PathBuf)>> = HashMap::new();
+    {
+        let mut query = transaction.prepare(
+            "SELECT f.id, i.destination, f.target_path
+             FROM files f JOIN imports i ON i.id = f.import_id",
+        )?;
+        let rows = query.query_map([], |row| {
+            let (id, destination, target): (i64, String, String) =
+                (row.get(0)?, row.get(1)?, row.get(2)?);
+            Ok((id, destination, target))
+        })?;
+        for row in rows {
+            let (id, destination, target) = row?;
+            let destination = PathBuf::from(destination);
+            let at = lexical(&destination.join(target));
+            copies.entry(at).or_default().push((id, destination));
+        }
+    }
+    let mut update = transaction.prepare("UPDATE files SET target_path = ?2 WHERE id = ?1")?;
+    for (from, to) in moves {
+        for (id, destination) in copies.get(Path::new(from)).into_iter().flatten() {
+            let target = relative(Path::new(to), destination);
+            update.execute(params![id, target.to_string_lossy()])?;
+        }
+    }
+    Ok(())
+}
+
+/// `path` without `.` and `..`, as they read.
+fn lexical(path: &Path) -> PathBuf {
+    let mut clean = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::ParentDir => {
+                clean.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => clean.push(other),
+        }
+    }
+    clean
+}
+
+/// `path` from `base`, with `..` where it is not in it.
+fn relative(path: &Path, base: &Path) -> PathBuf {
+    let (path, base) = (lexical(path), lexical(base));
+    let common = (path.components().zip(base.components()))
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut relative = PathBuf::new();
+    for _ in base.components().skip(common) {
+        relative.push("..");
+    }
+    relative.extend(path.components().skip(common));
+    relative
 }
 
 /// A later rename that is done, or being undone, has files of this one.
@@ -508,6 +651,14 @@ mod tests {
             .finish_rename(ids[1], RenameState::Failed, 3, &[])
             .unwrap();
         assert_eq!(database.last_rename().unwrap(), Some(ids[0]));
+        // The Log has those done and undone, the latest first.
+        let listed: Vec<(i64, RenameState)> = (database.renames().unwrap().iter())
+            .map(|r| (r.id, r.state))
+            .collect();
+        assert_eq!(
+            listed,
+            [(ids[2], RenameState::Undone), (ids[0], RenameState::Done)]
+        );
     }
 
     #[test]
@@ -527,5 +678,157 @@ mod tests {
         let copy = Path::new(&import.destination).join("2026/P1.JPG");
         assert_eq!(imported.len(), 1, "only verified copies: {imported:?}");
         assert_eq!(imported.get(&copy), Some(&("P1.JPG".to_owned(), None)));
+    }
+
+    /// The photos on disk and the copies of imports go with their files,
+    /// also where two swap their names or one leaves the destination, and
+    /// back with an undo; those that stay stay.
+    #[test]
+    fn the_paths_of_the_log_go_with_the_files() {
+        use crate::db::DiskFile;
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let import = super::super::tests::import();
+        let names = ["a.JPG", "b.JPG", "c.JPG", "d.JPG"];
+        let files = (0..)
+            .zip(names)
+            .map(|(n, name)| super::super::tests::file(n, name))
+            .collect();
+        let id = database.plan_import(&import, 0, |_| files).unwrap();
+        let rows = database.files(id).unwrap();
+        let destination = Path::new(&import.destination);
+        let at = |name: &str| destination.join("2026").join(name);
+        let mut on_disk = Vec::new();
+        for (row, name) in rows.iter().zip(names) {
+            let target = format!("2026/{name}");
+            let verified = super::super::tests::verified(&target, name, false, None);
+            database.mark_verified(row.id, &verified).unwrap();
+            on_disk.push(DiskFile {
+                path: at(name).to_string_lossy().into_owned(),
+                size: 10,
+                mtime_ns: Some(7),
+                key: Some(format!("key of {name}")),
+                sha1: Some(format!("sum of {name}")),
+            });
+        }
+        database.put_on_disk(&on_disk).unwrap();
+        let away = destination.parent().unwrap().join("elsewhere/x.JPG");
+        let moved = [
+            (at("a.JPG"), at("b.JPG")),
+            (at("b.JPG"), at("a.JPG")),
+            (at("c.JPG"), away.clone()),
+        ];
+        let rename_files: Vec<FileOfRename> = (0..)
+            .zip(&moved)
+            .map(|(position, (old, new))| FileOfRename {
+                position,
+                kit: position as usize,
+                old_path: old.to_string_lossy().into_owned(),
+                temp_path: String::new(),
+                new_path: new.to_string_lossy().into_owned(),
+                size: 10,
+                mtime_ns: 7,
+                inode: 1,
+                state: RenamedState::Planned,
+            })
+            .collect();
+        let new = NewRename {
+            started_at: 1,
+            root: "/home/u",
+            pattern: "{name}",
+            two_phases: true,
+            numbers: None,
+        };
+        let PlannedRename::Written(rename) = database.plan_rename(&new, &rename_files).unwrap()
+        else {
+            panic!("written")
+        };
+        let state = |database: &Database| {
+            let targets: Vec<String> = database
+                .files(id)
+                .unwrap()
+                .into_iter()
+                .map(|f| f.target_path)
+                .collect();
+            let mut on_disk: Vec<(String, Option<String>)> = (database.photos_on_disk().unwrap())
+                .into_iter()
+                .map(|f| (f.path, f.key))
+                .collect();
+            on_disk.sort();
+            (targets, on_disk)
+        };
+        let before = state(&database);
+        // Broken off: nothing goes.
+        database
+            .finish_rename(rename, RenameState::Failed, 2, &[])
+            .unwrap();
+        assert_eq!(state(&database), before);
+        database
+            .connection
+            .execute(
+                "UPDATE renames SET state = 'running', finished_at = NULL",
+                [],
+            )
+            .unwrap();
+        database
+            .finish_rename(rename, RenameState::Done, 2, &[])
+            .unwrap();
+        let (targets, on_disk) = state(&database);
+        assert_eq!(
+            targets,
+            [
+                "2026/b.JPG",
+                "2026/a.JPG",
+                "../elsewhere/x.JPG",
+                "2026/d.JPG"
+            ]
+        );
+        let key_at = |path: &Path| {
+            let path = path.to_string_lossy();
+            on_disk
+                .iter()
+                .find(|(p, _)| *p == path)
+                .and_then(|(_, s)| s.clone())
+        };
+        assert_eq!(key_at(&at("b.JPG")).as_deref(), Some("key of a.JPG"));
+        assert_eq!(key_at(&at("a.JPG")).as_deref(), Some("key of b.JPG"));
+        assert_eq!(key_at(&away).as_deref(), Some("key of c.JPG"));
+        assert_eq!(key_at(&at("c.JPG")), None);
+        let imported = database.imported_files().unwrap();
+        assert_eq!(
+            imported.get(&lexical(&away)).map(|(name, _)| name.as_str()),
+            Some("c.JPG")
+        );
+        // Undone but for the photo that went away.
+        assert_eq!(database.begin_undo(rename, &[2]).unwrap(), BegunUndo::Begun);
+        let mut back = database.files_of_rename(rename).unwrap();
+        for file in &mut back[..2] {
+            file.state = RenamedState::Undone;
+        }
+        database
+            .finish_rename(rename, RenameState::Undone, 3, &back)
+            .unwrap();
+        let (targets, _) = state(&database);
+        assert_eq!(
+            targets,
+            [
+                "2026/a.JPG",
+                "2026/b.JPG",
+                "../elsewhere/x.JPG",
+                "2026/d.JPG"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_path_from_another_has_its_way_up() {
+        let relative = |a: &str, b: &str| relative(Path::new(a), Path::new(b));
+        assert_eq!(relative("/p/a/b.JPG", "/p"), Path::new("a/b.JPG"));
+        assert_eq!(relative("/q/b.JPG", "/p/x"), Path::new("../../q/b.JPG"));
+        assert_eq!(relative("/p/../q/./b.JPG", "/p/"), Path::new("../q/b.JPG"));
+        assert_eq!(
+            lexical(Path::new("/p/2026/../x.JPG")),
+            Path::new("/p/x.JPG")
+        );
     }
 }

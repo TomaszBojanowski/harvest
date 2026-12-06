@@ -250,6 +250,10 @@ enum Target {
     RenameRemoveEmpty,
     /// “Undo Last Rename” in the header bar.
     UndoRename,
+    /// On the details of a rename in the Log: “Undo Rename” and “Open in
+    /// Files”.
+    RenamedUndo,
+    RenamedOpen,
     /// “Undo” of the toast after a rename, and the button that closes it.
     ToastUndo,
     ToastDismiss,
@@ -2370,6 +2374,8 @@ impl Tour {
             .dynamic_cast_ref::<gtk::Actionable>()
             .and_then(|a| a.action_name())?;
         match action.as_str() {
+            "win.open-renamed" => Some(Target::RenamedOpen),
+            "win.undo-rename-id" => Some(Target::RenamedUndo),
             "window.close" => Some(Target::Close),
             "win.toggle-session" => Some(Target::SessionCheck),
             "win.select-all" => Some(Target::SelectAll),
@@ -3157,7 +3163,13 @@ impl Tour {
             Some("log") => {
                 let mut targets = self.header_targets();
                 let (rows, shown) = self.window.journal_rows();
-                if shown.is_some() {
+                if imp.journal_view.visible_page_tag().as_deref() == Some("rename") {
+                    targets.push(Target::JournalBack);
+                    targets.push(Target::RenamedOpen);
+                    if imp.renamed_undo.is_visible() {
+                        targets.push(Target::RenamedUndo);
+                    }
+                } else if shown.is_some() {
                     targets.push(Target::JournalBack);
                     targets.push(Target::JournalOpen);
                     if imp.journal_summary.resume_button().is_visible() {
@@ -3189,6 +3201,22 @@ impl Tour {
             .with_database(|db| db.imports().map(|i| i.len()).unwrap_or(0))
             .unwrap_or(0);
         let (rows, _) = self.window.journal_rows();
+        // The renames of the tour are listed with the imports.
+        let renamed: Vec<String> = self
+            .window
+            .with_database(|db| db.renames().unwrap_or_default())
+            .unwrap_or_default()
+            .iter()
+            .map(super::journal::rename_title)
+            .collect();
+        let first_import = rows
+            .iter()
+            .position(|row| !renamed.contains(row))
+            .unwrap_or(0);
+        let rows: Vec<String> = rows
+            .into_iter()
+            .filter(|row| !renamed.contains(row))
+            .collect();
         let page = imp.journal_stack.visible_child_name();
         if imports == 0 {
             self.check(
@@ -3209,9 +3237,10 @@ impl Tour {
         })
         .await;
         self.check(months, "the imports are under the header of their month");
+        let first_import = u32::try_from(first_import).unwrap_or(0);
         let _ = imp
             .journal_list
-            .activate_action("list.activate-item", Some(&0u32.to_variant()));
+            .activate_action("list.activate-item", Some(&first_import.to_variant()));
         let opened = until(2_000, || {
             imp.journal_view.visible_page_tag().as_deref() == Some("details")
         })

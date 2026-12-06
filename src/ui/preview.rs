@@ -203,6 +203,7 @@ impl Preview {
             }
             None if imp.pictured.get() => {}
             None => {
+                imp.icon.set_pixel_size(64);
                 imp.icon.set_icon_name(Some(if video {
                     "video-x-generic-symbolic"
                 } else {
@@ -211,6 +212,16 @@ impl Preview {
                 imp.stack.set_visible_child(&imp.icon);
             }
         }
+    }
+
+    /// An icon in place of a thumbnail.
+    pub fn show_icon(&self, name: &str) {
+        let imp = self.imp();
+        imp.key.replace(None);
+        imp.pictured.set(false);
+        imp.icon.set_icon_name(Some(name));
+        imp.icon.set_pixel_size(16);
+        imp.stack.set_visible_child(&imp.icon);
     }
 
     /// Nothing shown, the next file starts afresh.

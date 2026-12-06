@@ -14,7 +14,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use crate::copy::RealFs;
-use crate::db::{self, Database};
+use crate::db::{self, Database, RenameListing, RenameState};
 use crate::import::unix_now;
 use crate::rename::run::{self, CannotUndo, Recovered, TakenBack};
 
@@ -124,6 +124,7 @@ impl HarvestWindow {
                 window.update_undo_rename();
                 window.imp().rename_page.look_again();
                 window.show_journal();
+                window.refresh_rename_details();
             }
         ));
     }
@@ -178,10 +179,134 @@ impl HarvestWindow {
         self.imp().rename_page.clone().upcast()
     }
 
+    /// Shows the details of `rename` in the Log.
+    pub(super) fn open_rename(&self, rename: RenameListing) {
+        let imp = self.imp();
+        self.show_rename_details(rename);
+        if imp.journal_view.visible_page_tag().as_deref() != Some("rename") {
+            imp.journal_view.push_by_tag("rename");
+            let focus = RootExt::focus(self);
+            if !focus.is_some_and(|f| f.is_ancestor(&*imp.journal_view)) {
+                imp.journal_view.child_focus(gtk::DirectionType::TabForward);
+            }
+        }
+        self.update_content();
+    }
+
+    /// The details of a rename: what it did, the files with their new names
+    /// over the old ones, and “Undo Rename” while it is done.
+    fn show_rename_details(&self, rename: RenameListing) {
+        let imp = self.imp();
+        let files = self
+            .with_database(|database| database.files_of_rename(rename.id))
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        imp.renamed_title.set_label(&renamed_title(&rename));
+        let folder = crate::sources::display_path(Path::new(&rename.root), &glib::home_dir());
+        imp.renamed_subtitle.set_label(&format!(
+            "{folder} · {}",
+            super::day_and_time(rename.started_at)
+        ));
+        while let Some(row) = imp.renamed_list.row_at_index(0) {
+            imp.renamed_list.remove(&row);
+        }
+        let name = |path: &str| {
+            Path::new(path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        for file in files.iter().take(SHOWN_FILES) {
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&name(&file.new_path)))
+                .subtitle(glib::markup_escape_text(&name(&file.old_path)))
+                .build();
+            imp.renamed_list.append(&row);
+        }
+        let more = files.len().saturating_sub(SHOWN_FILES);
+        imp.renamed_more.set_label(&more_files_text(more));
+        imp.renamed_more.set_visible(more > 0);
+        imp.renamed_list.set_visible(!files.is_empty());
+        let done = rename.state == RenameState::Done;
+        imp.renamed_undo.set_visible(done);
+        imp.renamed_undo
+            .set_action_target_value(Some(&rename.id.to_variant()));
+        if let Some(page) = imp.journal_view.find_page("rename") {
+            page.set_title(&super::journal::rename_title(&rename));
+        }
+        imp.journal_rename.replace(Some(rename));
+    }
+
+    /// Reads the rename shown in the Log again, after an undo.
+    fn refresh_rename_details(&self) {
+        let shown = self.imp().journal_rename.borrow().as_ref().map(|r| r.id);
+        let Some(shown) = shown else {
+            return;
+        };
+        let renames = self.with_database(|database| database.renames());
+        if let Some(rename) = renames
+            .and_then(Result::ok)
+            .and_then(|renames| renames.into_iter().find(|r| r.id == shown))
+        {
+            self.show_rename_details(rename);
+        }
+    }
+
+    /// “Open in Files” on the details of a rename: the folder it was in.
+    pub(super) fn open_renamed(&self) {
+        let root = self
+            .imp()
+            .journal_rename
+            .borrow()
+            .as_ref()
+            .map(|r| PathBuf::from(&r.root));
+        let Some(folder) = root.filter(|folder| folder.is_dir()) else {
+            return;
+        };
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
+        launcher.launch(Some(self), gio::Cancellable::NONE, |result| {
+            if let Err(e) = result {
+                glib::g_message!("harvest", "cannot open the folder: {e}");
+            }
+        });
+    }
+
     /// The Rename view is shown.
     pub(super) fn shows_renaming(&self) -> bool {
         self.imp().view_stack.visible_child_name().as_deref() == Some("rename")
     }
+}
+
+/// How many files the details of a rename list.
+const SHOWN_FILES: usize = 200;
+
+/// “Renamed 312 files”, or what was undone of it.
+fn renamed_title(rename: &RenameListing) -> String {
+    let n = u32::try_from(rename.files).unwrap_or(u32::MAX);
+    match rename.state {
+        RenameState::Undone if rename.back < rename.files => {
+            // Translators: the title of the details of a rename that was
+            // undone but for some files.
+            ngettext("Undid {done} of {n} file", "Undid {done} of {n} files", n)
+                .replace("{done}", &rename.back.to_string())
+                .replace("{n}", &rename.files.to_string())
+        }
+        RenameState::Undone => ngettext(
+            "Undid the rename of {n} file",
+            "Undid the rename of {n} files",
+            n,
+        )
+        .replace("{n}", &rename.files.to_string()),
+        _ => ngettext("Renamed {n} file", "Renamed {n} files", n)
+            .replace("{n}", &rename.files.to_string()),
+    }
+}
+
+/// “and 112 more”, under the files listed.
+fn more_files_text(more: usize) -> String {
+    let n = u32::try_from(more).unwrap_or(u32::MAX);
+    // Translators: under the files listed in the details of a rename.
+    ngettext("and {n} more file", "and {n} more files", n).replace("{n}", &more.to_string())
 }
 
 fn undo_error(e: &CannotUndo) -> String {

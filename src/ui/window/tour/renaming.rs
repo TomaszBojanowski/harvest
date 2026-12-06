@@ -301,6 +301,7 @@ impl Tour {
         self.rename_more().await;
         self.rename_and_undo(&folder, &before).await;
         self.rename_broken_off(&folder, &before).await;
+        self.rename_in_log(&folder, &before).await;
         self.check(sums(&folder) == before, "the files are as they were");
         let _ = fs::remove_dir_all(&folder);
     }
@@ -552,6 +553,53 @@ impl Tour {
             until(5_000, || self.shown_rename_rows().len() == KITS).await;
         }
         self.imp().toast_overlay.dismiss_all();
+    }
+
+    /// The rename in the Log: its row opens its details, whose “Undo Rename”
+    /// undoes it; then it is told as undone.
+    async fn rename_in_log(&self, folder: &Path, before: &BTreeMap<String, (String, SystemTime)>) {
+        let imp = self.imp();
+        let page = self.rename_page();
+        self.imp().toast_overlay.dismiss_all();
+        until(5_000, || page.imp().rename_button.is_sensitive()).await;
+        page.activate_action("rename.run", None).ok();
+        self.renamed().await;
+        self.imp().toast_overlay.dismiss_all();
+        imp.view_stack.set_visible_child_name("log");
+        let listed = until(3_000, || {
+            let (rows, _) = self.window.journal_rows();
+            rows.first()
+                .is_some_and(|row| row.contains("tour-renaming"))
+        })
+        .await;
+        self.check(listed, "the rename is the first row of the Log");
+        let _ = imp
+            .journal_list
+            .activate_action("list.activate-item", Some(&0u32.to_variant()));
+        let opened = until(2_000, || {
+            imp.journal_view.visible_page_tag().as_deref() == Some("rename")
+        })
+        .await;
+        pause(SETTLE).await;
+        let files = imp.renamed_list.observe_children().n_items();
+        self.check(
+            opened && files == 5 && imp.journal_back.is_visible() && imp.renamed_undo.is_visible(),
+            &format!("a row opens the details of the rename with its 5 files: {files}"),
+        );
+        self.survey("the details of a rename", &self.current_targets());
+        imp.renamed_undo.activate();
+        let back = until(10_000, || sums(folder) == *before).await;
+        self.check(back, "Undo Rename of its details undoes it");
+        let undone = until(3_000, || !imp.renamed_undo.is_visible()).await;
+        self.check(undone, "the details tell it as undone, without Undo Rename");
+        self.imp().toast_overlay.dismiss_all();
+        self.window.journal_back();
+        until(2_000, || {
+            imp.journal_view.visible_page_tag().as_deref() == Some("imports")
+        })
+        .await;
+        imp.view_stack.set_visible_child_name("rename");
+        pause(SETTLE).await;
     }
 
     /// A rename that was broken off, as the program finds it at a start: a

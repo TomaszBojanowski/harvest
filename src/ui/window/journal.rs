@@ -18,7 +18,7 @@ use super::HarvestWindow;
 use super::clock::clock_text;
 use super::job::{Asked, duration_text, summary_details};
 use crate::dates::LocalTime;
-use crate::db::{ImportListing, ImportState};
+use crate::db::{ImportListing, ImportState, RenameListing, RenameState};
 use crate::import;
 use crate::sources::{self, Source};
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
@@ -56,8 +56,14 @@ impl HarvestWindow {
             #[weak(rename_to = window)]
             self,
             move |view| {
-                if view.visible_page_tag().as_deref() != Some("details") {
+                let tag = view.visible_page_tag();
+                if tag.as_deref() != Some("details") {
                     window.imp().journal_shown.replace(None);
+                }
+                if tag.as_deref() != Some("rename") {
+                    window.imp().journal_rename.replace(None);
+                }
+                if !matches!(tag.as_deref(), Some("details" | "rename")) {
                     window.show_journal();
                 }
                 window.update_content();
@@ -115,16 +121,35 @@ impl HarvestWindow {
                 import,
             })
             .collect();
+        let renames = self
+            .with_database(|database| database.renames())
+            .and_then(Result::ok)
+            .unwrap_or_default();
         let shown = imp.journal_rows.replace(rows.clone());
-        if shown == rows || self.replace_rows(&shown, &rows) {
+        let renames_shown = imp.journal_renames.replace(renames.clone());
+        let same_renames = renames_shown == renames;
+        if same_renames
+            && (shown == rows || (renames.is_empty() && self.replace_rows(&shown, &rows)))
+        {
             return;
         }
+        let empty = rows.is_empty() && renames.is_empty();
         imp.journal_stack
-            .set_visible_child_name(if rows.is_empty() { "empty" } else { "imports" });
+            .set_visible_child_name(if empty { "empty" } else { "imports" });
+        // Imports and renames together, the latest first.
+        let mut entries: Vec<(i64, glib::BoxedAnyObject)> = (rows.into_iter())
+            .map(|row| (row.import.started_at, glib::BoxedAnyObject::new(row)))
+            .chain(
+                renames
+                    .into_iter()
+                    .map(|r| (r.started_at, glib::BoxedAnyObject::new(r))),
+            )
+            .collect();
+        entries.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
         let months = gio::ListStore::new::<gio::ListStore>();
         let mut current: Option<(String, gio::ListStore)> = None;
-        for row in rows {
-            let month = month_text(row.import.started_at);
+        for (at, entry) in entries {
+            let month = month_text(at);
             if current.as_ref().is_none_or(|(m, _)| *m != month) {
                 if let Some((_, store)) = current.take() {
                     months.append(&store);
@@ -132,7 +157,7 @@ impl HarvestWindow {
                 current = Some((month, gio::ListStore::new::<glib::BoxedAnyObject>()));
             }
             if let Some((_, store)) = &current {
-                store.append(&glib::BoxedAnyObject::new(row));
+                store.append(&entry);
             }
         }
         if let Some((_, store)) = current {
@@ -153,8 +178,13 @@ impl HarvestWindow {
         for row in &mut rows {
             row.import.waiting = waiting.get(&row.import.id).copied().unwrap_or(0);
         }
-        if rows != shown && self.replace_rows(&shown, &rows) {
+        if rows == shown {
+            return;
+        }
+        if self.imp().journal_renames.borrow().is_empty() && self.replace_rows(&shown, &rows) {
             self.imp().journal_rows.replace(rows);
+        } else {
+            self.show_journal();
         }
     }
 
@@ -199,12 +229,24 @@ impl HarvestWindow {
     /// Shows the details of the import at `position` of the list.
     pub fn open_import_at(&self, position: u32) {
         let imp = self.imp();
-        let Some(import) = imp
+        let entry = imp
             .journal_list
             .model()
             .and_then(|m| m.item(position))
-            .and_downcast::<glib::BoxedAnyObject>()
-            .map(|o| o.borrow::<JournalRow>().import.clone())
+            .and_downcast::<glib::BoxedAnyObject>();
+        if let Some(rename) = entry
+            .as_ref()
+            .and_then(|o| o.try_borrow::<RenameListing>().ok().map(|r| r.clone()))
+        {
+            self.open_rename(rename);
+            return;
+        }
+        let Some(import) = entry
+            .and_then(|o| {
+                o.try_borrow::<JournalRow>()
+                    .ok()
+                    .map(|row| row.import.clone())
+            })
             // The one running shows its own screen on its source.
             .filter(|import| import.state != ImportState::Running)
         else {
@@ -375,10 +417,12 @@ impl HarvestWindow {
         });
     }
 
-    /// “Back” in the header bar, and Escape, on the details of an import.
+    /// “Back” in the header bar, and Escape, on the details of an import
+    /// or of a rename.
     pub(super) fn journal_back(&self) {
         let imp = self.imp();
-        if imp.journal_view.visible_page_tag().as_deref() == Some("details") {
+        let tag = imp.journal_view.visible_page_tag();
+        if matches!(tag.as_deref(), Some("details" | "rename")) {
             imp.journal_view.pop();
         }
     }
@@ -391,10 +435,17 @@ impl HarvestWindow {
         // Its own property: the bar around it is hidden on this view.
         let narrow = imp.selection_menu_button.get_visible();
         let shown = imp.journal_shown.borrow();
+        let rename = imp.journal_rename.borrow();
+        let renamed = rename.as_ref().filter(|_| on_log).map(|r| {
+            local_time(r.started_at).map_or_else(String::new, |(date, time)| {
+                long_day(&date, (!narrow).then_some(time))
+            })
+        });
         shown
             .as_ref()
             .filter(|_| on_log)
             .map(|import| details_title(import, !narrow))
+            .or(renamed)
     }
 
     /// Shows “Back” with the details of an import, and gives the title the
@@ -428,7 +479,13 @@ impl HarvestWindow {
             .map(|model| {
                 (0..model.n_items())
                     .filter_map(|i| model.item(i).and_downcast::<glib::BoxedAnyObject>())
-                    .map(|o| title_text(&o.borrow::<JournalRow>().import))
+                    .map(|o| match o.try_borrow::<JournalRow>() {
+                        Ok(row) => title_text(&row.import),
+                        Err(_) => o
+                            .try_borrow::<RenameListing>()
+                            .map(|r| rename_title(&r))
+                            .unwrap_or_default(),
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -564,20 +621,84 @@ fn failed_text(import: &ImportListing) -> Option<String> {
 /// a narrow window without the time.
 fn details_title(import: &ImportListing, with_time: bool) -> String {
     let when = local_time(import.started_at).map_or_else(String::new, |(date, time)| {
-        // Translators: the day of an import in the title of its details,
-        // in the codes of g_date_time_format(): in Polish “%-d %B %Y”.
-        let format = gettext("%B %-d, %Y");
-        let day = date
-            .format(&format)
-            .map(|s| s.to_string())
-            .unwrap_or_default();
-        if with_time {
-            format!("{day}, {}", clock_text(&time))
-        } else {
-            day
-        }
+        long_day(&date, with_time.then_some(time))
     });
     format!("{} · {when}", import.source_label)
+}
+
+/// “November 25, 2026”, with the time when there is one.
+fn long_day(date: &glib::DateTime, time: Option<LocalTime>) -> String {
+    // Translators: the day of an import in the title of its details,
+    // in the codes of g_date_time_format(): in Polish “%-d %B %Y”.
+    let format = gettext("%B %-d, %Y");
+    let day = date
+        .format(&format)
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+    match time {
+        Some(time) => format!("{day}, {}", clock_text(&time)),
+        None => day,
+    }
+}
+
+/// “Rename in ~/Pictures/2024”: a rename in the Log.
+pub(super) fn rename_title(rename: &RenameListing) -> String {
+    let folder = sources::display_path(Path::new(&rename.root), &glib::home_dir());
+    // Translators: a rename of files in the Log; {folder} is where.
+    gettext("Rename in {folder}").replace("{folder}", &folder)
+}
+
+/// “November 30, 18:03”, “312 files”, “undone”: the subtitle of a rename.
+pub(super) fn rename_subtitle(rename: &RenameListing) -> String {
+    let n = u32::try_from(rename.files).unwrap_or(u32::MAX);
+    let files = ngettext("{n} file", "{n} files", n).replace("{n}", &rename.files.to_string());
+    let mut parts = vec![day_and_time(rename.started_at), files];
+    if rename.state == RenameState::Undone {
+        parts.push(if rename.back == rename.files {
+            // Translators: a rename in the Log that was undone.
+            gettext("undone")
+        } else {
+            // Translators: a rename in the Log that was undone but for some
+            // files, changed since.
+            gettext("undone: {done} of {n}")
+                .replace("{done}", &rename.back.to_string())
+                .replace("{n}", &rename.files.to_string())
+        });
+    }
+    parts.join("\u{a0}· ")
+}
+
+/// A row of the list for a rename: its icon, where, when and how many.
+fn show_rename_row(item: &gtk::ListItem, row: &gtk::Widget, rename: &RenameListing) {
+    let Some(photo) = row.first_child().and_downcast::<Preview>() else {
+        return;
+    };
+    photo.show_icon("document-edit-symbolic");
+    let Some(texts) = photo.next_sibling() else {
+        return;
+    };
+    let (Some(names), Some(finish)) = (texts.first_child(), texts.last_child()) else {
+        return;
+    };
+    finish.set_visible(false);
+    let title = names.first_child().and_downcast::<gtk::Label>();
+    let subtitle = title.as_ref().and_then(|t| t.next_sibling());
+    let waiting = subtitle.as_ref().and_then(|s| s.next_sibling());
+    let (title_text, subtitle_text) = (rename_title(rename), rename_subtitle(rename));
+    if let Some(label) = title {
+        label.set_label(&title_text);
+    }
+    if let Some(label) = subtitle.and_downcast::<gtk::Label>() {
+        label.set_label(&subtitle_text);
+    }
+    if let Some(waiting) = waiting {
+        waiting.set_visible(false);
+    }
+    if let Some(attention) = names.last_child() {
+        attention.set_visible(false);
+    }
+    item.set_accessible_label(&format!("{title_text}, {subtitle_text}"));
+    item.set_activatable(true);
 }
 
 /// `12 400`: thousands apart by a narrow no-break space.
@@ -626,7 +747,13 @@ fn month_factory() -> gtk::SignalListItemFactory {
         ) else {
             return;
         };
-        label.set_label(&month_text(object.borrow::<JournalRow>().import.started_at));
+        let at = match object.try_borrow::<JournalRow>() {
+            Ok(row) => row.import.started_at,
+            Err(_) => (object.try_borrow::<RenameListing>())
+                .map(|r| r.started_at)
+                .unwrap_or_default(),
+        };
+        label.set_label(&month_text(at));
     });
     factory
 }
@@ -732,7 +859,13 @@ fn row_factory() -> gtk::SignalListItemFactory {
         ) else {
             return;
         };
-        let shown = object.borrow::<JournalRow>();
+        if let Ok(rename) = object.try_borrow::<RenameListing>() {
+            show_rename_row(item, &row, &rename);
+            return;
+        }
+        let Ok(shown) = object.try_borrow::<JournalRow>() else {
+            return;
+        };
         let import = &shown.import;
         let Some(photo) = row.first_child().and_downcast::<Preview>() else {
             return;

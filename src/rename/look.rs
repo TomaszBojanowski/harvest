@@ -337,4 +337,66 @@ mod tests {
         assert_eq!(media.exif.get("Model").map(String::as_str), Some("DC-S5M2"));
         assert_eq!(media.exif.get("LensModel").map(String::as_str), Some(""));
     }
+
+    /// The name on the card and the session come from the log of imports.
+    #[test]
+    fn a_copy_of_an_import_has_its_name_on_the_card() {
+        use crate::db::{NewFile, NewImport, Verified};
+        let dir = TestDir::new();
+        dir.write("photos/2026-03-05.jpg", b"copy");
+        dir.write("photos/other.jpg", b"other");
+        let base = dir.path().join("db.sqlite3");
+        let mut database = Database::open(&base).unwrap();
+        let import = NewImport {
+            started_at: 1,
+            source_kind: "card",
+            source_label: "LUMIX".to_owned(),
+            source_uuid: None,
+            source_path: "/card".to_owned(),
+            destination: dir.path().join("photos").to_string_lossy().into_owned(),
+            pattern: "{date}{ext}".to_owned(),
+            template: None,
+            upload: None,
+        };
+        let file = NewFile {
+            shot: 0,
+            source_path: "DCIM/100_PANA/P1021394.JPG".to_owned(),
+            size: 4,
+            mtime_ns: 1,
+            taken: None,
+            camera: None,
+            key: None,
+            target_path: "2026-03-05.jpg".to_owned(),
+            session: Some("Hel".to_owned()),
+        };
+        let id = database.plan_import(&import, 0, |_| vec![file]).unwrap();
+        let row = database.files(id).unwrap()[0].id;
+        let copy = dir.path().join("photos/2026-03-05.jpg");
+        let verified = Verified {
+            target_path: "2026-03-05.jpg",
+            copy: &copy,
+            mtime_ns: None,
+            sha1: "x",
+            duplicate: false,
+            warning: None,
+        };
+        database.mark_verified(row, &verified).unwrap();
+        let asked = Asked {
+            root: dir.path().join("photos"),
+            deep: false,
+            only: None,
+        };
+        let looked = look(&asked, Some(&base), &AtomicBool::new(false), |_, _| {}).unwrap();
+        let media = |name: &str| {
+            let file = looked.files.files.iter().find(|f| f.name == name).unwrap();
+            file.media.clone().unwrap()
+        };
+        let copy = media("2026-03-05.jpg");
+        assert_eq!(copy.original.as_deref(), Some("P1021394.JPG"));
+        assert_eq!(copy.session, "Hel");
+        assert_eq!(
+            (media("other.jpg").original, media("other.jpg").session),
+            (None, String::new())
+        );
+    }
 }

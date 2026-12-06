@@ -121,6 +121,20 @@ mod imp {
         pub rename_page: TemplateChild<crate::ui::rename_page::RenamePage>,
         #[template_child]
         pub undo_rename_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub renamed_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub renamed_subtitle: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub renamed_list: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub renamed_more: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub renamed_undo: TemplateChild<gtk::Button>,
+        /// The rename whose details the Log shows.
+        pub journal_rename: RefCell<Option<crate::db::RenameListing>>,
+        /// The renames the Log lists.
+        pub journal_renames: RefCell<Vec<crate::db::RenameListing>>,
         pub import_panel: OnceCell<ImportPanel>,
         /// The import shown in the window.
         pub job: RefCell<Option<job::Job>>,
@@ -183,6 +197,9 @@ mod imp {
             ImportSummary::ensure_type();
             crate::ui::rename_page::RenamePage::ensure_type();
             klass.bind_template();
+            klass.install_action("win.open-renamed", None, |window, _, _| {
+                window.open_renamed();
+            });
             klass.install_action("win.undo-rename", None, |window, _, _| {
                 window.undo_last_rename();
             });

@@ -551,6 +551,96 @@
                                     </property>
                                   </object>
                                 </child>
+                                <!-- The details of a rename (window/renaming.rs). -->
+                                <child>
+                                  <object class="AdwNavigationPage">
+                                    <property name="tag">rename</property>
+                                    <property name="title" translatable="yes">Rename</property>
+                                    <property name="child">
+                                      <object class="GtkScrolledWindow">
+                                        <property name="hscrollbar-policy">never</property>
+                                        <property name="child">
+                                          <object class="AdwClamp">
+                                            <property name="maximum-size">640</property>
+                                            <property name="child">
+                                              <object class="GtkBox">
+                                                <property name="orientation">vertical</property>
+                                                <property name="spacing">12</property>
+                                                <property name="margin-top">24</property>
+                                                <property name="margin-bottom">24</property>
+                                                <property name="margin-start">12</property>
+                                                <property name="margin-end">12</property>
+                                                <child>
+                                                  <object class="GtkLabel" id="renamed_title">
+                                                    <property name="wrap">True</property>
+                                                    <property name="justify">center</property>
+                                                    <style>
+                                                      <class name="title-1"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkLabel" id="renamed_subtitle">
+                                                    <property name="wrap">True</property>
+                                                    <property name="justify">center</property>
+                                                    <style>
+                                                      <class name="dimmed"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkListBox" id="renamed_list">
+                                                    <property name="selection-mode">none</property>
+                                                    <style>
+                                                      <class name="boxed-list"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkLabel" id="renamed_more">
+                                                    <property name="wrap">True</property>
+                                                    <style>
+                                                      <class name="dimmed"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkButton" id="renamed_undo">
+                                                    <property name="halign">center</property>
+                                                    <!-- The number of the rename comes with its details. -->
+                                                    <property name="action-target">int64 0</property>
+                                                    <property name="action-name">win.undo-rename-id</property>
+                                                    <property name="child">
+                                                      <object class="AdwButtonContent">
+                                                        <property name="icon-name">edit-undo-symbolic</property>
+                                                        <property name="label" translatable="yes">_Undo Rename</property>
+                                                        <property name="use-underline">True</property>
+                                                      </object>
+                                                    </property>
+                                                    <style>
+                                                      <class name="pill"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkButton">
+                                                    <property name="halign">center</property>
+                                                    <property name="label" translatable="yes">_Open in Files</property>
+                                                    <property name="use-underline">True</property>
+                                                    <property name="action-name">win.open-renamed</property>
+                                                    <style>
+                                                      <class name="pill"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
                                 <child>
                                   <object class="AdwNavigationPage">
                                     <property name="tag">details</property>
