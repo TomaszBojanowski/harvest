@@ -94,12 +94,18 @@ mod imp {
         }
 
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            let natural = self.natural.get();
             match orientation {
-                gtk::Orientation::Horizontal => (MIN_WIDTH, self.natural.get(), -1, -1),
+                gtk::Orientation::Horizontal => (MIN_WIDTH, natural, -1, -1),
                 // 3:2 at the width given, or from the least to the natural
                 // one when none is.
-                _ if for_size < 0 => (MIN_WIDTH * 2 / 3, self.natural.get() * 2 / 3, -1, -1),
-                _ => (for_size * 2 / 3, for_size * 2 / 3, -1, -1),
+                _ if for_size < 0 => (MIN_WIDTH * 2 / 3, natural * 2 / 3, -1, -1),
+                // A centred box asks for the height at the width around it,
+                // and then gives the preview no more than its natural width.
+                _ => {
+                    let width = for_size.min(natural);
+                    (width * 2 / 3, width * 2 / 3, -1, -1)
+                }
             }
         }
 

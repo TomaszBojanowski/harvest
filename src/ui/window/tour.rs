@@ -1301,6 +1301,75 @@ impl Tour {
             }),
             &format!("the destination is one part, the whole path in its tooltip: {destination:?}"),
         );
+        let latest = self
+            .window
+            .with_database(|db| db.latest_import().ok().flatten())
+            .flatten();
+        if let (Some(import), Some(root)) = (latest, self.window.shown_source_path()) {
+            let summary = self.imp().summary_page.get();
+            self.photos_in_three_to_two(
+                &summary,
+                import,
+                &root,
+                &self.window.destination(),
+                "the summary",
+            )
+            .await;
+        } else {
+            self.check(false, "the summary has an import and its source");
+        }
+    }
+
+    /// Each photo of `summary` is in 3:2 with one to six files of the
+    /// import `import`, of which five show at most: the centred row of
+    /// photos asks for their height at the width of the column, wider than
+    /// the width they then get when there are fewer than five.
+    async fn photos_in_three_to_two(
+        &self,
+        summary: &ImportSummary,
+        import: i64,
+        root: &std::path::Path,
+        destination: &std::path::Path,
+        place: &str,
+    ) {
+        let files = self
+            .window
+            .with_database(|db| db.files(import).ok())
+            .flatten()
+            .unwrap_or_default();
+        let copied: Vec<FileRecord> = files
+            .iter()
+            .filter(|f| f.state.has_copy())
+            .cloned()
+            .collect();
+        let mut sizes = Vec::new();
+        for count in 1..=6 {
+            let some: Vec<FileRecord> = copied.iter().cycle().take(count).cloned().collect();
+            summary.show_photos_of(&some, root, destination);
+            let shown = count.min(5);
+            until(2_000, || {
+                let laid = summary.photo_sizes();
+                laid.len() == shown && laid.iter().all(|&(w, h)| w > 0 && h > 0)
+            })
+            .await;
+            sizes.extend(
+                summary
+                    .photo_sizes()
+                    .into_iter()
+                    .map(|(w, h)| (count, w, h)),
+            );
+        }
+        summary.show_photos_of(&files, root, destination);
+        let wrong: Vec<_> = sizes
+            .iter()
+            .filter(|&&(_, w, h)| (f64::from(w) / f64::from(h) - 1.5).abs() > 0.04)
+            .collect();
+        let mut seen: Vec<_> = sizes.iter().map(|&(_, w, h)| (w, h)).collect();
+        seen.dedup();
+        self.check(
+            !copied.is_empty() && sizes.len() == 1 + 2 + 3 + 4 + 5 + 5 && wrong.is_empty(),
+            &format!("{place}: each photo is in 3:2 with one to six files: {seen:?} {wrong:?}"),
+        );
     }
 
     /// The screen of progress is a column with the photo being copied, in
@@ -3279,6 +3348,18 @@ impl Tour {
                 focus.map(|f| f.type_().name())
             ),
         );
+        let listing = imp.journal_shown.borrow().clone();
+        if let Some(listing) = listing {
+            let summary = imp.journal_summary.get();
+            self.photos_in_three_to_two(
+                &summary,
+                listing.id,
+                std::path::Path::new(&listing.source_path),
+                std::path::Path::new(&listing.destination),
+                "the details in the Log",
+            )
+            .await;
+        }
         self.activate("win.journal-back");
         let back = until(2_000, || {
             imp.journal_view.visible_page_tag().as_deref() == Some("imports")

@@ -480,6 +480,22 @@ impl ImportSummary {
         (photos, line.is_visible().then(|| line.label().to_string()))
     }
 
+    /// Shows the photos of `files` as after their import (debug builds,
+    /// for the tour).
+    #[cfg(debug_assertions)]
+    pub fn show_photos_of(&self, files: &[FileRecord], root: &Path, destination: &Path) {
+        self.show_photos(files, root, destination);
+    }
+
+    /// The width and the height of each photo, as laid out last (debug
+    /// builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub fn photo_sizes(&self) -> Vec<(i32, i32)> {
+        std::iter::successors(self.imp().thumbs.first_child(), gtk::Widget::next_sibling)
+            .map(|w| (w.width(), w.height()))
+            .collect()
+    }
+
     /// The tooltip of the destination in the line under the headline, and
     /// whether that part stays on one line (debug builds, for the tour).
     #[cfg(debug_assertions)]
