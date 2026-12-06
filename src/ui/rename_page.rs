@@ -379,13 +379,28 @@ impl RenamePage {
                 page.choose_preset(preset);
             }
         ));
-        // A line at once: the lines of a long one come once it is laid out.
-        let line = imp
-            .pattern_view
-            .create_pango_layout(Some("{}"))
-            .pixel_size()
-            .1;
-        imp.pattern_view.set_size_request(-1, line);
+        // The text view counts its lines while it is laid out, when it cannot
+        // ask for a new height; the count is in its adjustment, and the height
+        // is asked for right after, when it is not the one needed.
+        if let Some(adjustment) = imp.pattern_view.vadjustment() {
+            adjustment.connect_changed(glib::clone!(
+                #[weak(rename_to = view)]
+                imp.pattern_view,
+                move |_| {
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        view,
+                        move || {
+                            let (needed, ..) =
+                                view.measure(gtk::Orientation::Vertical, view.width());
+                            if needed != view.height() {
+                                view.queue_resize();
+                            }
+                        }
+                    ));
+                }
+            ));
+        }
         imp.pattern_view.buffer().connect_changed(glib::clone!(
             #[weak(rename_to = page)]
             self,
