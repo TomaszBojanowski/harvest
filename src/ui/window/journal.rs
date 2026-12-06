@@ -80,6 +80,15 @@ impl HarvestWindow {
                 }
             ));
         self.action_set_enabled("win.journal-back", false);
+        for tag in ["details", "rename"] {
+            if let Some(page) = imp.journal_view.find_page(tag) {
+                page.connect_shown(glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |_| window.focus_journal_page()
+                ));
+            }
+        }
         // A narrow window has no room for the time in the title.
         imp.selection_menu_button
             .connect_visible_notify(glib::clone!(
@@ -256,11 +265,16 @@ impl HarvestWindow {
             && imp.journal_view.visible_page_tag().as_deref() != Some("details")
         {
             imp.journal_view.push_by_tag("details");
-            // Escape and Alt+← go back from where the focus is.
-            let focus = RootExt::focus(self);
-            if !focus.is_some_and(|f| f.is_ancestor(&*imp.journal_view)) {
-                imp.journal_view.child_focus(gtk::DirectionType::TabForward);
-            }
+        }
+    }
+
+    /// The page of details has the focus once it is on screen, so that
+    /// Escape and Alt+← go back from wherever the focus was.
+    fn focus_journal_page(&self) {
+        let view = &self.imp().journal_view;
+        let focus = RootExt::focus(self);
+        if !focus.is_some_and(|f| f.is_ancestor(&**view)) {
+            view.child_focus(gtk::DirectionType::TabForward);
         }
     }
 

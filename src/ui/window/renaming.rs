@@ -199,10 +199,6 @@ impl HarvestWindow {
         self.show_rename_details(rename);
         if imp.journal_view.visible_page_tag().as_deref() != Some("rename") {
             imp.journal_view.push_by_tag("rename");
-            let focus = RootExt::focus(self);
-            if !focus.is_some_and(|f| f.is_ancestor(&*imp.journal_view)) {
-                imp.journal_view.child_focus(gtk::DirectionType::TabForward);
-            }
         }
         self.update_content();
     }
