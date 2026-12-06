@@ -102,6 +102,9 @@ spare card, is the only exception.
 - When renaming, the date a photo was taken comes from the photo itself
   (its EXIF data, or the header of a video), or else from the time the file
   was last modified. Dates in XMP sidecars are not used.
+- Renaming does not take along the gThumb comments in the `.comments`
+  folder: they keep the old names, and after the rename is undone they
+  match the photos again.
 - The Flatpak keeps a database of its own, so its Log starts empty and does
   not know the imports made by another installation.
 - In the Flatpak, a folder chosen through the portal gets new access times
