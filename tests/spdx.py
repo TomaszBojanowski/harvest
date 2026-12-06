@@ -5,7 +5,7 @@
 # its licence in an SPDX line among its first three lines: GPL-3.0-or-later
 # for the code, the build files and the data, CC0-1.0 for the metainfo,
 # CC-BY-SA-4.0 for the application icons, also on the website. Documents
-# (Markdown, the HTML and PNG of the mockups), the files of the test card,
+# (Markdown, the HTML of the mockups, pictures), the files of the test card,
 # Cargo.lock, the licence itself and the CNAME of the website, which GitHub
 # Pages reads as the domain alone, have none.
 #
@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 
-WITHOUT = ["*.md", "*.png", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE",
+WITHOUT = ["*.md", "*.png", "*.webp", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE",
            "website/CNAME"]
 LICENCES = [
     ("data/*.metainfo.xml.in", "CC0-1.0"),
