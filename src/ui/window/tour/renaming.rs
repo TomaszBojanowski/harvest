@@ -599,11 +599,40 @@ impl Tour {
             page.panel.visible_page_tag().as_deref() == Some("options")
         })
         .await;
+        self.long_pattern().await;
         if page.split.is_collapsed() {
             page.split.set_show_sidebar(false);
             page.sheet.set_open(false);
             pause(SETTLE).await;
         }
+    }
+
+    /// A pattern changed: the button waits for the files to be shown with it.
+    async fn long_pattern(&self) {
+        let page = self.rename_page();
+        let imp = page.imp();
+        let (pattern, preset) = (imp.pattern_row.text(), imp.preset_row.selected());
+        let names = || -> Vec<Option<String>> {
+            self.shown_rename_rows()
+                .into_iter()
+                .map(|r| r.new)
+                .collect()
+        };
+        let before = names();
+        let could = imp.rename_button.is_sensitive();
+        imp.pattern_row
+            .set_text("{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{name}{ext|lower}");
+        // The plan shown is not that of the pattern any more.
+        self.check(
+            could && !imp.rename_button.is_sensitive(),
+            "the button waits for the files to be shown with the new pattern",
+        );
+        pause(SETTLE).await;
+        imp.pattern_row.set_text(&pattern);
+        imp.preset_row.set_selected(preset);
+        // The table has the names of the pattern again.
+        let back = until(5_000, || names() == before).await;
+        self.check(back, "the pattern before is back");
     }
 
     /// Waits for a rename to end; its toast is there then.

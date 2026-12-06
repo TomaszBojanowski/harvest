@@ -299,6 +299,9 @@ pub struct State {
     pub plan: Option<Arc<Plan>>,
     /// Counts the plans asked for: the answer to an older one is late.
     pub planned: u64,
+    /// The count of the plan shown: until it is the last one asked for, the
+    /// plan shown is not that of the panel, and cannot be carried out.
+    pub shown: u64,
     pub plan_timer: Option<glib::SourceId>,
     /// The rows by the place of their main file.
     pub rows: HashMap<usize, RenameRow>,
@@ -781,6 +784,10 @@ impl RenamePage {
                 }
             ),
         ));
+        // A plan on its way is late already.
+        state.planned += 1;
+        drop(state);
+        self.update_bar();
     }
 
     fn plan_now(&self) {
@@ -818,8 +825,12 @@ impl RenamePage {
                 let Ok((plan, wish)) = made else {
                     return;
                 };
-                if page.imp().state.borrow().planned != planned {
-                    return;
+                {
+                    let mut state = page.imp().state.borrow_mut();
+                    if state.planned != planned {
+                        return;
+                    }
+                    state.shown = planned;
                 }
                 page.show_plan(Arc::new(plan), &wish, &looked);
             }
@@ -963,7 +974,8 @@ impl RenamePage {
             rename_label(moves)
         };
         imp.rename_button.set_label(&label);
-        let can = plan.as_ref().is_some_and(|p| p.can_run()) && !busy;
+        let fresh = state.plan_timer.is_none() && state.shown == state.planned;
+        let can = plan.as_ref().is_some_and(|p| p.can_run()) && !busy && fresh;
         drop(state);
         self.action_set_enabled("rename.run", can);
     }
