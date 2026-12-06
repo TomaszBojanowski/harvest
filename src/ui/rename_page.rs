@@ -265,6 +265,10 @@ mod imp {
                         .build(),
                     // Another folder is shown, or none.
                     glib::subclass::Signal::builder("opened").build(),
+                    // Files begin to be renamed, or are no more.
+                    glib::subclass::Signal::builder("running")
+                        .param_types([bool::static_type()])
+                        .build(),
                 ]
             })
         }
@@ -985,6 +989,7 @@ impl RenamePage {
             state.running = Some(stop.clone());
             state.progress = (0, plan.moves.len());
         }
+        self.emit_by_name::<()>("running", &[&true]);
         self.update_bar();
         let remove_empty = imp.folders_row.is_active() && imp.remove_empty_row.is_active();
         let replies = work::rename(
@@ -1015,6 +1020,7 @@ impl RenamePage {
     fn renamed(&self, done: Result<Done, work::NotRenamed>) {
         let imp = self.imp();
         imp.state.borrow_mut().running = None;
+        self.emit_by_name::<()>("running", &[&false]);
         match done {
             Ok(done) => {
                 let files = u32::try_from(done.files).unwrap_or(u32::MAX);

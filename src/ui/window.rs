@@ -133,6 +133,8 @@ mod imp {
         pub renamed_undo: TemplateChild<gtk::Button>,
         /// The rename whose details the Log shows.
         pub journal_rename: RefCell<Option<crate::db::RenameListing>>,
+        /// Files are renamed, or a rename is undone.
+        pub renaming: Cell<bool>,
         /// The renames the Log lists.
         pub journal_renames: RefCell<Vec<crate::db::RenameListing>>,
         pub import_panel: OnceCell<ImportPanel>,

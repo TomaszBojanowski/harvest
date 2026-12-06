@@ -44,7 +44,9 @@
 //! imported again and ROOT is looked through, then asks the server for
 //! every copy. With `stress-delete` it imports and uploads the image of a
 //! card and deletes the files from it, stopped at random moments, while ROOT
-//! is looked through.
+//! is looked through. With `stress-rename` it renames 2000 files made of the
+//! large card in its cache, and undoes it, while they are looked through
+//! (`tour/renaming.rs`).
 
 mod deleting;
 mod immich;
@@ -301,6 +303,7 @@ impl HarvestWindow {
                 "stress-disk" => tour.stress_disk().await,
                 "stress-upload" => tour.stress_upload().await,
                 "stress-delete" => tour.stress_delete().await,
+                "stress-rename" => tour.stress_rename().await,
                 _ => tour.run().await,
             }
         });

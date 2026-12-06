@@ -4,7 +4,7 @@
 # A test of load, run on demand and not by `meson test`: a folder is
 # removed from the list while the thumbnail threads make the thumbnails of
 # its files, 50 times in a run (`stress` in src/ui/window/tour.rs), in
-# eight variants, each run with another MALLOC_PERTURB_:
+# nine variants, each run with another MALLOC_PERTURB_:
 #   a) videos, decoded as GStreamer chooses (vah264dec with VA-API);
 #   b) videos, decoded in software (vah264dec ranked NONE);
 #   c) JPEG photos instead of videos;
@@ -30,6 +30,11 @@
 #      import, every copy is as the file was, the server has each, and
 #      fsck -n finds nothing. The image is in ~/.cache/harvest/karty, on a
 #      loop device, without root (udisksctl).
+#   i) 2000 files made of the large card in the cache of the run are
+#      renamed and the rename undone, three times a run, while they are
+#      looked through (D49), which waits for the rename; in the end every
+#      file has its old name and contents, and the photos on disk are the
+#      files.
 # The files are copies of the test card of tests/fixtures: in a), b) and c)
 # a card of 40 and 50 folders of 40, on ramfs in a private namespace
 # (tests/tour.sh), so no card or folder of the computer takes part. A run
@@ -39,11 +44,11 @@
 # other failures, time.
 #
 # Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of
-# "a b c d e f g h" by default, with the debug build of build/.
+# "a b c d e f g h i" by default, with the debug build of build/.
 set -eu
 cd "$(dirname "$0")/.."
 runs=${1:-20}
-variants=${2:-a b c d e f g h}
+variants=${2:-a b c d e f g h i}
 binary=$PWD/build/src/harvest
 if ! [ -x "$binary" ]; then
     echo "no $binary: build it with ninja -C build"
@@ -172,6 +177,11 @@ for variant in $variants; do
             stress_mode=stress-delete
             delay=2
             seconds=0.02
+            ;;
+        i)
+            kind=disk
+            stress_mode=stress-rename
+            delay=2
             ;;
     esac
     done_runs=0 crashes=0 others=0

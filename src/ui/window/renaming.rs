@@ -40,6 +40,18 @@ impl HarvestWindow {
             ),
         );
         imp.rename_page.connect_closure(
+            "running",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: glib::Object, running: bool| {
+                    window.pause_browsing_for_rename(running);
+                    window.update_undo_rename();
+                }
+            ),
+        );
+        imp.rename_page.connect_closure(
             "opened",
             false,
             glib::closure_local!(
@@ -107,6 +119,7 @@ impl HarvestWindow {
         }
         self.action_set_enabled("win.undo-rename", false);
         self.action_set_enabled("win.undo-rename-id", false);
+        self.pause_browsing_for_rename(true);
         let undone = gio::spawn_blocking(move || {
             let mut database = Database::open(&db::default_path()).map_err(|e| e.to_string())?;
             run::undo(&mut database, &RealFs, id, unix_now()).map_err(|e| undo_error(&e))
@@ -116,6 +129,7 @@ impl HarvestWindow {
             self,
             async move {
                 let undone = undone.await.unwrap_or_else(|_| Err(String::new()));
+                window.pause_browsing_for_rename(false);
                 window.action_set_enabled("win.undo-rename-id", true);
                 match undone {
                     Ok(taken) => window.toast(&undone_text(&taken)),

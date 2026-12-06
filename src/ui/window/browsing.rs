@@ -47,6 +47,7 @@ impl HarvestWindow {
         let power = gio::PowerProfileMonitor::get_default();
         pause.set(Reason::PowerSaver, power.is_power_saver_enabled());
         pause.set(Reason::Import, self.import_is_running());
+        pause.set(Reason::Rename, self.imp().renaming.get());
         let power_changed = power.connect_power_saver_enabled_notify({
             let pause = pause.clone();
             move |power| pause.set(Reason::PowerSaver, power.is_power_saver_enabled())
@@ -108,6 +109,14 @@ impl HarvestWindow {
     pub(super) fn pause_browsing_for_import(&self, running: bool) {
         if let Some(browsing) = self.imp().browsing.borrow().as_ref() {
             browsing.pause.set(Reason::Import, running);
+        }
+    }
+
+    /// Looking through the photos on disk waits while files are renamed.
+    pub(super) fn pause_browsing_for_rename(&self, running: bool) {
+        self.imp().renaming.set(running);
+        if let Some(browsing) = self.imp().browsing.borrow().as_ref() {
+            browsing.pause.set(Reason::Rename, running);
         }
     }
 }

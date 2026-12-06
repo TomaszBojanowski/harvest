@@ -39,6 +39,33 @@ const TAKEN: u64 = 1_723_879_812;
 /// The rows of the folder: one a kit.
 const KITS: usize = 3;
 
+/// Files of the test of load in `folder`, copies of the photos and videos of
+/// `card` in turn, each with a byte of its own.
+fn make_files(card: &Path, folder: &Path) -> bool {
+    let originals: Vec<std::path::PathBuf> = super::media_under(card).into_keys().collect();
+    if originals.is_empty() || fs::create_dir_all(folder).is_err() {
+        return false;
+    }
+    (0..STRESS_FILES).all(|n| {
+        let original = &originals[n % originals.len()];
+        let Some(ext) = original.extension() else {
+            return false;
+        };
+        let path = folder.join(format!("F{n:05}.{}", ext.to_string_lossy()));
+        let Ok(mut bytes) = fs::read(original) else {
+            return false;
+        };
+        bytes.extend_from_slice(format!("{n}").as_bytes());
+        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(TAKEN + n as u64);
+        fs::write(&path, bytes).is_ok()
+            && fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(time))
+                .is_ok()
+    })
+}
+
 /// The contents and times of the files of a folder, by their names.
 fn sums(folder: &Path) -> BTreeMap<String, (String, SystemTime)> {
     let mut sums = BTreeMap::new();
@@ -60,7 +87,95 @@ fn sums(folder: &Path) -> BTreeMap<String, (String, SystemTime)> {
     sums
 }
 
+/// The files the test of load renames.
+const STRESS_FILES: usize = 2000;
+
+/// Its renames and undos in a run.
+const STRESS_RENAMES: usize = 3;
+
 impl Tour {
+    /// The test of load of renaming: 2000 files made of the large card are
+    /// renamed and the rename undone, three times, while they are looked
+    /// through; that waits for the rename, and in the end the photos on disk
+    /// are the files, every file with its contents.
+    pub(super) async fn stress_rename(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        self.check(mapped, "the window is shown");
+        let shown = until(60_000, || self.page() == "files").await;
+        self.check(shown, "the large card is shown");
+        let Some(card) = self.window.shown_source_path() else {
+            self.check(false, "the card is there");
+            self.finish();
+            return;
+        };
+        let folder = glib::user_cache_dir()
+            .join("harvest")
+            .join("stress-renaming");
+        let _ = fs::remove_dir_all(&folder);
+        let made = make_files(&card, &folder);
+        self.check(made, &format!("{STRESS_FILES} files are made in the cache"));
+        let before = sums(&folder);
+        let page = self.rename_page();
+        for n in 0..STRESS_RENAMES {
+            let told = self.window.look_through_again(vec![folder.clone()]);
+            let progress = || self.window.imp().browsing_progress.get();
+            self.window.open_for_renaming(folder.clone(), None);
+            let ready = until(120_000, || {
+                self.shown_rename_rows().len() > STRESS_FILES / 2
+                    && page.imp().rename_button.is_sensitive()
+            })
+            .await;
+            self.check(
+                ready,
+                &format!("rename {n}: the files and their new names are shown"),
+            );
+            page.activate_action("rename.run", None).ok();
+            let running = until(5_000, || page.is_renaming()).await;
+            let at_start = progress();
+            let mut waited = true;
+            while page.is_renaming() {
+                waited &= progress() == at_start;
+                pause(20).await;
+            }
+            self.check(
+                running && waited,
+                &format!("rename {n}: looking through waits for it"),
+            );
+            let done = self.renamed().await;
+            let after = sums(&folder);
+            let contents = |sums: &BTreeMap<String, (String, SystemTime)>| {
+                let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
+                all.sort();
+                all
+            };
+            self.check(
+                done && after != before && contents(&after) == contents(&before),
+                &format!(
+                    "rename {n}: {} files with new names and the same contents",
+                    after.len()
+                ),
+            );
+            self.imp().toast_overlay.dismiss_all();
+            WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+            let back = until(120_000, || sums(&folder) == before).await;
+            self.check(
+                back,
+                &format!("rename {n}: the undo gives every file its old name"),
+            );
+            let _ = told.recv().await;
+            let quiet = self.window.look_through_again(vec![folder.clone()]);
+            let _ = quiet.recv().await;
+            self.check(
+                self.disk_is_as_the_files_are(&[&folder]),
+                &format!("rename {n}: after a quiet pass the photos on disk are the files"),
+            );
+            eprintln!("harvest: tour: stress: {} renames done", n + 1);
+        }
+        let _ = fs::remove_dir_all(&folder);
+        pause(SETTLE).await;
+        self.finish();
+    }
+
     fn rename_page(&self) -> &RenamePage {
         &self.imp().rename_page
     }

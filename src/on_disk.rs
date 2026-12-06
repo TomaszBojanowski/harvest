@@ -108,6 +108,8 @@ pub enum Reason {
     Import,
     /// The system saves power.
     PowerSaver,
+    /// Files are renamed: their paths change under it (PLAN.md 4.11).
+    Rename,
 }
 
 /// Tells the thread looking through the photos on disk to wait or to stop.
@@ -115,7 +117,7 @@ pub enum Reason {
 pub struct Pause {
     stopped: AtomicBool,
     /// Whether each [`Reason`] holds.
-    reasons: Mutex<[bool; 2]>,
+    reasons: Mutex<[bool; 3]>,
     changed: Condvar,
 }
 
