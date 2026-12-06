@@ -3453,6 +3453,7 @@ fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
             let button = widget.is::<gtk::Button>()
                 || widget.is::<gtk::CheckButton>()
                 || widget.is::<gtk::Switch>()
+                || widget.is::<gtk::TextView>()
                 || widget.is::<Tile>()
                 || widget.widget_name() == super::journal::ROW_NAME;
             let row = widget

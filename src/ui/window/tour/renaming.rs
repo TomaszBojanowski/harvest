@@ -459,7 +459,8 @@ impl Tour {
             notes.iter().any(|n| n.contains("RW2") && n.contains("xmp")),
             &format!("the RAW file and the sidecar go with their photo: {notes:?}"),
         );
-        page.pattern_row.set_text("{name}-{counter|3:4}{ext|lower}");
+        self.rename_page()
+            .set_pattern_text("{name}-{counter|3:4}{ext|lower}");
         // The counter goes on from the imports of the tour.
         let own = until(3_000, || {
             names()
@@ -608,10 +609,11 @@ impl Tour {
     }
 
     /// A pattern changed: the button waits for the files to be shown with it.
+    /// A long one goes on to the next line, all of it in its row.
     async fn long_pattern(&self) {
         let page = self.rename_page();
         let imp = page.imp();
-        let (pattern, preset) = (imp.pattern_row.text(), imp.preset_row.selected());
+        let (pattern, preset) = (page.pattern_text(), imp.preset_row.selected());
         let names = || -> Vec<Option<String>> {
             self.shown_rename_rows()
                 .into_iter()
@@ -620,15 +622,26 @@ impl Tour {
         };
         let before = names();
         let could = imp.rename_button.is_sensitive();
-        imp.pattern_row
-            .set_text("{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{name}{ext|lower}");
+        page.set_pattern_text("{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{name}{ext|lower}");
         // The plan shown is not that of the pattern any more.
         self.check(
             could && !imp.rename_button.is_sensitive(),
             "the button waits for the files to be shown with the new pattern",
         );
         pause(SETTLE).await;
-        imp.pattern_row.set_text(&pattern);
+        let view = &imp.pattern_view;
+        let end = view.iter_location(&view.buffer().end_iter());
+        let row = imp.pattern_row.width();
+        self.check(
+            end.y() > 0 && end.y() + end.height() <= view.height() && end.x() + end.width() <= row,
+            &format!(
+                "a long pattern wraps in its row: it ends at {}, {} of {row} × {}",
+                end.x(),
+                end.y(),
+                view.height()
+            ),
+        );
+        page.set_pattern_text(&pattern);
         imp.preset_row.set_selected(preset);
         // The table has the names of the pattern again.
         let back = until(5_000, || names() == before).await;
@@ -731,7 +744,7 @@ impl Tour {
     ) {
         let page = self.rename_page();
         let imp = page.imp();
-        imp.pattern_row.set_text("{YYYY}/{name}{ext|lower}");
+        page.set_pattern_text("{YYYY}/{name}{ext|lower}");
         imp.folders_row.set_active(true);
         let year = glib::DateTime::from_unix_local(TAKEN as i64)
             .map(|t| t.year().to_string())

@@ -183,7 +183,9 @@ mod imp {
         #[template_child]
         pub preset_row: TemplateChild<adw::ComboRow>,
         #[template_child]
-        pub pattern_row: TemplateChild<adw::EntryRow>,
+        pub pattern_row: TemplateChild<adw::PreferencesRow>,
+        #[template_child]
+        pub pattern_view: TemplateChild<gtk::TextView>,
         #[template_child]
         pub folders_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
@@ -377,12 +379,25 @@ impl RenamePage {
                 page.choose_preset(preset);
             }
         ));
-        imp.pattern_row.connect_changed(glib::clone!(
+        // A line at once: the lines of a long one come once it is laid out.
+        let line = imp
+            .pattern_view
+            .create_pango_layout(Some("{}"))
+            .pixel_size()
+            .1;
+        imp.pattern_view.set_size_request(-1, line);
+        imp.pattern_view.buffer().connect_changed(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            move |row| {
+            move |buffer| {
+                // A pattern is one line, however it wraps.
+                let text = page.pattern_text();
+                if text.contains('\n') {
+                    buffer.set_text(&text.replace('\n', ""));
+                    return;
+                }
                 if !page.imp().quiet.get() {
-                    page.pattern_typed(&row.text());
+                    page.pattern_typed(&text);
                 }
             }
         ));
@@ -478,6 +493,18 @@ impl RenamePage {
             }
         ));
         self.add_controller(drop);
+    }
+
+    /// The pattern as it is typed.
+    pub fn pattern_text(&self) -> String {
+        let buffer = self.imp().pattern_view.buffer();
+        buffer
+            .text(&buffer.start_iter(), &buffer.end_iter(), false)
+            .to_string()
+    }
+
+    pub fn set_pattern_text(&self, text: &str) {
+        self.imp().pattern_view.buffer().set_text(text);
     }
 
     /// The window is up to 600 sp wide.
@@ -660,7 +687,7 @@ impl RenamePage {
             Some(pattern) => pattern.to_owned(),
             None => self.settings().string("rename-pattern").to_string(),
         };
-        imp.pattern_row.set_text(&pattern);
+        self.set_pattern_text(&pattern);
         imp.pattern_row.set_sensitive(preset != Preset::Original);
         if let Some((count, counter)) = preset.counter() {
             imp.count_group.set_active_name(Some(count_name(count)));
@@ -726,7 +753,7 @@ impl RenamePage {
         let naming = if self.preset() == Preset::Original {
             Naming::Original
         } else {
-            let text = imp.pattern_row.text();
+            let text = self.pattern_text();
             let pattern = work::parsed(&text).map_err(|e| error_text(&e))?;
             Naming::Pattern(pattern)
         };
@@ -995,7 +1022,7 @@ impl RenamePage {
         }
         let pattern = match self.preset() {
             Preset::Original => self.preset().title(),
-            _ => imp.pattern_row.text().to_string(),
+            _ => self.pattern_text(),
         };
         let stop = Arc::new(AtomicBool::new(false));
         {
