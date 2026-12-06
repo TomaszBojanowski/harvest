@@ -950,12 +950,14 @@ impl RenamePage {
             (String::new(), Level::Quiet)
         };
         imp.warning_label.set_label(&warning);
+        imp.warning_label
+            .set_tooltip_text((!warning.is_empty()).then_some(warning.as_str()));
         imp.warning_box.set_visible(!warning.is_empty());
         for class in ["warning", "error"] {
             imp.warning_icon.remove_css_class(class);
         }
         imp.warning_icon.add_css_class(level.class());
-        let label = if self.is_narrow() {
+        let label = if self.is_narrow() && moves > 0 {
             gettext("_Rename…")
         } else {
             rename_label(moves)
@@ -1730,13 +1732,7 @@ fn skipped_text(looked: &Looked) -> String {
 
 fn count_text(files: usize) -> String {
     let n = u32::try_from(files).unwrap_or(u32::MAX);
-    // Translators: in the bar of renaming.
-    ngettext(
-        "{n} file · contents untouched",
-        "{n} files · contents untouched",
-        n,
-    )
-    .replace("{n}", &files.to_string())
+    ngettext("{n} file", "{n} files", n).replace("{n}", &files.to_string())
 }
 
 fn renaming_text(done: usize, all: usize) -> String {
@@ -1749,10 +1745,10 @@ fn renaming_text(done: usize, all: usize) -> String {
 
 fn problems_text(problems: usize) -> String {
     let n = u32::try_from(problems).unwrap_or(u32::MAX);
-    // Translators: in the bar of renaming.
+    // Translators: in the bar of renaming, on one line.
     ngettext(
-        "{n} file cannot get its new name",
-        "{n} files cannot get their new names",
+        "{n} file cannot get its new name. Deselect it or change the pattern.",
+        "{n} files cannot get their new names. Deselect them or change the pattern.",
         n,
     )
     .replace("{n}", &problems.to_string())
@@ -1777,6 +1773,10 @@ fn date_of_file_text(files: usize) -> String {
 }
 
 fn rename_label(moves: usize) -> String {
+    if moves == 0 {
+        // Translators: the button that renames files, with nothing to rename.
+        return gettext("_Rename");
+    }
     let n = u32::try_from(moves).unwrap_or(u32::MAX);
     // Translators: the button that renames files.
     ngettext("_Rename {n} File", "_Rename {n} Files", n).replace("{n}", &moves.to_string())

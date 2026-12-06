@@ -23,8 +23,6 @@
             <setter object="split" property="collapsed">True</setter>
             <setter object="panel_button" property="visible">True</setter>
             <setter object="count_label" property="visible">False</setter>
-            <setter object="warning_label" property="wrap">False</setter>
-            <setter object="warning_label" property="ellipsize">end</setter>
           </object>
         </child>
         <property name="child">
@@ -165,7 +163,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkLabel" id="warning_label">
-                                        <property name="wrap">True</property>
+                                        <property name="ellipsize">end</property>
                                         <property name="xalign">0</property>
                                       </object>
                                     </child>
@@ -194,8 +192,6 @@
                                 </child>
                                 <child type="end">
                                   <object class="GtkLabel" id="count_label">
-                                    <property name="wrap">True</property>
-                                    <property name="justify">right</property>
                                     <property name="xalign">1</property>
                                     <style>
                                       <class name="dimmed"/>

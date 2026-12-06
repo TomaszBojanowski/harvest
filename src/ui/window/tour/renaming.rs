@@ -535,6 +535,16 @@ impl Tour {
             blocked,
             "a conflict keeps the button off and is told in the bar",
         );
+        pause(SETTLE).await;
+        let warning = &page.imp().warning_label;
+        let count = page.imp().count_label.label();
+        self.check(
+            !warning.layout().is_ellipsized() && !count.contains('·'),
+            &format!(
+                "the bar tells the conflict on one line and the files alone: {} | {count}",
+                warning.label()
+            ),
+        );
         let found = self.survey("the Rename view with a conflict", &self.rename_targets());
         let error = |widget: &gtk::Widget| {
             find_all::<gtk::Label>(widget)
@@ -642,6 +652,12 @@ impl Tour {
                 // The folder is read again first.
                 until(5_000, || self.shown_rename_rows().len() == KITS).await;
                 pause(SETTLE).await;
+                let button = &page.imp().rename_button;
+                let label = button.label().unwrap_or_default();
+                self.check(
+                    !button.is_sensitive() && !label.chars().any(|c| c.is_ascii_digit()),
+                    &format!("with nothing to rename the button is off, without a number: {label}"),
+                );
                 self.survey("the Rename view after a rename", &self.rename_targets());
             }
             match undo {
