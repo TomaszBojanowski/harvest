@@ -251,9 +251,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M6 (D16–D63): import z weryfikacją i wznawianiem, Dziennik, Immich z albumem i `.xmp`, bramka, usuwanie i wysuwanie, automatyczny import, zmiana nazw na dysku z cofaniem; Flatpak sprawdzony w piaskownicy (portal dokumentów, miniatury HEIC); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0 z testem zgodności kopii, licencje zależności, zgodność wersji, czas w tabeli zmiany nazw według zegara GNOME, dzień ze skróconym miesiącem, w jednej linii przy domyślnym oknie (D68).
-- **W toku:** M7, próby autora na sprzęcie (`m7-proby.md`), potem publikacja 0.1.0.
-- **Niesprawdzone na sprzęcie:** usuwanie i wysuwanie na prawdziwej karcie i jej odczyt w aparacie; album i `.xmp` na prawdziwym serwerze; szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
+- **Zrobione:** M1–M6 (D16–D63): import z weryfikacją i wznawianiem, Dziennik, Immich z albumem i `.xmp`, bramka, usuwanie i wysuwanie, automatyczny import, zmiana nazw na dysku z cofaniem; Flatpak sprawdzony w piaskownicy; M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji, czas według zegara GNOME (D68). Sześć prób autora na sprzęcie (`m7-proby.md`) przeszło: zmiana nazw z cofaniem, usuwanie i wysuwanie z odczytem karty w aparacie, karta w wariancie wydania, album i `.xmp` w Immichu 3.4.2, usuwanie w wariancie wydania, otwarcie po włożeniu karty. Po próbach miniatury podsumowania mają 3:2 także przy 1–4 zdjęciach.
+- **W toku:** M7, publikacja 0.1.0 poleceniami autora.
+- **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
