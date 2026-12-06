@@ -99,6 +99,7 @@ flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <p>Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów i sprawdza każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, jakie zapisał aparat: nic nie jest konwertowane, obracane ani zmieniane.</p>
 <p>Zdjęcia zaimportowane wcześniej są rozpoznawane i pomijane, a import przerwany wyjęciem karty idzie dalej od miejsca, w którym stanął. Katalogi i nazwy plików powstają ze wzorca z datą wykonania zdjęcia, a plik poboczny XMP może nieść autora, prawa autorskie, słowa kluczowe i miejsce.</p>
 <p>Po imporcie Harvest może wysłać zdjęcia do albumu na własnym serwerze Immich, zwolnić miejsce na karcie, gdy każdy plik ma sprawdzoną kopię, i wysunąć kartę. Może też zacząć import zaraz po włożeniu karty. Dziennik przechowuje każdy import z jego plikami.</p>
+<p>Do wysyłki klucz API Immicha potrzebuje uprawnienia <code>asset.upload</code>. Do albumu klucz API potrzebuje uprawnień <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
 <p>Zdjęciom już na dysku można zmienić nazwy według daty wykonania. Każda nowa nazwa jest widoczna, zanim cokolwiek się zmieni, katalogi można uporządkować tym samym wzorcem, a zmianę nazw można cofnąć. Preset daje nazwy, które w Kdenlive układają pokaz slajdów w kolejności wykonania zdjęć.</p>
 <p>Harvest jest po polsku i po angielsku.</p>
 </section>

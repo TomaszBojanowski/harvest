@@ -12,6 +12,11 @@ space on the card once every file has a verified copy, and eject the card.
 Photos already on disk can be renamed by the date they were taken, with a
 preview and an undo.
 
+For uploading, the Immich API key needs the permission `asset.upload`. For
+an album the API key needs the permissions `album.read`, `album.create` and
+`albumAsset.create`. With `user.read` too, Preferences show the name of the
+account.
+
 Website: <https://harvest.bojanowski.me>
 
 ![Photos on a card, with already imported ones marked](website/screenshots/0.1.0/card.webp)
