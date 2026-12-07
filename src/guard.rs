@@ -2,9 +2,9 @@
 
 //! Where a build for tests or for debugging may delete or rename files: in
 //! `~/.cache/harvest/`, also given by the document portal to a sandbox, on
-//! the loop device of an image that is there, and in the folder of a test of
-//! the same process. No test and no mistake touches the photos or a card of
-//! the person.
+//! the loop device or the FUSE mount (fuse2fs) of an image that is there,
+//! and in the folder of a test of the same process. No test and no mistake
+//! touches the photos or a card of the person.
 
 use std::fs::{self, File};
 use std::io;
@@ -48,7 +48,8 @@ fn is_under(base: &Path, root: &Path, folder: &File) -> io::Result<bool> {
         && opened.dev() == fs::metadata(&base)?.dev())
 }
 
-/// The file system of `folder` is on a loop device whose image is in `base`.
+/// The file system of `folder` is on a loop device or a FUSE mount whose
+/// image, a file, is in `base`.
 fn is_image_under(base: &Path, folder: &File) -> io::Result<bool> {
     let device = folder.metadata()?.dev();
     let backing = format!(
@@ -56,14 +57,60 @@ fn is_image_under(base: &Path, folder: &File) -> io::Result<bool> {
         libc::major(device),
         libc::minor(device)
     );
-    let Ok(image) = fs::read_to_string(backing) else {
-        return Ok(false);
+    let image = match fs::read_to_string(backing) {
+        Ok(image) => PathBuf::from(image.trim_end()),
+        Err(_) => {
+            let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+            let Some(image) = fuse_image(&mounts, device) else {
+                return Ok(false);
+            };
+            image
+        }
     };
     let real = |path: &Path| path.canonicalize().ok();
-    Ok(match (real(Path::new(image.trim_end())), real(base)) {
-        (Some(image), Some(base)) => image.starts_with(base),
+    Ok(match (real(&image), real(base)) {
+        (Some(image), Some(base)) => image.is_file() && image.starts_with(base),
         _ => false,
     })
+}
+
+/// What `mountinfo` (as `/proc/self/mountinfo` has it) names as the source
+/// of the FUSE mount of `device`: the image that fuse2fs mounted.
+fn fuse_image(mountinfo: &str, device: u64) -> Option<PathBuf> {
+    let id = format!("{}:{}", libc::major(device), libc::minor(device));
+    mountinfo.lines().find_map(|line| {
+        let (mount, rest) = line.split_once(" - ")?;
+        let mut rest = rest.split(' ');
+        let (kind, source) = (rest.next()?, rest.next()?);
+        (mount.split(' ').nth(2) == Some(id.as_str())
+            && (kind == "fuse" || kind.starts_with("fuse.")))
+        .then(|| PathBuf::from(unescape(source)))
+    })
+}
+
+/// A field of `mountinfo`, whose space, tab, newline and backslash are
+/// written in octal (`\040`).
+fn unescape(field: &str) -> String {
+    let mut out = Vec::new();
+    let bytes = field.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let code = bytes
+            .get(i + 1..i + 4)
+            .and_then(|d| std::str::from_utf8(d).ok())
+            .and_then(|d| u8::from_str_radix(d, 8).ok());
+        match (bytes[i], code) {
+            (b'\\', Some(code)) => {
+                out.push(code);
+                i += 4;
+            }
+            (byte, _) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// `root` is in a folder of `testutil::TestDir` of this process.
@@ -149,6 +196,29 @@ mod tests {
         // A path that is not of the portal goes by its own place.
         let cache = Path::new("/home/ala/.cache/harvest/proba");
         assert!(!is_given_under(base, cache, cache));
+    }
+
+    #[test]
+    fn the_image_of_a_fuse_mount_is_its_source() {
+        let mounts = "\
+22 1 0:21 / /proc rw,nosuid - proc proc rw
+904 900 0:88 / /run/media/ala/LUMIX rw - fuse.ext4 /home/ala/.cache/harvest/a\\040b.img rw
+905 900 0:89 / /run/media/ala/CARD rw - exfat /dev/sdb1 rw
+906 900 8:17 / /run/media/ala/OTHER rw - fuse.exfat /dev/sdb2 rw
+";
+        let device = |major, minor| libc::makedev(major, minor);
+        assert_eq!(
+            fuse_image(mounts, device(0, 88)),
+            Some(PathBuf::from("/home/ala/.cache/harvest/a b.img"))
+        );
+        // Not FUSE, and of another device.
+        assert_eq!(fuse_image(mounts, device(0, 89)), None);
+        assert_eq!(fuse_image(mounts, device(0, 90)), None);
+        // A card through FUSE names its device, which is no image in the cache.
+        assert_eq!(
+            fuse_image(mounts, device(8, 17)),
+            Some(PathBuf::from("/dev/sdb2"))
+        );
     }
 
     #[test]
