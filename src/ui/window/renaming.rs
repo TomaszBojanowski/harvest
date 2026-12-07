@@ -358,7 +358,7 @@ fn is_renamed_when_opened(
 
 fn undo_error(e: &CannotUndo) -> String {
     match e {
-        CannotUndo::NotDone => gettext("it is not done"),
+        CannotUndo::NotDone => gettext("it was not finished"),
         CannotUndo::Newer => gettext("a later rename has moved some of its files: undo that first"),
         CannotUndo::Busy => gettext("another rename is going on there"),
         CannotUndo::Open(crate::rename::CannotOpen::Card) => {
@@ -398,8 +398,7 @@ fn recovered_text(recovered: &Recovered) -> String {
     match &recovered.taken {
         Some(taken) if !taken.again => {
             // Translators: a toast at the start: {folder} is a folder.
-            gettext("A rename in {folder} that was broken off was undone")
-                .replace("{folder}", &folder)
+            gettext("An interrupted rename in {folder} was undone").replace("{folder}", &folder)
         }
         // Translators: a toast at the start: {folder} is a folder that is
         // not there, or cannot be written now.

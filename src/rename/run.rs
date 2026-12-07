@@ -139,7 +139,7 @@ pub enum CannotUndo {
 impl fmt::Display for CannotUndo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotDone => write!(f, "it is not done"),
+            Self::NotDone => write!(f, "it was not finished"),
             Self::Newer => write!(f, "a later rename has moved some of its files"),
             Self::Busy => write!(f, "another rename is under way there"),
             Self::Open(CannotOpen::Card) => write!(f, "the folder is on a card"),

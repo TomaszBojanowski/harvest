@@ -355,8 +355,8 @@ fn unmet_text(unmet: Unmet, card: &str) -> String {
         ),
         Unmet::Unconfirmed(n) => with(
             ngettext(
-                "{n} file has no confirmed copy",
-                "{n} files have no confirmed copy",
+                "{n} file has no verified copy",
+                "{n} files have no verified copy",
                 count(n),
             ),
             n,
@@ -441,12 +441,12 @@ fn stopped_texts(stopped: &Stopped, card: &str) -> (String, Option<String>, Opti
         ),
         Stopped::CardReadOnly => (gettext("The card is read-only"), None, None),
         Stopped::Card(e) => (
-            gettext("The card does not let a file be deleted"),
+            gettext("A file cannot be deleted from the card"),
             None,
             Some(e.clone()),
         ),
         Stopped::Database(e) => (
-            gettext("What was deleted could not be written down"),
+            gettext("Could not record what was deleted"),
             None,
             Some(e.clone()),
         ),
@@ -497,7 +497,7 @@ fn rows(facts: &GateFacts) -> Vec<Row> {
             )
             .replace("{n}", &files.to_string())
             .replace("{path}", &facts.destination);
-            rows.push(row(Mark::Good, gettext("Copies checked"), copies));
+            rows.push(row(Mark::Good, gettext("Copies verified"), copies));
             *stay
         }
         Gate::Done { deleted, stay } => {
@@ -559,7 +559,7 @@ fn delete_label(files: usize, remaining: bool) -> String {
 fn caption(facts: &GateFacts) -> Option<String> {
     let look = &facts.look;
     if facts.running.is_some() {
-        return Some(gettext("The file under way will be finished first."));
+        return Some(gettext("The current file will be finished first."));
     }
     let format = || gettext("It is best to format the card in the camera.");
     match &look.gate {
@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn an_open_gate_says_where_the_copies_are_in_one_row() {
         let facts = facts(open(140, 0, 0));
-        let row = "Copies checked: 140 copies in ~/Pictures".to_owned();
+        let row = "Copies verified: 140 copies in ~/Pictures".to_owned();
         assert_eq!(texts(&facts), [(Mark::Good, row)]);
         let button = delete(&facts).unwrap();
         assert_eq!(button.label, "_Delete 140 Files From the Card");
@@ -690,7 +690,7 @@ mod tests {
         let mut facts = facts(open(79, 60, 1));
         facts.look.deleted = 60;
         let rows = [
-            (Mark::Good, "Copies checked: 79 copies in ~/Pictures"),
+            (Mark::Good, "Copies verified: 79 copies in ~/Pictures"),
             (Mark::Note, "60 of 140 files were deleted"),
             (Mark::Note, "1 file changed and will stay on the card"),
         ]
@@ -799,7 +799,7 @@ mod tests {
         assert_eq!(progress_text(60, 140), "Deleting from the card: 60 of 140");
         assert_eq!(
             caption(&facts).unwrap(),
-            "The file under way will be finished first."
+            "The current file will be finished first."
         );
     }
 
@@ -820,7 +820,7 @@ mod tests {
         let mut facts = facts(open(140, 0, 0));
         facts.stopped = Stopped::of(&error(libc::EIO));
         let row = &rows(&facts)[0];
-        assert_eq!(row.title, "The card does not let a file be deleted");
+        assert_eq!(row.title, "A file cannot be deleted from the card");
         assert!(
             row.detail
                 .as_deref()

@@ -14,7 +14,7 @@
     </key>
     <key name="video-pattern-enabled" type="b">
       <default>false</default>
-      <summary>Pattern of their own for videos</summary>
+      <summary>Separate pattern for videos</summary>
       <description>Whether imported videos go by the pattern of the videos instead of the path pattern.</description>
     </key>
     <key name="video-pattern" type="s">
@@ -103,7 +103,7 @@
     </key>
     <key name="notify" type="b">
       <default>true</default>
-      <summary>Notify when nobody looks at the window</summary>
+      <summary>Notify when the window is not active</summary>
       <description>Whether the end of an import or of a deletion, an ejected card and an upload that stopped are told by a notification when the window is not the active one.</description>
     </key>
     <key name="rename-preset" type="s">
@@ -121,12 +121,12 @@
     <key name="rename-pattern" type="s">
       <default>"{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}"</default>
       <summary>Own pattern of renaming</summary>
-      <description>The pattern of one’s own of the names of renamed files.</description>
+      <description>The custom pattern for renaming files.</description>
     </key>
     <key name="rename-subfolders" type="b">
       <default>false</default>
       <summary>Rename in subfolders</summary>
-      <description>Whether the files in the folders of the folder to rename in are renamed too.</description>
+      <description>Whether files in subfolders are renamed too.</description>
     </key>
     <key name="rename-remove-empty" type="b">
       <default>false</default>

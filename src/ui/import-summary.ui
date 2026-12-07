@@ -178,7 +178,7 @@
                                 <property name="line-spacing">6</property>
                                 <child>
                                   <object class="GtkButton" id="done_button">
-                                    <property name="label" translatable="yes">_Done</property>
+                                    <property name="label" translatable="yes">Do_ne</property>
                                     <property name="use-underline">True</property>
                                     <property name="action-name">win.close-summary</property>
                                     <style>

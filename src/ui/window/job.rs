@@ -721,11 +721,11 @@ impl HarvestWindow {
         let card = self.imp().job.borrow().as_ref().is_none_or(|j| j.card);
         let body = if card {
             gettext(
-                "The file being copied will be finished. The rest stays on the card, and the import can be finished later.",
+                "The current file will be finished first. The rest stays on the card, and the import can be finished later.",
             )
         } else {
             gettext(
-                "The file being copied will be finished. The rest stays in the folder, and the import can be finished later.",
+                "The current file will be finished first. The rest stays in the folder, and the import can be finished later.",
             )
         };
         let dialog = adw::AlertDialog::new(Some(&gettext("Stop the Import?")), Some(&body));

@@ -83,7 +83,7 @@
                   <object class="AdwActionRow" id="trash_row">
                     <property name="visible">False</property>
                     <property name="use-markup">False</property>
-                    <property name="subtitle" translatable="yes">They were neither uploaded nor restored</property>
+                    <property name="subtitle" translatable="yes">Not uploaded and not restored from the trash</property>
                     <child type="prefix">
                       <object class="GtkImage">
                         <property name="icon-name">user-trash-symbolic</property>

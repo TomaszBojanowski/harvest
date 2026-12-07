@@ -990,7 +990,10 @@ impl RenamePage {
         } else if problems > 0 {
             (problems_text(problems), Level::Error)
         } else if busy {
-            (gettext("An import goes into this folder"), Level::Warning)
+            (
+                gettext("An import into this folder is in progress"),
+                Level::Warning,
+            )
         } else if of_file > 0 {
             (date_of_file_text(of_file), Level::Warning)
         } else {
@@ -1665,7 +1668,7 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
         Why::Changed(path) => {
             gettext("{name} has changed: the preview is made again").replace("{name}", &name(path))
         }
-        Why::Busy => gettext("Another rename goes on in this folder"),
+        Why::Busy => gettext("Another rename is in progress in this folder"),
         Why::NumbersGone => {
             gettext("An import used the numbers of the counter: the preview is made again")
         }
@@ -1689,8 +1692,8 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
     } else if left > 0 {
         // Translators: after renaming failed: {n} files keep other names.
         ngettext(
-            "Every file has its old name but {n}.",
-            "Every file has its old name but {n}.",
+            "All files but {n} have their old names.",
+            "All files but {n} have their old names.",
             left,
         )
         .replace("{n}", &left.to_string())

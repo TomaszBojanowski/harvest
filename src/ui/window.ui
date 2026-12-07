@@ -517,7 +517,7 @@
                                                   <object class="AdwStatusPage">
                                                     <property name="icon-name">document-open-recent-symbolic</property>
                                                     <property name="title" translatable="yes">No Imports</property>
-                                                    <property name="description" translatable="yes">Imports will appear here.</property>
+                                                    <property name="description" translatable="yes">Imports and renames will appear here.</property>
                                                   </object>
                                                 </property>
                                               </object>

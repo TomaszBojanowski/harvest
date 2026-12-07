@@ -22,7 +22,10 @@ pub fn error_texts(error: &ImmichError) -> (String, String) {
             gettext("The certificate of the server is not trusted in this system"),
             String::new(),
         ),
-        ImmichError::Redirected(to) => (gettext("The server sends to another address"), to.clone()),
+        ImmichError::Redirected(to) => (
+            gettext("The server redirects to another address"),
+            to.clone(),
+        ),
         ImmichError::NotImmich(_) => (
             gettext("There is no Immich server at this address"),
             String::new(),
