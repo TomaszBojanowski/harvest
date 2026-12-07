@@ -15,7 +15,10 @@
 # code taken from Kadr is checked against it too (build-aux/kadr-drift.py).
 # At the end it says the slowest run of the tour and the load of the system
 # when the checks started: on a busy computer the times of the tour say
-# little.
+# little. It leaves out the tests on images of cards, which mount loop
+# devices through udisks in the session of the user: build-aux/na-obrazach.sh
+# (FAT32 and exFAT), karta-nietknieta.sh (a read changes no byte) and
+# awaria-fat32.sh (a power cut, D39), each run on its own.
 set -eu
 cd "$(dirname "$0")/.."
 load=$(cut -d ' ' -f 1-3 /proc/loadavg)
