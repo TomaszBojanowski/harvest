@@ -338,6 +338,134 @@ h1 {
     filter: drop-shadow(0 14px 30px var(--shot-shadow));
 }
 
+/* A screenshot opened large, without a script: with the popovers of HTML
+   its button opens it over the page, as large as the window lets it be,
+   on a dimmed background; a click beside it, Escape or the close button
+   closes it and the focus goes back to the screenshot. Without them its
+   link opens the picture itself. */
+.zoomable {
+    position: relative;
+}
+
+.zoom-file,
+.zoom {
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    cursor: zoom-in;
+}
+
+.zoom,
+.zoom-view {
+    display: none;
+}
+
+@supports selector(:popover-open) {
+    .zoom-file {
+        display: none;
+    }
+
+    .zoom {
+        display: block;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+    }
+
+    /* The page under it stays where it is, its scroll bar too. */
+    html:has(.zoom-view:popover-open) {
+        overflow: hidden;
+        scrollbar-gutter: stable;
+    }
+
+    .zoom-view:popover-open {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 12px;
+        position: fixed;
+        inset: 0;
+        width: auto;
+        height: auto;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 68px 16px 16px;
+        border: 0;
+        background: rgb(0 0 0 / 0.72);
+        color: #ffffff;
+        overflow: hidden;
+        overscroll-behavior: contain;
+    }
+
+    .zoom-view::backdrop {
+        background: none;
+    }
+
+    /* Beside the picture: a click there closes it. */
+    .zoom-shade {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: zoom-out;
+    }
+
+    .zoom-view picture,
+    .zoom-view p {
+        position: relative;
+    }
+
+    .zoom-view img {
+        display: block;
+        width: min(100vw - 32px, (100dvh - 160px) * 1400 / 929);
+        height: auto;
+        border-radius: 12px;
+        filter: drop-shadow(0 14px 30px var(--shot-shadow));
+    }
+
+    .zoom-view p {
+        max-width: 60ch;
+        margin: 0;
+        text-align: center;
+    }
+
+    .zoom-close {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        z-index: 1;
+        width: 44px;
+        height: 44px;
+        border: 0;
+        border-radius: 50%;
+        background: rgb(255 255 255 / 0.16);
+        color: #ffffff;
+        font: inherit;
+        font-size: 1.75rem;
+        line-height: 1;
+        cursor: pointer;
+    }
+
+    .zoom-close:hover {
+        background: rgb(255 255 255 / 0.28);
+    }
+
+    /* On a phone the picture takes the width of the screen. */
+    @media (max-width: 40rem) {
+        .zoom-view:popover-open {
+            padding-inline: 0;
+        }
+
+        .zoom-view img {
+            width: min(100vw, (100dvh - 160px) * 1400 / 929);
+        }
+    }
+}
+
 .shot-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
