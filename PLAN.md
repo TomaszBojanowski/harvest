@@ -251,9 +251,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M6 (D16–D63); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji (D68, D69); sześć prób autora na sprzęcie i automatyczna próba zmiany nazw na dwóch prawdziwych katalogach przeszły (`proby.sh`, `sprzatanie-po-probach.sh`). Poprawione przed wydaniem: fokus stron Dziennika, Ctrl+Z, Ctrl+A i Ctrl+Shift+A w polach tekstowych, fokus paneli z dołu w wąskim oknie; tour odcięty od montowań i strefy komputera, ze śladem fokusu przy niepowodzeniu; strona z ciemnymi i polskimi zrzutami jak Baseboard.
-- **W toku:** M7: publikacja 0.1.0 wstrzymana do decyzji autora (`m7-propozycje.md` §4).
-- **Po 0.1.0:** komentarze gThumb przy zmianie nazw; Ctrl+Z w oknie skrótów.
+- **Zrobione:** M1–M7 (D16–D69). Harvest 0.1.0 opublikowany 7 grudnia 2026: tag `v0.1.0`, wydanie z pakietem `.flatpak` na GitHubie, repozytorium flatpak.bojanowski.me, strona harvest.bojanowski.me. Sześć prób autora na sprzęcie i automatyczna próba zmiany nazw przeszły (`proby.sh`, `sprzatanie-po-probach.sh`).
+- **W toku:** nic.
+- **Po 0.1.0:** komentarze gThumb przy zmianie nazw; raport próby zmiany nazw liczy pliki z `.comments` jako zestawy jednego zdjęcia; niewyjaśnione „mount removed” karty testowej w tour przy montowaniu na komputerze w chwili startu (ślad fokusu i woluminów przy niepowodzeniu zostaje na stałe).
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
