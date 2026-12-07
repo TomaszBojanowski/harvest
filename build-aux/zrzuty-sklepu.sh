@@ -33,9 +33,9 @@
 # on the card freed once the upload is done, 4 the files to rename, 5 the
 # Log after they are renamed. In OUT, as for Baseboard, each is
 # NAME.png, the window with rounded corners and its shadow on a
-# transparent background (the metainfo), and NAME.webp, the window alone
-# with transparent rounded corners (the website and the README, which add
-# their own shadow): card, uploading, free-space, rename and log.
+# transparent background (the metainfo): card, uploading, free-space,
+# rename and log. The pictures of the website and the README come from
+# them by build-aux/zrzuty-strony.sh.
 #
 # Usage: build-aux/zrzuty-sklepu.sh FOLDER OUT
 set -eu
@@ -344,14 +344,13 @@ run "$live" card 12 "pause=3000,rename.run" 0 "$raw/log.png" \
     HARVEST_DEBUG_RENAME="$pictures/$year" HARVEST_DEBUG_LOG=list
 
 # finish NAME: the window with corners of 15 px, as libadwaita has them,
-# alone (NAME.webp) and with a shadow 32 px around it (NAME.png).
+# and a shadow 32 px around it (NAME.png).
 finish() {
     window=$raw/$1.png
     w=$(magick identify -format %w "$window") h=$(magick identify -format %h "$window")
     magick -size "${w}x$h" xc:black -fill white \
         -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) 15,15" "$work/mask.png"
     magick "$window" "$work/mask.png" -alpha off -compose CopyOpacity -composite "$work/window.png"
-    magick "$work/window.png" -quality 90 "$out/$1$suffix.webp"
     magick "$work/window.png" -background none -gravity center \
         -extent "$((w + 64))x$((h + 64))" "$work/framed.png"
     magick "$work/framed.png" -alpha extract \
@@ -365,8 +364,9 @@ finish() {
 for shot in card uploading free-space rename log; do
     if [ -s "$raw/$shot.png" ]; then
         finish "$shot"
-        echo "$out/$shot$suffix.png $out/$shot$suffix.webp"
+        echo "$out/$shot$suffix.png"
     else
         echo "no $shot.png"
     fi
 done
+sh "$repo/build-aux/zrzuty-strony.sh" "$out"
