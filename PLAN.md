@@ -358,7 +358,7 @@ Niesprawdzone, do sprawdzenia przed wydaniem: miniatury HEIC we Flatpaku (GdkPix
 - Komentarze i dokumenty opisują, jak jest dziś; przebieg prac jest w historii gita (`history`), daty tylko w `docs/DECYZJE.md`. „Stan prac” to krótka lista zastępowana w commicie kończącym krok (`work-status`).
 - `LICENSE` i linia SPDX w każdym pliku źródłowym (`spdx`): GPL-3.0-or-later, metainfo CC0-1.0, ikony CC-BY-SA-4.0.
 - Commity małe, podpisane, temat po angielsku do 72 znaków; zmiana planu w osobnym commicie.
-- CI po założeniu zdalnego repozytorium: te same sprawdzenia w kontenerze `fedora:45`.
+- CI na GitHubie (`.github/workflows/ci.yml`): przy każdym pushu i PR na `main`, w uprzywilejowanym kontenerze Fedory 45 (przestrzenie nazw i FUSE dla `tour` i testu portalu) na runnerze `ubuntu-24.04`, z akcjami przypiętymi do commitów: `cargo fmt --check`, clippy debug i release, `meson test` z `tour` bez pominiętych testów i shellcheck; testy na obrazach kart i `tour` w piaskownicy Flatpaka zostają na komputerze autora.
 
 ## 9. Decyzje
 
