@@ -95,8 +95,7 @@ impl Tour {
     /// through; that waits for the rename, and in the end the photos on disk
     /// are the files, every file with its contents.
     pub(super) async fn stress_rename(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
-        self.check(mapped, "the window is shown");
+        self.window_shown().await;
         let shown = until(60_000, || self.page() == "files").await;
         self.check(shown, "the large card is shown");
         let Some(card) = self.window.shown_source_path() else {
@@ -174,8 +173,7 @@ impl Tour {
     /// writes `rename-trial-N` in the cache folder and waits until the
     /// script has read the copy and removed that file.
     pub(super) async fn rename_trial(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
-        self.check(mapped, "the window is shown");
+        self.window_shown().await;
         let at = Preset::DateTime.index();
         self.rename_page().imp().preset_row.set_selected(at);
         for (n, step) in ["the first rename", "the undo", "the second rename"]
@@ -928,7 +926,8 @@ impl Tour {
                 && self.imp().view_stack.visible_child_name().as_deref() == Some("rename"),
             "a folder opened under the destination has all its files on the Rename view",
         );
-        let _ = settings.set_string("destination-folder", &destination);
+        let back = settings.set_string("destination-folder", &destination);
+        self.check(back.is_ok(), "the setting is put back");
         // The folder added at the start is not under it: it is imported from.
         if let Some(name) = self.folder.clone()
             && let Some(source) = std::env::var_os("HARVEST_DEBUG_FOLDERS")

@@ -130,7 +130,8 @@ pub(crate) mod debug {
 
     use crate::ui::HarvestWindow;
 
-    fn var(name: &str) -> Option<String> {
+    /// The value of the variable `name` of the environment, unless empty.
+    pub(crate) fn var(name: &str) -> Option<String> {
         std::env::var(name).ok().filter(|v| !v.is_empty())
     }
 

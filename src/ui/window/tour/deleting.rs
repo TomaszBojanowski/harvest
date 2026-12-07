@@ -14,12 +14,6 @@ use crate::sources::Source;
 use crate::volumes;
 
 impl Tour {
-    /// The buttons of the gate on `summary`: the one that deletes and
-    /// “Cancel”.
-    fn gate_buttons(summary: &ImportSummary) -> (gtk::Button, gtk::Button) {
-        summary.gate_card().buttons()
-    }
-
     /// The files of the latest import, on the card at `root`.
     pub(super) fn on_card(&self, root: &Path) -> Vec<PathBuf> {
         self.window
@@ -47,7 +41,7 @@ impl Tour {
 
     /// Clicks the button that deletes, and its answer.
     async fn delete(&self, answer: &str) -> bool {
-        let (delete, _) = Self::gate_buttons(&self.imp().summary_page);
+        let (delete, _) = self.imp().summary_page.gate_card().buttons();
         delete.activate();
         if !until(2_000, || self.question().is_some()).await {
             self.check(false, "the files are asked for before they are deleted");
@@ -178,7 +172,7 @@ impl Tour {
     /// “Done” ejects the card that stayed as its files could be deleted, when
     /// that is set and nothing went wrong (D58); no one may in the tour.
     async fn done_ejects(&self, root: &Path) {
-        let (delete, _) = Self::gate_buttons(&self.imp().summary_page);
+        let (delete, _) = self.imp().summary_page.gate_card().buttons();
         let empty = root.join("DCIM/100TEST/P1000009.JPG");
         for (set, wrong) in [(false, false), (true, true), (true, false)] {
             let made = if wrong {
@@ -245,7 +239,7 @@ impl Tour {
     /// open once it is finished.
     async fn gate_closed(&self) {
         let summary = &self.imp().summary_page;
-        let (delete, _) = Self::gate_buttons(summary);
+        let (delete, _) = summary.gate_card().buttons();
         self.activate("win.select-all");
         slow::FAILING.store(1, Ordering::Relaxed);
         self.start_import("counter").await;
@@ -342,7 +336,7 @@ impl Tour {
     /// The question before a deletion: “Cancel” is the default, and leaves
     /// everything as it is.
     async fn asks_to_delete(&self, root: &Path) {
-        let (delete, _) = Self::gate_buttons(&self.imp().summary_page);
+        let (delete, _) = self.imp().summary_page.gate_card().buttons();
         // Not uploaded, they wait for that when it is asked for.
         let settings = self.window.settings().clone();
         for (asked, can) in [(true, false), (false, true)] {
@@ -399,7 +393,7 @@ impl Tour {
     /// way, and the rest can be deleted.
     async fn cancelled_deletion(&self, root: &Path) {
         let summary = &self.imp().summary_page;
-        let (delete, cancel) = Self::gate_buttons(summary);
+        let (delete, cancel) = summary.gate_card().buttons();
         slow::DELAY_MS.store(500, Ordering::Relaxed);
         let answered = self.delete("delete").await;
         let running = until(2_000, || {
@@ -519,7 +513,7 @@ impl Tour {
     async fn deleted_but_one(&self, root: &Path, other: &Path) {
         let imp = self.imp();
         let summary = &imp.summary_page;
-        let (delete, cancel) = Self::gate_buttons(summary);
+        let (delete, cancel) = summary.gate_card().buttons();
         let left = self.left(root);
         let Some(changed) = left.last() else {
             self.check(false, "there is a file to change");
@@ -739,7 +733,7 @@ impl Tour {
     /// with at random moments until all are gone; how often, unless it does
     /// not come to an end.
     async fn delete_and_stop(&self, random: &mut Random, account: &str) -> Option<u32> {
-        let (delete, cancel) = Self::gate_buttons(&self.imp().summary_page);
+        let (delete, cancel) = self.imp().summary_page.gate_card().buttons();
         let uploading = &self.imp().uploading;
         // Some seconds for all of them.
         slow::DELAY_MS.store(15, Ordering::Relaxed);

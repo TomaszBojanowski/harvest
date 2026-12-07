@@ -72,6 +72,7 @@ use super::keyboard::bound_tiles;
 use super::rows::{self, ROW_MARGIN};
 use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
+use crate::application::debug::var;
 use crate::config::app_name;
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
@@ -268,10 +269,6 @@ enum Target {
     OpenCopies,
 }
 
-fn var(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|v| !v.is_empty())
-}
-
 impl HarvestWindow {
     /// Starts the tour when `HARVEST_DEBUG_TOUR` is set: the test of load
     /// when it is `stress`.
@@ -438,8 +435,7 @@ fn focus_place(window: &HarvestWindow) -> String {
 
 impl Tour {
     async fn run(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
-        self.check(mapped, "the window is shown");
+        self.window_shown().await;
         self.sees_only_the_test_card("at the start");
         pause(SETTLE).await;
         let narrow = self.window.imp().split_view.is_collapsed();
@@ -498,22 +494,16 @@ impl Tour {
     }
 
     /// The title of the window is shown whole, not cut by an ellipsis.
+    /// The window is on screen, which every mode of the tour waits for.
+    async fn window_shown(&self) {
+        let mapped = until(10_000, || self.window.is_mapped()).await;
+        self.check(mapped, "the window is shown");
+    }
+
     fn title_is_whole(&self) -> bool {
-        fn labels(widget: &gtk::Widget, found: &mut Vec<gtk::Label>) {
-            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-                found.push(label.clone());
-            }
-            let mut child = widget.first_child();
-            while let Some(c) = child {
-                labels(&c, found);
-                child = c.next_sibling();
-            }
-        }
-        let mut found = Vec::new();
-        labels(self.imp().window_title.upcast_ref(), &mut found);
-        found
+        find_all::<gtk::Label>(self.imp().window_title.upcast_ref())
             .iter()
-            .filter(|l| l.is_mapped() && !l.label().is_empty())
+            .filter(|l| !l.label().is_empty())
             .all(|l| !l.layout().is_ellipsized())
     }
 
@@ -2140,7 +2130,7 @@ impl Tour {
             live.push(tile::live());
         }
         self.check(
-            seen.jumps.is_empty(),
+            seen.frames > 0 && seen.jumps.is_empty(),
             &format!(
                 "the list moves only as it is scrolled, {} frames: {:?}",
                 seen.frames, seen.jumps
@@ -2151,7 +2141,7 @@ impl Tour {
             &format!("a row is as high with tiles as without: {:?}", seen.heights),
         );
         self.check(
-            seen.tiles.is_empty(),
+            seen.compared > 0 && seen.tiles.is_empty(),
             &format!(
                 "a tile from the pool shows all of its new shot, {} tiles: {:?}",
                 seen.compared, seen.tiles
@@ -2183,7 +2173,8 @@ impl Tour {
         let back = until(2_000, || self.window.focused_shot() == Some(0)).await;
         self.check(back, "the focus comes back to it, at the top of the list");
         self.drag_through(n, &cleared).await;
-        adjustment_to_top(&self.imp().list_scroll.vadjustment());
+        let adjustment = self.imp().list_scroll.vadjustment();
+        adjustment.set_value(adjustment.lower());
         next_frame(&self.window).await;
         pause(SETTLE).await;
     }
@@ -2440,10 +2431,12 @@ impl Tour {
         .await;
         pause(SETTLE).await;
         self.window.drag_to(x, below);
-        let Some(list) = self.window.shown_list() else {
+        let list = self.window.shown_list();
+        self.window.drag_end();
+        let Some(list) = list else {
+            self.check(false, "the list is shown at the end of the drag");
             return;
         };
-        self.window.drag_end();
         let selection = list.selection();
         // The first was cleared: the range is selected.
         let last = (0..n).take_while(|s| selection.is_selected(*s)).last();
@@ -2924,8 +2917,7 @@ impl Tour {
     /// while the thumbnail threads make the thumbnails of its files. The
     /// card is shown after each removal, as when a folder is removed.
     async fn stress(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
-        self.check(mapped, "the window is shown");
+        self.window_shown().await;
         let mut folders: Vec<std::path::PathBuf> = var("HARVEST_TOUR_FOLDERS")
             .and_then(|root| std::fs::read_dir(root).ok())
             .into_iter()
@@ -3037,8 +3029,7 @@ impl Tour {
 
     /// The test of load of an import (`build-aux/obciazenie.sh`, e).
     async fn stress_import(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
-        self.check(mapped, "the window is shown");
+        self.window_shown().await;
         let shown = until(60_000, || self.page() == "files").await;
         self.check(shown, "the large card is shown");
         let root = self.window.shown_source_path();
@@ -3084,8 +3075,7 @@ impl Tour {
     /// the files are, the copies of the imports with their sums, and every
     /// shot of the card recognized (D46).
     async fn stress_disk(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
-        self.check(mapped, "the window is shown");
+        self.window_shown().await;
         let shown = until(60_000, || self.page() == "files").await;
         self.check(shown, "the large card is shown");
         let (Some(root), Some(folder)) = (
@@ -3778,10 +3768,6 @@ struct Seen {
     jumps: Vec<String>,
     heights: Vec<String>,
     tiles: Vec<String>,
-}
-
-fn adjustment_to_top(adjustment: &gtk::Adjustment) {
-    adjustment.set_value(adjustment.lower());
 }
 
 /// Waits for the next frame of `window` to be laid out and drawn.
