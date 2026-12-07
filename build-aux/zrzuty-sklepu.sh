@@ -4,6 +4,9 @@
 # The screenshots of a release, for the metainfo and the website: five
 # windows of 1200 × 800 in English and the light style, made from the
 # photos in FOLDER, which have to be ones that may be shown in public.
+# With STYLE=dark they are in the dark style and with UI=pl in Polish, for
+# the website, as Baseboard has them; their names then end in -dark, -pl
+# or -dark-pl (card-dark-pl.webp).
 #
 # FOLDER is only read, with O_NOATIME. Its JPEG photos are copied into
 # ~/.cache/harvest/robocze/zrzuty-sklep and made into a card LUMIX with
@@ -255,6 +258,18 @@ trap 'kill $xvfb 2> /dev/null || true' EXIT
 while ! [ -s "$work/display" ]; do sleep 0.1; done
 export work repo
 
+style=${STYLE:-light}
+# English without LANGUAGE: GNOME's clock-format follows the language, and
+# en_US has the 12-hour clock.
+# The folder of pictures has the name it has in the language.
+case ${UI:-en} in
+    pl) locale=pl_PL.UTF-8 language=pl folder=Obrazy ;;
+    *) locale=en_US.UTF-8 language='' folder=Pictures ;;
+esac
+suffix=
+[ "$style" = dark ] && suffix=-dark
+[ "$language" = pl ] && suffix=$suffix-pl
+
 # The home is in the cache of the run, where a debug build may rename.
 home_of() {
     echo "$1/cache/harvest/home"
@@ -265,17 +280,18 @@ home_of() {
 run() {
     root=$1 card=$2 seconds=$3 actions=$4 delay=$5 png=$6; shift 6
     home=$(home_of "$root")
-    mkdir -p "$home/.config/gtk-4.0" "$home/.config/glib-2.0/settings" "$home/Pictures" "$root/runtime"
+    mkdir -p "$home/.config/gtk-4.0" "$home/.config/glib-2.0/settings" "$home/$folder" "$root/runtime"
     chmod 700 "$root/runtime"
     printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' 'gtk-decoration-layout=:close' \
         > "$home/.config/gtk-4.0/settings.ini"
-    printf 'XDG_PICTURES_DIR="$HOME/Pictures"\n' > "$home/.config/user-dirs.dirs"
-    env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u LANGUAGE DISPLAY=":$(cat "$work/display")" \
+    printf 'XDG_PICTURES_DIR="$HOME/%s"\n' "$folder" > "$home/.config/user-dirs.dirs"
+    env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u LANGUAGE ${language:+"LANGUAGE=$language"} \
+        DISPLAY=":$(cat "$work/display")" \
         GDK_BACKEND=x11 ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals GTK_A11Y=none \
         GSETTINGS_BACKEND=keyfile HOME="$home" XDG_RUNTIME_DIR="$root/runtime" \
         XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" \
-        XDG_CACHE_HOME="$root/cache" XDG_STATE_HOME="$home/.local/state" LC_ALL=en_US.UTF-8 \
-        ADW_DEBUG_COLOR_SCHEME=prefer-light GSETTINGS_SCHEMA_DIR="$build/data" \
+        XDG_CACHE_HOME="$root/cache" XDG_STATE_HOME="$home/.local/state" LC_ALL="$locale" \
+        ADW_DEBUG_COLOR_SCHEME="prefer-$style" GSETTINGS_SCHEMA_DIR="$build/data" \
         HARVEST_LOCALEDIR="$build/po" HARVEST_DEBUG_SIZE=1210x810 \
         HARVEST_DEBUG_ACTION="$actions" HARVEST_DEBUG_ACTION_LEAD=$((seconds - 2)) \
         HARVEST_DEBUG_SCREENSHOT="$png" HARVEST_DEBUG_SCREENSHOT_DELAY="$seconds" "$@" \
@@ -321,7 +337,7 @@ run "$live" card 16 "$import" 0 "$raw/free-space.png"
 # The files of that import to rename, then renamed, and the Log. (An
 # import opened in the Log is its summary again, without a list of files
 # when nothing went wrong.)
-pictures=$(home_of "$live")/Pictures
+pictures=$(home_of "$live")/$folder
 year=$(ls "$pictures" | sort | tail -n 1)
 run "$live" card 6 "" 0 "$raw/rename.png" HARVEST_DEBUG_RENAME="$pictures/$year"
 run "$live" card 12 "pause=3000,rename.run" 0 "$raw/log.png" \
@@ -335,7 +351,7 @@ finish() {
     magick -size "${w}x$h" xc:black -fill white \
         -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) 15,15" "$work/mask.png"
     magick "$window" "$work/mask.png" -alpha off -compose CopyOpacity -composite "$work/window.png"
-    magick "$work/window.png" -quality 90 "$out/$1.webp"
+    magick "$work/window.png" -quality 90 "$out/$1$suffix.webp"
     magick "$work/window.png" -background none -gravity center \
         -extent "$((w + 64))x$((h + 64))" "$work/framed.png"
     magick "$work/framed.png" -alpha extract \
@@ -344,12 +360,12 @@ finish() {
         -delete 0 -compose lighten -composite "$work/shade.png"
     magick -size "$((w + 64))x$((h + 64))" xc:black "$work/shade.png" \
         -alpha off -compose CopyOpacity -composite "$work/shadow.png"
-    magick "$work/framed.png" "$work/shadow.png" -compose DstOver -composite "$out/$1.png"
+    magick "$work/framed.png" "$work/shadow.png" -compose DstOver -composite "$out/$1$suffix.png"
 }
 for shot in card uploading free-space rename log; do
     if [ -s "$raw/$shot.png" ]; then
         finish "$shot"
-        echo "$out/$shot.png $out/$shot.webp"
+        echo "$out/$shot$suffix.png $out/$shot$suffix.webp"
     else
         echo "no $shot.png"
     fi
