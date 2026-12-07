@@ -60,6 +60,8 @@ fn show_window(app: &adw::Application) -> Option<HarvestWindow> {
     window.upload_afresh();
     #[cfg(debug_assertions)]
     debug::screenshot(app, &window);
+    #[cfg(debug_assertions)]
+    debug::film(&window);
     Some(window)
 }
 
@@ -126,7 +128,7 @@ fn show_about(app: &adw::Application) {
 #[cfg(debug_assertions)]
 pub(crate) mod debug {
     use adw::prelude::*;
-    use gtk::{gio, glib};
+    use gtk::{gdk, gio, glib};
 
     use crate::ui::HarvestWindow;
 
@@ -295,7 +297,8 @@ pub(crate) mod debug {
         }
     }
 
-    fn save_png(window: &gtk::Window, path: &str) {
+    /// The window as it is drawn now, at the scale of its surface.
+    fn render(window: &gtk::Window) -> Option<gdk::Texture> {
         let paintable = gtk::WidgetPaintable::new(Some(window));
         let snapshot = gtk::Snapshot::new();
         let scale = window
@@ -308,14 +311,15 @@ pub(crate) mod debug {
         snapshot.scale(scale as f32, scale as f32);
         snapshot.translate(&gtk::graphene::Point::new(dx as f32, dy as f32));
         paintable.snapshot(&snapshot, window.width().into(), window.height().into());
-        let texture = snapshot.to_node().and_then(|node| {
-            let renderer = window.native()?.renderer()?;
-            Some(renderer.render_texture(&node, None))
-        });
-        match texture {
+        let node = snapshot.to_node()?;
+        Some(window.native()?.renderer()?.render_texture(&node, None))
+    }
+
+    fn save_png(window: &gtk::Window, path: &str) {
+        match render(window) {
             Some(t) => match t.save_to_png(path) {
                 Ok(()) => eprintln!(
-                    "harvest: screenshot saved to {path} ({}×{} px, scale {scale})",
+                    "harvest: screenshot saved to {path} ({}×{} px)",
                     t.width(),
                     t.height()
                 ),
@@ -323,5 +327,54 @@ pub(crate) mod debug {
             },
             None => eprintln!("harvest: nothing to render"),
         }
+    }
+
+    /// `HARVEST_DEBUG_FILM=/path/film`: each frame the window paints is
+    /// drawn again and its pixels added to that file as they are (BGRA,
+    /// premultiplied, row by row), and the time of the frame on the clock
+    /// of the frames, in microseconds, and its width and height to
+    /// `/path/film.times`, a line each. Nothing is written while nothing
+    /// changes. `build-aux/animacja-strony.sh` makes a film of it at a
+    /// steady rate.
+    pub(crate) fn film(window: &HarvestWindow) {
+        use std::io::Write;
+        let Some(path) = var("HARVEST_DEBUG_FILM") else {
+            return;
+        };
+        let open = |path: &str| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+        };
+        let (frames, times) = match (open(&path), open(&format!("{path}.times"))) {
+            (Ok(frames), Ok(times)) => (frames, times),
+            (Err(e), _) | (_, Err(e)) => {
+                eprintln!("harvest: cannot film to {path}: {e}");
+                return;
+            }
+        };
+        let Some(clock) = window.frame_clock() else {
+            eprintln!("harvest: no clock of the frames to film by");
+            return;
+        };
+        let window: gtk::Window = window.clone().upcast();
+        let pixels = std::cell::RefCell::new(Vec::new());
+        clock.connect_after_paint(move |clock| {
+            let Some(texture) = render(&window) else {
+                return;
+            };
+            let (width, height) = (texture.width() as usize, texture.height() as usize);
+            let mut pixels = pixels.borrow_mut();
+            pixels.resize(width * height * 4, 0);
+            texture.download(&mut pixels, width * 4);
+            let line = format!("{} {width} {height}\n", clock.frame_time());
+            if let Err(e) = (&frames)
+                .write_all(&pixels)
+                .and_then(|()| (&times).write_all(line.as_bytes()))
+            {
+                eprintln!("harvest: cannot film to {path}: {e}");
+            }
+        });
     }
 }
