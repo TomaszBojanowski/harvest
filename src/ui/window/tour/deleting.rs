@@ -792,10 +792,8 @@ fn put_back(from: &Path, to: &Path) -> std::io::Result<()> {
             std::fs::create_dir_all(&target)?;
             put_back(&path, &target)?;
         } else {
-            std::fs::write(&target, std::fs::read(&path)?)?;
             let time = std::fs::metadata(&path)?.modified()?;
-            let file = std::fs::File::options().write(true).open(&target)?;
-            file.set_modified(time)?;
+            write_at(&target, &std::fs::read(&path)?, time)?;
         }
     }
     Ok(())
@@ -821,9 +819,7 @@ impl Kept {
 
     fn put_back(&self) {
         for (path, bytes, time) in &self.0 {
-            let written = std::fs::write(path, bytes)
-                .and_then(|()| std::fs::File::options().write(true).open(path))
-                .and_then(|file| file.set_modified(*time));
+            let written = write_at(path, bytes, *time);
             if let Err(e) = written {
                 eprintln!("harvest: tour: cannot put back {}: {e}", path.display());
             }

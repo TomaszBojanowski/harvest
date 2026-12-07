@@ -19,7 +19,7 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 use sha1::{Digest, Sha1};
 
-use super::{SETTLE, Target, Tour, find_all, pause, until};
+use super::{SETTLE, Target, Tour, find_all, pause, until, write_at};
 use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
 use crate::ui::rename_page::{Preset, RenamePage, choose_folder_title};
 
@@ -58,12 +58,7 @@ fn make_files(card: &Path, folder: &Path) -> bool {
         };
         bytes.extend_from_slice(format!("{n}").as_bytes());
         let time = SystemTime::UNIX_EPOCH + Duration::from_secs(TAKEN + n as u64);
-        fs::write(&path, bytes).is_ok()
-            && fs::File::options()
-                .write(true)
-                .open(&path)
-                .and_then(|file| file.set_modified(time))
-                .is_ok()
+        write_at(&path, &bytes, time).is_ok()
     })
 }
 
@@ -144,11 +139,6 @@ impl Tour {
             );
             let done = self.renamed().await;
             let after = sums(&folder);
-            let contents = |sums: &BTreeMap<String, (String, SystemTime)>| {
-                let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
-                all.sort();
-                all
-            };
             self.check(
                 done && after != before && contents(&after) == contents(&before),
                 &format!(
@@ -186,11 +176,8 @@ impl Tour {
     pub(super) async fn rename_trial(&self) {
         let mapped = until(10_000, || self.window.is_mapped()).await;
         self.check(mapped, "the window is shown");
-        let at = Preset::ALL
-            .iter()
-            .position(|p| *p == Preset::DateTime)
-            .unwrap_or(0);
-        self.rename_page().imp().preset_row.set_selected(at as u32);
+        let at = Preset::DateTime.index();
+        self.rename_page().imp().preset_row.set_selected(at);
         for (n, step) in ["the first rename", "the undo", "the second rename"]
             .into_iter()
             .enumerate()
@@ -460,16 +447,9 @@ impl Tour {
         let _ = fs::remove_dir_all(&folder);
         let made = fs::create_dir_all(&folder).is_ok()
             && FILES.iter().all(|(name, after)| {
-                let path = folder.join(name);
-                fs::write(&path, format!("{name} of the tour")).is_ok()
-                    && fs::File::options()
-                        .write(true)
-                        .open(&path)
-                        .and_then(|file| {
-                            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(TAKEN + after);
-                            file.set_modified(time)
-                        })
-                        .is_ok()
+                let time = SystemTime::UNIX_EPOCH + Duration::from_secs(TAKEN + after);
+                let bytes = format!("{name} of the tour");
+                write_at(&folder.join(name), bytes.as_bytes(), time).is_ok()
             });
         self.check(
             made,
@@ -515,8 +495,7 @@ impl Tour {
             names.sort();
             names
         };
-        let at = |preset: Preset| Preset::ALL.iter().position(|p| *p == preset).unwrap_or(0) as u32;
-        page.preset_row.set_selected(at(Preset::DateTime));
+        page.preset_row.set_selected(Preset::DateTime.index());
         let local = glib::DateTime::from_unix_local(TAKEN as i64)
             .ok()
             .and_then(|t| t.format("%Y-%m-%d_%H%M%S").ok())
@@ -568,10 +547,10 @@ impl Tour {
         })
         .await;
         self.check(
-            own && page.preset_row.selected() == at(Preset::Own),
+            own && page.preset_row.selected() == Preset::Own.index(),
             &format!("a pattern typed is one's own: {:?}", names()),
         );
-        page.preset_row.set_selected(at(Preset::DateTime));
+        page.preset_row.set_selected(Preset::DateTime.index());
         until(3_000, || names().iter().all(|n| n.starts_with(&local[..4]))).await;
     }
 
@@ -775,11 +754,6 @@ impl Tour {
         before: &BTreeMap<String, (String, SystemTime)>,
     ) {
         let page = self.rename_page();
-        let contents = |sums: &BTreeMap<String, (String, SystemTime)>| {
-            let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
-            all.sort();
-            all
-        };
         for undo in ["toast", "header bar", "Ctrl+Z"] {
             self.imp().toast_overlay.dismiss_all();
             let ready = until(5_000, || page.imp().rename_button.is_sensitive()).await;
@@ -904,11 +878,6 @@ impl Tour {
         page.activate_action("rename.run", None).ok();
         self.renamed().await;
         let moved = folder.join(&year);
-        let contents = |sums: &BTreeMap<String, (String, SystemTime)>| {
-            let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
-            all.sort();
-            all
-        };
         self.check(
             sums(folder).is_empty() && contents(&sums(&moved)) == contents(before),
             &format!(
@@ -920,11 +889,7 @@ impl Tour {
         let back = until(10_000, || sums(folder) == *before && !moved.exists()).await;
         self.check(back, "the undo brings them back and takes the folder away");
         imp.folders_row.set_active(false);
-        let at = Preset::ALL
-            .iter()
-            .position(|p| *p == Preset::DateTime)
-            .unwrap_or(0);
-        imp.preset_row.set_selected(at as u32);
+        imp.preset_row.set_selected(Preset::DateTime.index());
         until(3_000, || {
             self.shown_rename_rows()
                 .iter()
@@ -1098,7 +1063,8 @@ impl Tour {
             temp_path: String::new(),
             new_path: root.join("new.JPG").to_string_lossy().into_owned(),
             size: meta.len(),
-            mtime_ns: meta.mtime() * 1_000_000_000 + meta.mtime_nsec(),
+            // The time of a file the tour wrote, which has one.
+            mtime_ns: crate::on_disk::mtime_ns(&meta).unwrap_or_default(),
             inode: meta.ino(),
             state: RenamedState::Planned,
         };
@@ -1132,4 +1098,11 @@ impl Tour {
         );
         self.imp().toast_overlay.dismiss_all();
     }
+}
+
+/// The contents of the files of `sums`, whatever their names.
+fn contents(sums: &BTreeMap<String, (String, SystemTime)>) -> Vec<(String, SystemTime)> {
+    let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
+    all.sort();
+    all
 }

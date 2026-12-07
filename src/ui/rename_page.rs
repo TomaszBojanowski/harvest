@@ -56,6 +56,14 @@ pub(super) enum Preset {
 }
 
 impl Preset {
+    /// Its place in the list of presets of the page.
+    pub(super) fn index(self) -> u32 {
+        Self::ALL
+            .iter()
+            .position(|p| *p == self)
+            .map_or(0, |at| at as u32)
+    }
+
     pub(super) const ALL: [Self; 5] = [
         Self::DateTime,
         Self::DateSessionCounter,
@@ -333,8 +341,7 @@ impl RenamePage {
             .set_model(Some(&gtk::StringList::new(&presets)));
         let settings = self.settings();
         let preset = Preset::of_key(&settings.string("rename-preset"));
-        let at = Preset::ALL.iter().position(|p| *p == preset).unwrap_or(0);
-        imp.preset_row.set_selected(u32::try_from(at).unwrap_or(0));
+        imp.preset_row.set_selected(preset.index());
         self.show_preset(preset);
         settings
             .bind("rename-subfolders", &*imp.subfolders_row, "active")
@@ -736,11 +743,7 @@ impl RenamePage {
         }
         if self.preset().pattern().is_some_and(|p| p != text) {
             imp.quiet.set(true);
-            let own = Preset::ALL
-                .iter()
-                .position(|p| *p == Preset::Own)
-                .unwrap_or(4);
-            imp.preset_row.set_selected(u32::try_from(own).unwrap_or(4));
+            imp.preset_row.set_selected(Preset::Own.index());
             if let Err(e) = self
                 .settings()
                 .set_string("rename-preset", Preset::Own.key())

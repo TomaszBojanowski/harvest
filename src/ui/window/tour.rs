@@ -3804,6 +3804,19 @@ async fn until(milliseconds: u64, done: impl Fn() -> bool) -> bool {
     done()
 }
 
+/// Writes `bytes` to `path` with the time of modification `time`.
+fn write_at(
+    path: &std::path::Path,
+    bytes: &[u8],
+    time: std::time::SystemTime,
+) -> std::io::Result<()> {
+    std::fs::write(path, bytes)?;
+    std::fs::File::options()
+        .write(true)
+        .open(path)?
+        .set_modified(time)
+}
+
 async fn pause(milliseconds: u64) {
     glib::timeout_future(Duration::from_millis(milliseconds)).await;
 }
