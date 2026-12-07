@@ -22,7 +22,7 @@ Photos already on disk can be renamed by the date they were taken, with a
 preview and an undo; the comments that gThumb keeps in `.comments` go with
 them.
 
-## Upload to Immich
+## <a href="https://immich.app"><img src="website/immich-logo.svg" alt="Immich" height="24"></a> Upload to Immich
 
 - Right after an import, or later with Upload Now in the Log, also for
   imports whose files are already deleted from the card.

@@ -7,7 +7,9 @@
 # CC-BY-SA-4.0 for the application icons, also on the website. Documents
 # (Markdown, the HTML of the mockups, pictures, films), the files of the test card,
 # Cargo.lock, the licence itself and the CNAME of the website, which GitHub
-# Pages reads as the domain alone, have none.
+# Pages reads as the domain alone, have none. The Immich logo of the
+# website is a copy of its file as Immich has it: its licence (AGPL-3.0-only)
+# is in immich-logo.svg.license next to it.
 #
 # Usage: spdx.py SOURCE_ROOT
 
@@ -18,11 +20,12 @@ import subprocess
 import sys
 
 WITHOUT = ["*.md", "*.png", "*.webp", "*.webm", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE",
-           "website/CNAME"]
+           "website/CNAME", "website/immich-logo.svg"]
 LICENCES = [
     ("data/*.metainfo.xml.in", "CC0-1.0"),
     ("data/icons/*.svg", "CC-BY-SA-4.0"),
     ("website/icon.svg", "CC-BY-SA-4.0"),
+    ("website/immich-logo.svg.license", "AGPL-3.0-only"),
     ("*", "GPL-3.0-or-later"),
 ]
 SPDX = re.compile(r"SPDX-License-Identifier: ([\w.+-]+)")
