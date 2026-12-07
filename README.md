@@ -21,8 +21,8 @@ Website: <https://harvest.bojanowski.me>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="website/screenshots/0.1.0/readme/card-dark.webp">
-    <img src="website/screenshots/0.1.0/readme/card.webp" width="800" alt="The Import view with the card LUMIX, scrolled to its newest photos: the one of June 14 grey and marked “Imported already”, those of June 15, November 28 and December 5 selected, and the button Import 8 Files.">
+    <source media="(prefers-color-scheme: dark)" srcset="website/screenshots/0.1.1/readme/card-dark.webp">
+    <img src="website/screenshots/0.1.1/readme/card.webp" width="800" alt="The Import view with the card LUMIX, scrolled to its newest photos: the one of June 14 grey and marked “Imported already”, those of June 15, November 28 and December 5 selected, and the button Import 8 Files.">
   </picture>
 </p>
 
