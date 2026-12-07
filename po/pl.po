@@ -3,7 +3,6 @@
 # Copyright © 2026 the harvest authors.
 # This file is distributed under the same license as the harvest package.
 # Tomasz Bojanowski <tomasz@bojanowski.me>, 2026.
-#
 msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
@@ -57,7 +56,6 @@ msgstr ""
 "Miejsce zaimportowanego pliku względem katalogu docelowego, zapisane "
 "tokenami z panelu importu."
 
-#
 #: data/me.bojanowski.Harvest.gschema.xml:17
 msgid "Separate pattern for videos"
 msgstr "Osobny wzorzec dla filmów"
@@ -229,10 +227,9 @@ msgstr ""
 "Czy nowe ujęcia z karty są importowane po jej włożeniu, jeśli nie trzeba "
 "o nic pytać. Nic nie jest nigdy usuwane."
 
-#
 #: data/me.bojanowski.Harvest.gschema.xml:106
 msgid "Notify when the window is not active"
-msgstr "Powiadomienia, gdy okno nie jest na wierzchu"
+msgstr "Powiadomienia, gdy okno nie jest aktywne"
 
 #: data/me.bojanowski.Harvest.gschema.xml:107
 msgid ""
@@ -252,10 +249,9 @@ msgid "The preset of the names of renamed files used last."
 msgstr "Ostatnio użyty preset nazw przy zmianie nazw plików."
 
 #: data/me.bojanowski.Harvest.gschema.xml:123
-msgid "Own pattern of renaming"
+msgid "Custom pattern for renaming"
 msgstr "Własny wzorzec zmiany nazw"
 
-#
 #: data/me.bojanowski.Harvest.gschema.xml:124
 msgid "The custom pattern for renaming files."
 msgstr "Własny wzorzec nazw przy zmianie nazw plików."
@@ -264,7 +260,6 @@ msgstr "Własny wzorzec nazw przy zmianie nazw plików."
 msgid "Rename in subfolders"
 msgstr "Zmiana nazw w podkatalogach"
 
-#
 #: data/me.bojanowski.Harvest.gschema.xml:129
 msgid "Whether files in subfolders are renamed too."
 msgstr "Czy zmieniać nazwy także plików w podkatalogach wybranego katalogu."
@@ -571,7 +566,6 @@ msgstr "Resztę można usunąć, gdy wróci na miejsce."
 msgid "The copy {name} cannot be read"
 msgstr "Nie można odczytać kopii {name}"
 
-#
 #: src/ui/gate_card.rs:444
 msgid "A file cannot be deleted from the card"
 msgstr "Nie można usunąć pliku z karty"
@@ -593,7 +587,6 @@ msgstr[0] "{n} kopia w {path}"
 msgstr[1] "{n} kopie w {path}"
 msgstr[2] "{n} kopii w {path}"
 
-#
 #: src/ui/gate_card.rs:500
 msgid "Copies verified"
 msgstr "Kopie sprawdzone"
@@ -618,7 +611,6 @@ msgstr[0] "_Usuń {n} plik z karty"
 msgstr[1] "_Usuń {n} pliki z karty"
 msgstr[2] "_Usuń {n} plików z karty"
 
-#
 #: src/ui/gate_card.rs:562
 msgid "The current file will be finished first."
 msgstr "Bieżący plik zostanie najpierw dokończony."
@@ -647,7 +639,6 @@ msgstr "Na koncie Immicha nie ma miejsca"
 msgid "The certificate of the server is not trusted in this system"
 msgstr "Certyfikat serwera nie jest zaufany w tym systemie"
 
-#
 #: src/ui/immich_text.rs:26
 msgid "The server redirects to another address"
 msgstr "Serwer przekierowuje na inny adres"
@@ -745,7 +736,7 @@ msgstr "Nazwy sesji"
 msgid "Add Metadata From the Template"
 msgstr "Dodaj metadane z szablonu"
 
-#: src/ui/import-panel.ui:166
+#: src/ui/import-panel.ui:166 src/ui/preferences.ui:184
 msgid "Written to an XMP sidecar next to each photo, which stays as it is"
 msgstr ""
 "Zapisywane w pliku pobocznym XMP obok zdjęcia, które pozostaje bez zmian"
@@ -1235,7 +1226,7 @@ msgstr "Nie ma modyfikatora {modifier}"
 #: src/ui/path_preview.rs:162
 #, rust-format
 msgid "{slice} is not a range such as 1:4"
-msgstr "{slice} nie jest wycinkiem wartości, takim jak 1:4"
+msgstr "{slice} nie jest zakresem takim jak 1:4"
 
 #. / The dialog of the tokens of a pattern and its modifiers, over `parent`;
 #. / with `{exif:Key}` where files are renamed.
@@ -1532,10 +1523,6 @@ msgstr "Metadane"
 msgid "Metadata Template"
 msgstr "Szablon metadanych"
 
-#: src/ui/preferences.ui:184
-msgid "Next to each photo, which stays as it is"
-msgstr "Obok każdego zdjęcia; zdjęcie pozostaje bez zmian"
-
 #: src/ui/preferences.ui:189
 msgid "Author"
 msgstr "Autor"
@@ -1809,7 +1796,6 @@ msgstr "Nazwy, które pliki miały na karcie, według dziennika importów."
 msgid "Example: {name}"
 msgstr "Przykład: {name}"
 
-#
 #: src/ui/rename_page.rs:994
 msgid "An import into this folder is in progress"
 msgstr "Trwa import do tego katalogu"
@@ -1914,7 +1900,6 @@ msgstr "Zmiana nazw została przerwana"
 msgid "{name} has changed: the preview is made again"
 msgstr "Plik {name} się zmienił: podgląd jest tworzony od nowa"
 
-#
 #: src/ui/rename_page.rs:1671
 msgid "Another rename is in progress in this folder"
 msgstr "W tym katalogu trwa inna zmiana nazw"
@@ -2620,7 +2605,6 @@ msgstr "_Nie teraz"
 msgid "_Abandon the Rest"
 msgstr "_Porzuć resztę"
 
-#
 #: src/ui/window/job.rs:724
 msgid ""
 "The current file will be finished first. The rest stays on the card, and the "
@@ -2629,7 +2613,6 @@ msgstr ""
 "Bieżący plik zostanie najpierw dokończony. Reszta zostaje na karcie i import "
 "można dokończyć później."
 
-#
 #: src/ui/window/job.rs:728
 msgid ""
 "The current file will be finished first. The rest stays in the folder, and "
@@ -2774,7 +2757,6 @@ msgstr[0] "i {n} kolejny plik"
 msgstr[1] "i {n} kolejne pliki"
 msgstr[2] "i {n} kolejnych plików"
 
-#
 #: src/ui/window/renaming.rs:361
 msgid "it was not finished"
 msgstr "nie została dokończona"
@@ -3091,10 +3073,9 @@ msgid "Log"
 msgstr "Dziennik"
 
 #: src/ui/window.ui:519
-msgid "No Imports"
-msgstr "Brak importów"
+msgid "The Log Is Empty"
+msgstr "Dziennik jest pusty"
 
-#
 #: src/ui/window.ui:520
 msgid "Imports and renames will appear here."
 msgstr "Tutaj pojawią się importy i zmiany nazw."

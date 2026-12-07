@@ -13,9 +13,9 @@ Photos already on disk can be renamed by the date they were taken, with a
 preview and an undo.
 
 Uploading needs Immich 3.0 or newer, and the Immich API key needs the
-permission `asset.upload`. For an album the API key needs the permissions `album.read`, `album.create` and
-`albumAsset.create`. With `user.read` too, Preferences show the name of the
-account.
+permission `asset.upload`. For an album the API key needs the permissions
+`album.read`, `album.create` and `albumAsset.create`. With `user.read` too,
+Preferences show the name of the account.
 
 Website: <https://harvest.bojanowski.me>
 

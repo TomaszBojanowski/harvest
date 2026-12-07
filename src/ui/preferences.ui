@@ -181,7 +181,7 @@
             <child>
               <object class="AdwSwitchRow" id="template_row">
                 <property name="title" translatable="yes">Add Metadata From the Template</property>
-                <property name="subtitle" translatable="yes">Next to each photo, which stays as it is</property>
+                <property name="subtitle" translatable="yes">Written to an XMP sidecar next to each photo, which stays as it is</property>
               </object>
             </child>
             <child>

@@ -120,7 +120,7 @@
     </key>
     <key name="rename-pattern" type="s">
       <default>"{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}"</default>
-      <summary>Own pattern of renaming</summary>
+      <summary>Custom pattern for renaming</summary>
       <description>The custom pattern for renaming files.</description>
     </key>
     <key name="rename-subfolders" type="b">

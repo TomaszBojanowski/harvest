@@ -516,7 +516,7 @@
                                                 <property name="child">
                                                   <object class="AdwStatusPage">
                                                     <property name="icon-name">document-open-recent-symbolic</property>
-                                                    <property name="title" translatable="yes">No Imports</property>
+                                                    <property name="title" translatable="yes">The Log Is Empty</property>
                                                     <property name="description" translatable="yes">Imports and renames will appear here.</property>
                                                   </object>
                                                 </property>
