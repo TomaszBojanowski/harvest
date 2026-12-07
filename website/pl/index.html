@@ -41,13 +41,13 @@
 <div class="icon"><img src="../icon.svg" alt="" width="128" height="128"></div>
 <p class="badge">Wersja 0.1.0</p>
 <h1>Harvest</h1>
-<p class="lead">Import zdjęć z kart aparatu w GNOME.</p>
-<p class="lead-note">Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów i sprawdza każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, jakie zapisał aparat.</p>
+<p class="lead">Import zdjęć z kart aparatu w GNOME.</p>
+<p class="lead-note">Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów i sprawdza każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, jakie zapisał aparat.</p>
 <div class="actions">
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref">Zainstaluj</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/harvest" hreflang="en">Kod na GitHubie</a>
 </div>
-<p class="hint">„Zainstaluj” pobiera plik, który otwiera się w Oprogramowaniu GNOME. Albo w terminalu:</p>
+<p class="hint">„Zainstaluj” pobiera plik, który otwiera się w Oprogramowaniu GNOME. Albo w terminalu:</p>
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
 <details class="repository">
 <summary>Albo dodaj repozytorium</summary>
@@ -150,7 +150,7 @@ flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <a class="zoom-file" href="../screenshots/0.1.0/log-pl.webp" aria-labelledby="caption-log"></a>
 <button class="zoom" type="button" popovertarget="zoom-log" aria-labelledby="caption-log"></button>
 </div>
-<figcaption id="caption-log">Każdy import i każda zmiana nazw zostają w Dzienniku</figcaption>
+<figcaption id="caption-log">Każdy import i każda zmiana nazw zostają w Dzienniku</figcaption>
 <dialog class="zoom-view" id="zoom-log" popover aria-labelledby="zoom-caption-log">
 <button class="zoom-close" type="button" popovertarget="zoom-log" popovertargetaction="hide" aria-label="Zamknij">×</button>
 <button class="zoom-shade" type="button" popovertarget="zoom-log" popovertargetaction="hide" tabindex="-1" aria-hidden="true"></button>
@@ -158,7 +158,7 @@ flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <source srcset="../screenshots/0.1.0/log-dark-pl.webp" media="(prefers-color-scheme: dark)">
 <img src="../screenshots/0.1.0/log-pl.webp" width="1400" height="929" loading="lazy" alt="Dziennik: zmiana nazw 10 plików i dwa importy z karty LUMIX, każdy z datą, liczbą plików i rozmiarem.">
 </picture>
-<p id="zoom-caption-log">Każdy import i każda zmiana nazw zostają w Dzienniku</p>
+<p id="zoom-caption-log">Każdy import i każda zmiana nazw zostają w Dzienniku</p>
 </dialog>
 </figure>
 </div>
@@ -176,30 +176,30 @@ flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <main id="main">
 <section id="what" aria-labelledby="what-title">
 <h2 id="what-title">Co robi</h2>
-<p>Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów i sprawdza każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, jakie zapisał aparat: nic nie jest konwertowane, obracane ani zmieniane.</p>
-<p>Zdjęcia zaimportowane wcześniej są rozpoznawane i pomijane, a import przerwany wyjęciem karty idzie dalej od miejsca, w którym stanął. Katalogi i nazwy plików powstają ze wzorca z datą wykonania zdjęcia, a plik poboczny XMP może nieść autora, prawa autorskie, słowa kluczowe i miejsce.</p>
-<p>Po imporcie Harvest może wysłać zdjęcia do albumu na własnym serwerze Immich, zwolnić miejsce na karcie, gdy każdy plik ma sprawdzoną kopię, i wysunąć kartę. Może też zacząć import zaraz po włożeniu karty. Dziennik przechowuje każdy import z jego plikami.</p>
-<p>Do wysyłki klucz API Immicha potrzebuje uprawnienia <code>asset.upload</code>. Do albumu klucz API potrzebuje uprawnień <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
-<p>Zdjęciom już na dysku można zmienić nazwy według daty wykonania. Każda nowa nazwa jest widoczna, zanim cokolwiek się zmieni, katalogi można uporządkować tym samym wzorcem, a zmianę nazw można cofnąć. Preset daje nazwy, które w Kdenlive układają pokaz slajdów w kolejności wykonania zdjęć.</p>
-<p>Harvest jest po polsku i po angielsku.</p>
+<p>Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów i sprawdza każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, jakie zapisał aparat: nic nie jest konwertowane, obracane ani zmieniane.</p>
+<p>Zdjęcia zaimportowane wcześniej są rozpoznawane i pomijane, a import przerwany wyjęciem karty idzie dalej od miejsca, w którym stanął. Katalogi i nazwy plików powstają ze wzorca z datą wykonania zdjęcia, a plik poboczny XMP może nieść autora, prawa autorskie, słowa kluczowe i miejsce.</p>
+<p>Po imporcie Harvest może wysłać zdjęcia do albumu na własnym serwerze Immich, zwolnić miejsce na karcie, gdy każdy plik ma sprawdzoną kopię, i wysunąć kartę. Może też zacząć import zaraz po włożeniu karty. Dziennik przechowuje każdy import z jego plikami.</p>
+<p>Wysyłka wymaga Immicha 3.0 lub nowszego, a klucz API Immicha potrzebuje uprawnienia <code>asset.upload</code>. Do albumu klucz API potrzebuje uprawnień <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
+<p>Zdjęciom już na dysku można zmienić nazwy według daty wykonania. Każda nowa nazwa jest widoczna, zanim cokolwiek się zmieni, katalogi można uporządkować tym samym wzorcem, a zmianę nazw można cofnąć. Preset daje nazwy, które w Kdenlive układają pokaz slajdów w kolejności wykonania zdjęć.</p>
+<p>Harvest jest po polsku i po angielsku.</p>
 </section>
 
 <section id="install" aria-labelledby="install-title">
 <h2 id="install-title">Instalacja</h2>
 <p>Harvest jest dostępny jako Flatpak.</p>
-<h3>Z repozytorium bojanowski.me (zalecane)</h3>
-<p>Repozytorium jest podpisane i wspólne z innymi aplikacjami autora. Aktualizacje przychodzą ze zwykłym <code>flatpak update</code>, a środowisko GNOME pochodzi z Flathuba.</p>
+<h3>Z repozytorium bojanowski.me (zalecane)</h3>
+<p>Repozytorium jest podpisane i wspólne z innymi aplikacjami autora. Aktualizacje przychodzą ze zwykłym <code>flatpak update</code>, a środowisko GNOME pochodzi z Flathuba.</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
-<h3>Z pliku z wydania</h3>
-<p>Pobierz <code>me.bojanowski.Harvest.flatpak</code> z <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" hreflang="en">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
+<h3>Z pliku z wydania</h3>
+<p>Pobierz <code>me.bojanowski.Harvest.flatpak</code> z <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" hreflang="en">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
 <pre><code>flatpak install --user me.bojanowski.Harvest.flatpak</code></pre>
 <h3>Ze źródeł</h3>
-<p>Wymaga GTK 4.24 i libadwaita 1.10 (GNOME 51) lub nowszych, gexiv2 0.16, GStreamera 1.24, libjpeg-turbo, Rusta 1.92 i Mesona.</p>
+<p>Wymaga GTK 4.24 i libadwaita 1.10 (GNOME 51) lub nowszych, gexiv2 0.16, GStreamera 1.24, libjpeg-turbo, Rusta 1.92 i Mesona.</p>
 <pre><code>git clone https://github.com/TomaszBojanowski/harvest.git
 cd harvest
-meson setup build
+meson setup build --buildtype=release
 ninja -C build
 meson devenv -C build ./src/harvest</code></pre>
 </section>
@@ -207,25 +207,25 @@ meson devenv -C build ./src/harvest</code></pre>
 <section id="limits" aria-labelledby="limits-title">
 <h2 id="limits-title">Znane ograniczenia</h2>
 <ul>
-<li>Harvest czyta karty w czytniku i wybrane katalogi. Aparatów i telefonów podłączonych kablem USB (PTP, MTP, iPhone) jeszcze nie obsługuje.</li>
-<li>Harvest nigdy nie zapisuje niczego w zdjęciu: bez obracania, bez konwersji i bez metadanych w pliku. Szablon metadanych trafia do pliku pobocznego XMP.</li>
-<li>Przy zmianie nazw data wykonania pochodzi z samego zdjęcia (z danych EXIF albo z nagłówka filmu), a gdy jej tam nie ma, z czasu ostatniej zmiany pliku. Dat z plików pobocznych XMP program nie używa.</li>
-<li>Zmiana nazw nie przenosi komentarzy gThumb z katalogu <code>.comments</code>: zostają one przy starych nazwach, a po cofnięciu zmiany nazw znowu pasują do zdjęć.</li>
-<li>Flatpak ma własną bazę danych, więc jego Dziennik zaczyna się pusty i nie zna importów z innej instalacji.</li>
+<li>Harvest czyta karty w czytniku i wybrane katalogi. Aparatów i telefonów podłączonych kablem USB (PTP, MTP, iPhone) jeszcze nie obsługuje.</li>
+<li>Harvest nigdy nie zapisuje niczego w zdjęciu: bez obracania, bez konwersji i bez metadanych w pliku. Szablon metadanych trafia do pliku pobocznego XMP.</li>
+<li>Przy zmianie nazw data wykonania pochodzi z samego zdjęcia (z danych EXIF albo z nagłówka filmu), a gdy jej tam nie ma, z czasu ostatniej zmiany pliku. Dat z plików pobocznych XMP program nie używa.</li>
+<li>Zmiana nazw nie przenosi komentarzy gThumb z katalogu <code>.comments</code>: zostają one przy starych nazwach, a po cofnięciu zmiany nazw znowu pasują do zdjęć.</li>
+<li>Flatpak ma własną bazę danych, więc jego Dziennik zaczyna się pusty i nie zna importów z innej instalacji.</li>
 <li>We Flatpaku katalog wybrany przez portal dostaje nowe czasy dostępu na podkatalogach, ale nie na plikach.</li>
-<li>Flatpak ufa tylko certyfikatom swojego środowiska: serwer Immich z certyfikatem prywatnego urzędu certyfikacji, dodanego do systemu, nie jest zaufany.</li>
-<li>W Immichu 3.4.2 słowa kluczowe z pliku pobocznego XMP wysłanego razem ze zdjęciem są jego tagami, gdy tagi są włączone na koncie (Ustawienia konta → Funkcje → Tagi). Autora i miejsca z pliku pobocznego Immich nie pokazuje; pokazuje miejsce z danych GPS zdjęcia.</li>
+<li>Flatpak ufa tylko certyfikatom swojego środowiska: serwer Immich z certyfikatem prywatnego urzędu certyfikacji, dodanego do systemu, nie jest zaufany.</li>
+<li>W Immichu 3.4.2 słowa kluczowe z pliku pobocznego XMP wysłanego razem ze zdjęciem są jego tagami, gdy tagi są włączone na koncie (Ustawienia konta → Funkcje → Tagi). Autora i miejsca z pliku pobocznego Immich nie pokazuje; pokazuje miejsce z danych GPS zdjęcia.</li>
 </ul>
 </section>
 
 <section id="untried" aria-labelledby="untried-title">
 <h2 id="untried-title">Jeszcze niesprawdzone na sprzęcie</h2>
 <ul>
-<li>Szybkość importu z karty UHS-II nie była mierzona; celem jest 90% szybkości, z jaką da się czytać kartę.</li>
+<li>Szybkość importu z karty UHS-II nie była mierzona; celem jest 90% szybkości, z jaką da się czytać kartę.</li>
 <li>Import na udział NFS albo SMB.</li>
-<li>Karta, na której w tym samym czasie pracuje digiKam, i dokończenie przerwanego importu na prawdziwej karcie.</li>
-<li>Pokaz slajdów w Kdenlive z przygotowanego do niego presetu i zmiana nazw w katalogu, który obserwuje Kadr.</li>
-<li>Kolory zdjęć HEIC w Display P3 (z iPhone’a) we Flatpaku; ich miniatury są sprawdzone w piaskownicy.</li>
+<li>Karta, na której w tym samym czasie pracuje digiKam, i dokończenie przerwanego importu na prawdziwej karcie.</li>
+<li>Pokaz slajdów w Kdenlive z przygotowanego do niego presetu i zmiana nazw w katalogu, który obserwuje Kadr.</li>
+<li>Kolory zdjęć HEIC w Display P3 (z iPhone’a) we Flatpaku; ich miniatury są sprawdzone w piaskownicy.</li>
 </ul>
 </section>
 </main>
@@ -238,7 +238,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li><a href="https://flatpak.bojanowski.me/" hreflang="en">Repozytorium Flatpak</a></li>
 <li><a href="https://buymeacoffee.com/sojer2005" hreflang="en">Postaw kawę</a></li>
 </ul>
-<p>Ta strona jest częścią projektu Harvest i jest objęta licencją GPL-3.0-or-later, a ikona licencją CC-BY-SA-4.0. Nie używa ciasteczek, śledzenia ani skryptów.</p>
+<p>Ta strona jest częścią projektu Harvest i jest objęta licencją GPL-3.0-or-later, a ikona licencją CC-BY-SA-4.0. Nie używa ciasteczek, śledzenia ani skryptów.</p>
 <p>Powstał w dużej mierze z pomocą AI.</p>
 </footer>
 </div>

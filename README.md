@@ -12,8 +12,8 @@ space on the card once every file has a verified copy, and eject the card.
 Photos already on disk can be renamed by the date they were taken, with a
 preview and an undo.
 
-For uploading, the Immich API key needs the permission `asset.upload`. For
-an album the API key needs the permissions `album.read`, `album.create` and
+Uploading needs Immich 3.0 or newer, and the Immich API key needs the
+permission `asset.upload`. For an album the API key needs the permissions `album.read`, `album.create` and
 `albumAsset.create`. With `user.read` too, Preferences show the name of the
 account.
 
@@ -53,6 +53,10 @@ Rust 1.92 and Meson.
     meson setup build -Dprofile=development
     ninja -C build
     meson devenv -C build ./src/harvest
+
+That is a debug build of Harvest Devel, with the hooks of the tests: it
+deletes and renames files only under `~/.cache/harvest`. For use, set up
+the build with `--buildtype=release`, as the website says.
 
 ## Flatpak
 
