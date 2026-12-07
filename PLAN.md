@@ -251,9 +251,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D69). Harvest 0.1.0 opublikowany 7 grudnia 2026: tag `v0.1.0`, wydanie z pakietem `.flatpak` na GitHubie, repozytorium flatpak.bojanowski.me, strona harvest.bojanowski.me. Sześć prób autora na sprzęcie i automatyczna próba zmiany nazw przeszły (`proby.sh`, `sprzatanie-po-probach.sh`).
-- **W toku:** nic.
-- **Po 0.1.0:** komentarze gThumb przy zmianie nazw; raport próby zmiany nazw liczy pliki z `.comments` jako zestawy jednego zdjęcia; niewyjaśnione „mount removed” karty testowej w tour przy montowaniu na komputerze w chwili startu (ślad fokusu i woluminów przy niepowodzeniu zostaje na stałe).
+- **Zrobione:** M1–M7 (D16–D70). Harvest 0.1.0 opublikowany 7 grudnia 2026: tag `v0.1.0`, wydanie na GitHubie, repozytorium flatpak.bojanowski.me, strona. Audyt anty-slop 1: pięć błędów poprawionych, porządki, jaśniejsze teksty; wydanie porządkowe 0.1.1 gotowe do publikacji.
+- **W toku:** publikacja 0.1.1 czeka na zgodę autora (`wydanie-0.1.1.md`).
+- **Po 0.1.1:** komentarze gThumb przenoszone przy zmianie nazw (projekt gotowy); reszta audytu: `unreachable_pub`, oczekiwania `survey` w tour, odnośnik listy tokenów, lista „potwierdzone, niepoprawione”; CI jak w Baseboard; sprawdzanie pliku docelowego przy dowiązaniach (RD-15); stały ślad niewyjaśnionego „mount removed” karty testowej w tour.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
