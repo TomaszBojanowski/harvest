@@ -37,6 +37,8 @@
 # rename and log. The pictures of the website and the README come from
 # them by build-aux/zrzuty-strony.sh.
 #
+# With MOVIE=1 it films one run instead (below, by "MOVIE=1").
+#
 # Usage: build-aux/zrzuty-sklepu.sh FOLDER OUT
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -219,7 +221,7 @@ printf '%s\n' '<busconfig>' '  <type>session</type>' '  <listen>unix:tmpdir=/tmp
 # app as the user again, on a private bus with a key in a keyring in memory.
 cat > "$work/inside.sh" << 'INSIDE'
 set -eu
-card=$1 user=$2 uid=$3 gid=$4 delay=$5; shift 5
+card=$1 user=$2 uid=$3 gid=$4 delay=$5 after=$6; shift 6
 ip link set lo up
 mount --bind "$work/hosts" /etc/hosts
 for trusted in /etc/pki/tls/certs /etc/pki/ca-trust/extracted/pem/directory-hash; do
@@ -230,7 +232,27 @@ bundle=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
 mount -t tmpfs tmpfs /run/media
 [ -d /media ] && mount -t tmpfs tmpfs /media
 mkdir -p "/run/media/$user/LUMIX"
-fuse2fs -o rw "$card.img" "/run/media/$user/LUMIX"
+# The card is put in AFTER seconds after the app starts, or before it.
+# With RAM_CARD=1 it is a copy in memory, from which a debug build may
+# delete (src/deletion/guard.rs), and GIO shows it without its size; it is
+# filled out of sight and moved in whole, as the app reads a card at once.
+if [ "${RAM_CARD:-}" = 1 ]; then
+    mkdir -p /run/media/.card
+    mount -t ramfs LUMIX /run/media/.card
+    cp -a "$card/DCIM" /run/media/.card/
+fi
+put_in() {
+    if [ "${RAM_CARD:-}" = 1 ]; then
+        mount --move /run/media/.card "/run/media/$user/LUMIX"
+    else
+        fuse2fs -o rw "$card.img" "/run/media/$user/LUMIX"
+    fi
+}
+if [ "$after" = 0 ]; then
+    put_in
+else
+    (sleep "$after" && put_in) &
+fi
 rm -f "$HOME/immich" "$HOME/proxy" "$HOME/secrets"
 python3 -I "$repo/tests/fake_immich.py" "$delay" > "$HOME/immich" & immich=$!
 while ! [ -s "$HOME/immich" ]; do sleep 0.05; done
@@ -252,7 +274,12 @@ umount "/run/media/$user/LUMIX"
 exit $status
 INSIDE
 
-Xvfb -displayfd 3 -screen 0 1920x1200x24 -nolisten tcp 3> "$work/display" 2> /dev/null &
+# The pointer of the X server rests in the middle of its screen: for a film
+# the screen is larger, so that it rests outside the window and no tooltip
+# shows.
+screen=1920x1200
+[ -z "${MOVIE:-}" ] || screen=3840x2400
+Xvfb -displayfd 3 -screen 0 "${screen}x24" -nolisten tcp 3> "$work/display" 2> /dev/null &
 xvfb=$!
 trap 'kill $xvfb 2> /dev/null || true' EXIT
 for _ in $(seq 100); do
@@ -300,7 +327,7 @@ run() {
         HARVEST_DEBUG_ACTION="$actions" HARVEST_DEBUG_ACTION_LEAD=$((seconds - 2)) \
         HARVEST_DEBUG_SCREENSHOT="$png" HARVEST_DEBUG_SCREENSHOT_DELAY="$seconds" "$@" \
         timeout 120 unshare --user --map-root-user --mount --net sh "$work/inside.sh" "$work/$card" \
-        "$(id -un)" "$(id -u)" "$(id -g)" "$delay" "$build/src/harvest" \
+        "$(id -un)" "$(id -u)" "$(id -g)" "$delay" "${MOUNT_AFTER:-0}" "$build/src/harvest" \
         >> "$root/log" 2>&1 || true
     grep -E '(WARNING|CRITICAL) \*\*|harvest: (cannot|no question)' "$root/log" | grep -v -i 'radv\|vulkan' || true
 }
@@ -331,6 +358,25 @@ again() {
     keys true
 }
 again
+# MOVIE=1: instead of the screenshots, one run filmed from the window on
+# the X server, ten frames a second, losslessly, into OUT/filmSUFFIX.mkv
+# (build-aux/animacja-strony.sh makes the animation of the website of it):
+# the window without a card, the card put in, the import with its
+# progress, its upload to Immich, the gate opened by it and the deletion
+# from the card, which is in memory for that.
+if [ -n "${MOVIE:-}" ]; then
+    film=$out/film$suffix.mkv
+    rm -f "$film"
+    ffmpeg -loglevel error -f x11grab -draw_mouse 0 -framerate 10 -video_size 1210x810 \
+        -i ":$(cat "$work/display")+0,0" -t 20 -c:v ffv1 "$film" &
+    filming=$!
+    MOUNT_AFTER=1.8 run "$live" card 17 \
+        "pause=1700,win.import,pause=1200,win.start-import,pause=7300,win.delete-from-card(int64 2),pause=1200,response=delete" \
+        0.35 "$work/movie-end.png" HARVEST_DEBUG_IMPORT_DELAY="${IMPORT_DELAY:-120}" RAM_CARD=1
+    wait "$filming"
+    echo "$film"
+    exit 0
+fi
 raw=$work/raw
 mkdir -p "$raw"
 run "$live" card 6 "" 0 "$raw/card.png" HARVEST_DEBUG_SCROLL="${SCROLL:-1}"
