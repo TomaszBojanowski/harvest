@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # One version everywhere: the project of meson.build, the package of
-# Cargo.toml (shown in About) and of Cargo.lock, and the newest release of
-# the metainfo. Meson runs it when it sets up a build folder, and as a test.
+# Cargo.toml (shown in About) and of Cargo.lock, the newest release of the
+# metainfo and the badge of the website in English and Polish. Meson runs it
+# when it sets up a build folder, and as a test.
 #
 # Usage: versions.py SOURCE_ROOT
 
@@ -25,6 +26,10 @@ def main():
         "Cargo.lock": next((p["version"] for p in lock if p["name"] == "harvest"), None),
         "the newest release of the metainfo": release.group(1) if release else None,
     }
+    for page, word in (("website/index.html", "Version"), ("website/pl/index.html", "Wersja")):
+        text = (root / page).read_text(encoding="utf-8")
+        badge = re.search(rf'<p class="badge">{word} ([^<]+)</p>', text)
+        versions[f"the badge of {page}"] = badge.group(1) if badge else None
     if len(set(versions.values())) != 1:
         print("The versions differ:", *(f"{k}: {v}" for k, v in versions.items()), sep="\n  ")
         sys.exit(1)
