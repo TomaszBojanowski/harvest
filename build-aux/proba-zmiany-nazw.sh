@@ -223,6 +223,41 @@ def source_lines(source, state):
         f"  {p}: {before.get(p)} -> {now.get(p)}" for p in changed]
 
 
+def is_comment(path):
+    """A comment of gThumb: .comments/NAME.xml of the file NAME."""
+    folder, name = os.path.split(path)
+    return os.path.basename(folder) == ".comments" and name.endswith(".xml")
+
+
+def comments_line(first, files):
+    """Whether each comment of gThumb of a photo is next to it in files:
+    in .comments of the folder of the photo, under its name and .xml, with
+    the contents it had; one of no photo stays where it was. Gives how many
+    have a new name, how many there are and the problems."""
+    before = {f[3]: tuple(f[:3]) for f in first}
+    now = {f[3]: tuple(f[:3]) for f in files}
+    moved = new_paths(first, files)
+    renamed, problems = 0, []
+    comments = sorted(p for p in before if is_comment(p))
+    for comment in comments:
+        folder = os.path.dirname(os.path.dirname(comment))
+        photo = os.path.join(folder, os.path.basename(comment)[:-4])
+        if photo not in before:
+            if now.get(comment) != before[comment]:
+                problems.append(f"{comment} (bez zdjęcia) nie stoi na miejscu")
+            continue
+        if photo not in moved:
+            problems.append(f"{photo}: nie wiadomo, gdzie jest (ta sama zawartość w kilku plikach)")
+            continue
+        new = moved[photo]
+        place = os.path.join(os.path.dirname(new), ".comments", os.path.basename(new) + ".xml")
+        if now.get(place) != before[comment]:
+            problems.append(f"{comment} nie stoi przy {new}")
+        elif place != comment:
+            renamed += 1
+    return renamed, len(comments), problems
+
+
 def kinds(paths):
     count = {}
     for path in paths:
@@ -246,6 +281,7 @@ def auto(source, target, state, report):
     if len(steps) < 3:
         ok = False
         lines.append(f"PROGRAM NIE DOSZEDŁ DO KROKU {len(steps) + 1} ({titles[len(steps)]})")
+    plain = [f for f in first if not is_comment(f[3])]
     for n, files in enumerate(steps):
         count = renamed(first, files)
         moved = new_paths(first, files)
@@ -255,11 +291,20 @@ def auto(source, target, state, report):
             text = ("wszystkie mają pierwotne nazwy i katalogi" if good
                     else f"{count} NADAL MA INNĄ NAZWĘ ALBO KATALOG")
         else:
+            count = renamed(plain, [f for f in files if not is_comment(f[3])])
             good = count > 0
-            text = f"{count} z {len(first)} ma nową nazwę ({kinds(changed)})"
-            kept = sorted({os.path.dirname(p) or "." for p in moved if moved[p] == p})
-            if count < len(first):
-                text += f"; bez nowej nazwy {len(first) - count}, w: {', '.join(kept)}"
+            text = (f"{count} z {len(plain)} plików ma nową nazwę "
+                    f"({kinds(p for p in changed if not is_comment(p))})")
+            kept = sorted({os.path.dirname(p) or "." for p in moved
+                           if moved[p] == p and not is_comment(p)})
+            if count < len(plain):
+                text += f"; bez nowej nazwy {len(plain) - count}, w: {', '.join(kept)}"
+        new, all_comments, problems = comments_line(first, files)
+        if all_comments:
+            text += (f"; komentarzy gThumb z nową nazwą {new} z {all_comments}, każdy przy "
+                     "swoim zdjęciu: " + ("tak" if not problems else f"NIE ({len(problems)})"))
+            good &= not problems
+            text += "".join(f"\n  {p}" for p in problems[:10])
         if not same_contents(first, files):
             good = False
             text += "; SUMY, ROZMIARY ALBO CZASY SIĘ RÓŻNIĄ"
@@ -277,7 +322,8 @@ def auto(source, target, state, report):
         moved = new_paths(first, steps[0])
         kits = {}
         for path in moved:
-            kits.setdefault(stem(path), []).append(path)
+            if not is_comment(path):
+                kits.setdefault(stem(path), []).append(path)
         sets = {k: v for k, v in kits.items() if len(v) > 1}
         apart = sorted(sorted(v) for v in sets.values() if len({stem(moved[p]) for p in v}) > 1)
         ok &= not apart
