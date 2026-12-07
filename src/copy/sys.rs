@@ -17,9 +17,11 @@ use std::path::Path;
 /// `fs/exfat`.
 const MSDOS_SUPER_MAGIC: i64 = 0x4d44;
 const EXFAT_SUPER_MAGIC: i64 = 0x2011_BAB0;
+/// `f_type` of ramfs, from `linux/magic.h`.
+pub(crate) const RAMFS_MAGIC: i64 = 0x8584_58F6;
 /// File systems that keep a time to the nanosecond: ext2/3/4, btrfs, XFS,
 /// tmpfs and ramfs.
-const EXACT_TIME: [i64; 5] = [0xEF53, 0x9123_683E, 0x5846_5342, 0x0102_1994, 0x8584_58F6];
+const EXACT_TIME: [i64; 5] = [0xEF53, 0x9123_683E, 0x5846_5342, 0x0102_1994, RAMFS_MAGIC];
 
 fn c_path(path: &Path) -> io::Result<CString> {
     CString::new(path.as_os_str().as_bytes())
@@ -113,13 +115,18 @@ pub(crate) fn file_system_type(file: &File) -> io::Result<i64> {
     Ok(unsafe { stat.assume_init() }.f_type)
 }
 
-/// The bytes free for a user on the file system of `file`.
-pub(super) fn free_space(file: &File) -> io::Result<u64> {
+/// What the system tells of the file system of `file`.
+pub(crate) fn statvfs(file: &File) -> io::Result<libc::statvfs> {
     let mut stat = MaybeUninit::<libc::statvfs>::uninit();
     // SAFETY: a valid descriptor and a buffer of the right size.
     checked(unsafe { libc::fstatvfs(file.as_raw_fd(), stat.as_mut_ptr()) })?;
     // SAFETY: fstatvfs succeeded, so it filled the buffer.
-    let stat = unsafe { stat.assume_init() };
+    Ok(unsafe { stat.assume_init() })
+}
+
+/// The bytes free for a user on the file system of `file`.
+pub(super) fn free_space(file: &File) -> io::Result<u64> {
+    let stat = statvfs(file)?;
     Ok(stat.f_bavail.saturating_mul(stat.f_frsize))
 }
 

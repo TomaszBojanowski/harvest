@@ -50,9 +50,6 @@ impl Looked {
     }
 }
 
-/// Nested deeper than this, a folder is not looked into.
-const MAX_DEPTH: usize = 32;
-
 /// Looks through the folder of `asked`, with the log of imports of
 /// `database` for the names of the files on their cards and their
 /// sessions. `progress` hears of the photos and videos read so far, of all.
@@ -111,13 +108,13 @@ pub(crate) fn look(
             let is_file = stat.is_some_and(|stat| stat.is_file);
             if entry.is_dir && !name.starts_with('.') {
                 let same = stat.is_some_and(|stat| stat.device == place.device);
-                if asked.deep && same && depth < MAX_DEPTH {
+                if asked.deep && same && depth < scan::MAX_DEPTH {
                     folders.push((relative.join(&name), depth + 1));
                 }
             }
+            names.push(name.clone());
             match stat.filter(|_| is_file && !name.starts_with('.')) {
                 Some(stat) => {
-                    names.push(name.clone());
                     looked.files.files.push(Found {
                         folder: relative.clone(),
                         media: scan::kind_of(Path::new(&name)).map(|kind| Media {
@@ -136,7 +133,6 @@ pub(crate) fn look(
                     });
                 }
                 None => {
-                    names.push(name.clone());
                     looked
                         .files
                         .others

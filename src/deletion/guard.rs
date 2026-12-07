@@ -14,8 +14,6 @@ use std::path::Path;
 use crate::copy;
 use crate::guard;
 
-/// `f_type` of ramfs, from `linux/magic.h`.
-const RAMFS_MAGIC: i64 = 0x8584_58f6;
 /// Set to 1, it lets a debug build delete from a real card.
 const REAL_CARD: &str = "HARVEST_DEBUG_REAL_CARD";
 
@@ -38,7 +36,7 @@ pub(super) fn check(root: &Path, folder: &File) -> io::Result<()> {
 }
 
 fn is_in_memory(folder: &File) -> io::Result<bool> {
-    Ok(copy::file_system_type(folder)? == RAMFS_MAGIC)
+    Ok(copy::file_system_type(folder)? == copy::RAMFS_MAGIC)
 }
 
 /// The author asked for a real card, and it is the app, not a test.

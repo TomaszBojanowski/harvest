@@ -15,6 +15,9 @@ use crate::copy::{self, CopyError, Fs};
 /// The token of a session in the description.
 const SESSION: &str = "{session}";
 
+/// The extensions a sidecar next to a photo may have; ours is the first.
+const EXTENSIONS: [&str; 2] = ["xmp", "XMP"];
+
 /// What goes into the sidecars of an import.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Template {
@@ -160,7 +163,7 @@ pub(crate) fn write<F: Fs>(
     session: &str,
     temporary: &str,
 ) -> Result<bool, CopyError> {
-    for ext in ["xmp", "XMP"] {
+    for ext in EXTENSIONS {
         if let Ok(existing) = fs::symlink_metadata(sidecar_path(photo, ext)) {
             if existing.is_file() && existing.len() == 0 {
                 return Err(CopyError::TargetExists);
@@ -195,7 +198,7 @@ pub(crate) fn write<F: Fs>(
 
 /// The sidecar of the copy at `photo`, if it has one.
 pub(crate) fn of(photo: &Path) -> Option<PathBuf> {
-    ["xmp", "XMP"]
+    EXTENSIONS
         .iter()
         .map(|ext| sidecar_path(photo, ext))
         .find(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_file()))
@@ -204,7 +207,7 @@ pub(crate) fn of(photo: &Path) -> Option<PathBuf> {
 /// The empty sidecar next to the copy at `photo`, which a power cut can
 /// leave on FAT and which is not ours to remove.
 pub(crate) fn empty_one(photo: &Path) -> Option<PathBuf> {
-    ["xmp", "XMP"]
+    EXTENSIONS
         .iter()
         .map(|ext| sidecar_path(photo, ext))
         .find(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0))

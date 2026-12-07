@@ -86,8 +86,9 @@ pub(crate) enum Event {
     Finished(io::Result<Contents>),
 }
 
-/// Nested deeper than this, a folder is reported as unreadable.
-const MAX_DEPTH: usize = 32;
+/// Nested deeper than this, a folder is not looked into: a scan reports it
+/// as unreadable, the Rename view leaves it out.
+pub(crate) const MAX_DEPTH: usize = 32;
 
 /// How often progress is reported.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
