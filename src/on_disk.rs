@@ -643,6 +643,26 @@ mod tests {
     }
 
     #[test]
+    fn a_file_of_another_size_at_the_same_time_is_read_again() {
+        if !exiv2() {
+            return;
+        }
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let a = photos(&dir, "Obrazy/a");
+        let mut database = database(&dir);
+        pass(&mut database, &root);
+        let path = a.join("P1000001.JPG");
+        let time = fs::metadata(&path).unwrap().modified().unwrap();
+        let mut changed = fs::read(&path).unwrap();
+        changed.push(0);
+        fs::write(&path, &changed).unwrap();
+        let file = File::options().write(true).open(&path).unwrap();
+        file.set_times(FileTimes::new().set_modified(time)).unwrap();
+        assert_eq!(pass(&mut database, &root).read, 1);
+    }
+
+    #[test]
     fn a_sum_from_an_import_stays_while_the_file_does() {
         let dir = TestDir::new();
         let root = dir.path().join("Obrazy");

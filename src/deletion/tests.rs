@@ -589,6 +589,18 @@ fn a_copy_that_is_away_stops_the_deletion_until_it_is_back() {
     assert_eq!(import.run(&RealSteps).deleted, 3);
 }
 
+/// The gate, which reads no copy, takes one of another size at its time for
+/// another file.
+#[test]
+fn a_copy_of_another_size_at_its_time_is_missing() {
+    let import = Import::new(&THREE);
+    let copy = import.copy("P1.RW2");
+    let time = mtime(&copy);
+    fs::write(&copy, b"short").unwrap();
+    set_time_ns(&copy, time);
+    assert_eq!(import.gate(), Gate::Closed(vec![Unmet::CopiesMissing(1)]));
+}
+
 /// The copy that was read is the one that stays: another in its place, with
 /// the same bytes too, is not it, nor is one written to since.
 #[test]

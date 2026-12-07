@@ -245,6 +245,30 @@ fn a_source_of_another_size_is_refused() {
 }
 
 #[test]
+fn a_sum_of_a_source_of_another_size_is_refused() {
+    let dir = TestDir::new();
+    let (path, bytes) = source_file(&dir, 1000);
+    // The same time as the plan, another size.
+    let mut buffer = vec![0; 4096];
+    let result = sum_source(
+        &RealFs,
+        &source(&path, bytes.len() + 1),
+        &mut buffer,
+        &|_| {},
+    );
+    assert!(
+        matches!(
+            result,
+            Err(CopyError::SourceChanged {
+                expected: 1001,
+                found: 1000
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn an_existing_file_is_never_overwritten() {
     let dir = TestDir::new();
     let (path, bytes) = source_file(&dir, 10_000);
