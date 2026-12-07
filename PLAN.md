@@ -251,7 +251,7 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M6 (D16–D63); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji (D68, D69); sześć prób autora na sprzęcie i automatyczna próba zmiany nazw na dwóch prawdziwych katalogach przeszły (`proby.sh`, `sprzatanie-po-probach.sh`). Poprawione 2026-12-07: fokus stron Dziennika, Ctrl+Z, Ctrl+A i Ctrl+Shift+A w polach tekstowych, fokus paneli z dołu w wąskim oknie; tour odcięty od montowań i strefy komputera, ze śladem fokusu przy niepowodzeniu; strona z ciemnymi i polskimi zrzutami jak Baseboard.
+- **Zrobione:** M1–M6 (D16–D63); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji (D68, D69); sześć prób autora na sprzęcie i automatyczna próba zmiany nazw na dwóch prawdziwych katalogach przeszły (`proby.sh`, `sprzatanie-po-probach.sh`). Poprawione przed wydaniem: fokus stron Dziennika, Ctrl+Z, Ctrl+A i Ctrl+Shift+A w polach tekstowych, fokus paneli z dołu w wąskim oknie; tour odcięty od montowań i strefy komputera, ze śladem fokusu przy niepowodzeniu; strona z ciemnymi i polskimi zrzutami jak Baseboard.
 - **W toku:** M7: publikacja 0.1.0 wstrzymana do decyzji autora (`m7-propozycje.md` §4).
 - **Po 0.1.0:** komentarze gThumb przy zmianie nazw; Ctrl+Z w oknie skrótów.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
