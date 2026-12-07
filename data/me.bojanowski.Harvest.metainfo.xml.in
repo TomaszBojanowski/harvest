@@ -63,7 +63,7 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
-    <release version="0.1.0" date="2026-12-06">
+    <release version="0.1.0" date="2026-12-07">
       <description>
         <p>The first release.</p>
         <ul>
