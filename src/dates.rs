@@ -88,7 +88,7 @@ impl LocalTime {
         // Sakamoto's method: 0 is Sunday.
         const MONTHS: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
         let year = self.year - i32::from(self.month < 3);
-        let month = MONTHS[usize::from(self.month.clamp(1, 12)) - 1];
+        let month = MONTHS[usize::from(self.month) - 1];
         let day = year + year / 4 - year / 100 + year / 400 + month + i32::from(self.day);
         match u8::try_from(day.rem_euclid(7)) {
             Ok(day) if day > 0 => day,

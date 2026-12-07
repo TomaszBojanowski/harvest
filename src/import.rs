@@ -980,11 +980,11 @@ fn first_stage<F: Fs>(
 
 /// The second stage: each file read back, named and written down.
 fn second_stage<F: Fs>(
-    database: &Database,
     placing: &mut Placing<'_, F>,
     halt: &AtomicBool,
     receiver: &mpsc::Receiver<(usize, Result<FromCard, CopyError>)>,
 ) -> Result<(), DbError> {
+    let database = placing.database;
     let report = placing.meter.report;
     // The files that failed to be read since the last one read.
     let mut read_errors: Vec<i64> = Vec::new();
@@ -1187,7 +1187,7 @@ pub(crate) fn run<F: Fs>(
                 &sender,
             );
         });
-        let result = second_stage(database, &mut placing, halt, &receiver);
+        let result = second_stage(&mut placing, halt, &receiver);
         // Whatever happened, the first stage stops and its files go.
         halt.store(true, Ordering::Relaxed);
         drop(receiver);

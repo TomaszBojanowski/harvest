@@ -327,7 +327,7 @@ impl Database {
         let rows = query.query_map([server], |row| {
             Ok(ForAlbum {
                 file: row.get(0)?,
-                asset: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                asset: row.get(1)?,
                 album: row.get(2)?,
                 taken: row.get(3)?,
                 mtime_ns: row.get(4)?,

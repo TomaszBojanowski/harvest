@@ -438,8 +438,7 @@ fn write_plan<S: Steps>(
             }
         }
     }
-    let mut made: Vec<PathBuf> = made.into_iter().collect();
-    made.sort_by_key(|path| path.components().count());
+    // A folder sorts before those in it.
     let made: Vec<String> = made
         .iter()
         .map(|path| text(&place.path.join(path)))

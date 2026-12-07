@@ -189,7 +189,7 @@ pub(crate) fn look(
         if let Some(only) = &asked.only {
             media.selected = only.contains(&path);
         }
-        if media.selected || asked.only.is_none() {
+        if media.selected {
             looked.shown.push(*i);
         }
         progress(done + 1, total);
