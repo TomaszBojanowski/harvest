@@ -862,7 +862,7 @@ impl Tour {
             imp.selection_bar.is_visible(),
             "the bar shows with the shots",
         );
-        let found = self.survey("the Import view with the bar", &self.import_targets());
+        let found = self.survey("the Import view with the bar", &self.import_targets(&[]));
         let button = |target: Target| {
             found
                 .iter()
@@ -991,7 +991,7 @@ impl Tour {
     /// close buttons close it; it stays open across the width where it moves
     /// from the side to the bottom.
     async fn import_panel(&self) {
-        let found = self.survey("the Import view", &self.import_targets());
+        let found = self.survey("the Import view", &self.import_targets(&[]));
         let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::Import) else {
             return;
         };
@@ -1026,7 +1026,7 @@ impl Tour {
                 ),
             );
         }
-        let found = self.survey("the import panel", &self.import_targets());
+        let found = self.survey("the import panel", &self.import_targets(&[]));
         let inner = panel.imp();
         let title = inner.title.title();
         self.check(
@@ -1144,12 +1144,6 @@ impl Tour {
             "the panel is closed again",
         );
         pause(SETTLE).await;
-    }
-
-    /// The panel offers session names used lately.
-    fn has_recent_names(&self) -> bool {
-        let panel = self.window.import_panel();
-        !panel.imp().recent_names.borrow().is_empty()
     }
 
     /// Opens the panel and starts an import with the preset `preset`.
@@ -1340,7 +1334,10 @@ impl Tour {
         self.activate("win.import");
         until(2_000, || self.window.import_is_open()).await;
         pause(SETTLE).await;
-        let found = self.survey("the panel with recent names", &self.import_targets());
+        let found = self.survey(
+            "the panel with recent names",
+            &self.import_targets(&[Target::RecentName]),
+        );
         let panel = self.window.import_panel();
         let rows = panel.imp().session_rows.borrow().clone();
         for row in &rows {
@@ -1605,7 +1602,7 @@ impl Tour {
         self.forget_thumbnails();
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("date").await;
-        self.survey("the screen of progress", &self.import_targets());
+        self.survey("the screen of progress", &self.import_targets(&[]));
         pause(SETTLE).await;
         self.check_progress_layout().await;
 
@@ -1637,7 +1634,7 @@ impl Tour {
             RootExt::focus(&self.window).is_some_and(|f| f == done || f.is_ancestor(&done)),
             "the summary takes the keyboard focus",
         );
-        self.survey("the summary", &self.import_targets());
+        self.survey("the summary", &self.import_targets(&[]));
         self.photos_of_the_import().await;
         let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(
@@ -1677,6 +1674,18 @@ impl Tour {
 
         self.steady_title();
 
+        self.stopped_import().await;
+        self.resume_question().await;
+        self.window
+            .import_panel()
+            .imp()
+            .presets
+            .set_active_name(Some("date"));
+    }
+
+    /// “Cancel” while files are copied leaves the rest for later, and
+    /// “Finish the Import” copies it.
+    async fn stopped_import(&self) {
         self.activate("win.select-all");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
         self.start_import("counter").await;
@@ -1722,7 +1731,10 @@ impl Tour {
             note.as_deref().is_some_and(|n| !n.is_empty()),
             &format!("the summary of a stopped import says how it goes on: {note:?}"),
         );
-        self.survey("the summary of a stopped import", &self.import_targets());
+        self.survey(
+            "the summary of a stopped import",
+            &self.import_targets(&[Target::ResumeImport]),
+        );
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.imp().summary_page.resume_button().activate();
         let resumed = until(10_000, || {
@@ -1733,12 +1745,6 @@ impl Tour {
         pause(SETTLE).await;
         self.check_copies(5);
         self.leave_summary().await;
-        self.resume_question().await;
-        self.window
-            .import_panel()
-            .imp()
-            .presets
-            .set_active_name(Some("date"));
     }
 
     /// “Finish” in the rows of the Log on screen, the latest first.
@@ -1810,7 +1816,10 @@ impl Tour {
         let two = until(2_000, || self.finish_buttons().len() == 2).await;
         self.check(two, "both stopped imports can be finished in the Log");
         pause(SETTLE).await;
-        self.survey("the Log with stopped imports", &self.current_targets());
+        self.survey(
+            "the Log with stopped imports",
+            &self.current_targets(&[Target::JournalFinish]),
+        );
         slow::DELAY_MS.store(400, Ordering::Relaxed);
         if let Some(older) = self.finish_buttons().get(1) {
             older.activate();
@@ -1851,7 +1860,10 @@ impl Tour {
         self.leave_summary().await;
 
         self.open_latest().await;
-        self.survey("the details of a stopped import", &self.current_targets());
+        self.survey(
+            "the details of a stopped import",
+            &self.current_targets(&[Target::JournalGoOn]),
+        );
         let button = imp.journal_summary.resume_button();
         self.check(
             button.is_visible() && button.is_sensitive(),
@@ -1886,7 +1898,7 @@ impl Tour {
         self.open_latest().await;
         self.survey(
             "the details of an import with an error",
-            &self.current_targets(),
+            &self.current_targets(&[Target::JournalGoOn]),
         );
         let button = imp.journal_summary.resume_button();
         let label = button.label().unwrap_or_default();
@@ -2448,6 +2460,11 @@ impl Tour {
 
     /// The clickable elements of the window, each with what it is; fails
     /// on one without an expectation and on a missing expected one.
+    /// `expected` comes from what the tour knows: the view and page shown,
+    /// the size of the window, its sources, and the buttons that only some
+    /// states show, which the scenario names where it surveys. None is read
+    /// from whether the widget it names is shown, or a missing button would
+    /// be missing from what is expected too.
     fn survey(&self, place: &str, expected: &[Target]) -> Vec<(Target, gtk::Widget)> {
         self.survey_in(self.window.upcast_ref(), place, expected)
     }
@@ -2643,9 +2660,11 @@ impl Tour {
         }
     }
 
-    /// What can be clicked on the Import view: the sidebar when it shows.
-    fn import_targets(&self) -> Vec<Target> {
+    /// What can be clicked on the Import view: the sidebar when it shows,
+    /// with `shown`.
+    fn import_targets(&self, shown: &[Target]) -> Vec<Target> {
         let mut targets = self.header_targets();
+        targets.extend_from_slice(shown);
         let imp = self.imp();
         if imp.split_view.is_collapsed() {
             targets.push(Target::ShowSidebar);
@@ -2677,33 +2696,8 @@ impl Tour {
             "summary" => {
                 targets.push(Target::CloseSummary);
                 targets.push(Target::OpenCopies);
-                if self.imp().summary_page.imp().eject_button.is_visible() {
-                    targets.push(Target::EjectCard);
-                }
-                targets.extend(upload_targets(&self.imp().summary_page));
-                targets.extend(deleting::gate_targets(&self.imp().summary_page));
-                if self.imp().summary_page.resume_button().is_visible() {
-                    targets.push(Target::ResumeImport);
-                }
             }
             _ => {}
-        }
-        if self.window.import_is_open() {
-            let panel = self.window.import_panel().imp();
-            if panel.upload_row.is_mapped() {
-                targets.push(Target::UploadSwitch);
-            }
-            if panel.eject_row.is_mapped() {
-                targets.push(Target::EjectSwitch);
-            }
-        }
-        if self.window.import_is_open() && self.has_recent_names() {
-            targets.push(Target::RecentName);
-        }
-        if self.window.import_is_open()
-            && !self.window.import_panel().imp().saved.borrow().is_empty()
-        {
-            targets.push(Target::SavedChoice);
         }
         if self.window.import_is_open() {
             targets.extend([
@@ -2756,7 +2750,7 @@ impl Tour {
         let imp = self.imp();
         if imp.split_view.is_collapsed() && !imp.split_view.shows_sidebar() {
             let place = "the Import view, sidebar hidden";
-            let found = self.survey(place, &self.import_targets());
+            let found = self.survey(place, &self.import_targets(&[]));
             let button = found
                 .into_iter()
                 .find(|(t, _)| *t == Target::ShowSidebar)?
@@ -2767,7 +2761,7 @@ impl Tour {
             pause(SETTLE).await;
         }
         let place = "the Import view";
-        let found = self.survey(place, &self.import_targets());
+        let found = self.survey(place, &self.import_targets(&[]));
         let widget = found.into_iter().find(|(t, _)| t == target).map(|(_, w)| w);
         if widget.is_none() {
             self.check(false, &format!("{target:?} is in the sidebar"));
@@ -3225,7 +3219,7 @@ impl Tour {
     /// shown again, the others open their dialogs.
     async fn menu(&self) {
         let place = "the Import view";
-        let found = self.survey(place, &self.import_targets());
+        let found = self.survey(place, &self.import_targets(&[]));
         let Some(button) = found
             .into_iter()
             .find(|(t, _)| *t == Target::MainMenu)
@@ -3344,7 +3338,7 @@ impl Tour {
 
     /// The button of the empty state opens a folder chooser.
     async fn empty(&self) {
-        let found = self.survey("the empty state", &self.import_targets());
+        let found = self.survey("the empty state", &self.import_targets(&[]));
         let Some(button) = found
             .into_iter()
             .find(|(t, _)| *t == Target::EmptyChooseFolder)
@@ -3366,7 +3360,7 @@ impl Tour {
         for title in order {
             let import = Some(title) == titles.first();
             let place = "before the views";
-            let found = self.survey(place, &self.current_targets());
+            let found = self.survey(place, &self.current_targets(&[]));
             let Some(button) = found
                 .into_iter()
                 .find(|(t, _)| *t == Target::View(title.clone()))
@@ -3405,7 +3399,7 @@ impl Tour {
                     &format!("{title} has the title of the application"),
                 );
             }
-            self.survey(&format!("the {title} view"), &self.current_targets());
+            self.survey(&format!("the {title} view"), &self.current_targets(&[]));
             if stack.visible_child_name().as_deref() == Some("log") {
                 self.journal().await;
             }
@@ -3415,36 +3409,28 @@ impl Tour {
         }
     }
 
-    fn current_targets(&self) -> Vec<Target> {
+    /// What can be clicked in the view shown, with `shown`, which only some
+    /// states show.
+    fn current_targets(&self, shown: &[Target]) -> Vec<Target> {
         let imp = self.imp();
         match imp.view_stack.visible_child_name().as_deref() {
-            Some("import") => self.import_targets(),
+            Some("import") => self.import_targets(shown),
             Some("log") => {
                 let mut targets = self.header_targets();
-                let (rows, shown) = self.window.journal_rows();
+                targets.extend_from_slice(shown);
+                let (rows, details) = self.window.journal_rows();
                 if imp.journal_view.visible_page_tag().as_deref() == Some("rename") {
                     targets.push(Target::JournalBack);
                     targets.push(Target::RenamedOpen);
-                    if imp.renamed_undo.is_visible() {
-                        targets.push(Target::RenamedUndo);
-                    }
-                } else if shown.is_some() {
+                } else if details.is_some() {
                     targets.push(Target::JournalBack);
                     targets.push(Target::JournalOpen);
-                    if imp.journal_summary.resume_button().is_visible() {
-                        targets.push(Target::JournalGoOn);
-                    }
-                    targets.extend(upload_targets(&imp.journal_summary));
-                    targets.extend(deleting::gate_targets(&imp.journal_summary));
                 } else if !rows.is_empty() {
                     targets.push(Target::JournalRow);
-                    if !self.finish_buttons().is_empty() {
-                        targets.push(Target::JournalFinish);
-                    }
                 }
                 targets
             }
-            Some("rename") => self.rename_targets(),
+            Some("rename") => self.rename_targets(shown),
             _ => self.header_targets(),
         }
     }
@@ -3524,7 +3510,7 @@ impl Tour {
                 self.title()
             ),
         );
-        self.survey("the details of an import", &self.current_targets());
+        self.survey("the details of an import", &self.current_targets(&[]));
         let focus = RootExt::focus(&self.window);
         let focused = self.focus_on_log_page("details");
         if !focused {
@@ -3673,7 +3659,7 @@ impl Tour {
     /// The close button closes the window, which ends the tour.
     async fn close(&self) {
         self.sees_only_the_test_card("at the end");
-        let found = self.survey("the last view", &self.current_targets());
+        let found = self.survey("the last view", &self.current_targets(&[]));
         let Some(button) = found
             .into_iter()
             .find(|(t, _)| *t == Target::Close)

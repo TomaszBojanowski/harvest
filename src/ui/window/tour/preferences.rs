@@ -97,7 +97,7 @@ impl Tour {
         self.activate("win.import");
         until(2_000, || self.window.import_is_open()).await;
         pause(SETTLE).await;
-        let found = self.survey("the import panel", &self.import_targets());
+        let found = self.survey("the import panel", &self.import_targets(&[]));
         let button = found
             .into_iter()
             .find(|(t, _)| *t == Target::EditTemplate)
@@ -283,7 +283,10 @@ impl Tour {
             "two patterns are saved",
         );
         pause(SETTLE).await;
-        self.survey("the panel with saved patterns", &self.import_targets());
+        self.survey(
+            "the panel with saved patterns",
+            &self.import_targets(&[Target::SavedChoice]),
+        );
         let buttons: Vec<gtk::ToggleButton> = panel
             .imp()
             .saved

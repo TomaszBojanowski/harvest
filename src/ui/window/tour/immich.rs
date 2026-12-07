@@ -191,10 +191,16 @@ impl Tour {
         until(2_000, || self.window.import_is_open()).await;
         pause(SETTLE).await;
         let without = inner.upload_row.get_visible();
-        self.survey("the panel without a server", &self.import_targets());
+        self.survey(
+            "the panel without a server",
+            &self.import_targets(&[Target::RecentName]),
+        );
         self.set_server(server, "good-key").await;
         pause(SETTLE).await;
-        self.survey("the panel with a server", &self.import_targets());
+        self.survey(
+            "the panel with a server",
+            &self.import_targets(&[Target::UploadSwitch, Target::RecentName]),
+        );
         let host = inner.upload_row.subtitle().unwrap_or_default();
         self.check(
             !without && inner.upload_row.get_visible() && server.ends_with(host.as_str()),
@@ -260,7 +266,10 @@ impl Tour {
         })
         .await;
         pause(SETTLE).await;
-        self.survey("the summary of an uploaded import", &self.import_targets());
+        self.survey(
+            "the summary of an uploaded import",
+            &self.import_targets(&[]),
+        );
         self.check(
             told && upload_targets(&summary).is_empty(),
             &format!("the summary tells the upload: {:?}", upload_texts(&summary)),
@@ -293,7 +302,10 @@ impl Tour {
         })
         .await;
         pause(SETTLE).await;
-        self.survey("the summary with a silent server", &self.import_targets());
+        self.survey(
+            "the summary with a silent server",
+            &self.import_targets(&[Target::UploadNow]),
+        );
         self.check(
             waits && self.uploads() == ["waiting"; 5],
             &format!(
@@ -314,7 +326,10 @@ impl Tour {
             &format!("an error that stays is told unless the window is active: {told}"),
         );
         pause(SETTLE).await;
-        self.survey("the summary with a wrong key", &self.import_targets());
+        self.survey(
+            "the summary with a wrong key",
+            &self.import_targets(&[Target::UploadPreferences]),
+        );
         self.check(
             refused,
             &format!("a key that is not accepted: {:?}", upload_texts(&summary)),
@@ -376,7 +391,7 @@ impl Tour {
             &format!("a file that goes is counted in its row, in its place: {one} {kept}"),
         );
         pause(SETTLE).await;
-        self.survey("the Log with files that wait", &self.current_targets());
+        self.survey("the Log with files that wait", &self.current_targets(&[]));
         self.check(
             row && line && !imp.upload_spinner.is_visible(),
             &format!(
@@ -400,7 +415,7 @@ impl Tour {
         self.open_latest().await;
         self.survey(
             "the details of an import that waits",
-            &self.current_targets(),
+            &self.current_targets(&[Target::UploadNow]),
         );
         let offers = upload_targets(&details) == [Target::UploadNow];
         // A server that has none of the files.
@@ -420,7 +435,7 @@ impl Tour {
         let rows = group.failed_list.observe_children().n_items();
         self.survey(
             "the details with a file not uploaded",
-            &self.current_targets(),
+            &self.current_targets(&[Target::UploadNow]),
         );
         self.check(
             changed && offers && failed && rows == 1 && group.failed_group.is_mapped(),
@@ -451,7 +466,10 @@ impl Tour {
         let silent = !self.imp().summary_page.imp().upload_group.get_visible();
         self.leave_summary().await;
         self.open_latest().await;
-        self.survey("the details of an older import", &self.current_targets());
+        self.survey(
+            "the details of an older import",
+            &self.current_targets(&[Target::UploadAll]),
+        );
         let offered = upload_targets(&details) == [Target::UploadAll] && self.uploads().is_empty();
         let pressed = group.upload_all_row.activate();
         let sent = until(10_000, || self.uploads() == ["done"; 5]).await;
@@ -516,7 +534,7 @@ impl Tour {
             until(15_000, || self.page() == "summary").await;
             let told = until(3_000, || upload_texts(&summary).1 == wait_text(wait)).await;
             pause(SETTLE).await;
-            self.survey("the summary of a paused upload", &self.import_targets());
+            self.survey("the summary of a paused upload", &self.import_targets(&[]));
             self.check(
                 told && self.uploads() == ["waiting"; 5] && upload_targets(&summary).is_empty(),
                 &format!("the upload waits: {:?}", upload_texts(&summary)),
@@ -545,7 +563,10 @@ impl Tour {
         let summary = self.imp().summary_page.get();
         let refused = until(10_000, || upload_targets(&summary) == [Target::AlbumAgain]).await;
         pause(SETTLE).await;
-        self.survey("the summary without its album", &self.import_targets());
+        self.survey(
+            "the summary without its album",
+            &self.import_targets(&[Target::AlbumAgain]),
+        );
         let left = || {
             self.window
                 .with_database(|db| db.uploads_of(db.latest_import().ok().flatten()?).ok())
@@ -562,7 +583,10 @@ impl Tour {
         self.leave_summary().await;
         self.set_server(server, "good-key").await;
         self.open_latest().await;
-        self.survey("the details without their album", &self.current_targets());
+        self.survey(
+            "the details without their album",
+            &self.current_targets(&[Target::AlbumAgain]),
+        );
         group.album_button.activate();
         let added = until(10_000, || {
             left() == Some((5, 0)) && !group.album_row.is_visible()

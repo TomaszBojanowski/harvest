@@ -262,13 +262,10 @@ impl Tour {
         &self.imp().rename_page
     }
 
-    /// What can be clicked on the Rename view, as it is now.
-    pub(super) fn rename_targets(&self) -> Vec<Target> {
+    /// What can be clicked on the Rename view, as it is now, with `shown`.
+    pub(super) fn rename_targets(&self, shown: &[Target]) -> Vec<Target> {
         let mut targets = self.header_targets();
-        let imp = self.imp();
-        if imp.undo_rename_button.is_visible() {
-            targets.push(Target::UndoRename);
-        }
+        targets.extend_from_slice(shown);
         if !self.toast_texts().is_empty() {
             targets.extend([Target::ToastUndo, Target::ToastDismiss]);
         }
@@ -312,7 +309,9 @@ impl Tour {
         // Under the sheet the rest is still there.
         let covered = page.split.is_collapsed() && page.split.shows_sidebar();
         if !covered {
-            if page.panel_button.is_visible() {
+            // Under 1000 sp the panel is a sheet or hides (the breakpoints
+            // of rename-page.ui); the tour runs at 1200 and 360 px.
+            if self.window.width() < 1000 {
                 targets.push(Target::RenamePanel);
             }
             let shown_rows = self.shown_rename_rows();
@@ -331,9 +330,6 @@ impl Tour {
             } else {
                 Target::RenameRun
             });
-            if page.filter_banner.is_revealed() {
-                targets.push(Target::RenameShowAll);
-            }
         }
         targets
     }
@@ -452,7 +448,7 @@ impl Tour {
     pub(super) async fn renaming(&self) {
         let page = self.rename_page();
         if page.imp().stack.visible_child_name().as_deref() == Some("empty") {
-            let found = self.survey("the empty Rename view", &self.rename_targets());
+            let found = self.survey("the empty Rename view", &self.rename_targets(&[]));
             if let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::RenameChooseFolder)
             {
                 button.activate();
@@ -494,7 +490,7 @@ impl Tour {
             self.title() == "tour-renaming",
             &format!("the window is named after the folder: {}", self.title()),
         );
-        self.survey("the Rename view with a folder", &self.rename_targets());
+        self.survey("the Rename view with a folder", &self.rename_targets(&[]));
         self.tokens_of(&self.rename_page().imp().tokens_label).await;
         self.rename_preview().await;
         self.rename_kinds_and_checks().await;
@@ -649,7 +645,7 @@ impl Tour {
                 warning.label()
             ),
         );
-        let found = self.survey("the Rename view with a conflict", &self.rename_targets());
+        let found = self.survey("the Rename view with a conflict", &self.rename_targets(&[]));
         let error = |widget: &gtk::Widget| {
             find_all::<gtk::Label>(widget)
                 .iter()
@@ -668,7 +664,7 @@ impl Tour {
             );
             self.survey(
                 "the Rename view with only the conflict",
-                &self.rename_targets(),
+                &self.rename_targets(&[Target::RenameShowAll]),
             );
             page.activate_action("rename.show-all", None).ok();
             until(2_000, || self.shown_rename_rows().len() == KITS).await;
@@ -709,7 +705,7 @@ impl Tour {
         .await;
         self.check(more, "More Options opens");
         pause(SETTLE).await;
-        self.survey("More Options", &self.rename_targets());
+        self.survey("More Options", &self.rename_targets(&[]));
         page.panel.pop();
         until(2_000, || {
             page.panel.visible_page_tag().as_deref() == Some("options")
@@ -815,7 +811,10 @@ impl Tour {
                     !button.is_sensitive() && !label.chars().any(|c| c.is_ascii_digit()),
                     &format!("with nothing to rename the button is off, without a number: {label}"),
                 );
-                self.survey("the Rename view after a rename", &self.rename_targets());
+                self.survey(
+                    "the Rename view after a rename",
+                    &self.rename_targets(&[Target::UndoRename]),
+                );
             }
             match undo {
                 "toast" => {
@@ -1054,7 +1053,10 @@ impl Tour {
             opened && files == 5 && imp.journal_back.is_visible() && imp.renamed_undo.is_visible(),
             &format!("a row opens the details of the rename with its 5 files: {files}"),
         );
-        self.survey("the details of a rename", &self.current_targets());
+        self.survey(
+            "the details of a rename",
+            &self.current_targets(&[Target::RenamedUndo]),
+        );
         self.open_gone_folder(folder).await;
         imp.renamed_undo.activate();
         let back = until(10_000, || sums(folder) == *before).await;

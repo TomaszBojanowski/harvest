@@ -260,7 +260,14 @@ impl Tour {
                     .is_some_and(|t| texts.contains(&t.to_string())),
             &format!("an import with an error has its gate closed: {texts:?}"),
         );
-        self.survey("the summary with the gate closed", &self.import_targets());
+        self.survey(
+            "the summary with the gate closed",
+            &self.import_targets(&[
+                Target::DeleteFromCard,
+                Target::EjectCard,
+                Target::ResumeImport,
+            ]),
+        );
         slow::FAILING.store(0, Ordering::Relaxed);
         summary.resume_button().activate();
         let open = until(10_000, || delete.is_mapped() && delete.is_sensitive()).await;
@@ -274,7 +281,10 @@ impl Tour {
             summary.gate_card().delete_text().contains('5'),
             "the button says how many files",
         );
-        self.survey("the summary with the gate open", &self.import_targets());
+        self.survey(
+            "the summary with the gate open",
+            &self.import_targets(&[Target::DeleteFromCard, Target::EjectCard]),
+        );
     }
 
     /// With the sidebar of a window of 1200 px the gate is under the buttons,
@@ -408,7 +418,7 @@ impl Tour {
         );
         self.survey(
             "the summary while files are deleted",
-            &self.import_targets(),
+            &self.import_targets(&[Target::StopDeleting, Target::EjectCard]),
         );
         let one = until(5_000, || {
             summary
@@ -581,7 +591,10 @@ impl Tour {
         self.check(back.is_ok(), "the setting is put back");
         self.imp().toast_overlay.dismiss_all();
         pause(2 * SETTLE).await;
-        self.survey("the summary after a deletion", &self.import_targets());
+        self.survey(
+            "the summary after a deletion",
+            &self.import_targets(&[Target::EjectCard]),
+        );
         self.check(
             other.exists(),
             "what is not of the import stays on the card",
@@ -620,7 +633,10 @@ impl Tour {
             said && texts[1].contains('1') && !imp.journal_summary.gate_card().is_visible(),
             &format!("the Log says when the files were deleted: {texts:?}"),
         );
-        self.survey("the details of a deleted import", &self.current_targets());
+        self.survey(
+            "the details of a deleted import",
+            &self.current_targets(&[]),
+        );
         self.back_to_the_list().await;
         self.window.show_view("import");
         pause(SETTLE).await;
@@ -783,19 +799,6 @@ fn put_back(from: &Path, to: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
-}
-
-/// What can be clicked of the gate on `summary` now.
-pub(super) fn gate_targets(summary: &ImportSummary) -> Vec<Target> {
-    let (delete, cancel) = Tour::gate_buttons(summary);
-    [
-        (delete.is_mapped(), Target::DeleteFromCard),
-        (cancel.is_mapped(), Target::StopDeleting),
-    ]
-    .into_iter()
-    .filter(|(shown, _)| *shown)
-    .map(|(_, target)| target)
-    .collect()
 }
 
 /// The files of the card as they were, with their times.
