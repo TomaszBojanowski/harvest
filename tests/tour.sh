@@ -19,8 +19,16 @@
 # cache folders and the settings in memory. The cards of the computer stay out too: in a mount namespace
 # /run/media and /media get an empty file system of their own, and the test
 # card is mounted in /run/media/USER as LUMIX, on ramfs (GIO does not list
-# tmpfs). The app then runs as the user again, in a user namespace of its
-# own.
+# tmpfs). /run/mount gets one too: libmount keeps there what it knows of the
+# mounts of the computer, GIO watches it, and a card put in or taken out of
+# the computer would tell the app that its mounts changed and drop the test
+# card of the same name. No system bus is in reach. The app then runs as the
+# user again, in a user namespace of its own, and the tour fails when it
+# sees any volume but the test card.
+#
+# The time zone is Europe/Warsaw, whatever that of the computer: the times
+# of the videos of the test card are kept in UTC, and the tour expects the
+# days and hours they have there.
 #
 # With gdb the app runs under it: when it crashes, the stack of each of its
 # threads and a core file go to ~/.cache/harvest/raporty/ (the computer may
@@ -168,6 +176,7 @@ if [ -n "${HARVEST_TOUR_STRESS_CARD:-}" ]; then
 fi
 mount -t tmpfs tmpfs /run/media
 if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
+if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
 if [ -n "$card" ]; then
     mkdir -p "/run/media/$user/$card"
     if [ -n "${HARVEST_TOUR_STRESS_CARD:-}" ]; then
@@ -313,6 +322,7 @@ tour() {
     env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" \
         GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 \
         ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals GSETTINGS_BACKEND=memory \
+        TZ=Europe/Warsaw DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent \
         HOME="$home" XDG_RUNTIME_DIR="$home/runtime" XDG_CONFIG_HOME="$home/config" \
         XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" \
         XDG_STATE_HOME="$home/state" \

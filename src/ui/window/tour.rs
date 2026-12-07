@@ -297,6 +297,7 @@ impl HarvestWindow {
             folder,
             failed: Cell::new(0),
             choosers: Cell::new(0),
+            trace: FocusTrace::start(self),
         };
         glib::spawn_future_local(async move {
             match mode.as_str() {
@@ -323,12 +324,121 @@ struct Tour {
     failed: Cell<u32>,
     /// The folder choosers the portal was asked for.
     choosers: Cell<usize>,
+    trace: FocusTrace,
+}
+
+/// What happened to the focus lately, written out when a check of the
+/// focus fails: who had it, the mounts the volume monitor told of, and the
+/// pages of the Log, each with the milliseconds since the tour began.
+struct FocusTrace {
+    started: std::time::Instant,
+    lines: std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<String>>>,
+}
+
+impl FocusTrace {
+    /// The lines kept.
+    const LINES: usize = 60;
+
+    fn start(window: &HarvestWindow) -> Self {
+        let started = std::time::Instant::now();
+        let lines = std::rc::Rc::new(std::cell::RefCell::new(std::collections::VecDeque::new()));
+        let note = {
+            let lines = lines.clone();
+            move |text: String| {
+                let mut lines = lines.borrow_mut();
+                if lines.len() == Self::LINES {
+                    lines.pop_front();
+                }
+                lines.push_back(format!("{:>7} ms {text}", started.elapsed().as_millis()));
+            }
+        };
+        let told = note.clone();
+        window.connect_focus_widget_notify(move |window| {
+            told(format!("focus: {}", focus_place(window)));
+        });
+        let told = note.clone();
+        window
+            .imp()
+            .journal_view
+            .connect_visible_page_notify(move |view| {
+                told(format!("Log page: {:?}", view.visible_page_tag()));
+            });
+        for tag in ["details", "rename"] {
+            let Some(page) = window.imp().journal_view.find_page(tag) else {
+                continue;
+            };
+            let told = note.clone();
+            let weak = window.downgrade();
+            page.connect_shown(move |page| {
+                let buttons: Vec<String> = find_all::<gtk::Button>(page.upcast_ref())
+                    .iter()
+                    .filter(|b| b.is_visible())
+                    .map(|b| {
+                        format!(
+                            "{:?} mapped={} sensitive={} focusable={}",
+                            b.label().map(|l| l.to_string()).unwrap_or_default(),
+                            b.is_mapped(),
+                            b.is_sensitive(),
+                            b.is_focusable()
+                        )
+                    })
+                    .collect();
+                let focus = weak.upgrade().map(|w| focus_place(&w)).unwrap_or_default();
+                told(format!(
+                    "{tag} shown: page mapped={} sensitive={}, focus {focus}, buttons {buttons:?}",
+                    page.is_mapped(),
+                    page.is_sensitive()
+                ));
+            });
+            let told = note.clone();
+            page.connect_hidden(move |_| told(format!("{tag} hidden")));
+        }
+        let monitor = gio::VolumeMonitor::get();
+        let mount = |mount: &gio::Mount| format!("{} {:?}", mount.name(), mount.root().path());
+        let told = note.clone();
+        monitor.connect_mount_added(move |_, m| told(format!("mount added: {}", mount(m))));
+        let told = note.clone();
+        monitor.connect_mount_removed(move |_, m| told(format!("mount removed: {}", mount(m))));
+        monitor.connect_mount_changed(move |_, m| note(format!("mount changed: {}", mount(m))));
+        Self { started, lines }
+    }
+
+    fn print(&self) {
+        eprintln!(
+            "harvest: tour: the focus lately, {} ms after the start:",
+            self.started.elapsed().as_millis()
+        );
+        for line in self.lines.borrow().iter() {
+            eprintln!("harvest: tour:   {line}");
+        }
+    }
+}
+
+/// The widget with the focus, its label or action, and where it is: on a
+/// page of the Log, or outside it.
+fn focus_place(window: &HarvestWindow) -> String {
+    let Some(focus) = RootExt::focus(window) else {
+        return "nowhere".to_owned();
+    };
+    let view = &window.imp().journal_view;
+    let page = ["imports", "details", "rename"]
+        .into_iter()
+        .find(|tag| view.find_page(tag).is_some_and(|p| focus.is_ancestor(&p)))
+        .unwrap_or("outside the Log");
+    let button = focus.downcast_ref::<gtk::Button>();
+    format!(
+        "{} {:?} {:?}, {page}",
+        focus.type_().name(),
+        button.and_then(|b| b.label()).map(|l| l.to_string()),
+        button.and_then(|b| b.action_name()).map(|a| a.to_string()),
+    )
 }
 
 impl Tour {
     async fn run(&self) {
         let mapped = until(10_000, || self.window.is_mapped()).await;
         self.check(mapped, "the window is shown");
+        self.sees_only_the_test_card("at the start");
         pause(SETTLE).await;
         let narrow = self.window.imp().split_view.is_collapsed();
         eprintln!(
@@ -3341,8 +3451,12 @@ impl Tour {
         );
         self.survey("the details of an import", &self.current_targets());
         let focus = RootExt::focus(&self.window);
+        let focused = self.focus_on_log_page("details");
+        if !focused {
+            self.trace.print();
+        }
         self.check(
-            imp.journal_view.is_pop_on_escape() && self.focus_on_log_page("details"),
+            imp.journal_view.is_pop_on_escape() && focused,
             &format!(
                 "the details have the focus, so Escape and Alt+\u{2190} go back: {:?}",
                 focus.map(|f| f.type_().name())
@@ -3371,6 +3485,39 @@ impl Tour {
         );
         self.log_page_takes_focus(first_import, "details", "the details of an import")
             .await;
+    }
+
+    /// The app sees no volume, drive or mount of the computer: only the test
+    /// card, when the run has one (`tests/tour.sh` hides the others).
+    fn sees_only_the_test_card(&self, when: &str) {
+        let monitor = gio::VolumeMonitor::get();
+        let card = self.card.as_ref().map(|card| {
+            std::path::Path::new("/run/media")
+                .join(glib::user_name())
+                .join(card)
+        });
+        let others: Vec<String> = monitor
+            .mounts()
+            .iter()
+            .filter(|mount| mount.root().path() != card)
+            .map(|mount| format!("{} {:?}", mount.name(), mount.root().path()))
+            .chain(
+                monitor
+                    .volumes()
+                    .iter()
+                    .map(|v| format!("volume {}", v.name())),
+            )
+            .chain(
+                monitor
+                    .connected_drives()
+                    .iter()
+                    .map(|d| format!("drive {}", d.name())),
+            )
+            .collect();
+        self.check(
+            others.is_empty(),
+            &format!("{when} the app sees no volume of the computer: {others:?}"),
+        );
     }
 
     /// Whether the focus is on the page `tag` of the Log, and that page is
@@ -3429,8 +3576,12 @@ impl Tour {
             })
             .await;
             pause(SETTLE).await;
+            let focused = self.focus_on_log_page(tag);
+            if !focused {
+                self.trace.print();
+            }
             self.check(
-                opened && self.focus_on_log_page(tag),
+                opened && focused,
                 &format!(
                     "{place} take the focus from {from}: {:?}",
                     RootExt::focus(&self.window).map(|f| f.type_().name())
@@ -3446,6 +3597,7 @@ impl Tour {
 
     /// The close button closes the window, which ends the tour.
     async fn close(&self) {
+        self.sees_only_the_test_card("at the end");
         let found = self.survey("the last view", &self.current_targets());
         let Some(button) = found
             .into_iter()
