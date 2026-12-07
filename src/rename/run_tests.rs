@@ -1887,3 +1887,54 @@ fn a_file_written_to_since_its_rename_is_not_taken_back() {
     assert!(renamed.exists(), "{undone:?}");
     assert!(!world.photos.join("a.JPG").exists(), "{undone:?}");
 }
+
+#[test]
+fn a_comment_of_gthumb_goes_with_its_photo_and_back() {
+    let world = World::new(&[
+        "a.JPG",
+        "a.RW2",
+        ".comments/a.JPG.xml",
+        ".comments/a.RW2.xml",
+        ".comments/gone.JPG.xml",
+        "sub/b.JPG",
+        "sub/.comments/b.JPG.xml",
+    ]);
+    let before = (world.sums(), world.folders());
+    // Into a new folder, which gets a folder of comments; the folders the
+    // files leave empty go.
+    world.remove_empty.set(true);
+    let plan = world.plan(&[("a", "2026/p"), ("sub/b", "2026/q")]);
+    let id = world.run(&Faulty::none(), &plan).unwrap().id;
+    let sums = world.sums();
+    let moved = |old: &str, new: &str| sums.get(new).map(|s| &s.0) == Some(&before.0[old].0);
+    assert!(
+        moved(".comments/a.JPG.xml", "2026/.comments/p.JPG.xml"),
+        "{sums:?}"
+    );
+    assert!(
+        moved(".comments/a.RW2.xml", "2026/.comments/p.RW2.xml"),
+        "{sums:?}"
+    );
+    assert!(
+        moved("sub/.comments/b.JPG.xml", "2026/.comments/q.JPG.xml"),
+        "{sums:?}"
+    );
+    // The comment of no photo stays, and with it its folder; that of sub
+    // is left empty and goes with sub.
+    assert!(sums.contains_key(".comments/gone.JPG.xml"), "{sums:?}");
+    let folders = world.folders();
+    assert!(
+        !folders.contains("sub") && folders.contains(".comments"),
+        "{folders:?}"
+    );
+    // Each comment after its photo: gThumb takes one older than its photo
+    // for a comment that is out of date.
+    let changed = |path: &str| {
+        let meta = fs::metadata(world.photos.join(path)).unwrap();
+        (meta.ctime(), meta.ctime_nsec())
+    };
+    assert!(changed("2026/.comments/p.JPG.xml") >= changed("2026/p.JPG"));
+    assert!(changed("2026/.comments/q.JPG.xml") >= changed("2026/q.JPG"));
+    world.undo(id).unwrap();
+    assert_eq!((world.sums(), world.folders()), before);
+}

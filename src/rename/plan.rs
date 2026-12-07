@@ -7,7 +7,9 @@
 //! A kit is a photo or video with the files of the same name in its folder:
 //! its RAW file, a film next to it, any other file of its base name
 //! (`IMG.xmp`), and any of its whole name with one more extension
-//! (`IMG.JPG.xmp`, `IMG.JPG.pp3`; D60). All of it is renamed or nothing.
+//! (`IMG.JPG.xmp`, `IMG.JPG.pp3`; D60). All of it is renamed or nothing,
+//! with the comment of gThumb of each of its files, which is in `.comments`
+//! next to it.
 
 #[cfg(test)]
 #[path = "plan_tests.rs"]
@@ -15,6 +17,7 @@ mod tests;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::replace::Replace;
@@ -25,6 +28,15 @@ use crate::shots::is_jpeg_name;
 
 /// The longest name of a file, in bytes.
 const LONGEST: usize = 255;
+
+/// The folder where gThumb keeps the comment of each file of the folder
+/// above, as `NAME.xml` of the file `NAME`.
+pub(crate) const COMMENTS: &str = ".comments";
+
+/// `folder` is that of the comments of gThumb of the folder above it.
+pub(crate) fn is_comments(folder: &Path) -> bool {
+    folder.file_name() == Some(OsStr::new(COMMENTS))
+}
 
 /// A photo or video, as it is known.
 #[derive(Clone, Debug)]
@@ -141,6 +153,19 @@ pub(crate) struct Kit {
     pub(crate) selected: bool,
     pub(crate) notes: Vec<Note>,
     pub(crate) problem: Option<Problem>,
+    /// The comments of gThumb of its files, which go with them.
+    pub(crate) comments: Vec<Comment>,
+}
+
+/// A comment of gThumb, `.comments/NAME.xml`, of the file `NAME` of a kit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Comment {
+    /// Its place in [`Files::files`].
+    pub(crate) file: usize,
+    /// The file it is of, by its place in the kit.
+    pub(crate) of: usize,
+    /// The new name of that file and `.xml`.
+    pub(crate) name: String,
 }
 
 /// A file that gets another name.
@@ -506,6 +531,7 @@ pub(crate) fn plan(found: &Files, asked: &Asked) -> Plan {
             selected: media.is_some_and(|m| m.selected),
             notes: Vec::new(),
             problem: None,
+            comments: Vec::new(),
         };
         let taken = media.and_then(|m| m.taken.as_ref());
         let of_pattern = matches!(asked.naming, Naming::Pattern(_));
@@ -528,6 +554,7 @@ pub(crate) fn plan(found: &Files, asked: &Asked) -> Plan {
         wants.push(want);
     }
     give_names(&mut kits, &groups, &wants, found);
+    give_comments(&mut kits, found);
 
     let mut plan = Plan {
         numbers: (counts && asked.counter.count == Count::On)
@@ -555,6 +582,21 @@ pub(crate) fn plan(found: &Files, asked: &Asked) -> Plan {
                     inode: file.inode,
                 });
             }
+        }
+        // After their files: gThumb takes a comment changed before its file
+        // for an old one.
+        for comment in kit.comments.iter().filter(|c| moves(kit, c, files)) {
+            let file = &files[comment.file];
+            plan.moves.push(Move {
+                kit: k,
+                folder: file.folder.clone(),
+                old: file.name.clone(),
+                new_folder: kit.new_folder.join(COMMENTS),
+                new: comment.name.clone(),
+                size: file.size,
+                mtime_ns: file.mtime_ns,
+                inode: file.inode,
+            });
         }
     }
     plan.two_phases = needs_two_phases(&plan.moves, found);
@@ -689,6 +731,94 @@ fn give_names(kits: &mut [Kit], groups: &[Group], wants: &[Option<Wanted>], foun
             kit.notes.push(Note::Suffix(suffix));
         }
         kit.names = names;
+    }
+}
+
+/// The comment `comment` of `kit` gets another name or folder.
+fn moves(kit: &Kit, comment: &Comment, files: &[Found]) -> bool {
+    kit.problem.is_none()
+        && (comment.name != files[comment.file].name || kit.new_folder != kit.folder)
+}
+
+/// Gives each kit the comments of gThumb of its files, with the new name of
+/// the file and `.xml`, in `.comments` of the folder the kit goes to. A name
+/// in use there by what stays, or by the comment of another kit, is a
+/// problem of the kit. A comment of no file of a kit stays.
+fn give_comments(kits: &mut [Kit], found: &Files) {
+    let files = &found.files;
+    let ignores = |folder: &Path| found.ignore_case.contains(folder);
+    // Each file of a kit by its folder and name, by the very name first.
+    let mut of_name: HashMap<(&Path, String), (usize, usize)> = HashMap::new();
+    for lowered in [false, true] {
+        for (k, kit) in kits.iter().enumerate() {
+            for (at, i) in kit.files.iter().enumerate() {
+                let file = &files[*i];
+                let name = key(&file.name, lowered);
+                of_name.entry((&file.folder, name)).or_insert((k, at));
+            }
+        }
+    }
+    for (i, file) in files.iter().enumerate() {
+        let of = file
+            .name
+            .strip_suffix(".xml")
+            .filter(|_| is_comments(&file.folder));
+        let (Some(of), Some(folder)) = (of, file.folder.parent()) else {
+            continue;
+        };
+        // As gThumb names it, or as a folder that ignores case finds it.
+        let lowered: &[bool] = if ignores(&file.folder) {
+            &[false, true]
+        } else {
+            &[false]
+        };
+        let at = lowered
+            .iter()
+            .find_map(|l| of_name.get(&(folder, key(of, *l))));
+        if let Some((k, at)) = at {
+            kits[*k].comments.push(Comment {
+                file: i,
+                of: *at,
+                name: String::new(),
+            });
+        }
+    }
+    for kit in kits.iter_mut() {
+        for comment in &mut kit.comments {
+            comment.name = format!("{}.xml", kit.names[comment.of]);
+        }
+    }
+
+    // What stays in each folder of comments, as it compares names.
+    let moving: HashSet<usize> = (kits.iter())
+        .flat_map(|kit| kit.comments.iter().filter(|c| moves(kit, c, files)))
+        .map(|c| c.file)
+        .collect();
+    let mut in_use: HashMap<PathBuf, HashSet<String>> = HashMap::new();
+    for (i, file) in files.iter().enumerate() {
+        if is_comments(&file.folder) && !moving.contains(&i) {
+            let name = key(&file.name, ignores(&file.folder));
+            in_use.entry(file.folder.clone()).or_default().insert(name);
+        }
+    }
+    for (folder, names) in found.others.iter().filter(|(f, _)| is_comments(f)) {
+        let names = names.iter().map(|name| key(name, ignores(folder)));
+        in_use.entry(folder.clone()).or_default().extend(names);
+    }
+    for kit in kits.iter_mut() {
+        let target = kit.new_folder.join(COMMENTS);
+        // A folder that is made has the letters of the one renamed in.
+        let lowered = ignores(&target) || ignores(Path::new(""));
+        let names: Vec<String> = (kit.comments.iter())
+            .filter(|c| moves(kit, c, files))
+            .map(|c| c.name.clone())
+            .collect();
+        let used = in_use.entry(target).or_default();
+        if let Some(name) = names.iter().find(|n| used.contains(&key(n, lowered))) {
+            kit.problem = Some(Problem::Taken(name.clone()));
+            continue;
+        }
+        used.extend(names.iter().map(|n| key(n, lowered)));
     }
 }
 

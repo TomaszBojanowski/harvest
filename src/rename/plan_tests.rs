@@ -871,3 +871,90 @@ fn any_plan_keeps_every_file() {
     }
     assert!(ran > 1000, "{ran}");
 }
+
+#[test]
+fn a_comment_of_gthumb_goes_with_its_file_after_it() {
+    let mut dir = Dir::new();
+    dir.media("a/P1.JPG", NOON);
+    dir.media("a/P1.RW2", NOON);
+    dir.file("a/.comments/P1.JPG.xml");
+    dir.file("a/.comments/P1.RW2.xml");
+    // Of no file, and no comment: they stay.
+    dir.file("a/.comments/P9.JPG.xml");
+    dir.file("a/.comments/notes.txt");
+    let plan = dir.plan("{folder}_{num}{ext|lower}");
+    assert_eq!(
+        moves(&plan),
+        [
+            "a/.comments/P1.JPG.xml -> a_1.jpg.xml",
+            "a/.comments/P1.RW2.xml -> a_1.rw2.xml",
+            "a/P1.JPG -> a_1.jpg",
+            "a/P1.RW2 -> a_1.rw2",
+        ]
+    );
+    // Each after its file, as gThumb takes a comment changed before its
+    // file for an old one.
+    let at = |name: &str| plan.moves.iter().position(|m| m.old == name).unwrap();
+    assert!(at("P1.JPG.xml") > at("P1.JPG") && at("P1.RW2.xml") > at("P1.RW2"));
+    let comment = &plan.moves[at("P1.JPG.xml")];
+    assert_eq!(comment.folder, Path::new("a/.comments"));
+    assert_eq!(comment.new_folder, Path::new("a/.comments"));
+    assert_eq!(kit(&plan, &dir, "a/P1.JPG").comments.len(), 2);
+}
+
+#[test]
+fn a_comment_goes_only_where_its_kit_goes() {
+    let mut dir = Dir::new();
+    dir.media("a/P1.JPG", NOON);
+    dir.file("a/.comments/P1.JPG.xml");
+    dir.media("a/P2.JPG", NOON).selected = false;
+    dir.file("a/.comments/P2.JPG.xml");
+    dir.media("a/P3.JPG", NOON);
+    dir.file("a/.comments/P3.JPG.xml");
+    // What stays has the name P3 would get.
+    dir.file("2026/P3.JPG");
+    let mut asked = asked("{YYYY}/{name}");
+    asked.organize = true;
+    let plan = plan(&dir.0, &asked);
+    // P3 cannot go: the plan cannot run, and nothing of it moves.
+    assert_eq!(
+        kit(&plan, &dir, "a/P3.JPG").problem,
+        Some(taken_by("P3.JPG"))
+    );
+    let moved: Vec<String> = (plan.moves.iter())
+        .map(|m| {
+            format!(
+                "{} -> {}",
+                m.folder.join(&m.old).display(),
+                m.new_folder.join(&m.new).display()
+            )
+        })
+        .collect();
+    assert_eq!(
+        moved,
+        [
+            "a/P1.JPG -> 2026/P1.JPG",
+            "a/.comments/P1.JPG.xml -> 2026/.comments/P1.JPG.xml",
+        ]
+    );
+}
+
+#[test]
+fn a_name_in_use_in_the_comments_stops_the_kit() {
+    let mut dir = Dir::new();
+    dir.media("a/P1.JPG", NOON);
+    dir.file("a/.comments/P1.JPG.xml");
+    // The comment of a photo that is gone, at the new name.
+    dir.file("a/.comments/a_1.jpg.xml");
+    let pattern = "{folder}_{num}{ext|lower}";
+    assert_eq!(
+        problem(&dir, pattern, "a/P1.JPG"),
+        Some(taken_by("a_1.jpg.xml"))
+    );
+    // Nor is a folder of comments named otherwise one.
+    let mut dir = Dir::new();
+    dir.media("a/P1.JPG", NOON);
+    dir.file("a/.Comments/P1.JPG.xml");
+    dir.file("a/comments/P1.JPG.xml");
+    assert_eq!(moves(&dir.plan(pattern)), ["a/P1.JPG -> a_1.jpg"]);
+}

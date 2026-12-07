@@ -13,7 +13,7 @@ use std::time::SystemTime;
 
 use gtk::glib;
 
-use super::plan::{Files, Found, Media};
+use super::plan::{COMMENTS, Files, Found, Media, is_comments};
 use super::{CannotOpen, Place};
 use crate::db::Database;
 use crate::scan::{self, Head};
@@ -106,26 +106,33 @@ pub(crate) fn look(
             };
             let stat = folder.stat(&name).ok().flatten();
             let is_file = stat.is_some_and(|stat| stat.is_file);
-            if entry.is_dir && !name.starts_with('.') {
+            // Of the hidden folders only that of the comments of gThumb,
+            // which is read with its folder, and nothing in it.
+            let comments = is_comments(&relative);
+            if entry.is_dir && !comments && (!name.starts_with('.') || name == COMMENTS) {
                 let same = stat.is_some_and(|stat| stat.device == place.device);
-                if asked.deep && same && depth < scan::MAX_DEPTH {
+                let deeper = name == COMMENTS || asked.deep && depth < scan::MAX_DEPTH;
+                if same && deeper {
                     folders.push((relative.join(&name), depth + 1));
                 }
             }
             names.push(name.clone());
-            match stat.filter(|_| is_file && !name.starts_with('.')) {
+            let wanted = !name.starts_with('.') && (!comments || name.ends_with(".xml"));
+            match stat.filter(|_| is_file && wanted) {
                 Some(stat) => {
                     looked.files.files.push(Found {
                         folder: relative.clone(),
-                        media: scan::kind_of(Path::new(&name)).map(|kind| Media {
-                            kind,
-                            taken: None,
-                            camera: String::new(),
-                            session: String::new(),
-                            exif: BTreeMap::new(),
-                            original: None,
-                            selected: true,
-                        }),
+                        media: (scan::kind_of(Path::new(&name))).filter(|_| !comments).map(
+                            |kind| Media {
+                                kind,
+                                taken: None,
+                                camera: String::new(),
+                                session: String::new(),
+                                exif: BTreeMap::new(),
+                                original: None,
+                                selected: true,
+                            },
+                        ),
                         name,
                         size: stat.size,
                         mtime_ns: stat.mtime_ns,
@@ -397,5 +404,31 @@ mod tests {
             (media("other.jpg").original, media("other.jpg").session),
             (None, String::new())
         );
+    }
+
+    #[test]
+    fn the_comments_of_gthumb_are_read_with_their_folder() {
+        let dir = TestDir::new();
+        dir.write("photos/P1.JPG", b"photo");
+        dir.write("photos/.comments/P1.JPG.xml", b"<comment/>");
+        dir.write("photos/.comments/notes.txt", b"notes");
+        dir.write("photos/.comments/deeper/P1.JPG.xml", b"<comment/>");
+        dir.write("photos/.hidden/P1.JPG.xml", b"<comment/>");
+        dir.write("photos/sub/.comments/P2.JPG.xml", b"<comment/>");
+        // Without the folders in it, but with its comments.
+        let looked = look_at(&dir, false, None);
+        assert_eq!(names(&looked), [".comments/P1.JPG.xml", "P1.JPG"]);
+        let comment = looked.files.files.iter().find(|f| f.name == "P1.JPG.xml");
+        assert!(comment.is_some_and(|c| c.media.is_none()));
+        // The rest of it is in the way, and no more is read in it.
+        let mut others = looked.files.others[Path::new(".comments")].clone();
+        others.sort();
+        assert_eq!(others, ["deeper", "notes.txt"]);
+        let looked = look_at(&dir, true, None);
+        assert_eq!(
+            names(&looked),
+            [".comments/P1.JPG.xml", "P1.JPG", "sub/.comments/P2.JPG.xml"]
+        );
+        assert_eq!(looked.shown.len(), 1);
     }
 }

@@ -10,7 +10,8 @@ interrupted by removing the card resumes where it stopped. After an import,
 Harvest can upload the photos to an album on your own Immich server, free up
 space on the card once every file has a verified copy, and eject the card.
 Photos already on disk can be renamed by the date they were taken, with a
-preview and an undo.
+preview and an undo; the comments that gThumb keeps in `.comments` go with
+them.
 
 Uploading needs Immich 3.0 or newer, and the Immich API key needs the
 permission `asset.upload`. For an album the API key needs the permissions
@@ -111,9 +112,6 @@ spare card, is the only exception.
 - When renaming, the date a photo was taken comes from the photo itself
   (its EXIF data, or the header of a video), or else from the time the file
   was last modified. Dates in XMP sidecars are not used.
-- Renaming does not take along the gThumb comments in the `.comments`
-  folder: they keep the old names, and after the rename is undone they
-  match the photos again.
 - The Flatpak keeps a database of its own, so its Log starts empty and does
   not know the imports made by another installation.
 - In the Flatpak, a folder chosen through the portal gets new access times

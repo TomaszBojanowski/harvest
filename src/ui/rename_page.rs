@@ -1540,9 +1540,12 @@ fn row_data(looked: &Looked, kit: &Kit) -> RowData {
     let main = &files[kit.files[0]];
     let media = main.media.as_ref();
     let old = main.folder.join(&main.name).to_string_lossy().into_owned();
-    let others: Vec<String> = (kit.files[1..].iter())
+    let mut others: Vec<String> = (kit.files[1..].iter())
         .map(|i| split(&files[*i].name).1.trim_start_matches('.').to_owned())
         .collect();
+    if !kit.comments.is_empty() {
+        others.push(comment_note());
+    }
     let mut notes = Vec::new();
     match &kit.problem {
         // Translators: a note of the table of renaming.
@@ -1707,6 +1710,14 @@ fn count_name(count: Count) -> &'static str {
 
 pub(super) fn choose_folder_title() -> String {
     gettext("Rename Files in a Folder")
+}
+
+/// What the note of a kit says of its comments of gThumb, after the
+/// extensions of the files that go with its photo.
+pub(crate) fn comment_note() -> String {
+    // Translators: a note of the table of renaming: after the extensions of
+    // the files that go with a photo, its comment in gThumb goes with it too.
+    gettext("gThumb comment")
 }
 
 fn reading_text(done: usize, all: usize) -> String {

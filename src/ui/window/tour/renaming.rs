@@ -21,7 +21,7 @@ use sha1::{Digest, Sha1};
 
 use super::{SETTLE, Target, Tour, find_all, pause, until, write_at};
 use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
-use crate::ui::rename_page::{Preset, RenamePage, choose_folder_title};
+use crate::ui::rename_page::{Preset, RenamePage, choose_folder_title, comment_note};
 
 /// The files of the folder: a photo with its RAW file and sidecar, another
 /// photo, and a video, each with its own time.
@@ -32,6 +32,12 @@ const FILES: [(&str, u64); 5] = [
     ("P1021395.JPG", 60),
     ("IMG_2041.MOV", 120),
 ];
+
+/// The comment of gThumb of the first photo, in `.comments` next to it.
+const COMMENT: (&str, &[u8]) = (
+    "P1021394.JPG.xml",
+    b"<comment version=\"3.0\"><note>Hel</note></comment>",
+);
 
 /// When the first was taken: 2024-08-17 09:30:12 in the zone of the tour
 /// (07:30:12 UTC).
@@ -449,6 +455,10 @@ impl Tour {
                 let bytes = format!("{name} of the tour");
                 write_at(&folder.join(name), bytes.as_bytes(), time).is_ok()
             });
+        let comments = folder.join(".comments");
+        let made = made
+            && fs::create_dir_all(&comments).is_ok()
+            && fs::write(comments.join(COMMENT.0), COMMENT.1).is_ok();
         self.check(
             made,
             "the folder to rename in is made in the cache of the tour",
@@ -532,8 +542,12 @@ impl Tour {
             .map(|r| r.notes_text())
             .collect();
         self.check(
-            notes.iter().any(|n| n.contains("RW2") && n.contains("xmp")),
-            &format!("the RAW file and the sidecar go with their photo: {notes:?}"),
+            notes
+                .iter()
+                .any(|n| n.contains("RW2") && n.contains("xmp") && n.contains(&comment_note())),
+            &format!(
+                "the RAW file, the sidecar and the comment of gThumb go with their photo: {notes:?}"
+            ),
         );
         self.rename_page()
             .set_pattern_text("{name}-{counter|3:4}{ext|lower}");
@@ -564,10 +578,11 @@ impl Tour {
             let state = page.state.borrow();
             state.plan.as_ref().map_or(0, |plan| plan.moves.len())
         };
-        let all = until(2_000, || moves() == 5).await;
+        // The five files and the comment of gThumb.
+        let all = until(2_000, || moves() == 6).await;
         self.check(
             all,
-            &format!("all five files are to be renamed: {}", moves()),
+            &format!("all six files are to be renamed: {}", moves()),
         );
         let files = if self.is_narrow_rename() {
             page.list.upcast_ref::<gtk::Widget>()
@@ -577,13 +592,13 @@ impl Tour {
         let checks = find_all::<gtk::CheckButton>(files);
         if let Some(first) = checks.iter().find(|c| c.is_mapped()) {
             first.set_active(false);
-            let fewer = until(2_000, || moves() < 5).await;
+            let fewer = until(2_000, || moves() < 6).await;
             self.check(
                 fewer,
                 &format!("a file taken off is not renamed: {}", moves()),
             );
             first.set_active(true);
-            until(2_000, || moves() == 5).await;
+            until(2_000, || moves() == 6).await;
         } else {
             self.check(false, "each row has a check box");
         }
@@ -766,10 +781,14 @@ impl Tour {
                     after.keys()
                 ),
             );
+            self.check(
+                comment_with_photo(folder, before),
+                "the comment of gThumb has the new name of its photo",
+            );
             let toast = self.toast_texts();
             self.check(
-                toast.iter().any(|t| t.contains('5')),
-                &format!("a toast says that 5 files were renamed: {toast:?}"),
+                toast.iter().any(|t| t.contains('6')),
+                &format!("a toast says that 6 files were renamed, the comment too: {toast:?}"),
             );
             let header = self.imp().undo_rename_button.is_visible();
             self.check(header, "the header bar can undo the last rename");
@@ -839,6 +858,10 @@ impl Tour {
             }
             let back = until(10_000, || sums(folder) == *before).await;
             self.check(back, &format!("the {undo} undoes the rename"));
+            self.check(
+                comment_with_photo(folder, before),
+                &format!("the {undo} gives the comment of gThumb its old name"),
+            );
             until(5_000, || self.shown_rename_rows().len() == KITS).await;
         }
         self.imp().toast_overlay.dismiss_all();
@@ -883,9 +906,17 @@ impl Tour {
                 sums(&moved).keys()
             ),
         );
+        self.check(
+            comment_with_photo(&moved, before),
+            "the comment of gThumb went with its photo to its folder of comments",
+        );
         WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
         let back = until(10_000, || sums(folder) == *before && !moved.exists()).await;
         self.check(back, "the undo brings them back and takes the folder away");
+        self.check(
+            comment_with_photo(folder, before),
+            "the undo brings the comment of gThumb back",
+        );
         imp.folders_row.set_active(false);
         imp.preset_row.set_selected(Preset::DateTime.index());
         until(3_000, || {
@@ -1014,8 +1045,10 @@ impl Tour {
         pause(SETTLE).await;
         let files = imp.renamed_list.observe_children().n_items();
         self.check(
-            opened && files == 5 && imp.journal_back.is_visible() && imp.renamed_undo.is_visible(),
-            &format!("a row opens the details of the rename with its 5 files: {files}"),
+            opened && files == 6 && imp.journal_back.is_visible() && imp.renamed_undo.is_visible(),
+            &format!(
+                "a row opens the details of the rename with its 6 files, the comment too: {files}"
+            ),
         );
         self.survey(
             "the details of a rename",
@@ -1104,4 +1137,23 @@ fn contents(sums: &BTreeMap<String, (String, SystemTime)>) -> Vec<(String, Syste
     let mut all: Vec<(String, SystemTime)> = sums.values().cloned().collect();
     all.sort();
     all
+}
+
+/// The comment of gThumb of the first photo is in `.comments` of `folder`,
+/// under the name of the file there with the contents the photo had in
+/// `before` and `.xml`.
+fn comment_with_photo(folder: &Path, before: &BTreeMap<String, (String, SystemTime)>) -> bool {
+    let Some((photo, _)) = before.get("P1021394.JPG") else {
+        return false;
+    };
+    let comment = crate::copy::hex(&Sha1::digest(COMMENT.1));
+    let comments = sums(&folder.join(".comments"));
+    sums(folder)
+        .into_iter()
+        .find(|(_, (sum, _))| sum == photo)
+        .is_some_and(|(name, _)| {
+            comments
+                .get(&format!("{name}.xml"))
+                .is_some_and(|(sum, _)| *sum == comment)
+        })
 }
