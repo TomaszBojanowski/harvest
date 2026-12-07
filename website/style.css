@@ -575,3 +575,114 @@ footer ul {
 footer p {
     margin: 0.5rem 0;
 }
+
+/* The film of a run of the app: the one of the scheme in use, rounded and
+   shaded as the screenshots, and a frame that stands still for a visitor
+   who wants no motion. */
+.shot video {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    filter: drop-shadow(0 8px 18px var(--shot-shadow));
+}
+
+.main-shot video {
+    filter: drop-shadow(0 14px 30px var(--shot-shadow));
+}
+
+.film .film-dark,
+.film .film-still {
+    display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+    .film .film-light {
+        display: none;
+    }
+
+    .film .film-dark {
+        display: block;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .film video.film-light,
+    .film video.film-dark {
+        display: none;
+    }
+
+    .film .film-still {
+        display: block;
+    }
+}
+
+/* A step from the card to the server: what it does, and under it what
+   that keeps from happening. */
+.steps {
+    list-style: none;
+    padding: 0;
+    margin: 1.5rem 0 0;
+    counter-reset: step;
+}
+
+.step {
+    counter-increment: step;
+}
+
+.step h3 {
+    margin-top: 0;
+}
+
+.step h3::before {
+    content: counter(step);
+    display: inline-grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    margin-right: 0.55rem;
+    border-radius: 999px;
+    background: var(--accent-bg);
+    color: #ffffff;
+    font-size: 0.9rem;
+    vertical-align: 0.1em;
+}
+
+.guards,
+.independent {
+    color: var(--muted);
+}
+
+.independent {
+    font-size: 0.9rem;
+}
+
+/* Variant A: each step with its frame, as wide as the screenshots, the
+   frame on the other side each time; on a phone the frame under it. */
+.steps-framed .step {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    gap: 1.25rem 2rem;
+    align-items: center;
+    margin: 0 0 2.75rem;
+}
+
+.steps-framed .step:nth-child(even) .step-text {
+    order: 1;
+}
+
+@media (min-width: 62rem) {
+    .steps-framed {
+        margin-inline: -5.25rem;
+    }
+}
+
+@media (max-width: 40rem) {
+    .steps-framed .step {
+        grid-template-columns: 1fr;
+    }
+
+    .steps-framed .step:nth-child(even) .step-text {
+        order: 0;
+    }
+}

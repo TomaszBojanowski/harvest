@@ -1,22 +1,9 @@
 # Harvest
 
-Import photos from camera cards on GNOME. Harvest copies photos and videos
-from a camera's memory card to your pictures folder and verifies every copy
-against the card. Files stay exactly as the camera wrote them: nothing is
-converted, rotated or modified.
-
-Photos you have already imported are recognized and skipped, and an import
-interrupted by removing the card resumes where it stopped. After an import,
-Harvest can upload the photos to an album on your own Immich server, free up
-space on the card once every file has a verified copy, and eject the card.
-Photos already on disk can be renamed by the date they were taken, with a
-preview and an undo; the comments that gThumb keeps in `.comments` go with
-them.
-
-Uploading needs Immich 3.0 or newer, and the Immich API key needs the
-permission `asset.upload`. For an album the API key needs the permissions
-`album.read`, `album.create` and `albumAsset.create`. With `user.read` too,
-Preferences show the name of the account.
+Harvest copies the photos and videos from a camera's memory card to your
+pictures folder and checks every copy against the card. It can then upload
+them to your own Immich server and free up the card when nothing on it would
+be lost.
 
 Website: <https://harvest.bojanowski.me>
 
@@ -26,6 +13,36 @@ Website: <https://harvest.bojanowski.me>
     <img src="website/screenshots/0.1.1/readme/card.webp" width="800" alt="The Import view with the card LUMIX, scrolled to its newest photos: the one of June 14 grey and marked “Imported already”, those of June 15, November 28 and December 5 selected, and the button Import 8 Files.">
   </picture>
 </p>
+
+Photos you have already imported are recognized and skipped, and an import
+interrupted by removing the card resumes where it stopped. After an import,
+Harvest can free up space on the card once every file has a verified copy,
+and eject the card.
+Photos already on disk can be renamed by the date they were taken, with a
+preview and an undo; the comments that gThumb keeps in `.comments` go with
+them.
+
+## Upload to Immich
+
+- Right after an import, or later with Upload Now in the Log, also for
+  imports whose files are already deleted from the card.
+- Optionally into an album, whose name can use `{session}`, `{date}` and
+  `{YYYY}`.
+- Files already on the server are not uploaded again.
+- An XMP sidecar is uploaded with its photo. In Immich 3.4.2 its keywords
+  become tags when tags are turned on for the account (Account Settings →
+  Features → Tags).
+- Deleting from the card can wait until every file is on the server.
+- The API key is kept only in the system keyring.
+
+Uploading needs Immich 3.0 or newer and an API key with the permission
+`asset.upload`; for an album also `album.read`, `album.create` and
+`albumAsset.create`. With `user.read`, Preferences also shows the account
+name.
+
+Harvest is an independent app: not affiliated with, endorsed by or supported
+by the Immich project or FUTO. Immich and the Immich logo are trademarks of
+FUTO.
 
 ## Install
 
@@ -119,10 +136,8 @@ spare card, is the only exception.
 - The Flatpak trusts only the certificates of its runtime: an Immich server
   with a certificate from a private certificate authority, added to the
   system, is not trusted.
-- In Immich 3.4.2, the keywords of the XMP sidecar uploaded with a photo
-  are its tags when tags are turned on for the account (Account Settings →
-  Features → Tags). Immich does not show the author or the place of the
-  sidecar; it shows the place from the GPS data of the photo.
+- Immich 3.4.2 does not show the author or the place of an XMP sidecar
+  uploaded with a photo; it shows the place from the GPS data of the photo.
 
 ## Not yet tried on real hardware
 
