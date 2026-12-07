@@ -94,8 +94,8 @@ impl Preset {
             // the camera gave them.
             Self::Original => gettext("Original from the Camera"),
             // Translators: a preset of the names of renamed files: a pattern
-            // of one's own.
-            Self::Own => gettext("Own"),
+            // typed by hand, as the chip of the import panel.
+            Self::Own => gettext("Custom"),
         }
     }
 

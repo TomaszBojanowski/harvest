@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 05:59+0100\n"
+"POT-Creation-Date: 2026-12-07 06:53+0100\n"
 "PO-Revision-Date: 2026-12-07 06:00+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -717,18 +717,20 @@ msgstr "Sesja"
 msgid "Counter"
 msgstr "Licznik"
 
-#: src/ui/import-panel.ui:105
+#. Translators: a preset of the names of renamed files: a pattern
+#. typed by hand, as the chip of the import panel.
+#: src/ui/import-panel.ui:105 src/ui/rename_page.rs:98
 msgid "Custom"
 msgstr "Własny"
 
 #: src/ui/import-panel.ui:120 src/ui/preferences.ui:129
 msgid "Saved Patterns"
-msgstr "Własne wzorce"
+msgstr "Zapisane wzorce"
 
 #. Translators: before the names of the saved patterns.
 #: src/ui/import-panel.ui:131
 msgid "Saved:"
-msgstr "Własne:"
+msgstr "Zapisane:"
 
 #: src/ui/import-panel.ui:145 src/ui/rename-page.ui:304
 #: src/ui/rename-page.ui:315 src/ui/rename-page.ui:329
@@ -1785,12 +1787,6 @@ msgstr "Do pokazu slajdów (Kdenlive)"
 #: src/ui/rename_page.rs:95
 msgid "Original from the Camera"
 msgstr "Oryginalna z aparatu"
-
-#. Translators: a preset of the names of renamed files: a pattern
-#. of one's own.
-#: src/ui/rename_page.rs:98
-msgid "Own"
-msgstr "Własny"
 
 #: src/ui/rename_page.rs:711
 msgid ""
