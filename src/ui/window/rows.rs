@@ -78,6 +78,13 @@ mod imp {
         pub(super) fresh: Cell<bool>,
     }
 
+    impl TileRow {
+        /// The pool of its tiles, which `TileRow::new` gives it.
+        pub(super) fn pool(&self) -> &TilePool {
+            self.pool.get().expect("set when the row is made")
+        }
+    }
+
     #[glib::object_subclass]
     impl ObjectSubclass for TileRow {
         const NAME: &'static str = "HarvestTileRow";
@@ -126,12 +133,10 @@ mod imp {
                 tile.measure(gtk::Orientation::Vertical, w);
                 tile.size_allocate(&gtk::Allocation::new(x, 0, w, height), -1);
             }
-            if self.fresh.take()
-                && let Some(pool) = self.pool.get()
-            {
+            if self.fresh.take() {
                 for tile in tiles.iter() {
                     if let Some(key) = tile.key() {
-                        pool.loader.request(&key, tile);
+                        self.pool().loader.request(&key, tile);
                     }
                 }
             }
@@ -191,9 +196,7 @@ impl TileRow {
     /// while it is shown: those it holds first, then from the pool.
     fn fill(&self) {
         let imp = self.imp();
-        let Some(pool) = imp.pool.get() else {
-            return;
-        };
+        let pool = imp.pool();
         let object = imp.item.borrow().clone();
         let Some(object) = object.filter(|_| self.is_mapped()) else {
             self.give_back();
@@ -268,14 +271,8 @@ impl TileRow {
         if tiles.is_empty() {
             return;
         }
-        if let Some(pool) = imp.pool.get() {
-            for tile in tiles {
-                pool.give(tile);
-            }
-        } else {
-            for tile in tiles {
-                tile.unparent();
-            }
+        for tile in tiles {
+            imp.pool().give(tile);
         }
     }
 }
