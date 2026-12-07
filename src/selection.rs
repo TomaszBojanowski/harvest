@@ -98,6 +98,7 @@ impl Selection {
     }
 
     /// Changed since the shots were shown.
+    #[cfg(test)]
     pub fn changed(&self) -> bool {
         self.changed
     }
@@ -111,6 +112,7 @@ impl Selection {
     }
 
     /// How many shots are selected.
+    #[cfg(test)]
     pub fn count(&self) -> usize {
         self.selected.iter().filter(|s| **s).count()
     }
@@ -233,6 +235,7 @@ impl Selection {
         }
     }
 
+    #[cfg(test)]
     pub fn dragging(&self) -> bool {
         self.drag.is_some()
     }

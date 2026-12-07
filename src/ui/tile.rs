@@ -476,6 +476,7 @@ impl Tile {
         }
     }
 
+    #[cfg(debug_assertions)]
     pub fn is_selected(&self) -> bool {
         self.imp().check.is_active()
     }

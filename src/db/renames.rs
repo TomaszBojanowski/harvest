@@ -115,9 +115,7 @@ pub enum PlannedRename {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rename {
-    pub id: i64,
     pub root: String,
-    pub pattern: String,
     pub phase: Phase,
     pub state: RenameState,
     /// All of it was done once: it is being undone, or was.
@@ -164,7 +162,8 @@ fn is_busy(transaction: &Transaction<'_>, root: &str) -> Result<bool, DbError> {
 impl Database {
     /// Writes down a rename and its files before any of them moves, with the
     /// numbers of the counter it uses (D35), in one transaction. Each file
-    /// gets a name in between next to it.
+    /// gets a name in between next to it (tests and the tour).
+    #[cfg(any(test, debug_assertions))]
     pub fn plan_rename(
         &mut self,
         rename: &NewRename<'_>,
@@ -242,17 +241,15 @@ impl Database {
         let found = self
             .connection
             .query_row(
-                "SELECT id, root, pattern, phase, state, finished_at IS NOT NULL
+                "SELECT root, phase, state, finished_at IS NOT NULL
                  FROM renames WHERE id = ?1",
                 [id],
                 |row| {
                     Ok(Rename {
-                        id: row.get(0)?,
-                        root: row.get(1)?,
-                        pattern: row.get(2)?,
-                        phase: read_as::<_, _, i64>(&PHASES, row, 3)?,
-                        state: read_as::<_, _, String>(&RENAME_STATES, row, 4)?,
-                        was_done: row.get(5)?,
+                        root: row.get(0)?,
+                        phase: read_as::<_, _, i64>(&PHASES, row, 1)?,
+                        state: read_as::<_, _, String>(&RENAME_STATES, row, 2)?,
+                        was_done: row.get(3)?,
                     })
                 },
             )
@@ -627,10 +624,7 @@ mod tests {
         };
         assert_eq!(database.next_number().unwrap(), 3);
         let rename = database.rename(id).unwrap().unwrap();
-        assert_eq!(
-            (rename.root.as_str(), rename.pattern.as_str()),
-            ("/p", "{name}")
-        );
+        assert_eq!(rename.root, "/p");
         assert_eq!(
             (rename.phase, rename.state),
             (Phase::Away, RenameState::Running)

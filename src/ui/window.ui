@@ -183,7 +183,7 @@
                           </object>
                         </child>
                         <child type="start">
-                          <object class="GtkBox" id="selection_box">
+                          <object class="GtkBox">
                             <property name="hexpand">True</property>
                             <property name="spacing">12</property>
                             <child>

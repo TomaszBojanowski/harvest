@@ -33,7 +33,7 @@ use crate::rename::look::{self, Looked};
 use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem, split};
 use crate::rename::replace::Replace;
 use crate::rename::run::Done;
-use crate::scan::{DateSource, Kind};
+use crate::scan::DateSource;
 use crate::thumbs::ThumbKey;
 use crate::ui::path_preview::{error_text, tokens_markup};
 use crate::ui::preview::Preview;
@@ -148,11 +148,7 @@ mod imp {
         #[template_child]
         pub reading_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub none_page: TemplateChild<adw::StatusPage>,
-        #[template_child]
         pub table: TemplateChild<gtk::ColumnView>,
-        #[template_child]
-        pub table_scroll: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub list: TemplateChild<gtk::ListView>,
         #[template_child]
@@ -319,10 +315,6 @@ pub struct State {
 }
 
 impl RenamePage {
-    pub fn new() -> Self {
-        glib::Object::new()
-    }
-
     fn settings(&self) -> &gio::Settings {
         self.imp()
             .settings
@@ -1477,12 +1469,6 @@ impl RenamePage {
     }
 }
 
-impl Default for RenamePage {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 fn preview_factory() -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
@@ -1630,7 +1616,6 @@ fn row_data(looked: &Looked, kit: &Kit, wish: &Wish) -> RowData {
         }),
         sort_date: taken.map(|t| t.time.iso()).unwrap_or_default(),
         date,
-        others,
         notes,
         selected: media.is_some_and(|m| m.selected)
             && media.is_some_and(|m| wish.kinds.takes(m.kind))
@@ -1742,17 +1727,13 @@ fn reading_text(done: usize, all: usize) -> String {
         .replace("{n}", &all.to_string())
 }
 
-/// “312 files, 298 photos”.
+/// “7 photos and videos”.
 fn files_text(looked: &Looked) -> String {
-    let media = looked.files.files.iter().filter_map(|f| f.media.as_ref());
-    let photos = media.clone().filter(|m| m.kind != Kind::Video).count();
     let files = looked.shown.len();
     let n = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     // Translators: the photos and videos of a folder to rename in.
-    let files = ngettext("{n} photo or video", "{n} photos and videos", n(files))
-        .replace("{n}", &files.to_string());
-    let _ = photos;
-    files
+    ngettext("{n} photo or video", "{n} photos and videos", n(files))
+        .replace("{n}", &files.to_string())
 }
 
 fn skipped_text(looked: &Looked) -> String {

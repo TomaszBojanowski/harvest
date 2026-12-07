@@ -46,7 +46,6 @@ impl CardFile {
 /// An import whose files may be deleted from its card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardImport {
-    pub id: i64,
     /// It is from a card, not a folder.
     pub card: bool,
     pub finished: bool,
@@ -100,7 +99,6 @@ impl Database {
             }
         }
         Ok(CardImport {
-            id: import,
             card: kind == "card",
             finished: ImportState::parse(&state) == Some(ImportState::Finished),
             files,

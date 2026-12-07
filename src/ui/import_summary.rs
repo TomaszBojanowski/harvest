@@ -332,12 +332,6 @@ impl ImportSummary {
             .collect()
     }
 
-    /// The button that opens the copies (debug builds, for the tour).
-    #[cfg(debug_assertions)]
-    pub fn open_button(&self) -> gtk::Button {
-        self.imp().open_button.clone()
-    }
-
     pub fn show_facts(&self, facts: &SummaryFacts) {
         let imp = self.imp();
         let outcome = &facts.outcome;

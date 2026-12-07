@@ -15,7 +15,7 @@
           <object class="AdwPreferencesGroup">
             <property name="title">Immich</property>
             <child>
-              <object class="GtkListBox" id="list">
+              <object class="GtkListBox">
                 <property name="selection-mode">none</property>
                 <style>
                   <class name="boxed-list"/>

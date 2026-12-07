@@ -522,17 +522,6 @@ pub fn note_copies(
     noted
 }
 
-/// How far a file got, for the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stage {
-    /// From the card to a synced `.part`.
-    Copy,
-    /// The copy read back and compared.
-    Compare,
-    /// The time of the card and the final name.
-    Name,
-}
-
 /// How an import goes, for the window.
 #[derive(Debug)]
 pub enum Event {
@@ -544,10 +533,6 @@ pub enum Event {
     Started {
         files: Vec<FileRecord>,
     },
-    Stage {
-        position: u64,
-        stage: Stage,
-    },
     /// The bytes read from the card so far.
     Bytes(u64),
     /// A file has its verified copy; the database has where and its sum.
@@ -557,9 +542,7 @@ pub enum Event {
         copy: PathBuf,
     },
     /// A file failed; the database has why.
-    Error {
-        position: u64,
-    },
+    Error,
     Finished {
         import: i64,
         outcome: Outcome,
@@ -865,7 +848,6 @@ impl<F: Fs> Placing<'_, F> {
         let item = &self.items[index];
         let target = self.targets[index].clone();
         let full = self.destination.join(&target);
-        self.tell_stage(index, Stage::Compare);
         if same_size_file(&full, item.record.size) {
             // Both sums come from a read in this import (D37).
             let (existing, _) = copy::sum_on_disk(self.fs, &full, &mut self.buffer)?;
@@ -925,13 +907,6 @@ impl<F: Fs> Placing<'_, F> {
         .map(|_| ())
     }
 
-    fn tell_stage(&self, index: usize, stage: Stage) {
-        (self.meter.report)(Event::Stage {
-            position: self.items[index].record.position,
-            stage,
-        });
-    }
-
     /// The second stage of a file: compares it with what is at its name,
     /// reads the copy back and gives it the name.
     fn place(&mut self, index: usize, mut part: Part) -> Result<Placed, CopyError> {
@@ -939,7 +914,6 @@ impl<F: Fs> Placing<'_, F> {
         let item = &self.items[index];
         let meter = self.meter;
         let mut read_back = false;
-        self.tell_stage(index, Stage::Compare);
         loop {
             let target = self.targets[index].clone();
             let full = self.destination.join(&target);
@@ -959,7 +933,6 @@ impl<F: Fs> Placing<'_, F> {
                     meter.add(n)
                 })?;
                 read_back = true;
-                self.tell_stage(index, Stage::Name);
             }
             match part.install(fs, &item.source(), &full) {
                 Ok(time_kept) => {
@@ -994,10 +967,6 @@ fn first_stage<F: Fs>(
         if stop.load(Ordering::Relaxed) || halt.load(Ordering::Relaxed) {
             break;
         }
-        (meter.report)(Event::Stage {
-            position: item.record.position,
-            stage: Stage::Copy,
-        });
         let result = read_file(fs, import, destination, item, &mut buffer, &|n| {
             meter.add(n);
         });
@@ -1035,9 +1004,7 @@ fn second_stage<F: Fs>(
         let failed = |error: &CopyError| -> Result<(), DbError> {
             let issue = issue_of(error);
             database.mark_error(record.id, &issue)?;
-            report(Event::Error {
-                position: record.position,
-            });
+            report(Event::Error);
             Ok(())
         };
         if settled.is_ok() {
@@ -1052,9 +1019,7 @@ fn second_stage<F: Fs>(
                     // writes what is missing.
                     let issue = sidecar::issue(&error, &placing.destination.join(&placed.target));
                     database.note_issue(record.id, &issue)?;
-                    report(Event::Error {
-                        position: record.position,
-                    });
+                    report(Event::Error);
                     if matches!(error, CopyError::NoSpace) {
                         halt.store(true, Ordering::Relaxed);
                     }
@@ -1112,9 +1077,7 @@ fn second_stage<F: Fs>(
                             CopyError::Source(_) if again => {
                                 let issue = unreadable(&issue_of(&error));
                                 database.mark_error(record.id, &issue)?;
-                                report(Event::Error {
-                                    position: record.position,
-                                });
+                                report(Event::Error);
                             }
                             _ => failed(&error)?,
                         }
@@ -1167,9 +1130,7 @@ pub fn run<F: Fs>(
         }
         if record.size == 0 {
             database.mark_error(record.id, ISSUE_EMPTY)?;
-            report(Event::Error {
-                position: record.position,
-            });
+            report(Event::Error);
             continue;
         }
         items.push(Item {

@@ -175,7 +175,8 @@ impl HarvestWindow {
     }
 
     /// Shows `root` on the Rename view, with only `only` of its files when
-    /// some were opened or dropped.
+    /// some were opened or dropped (the tour and `HARVEST_DEBUG_RENAME`).
+    #[cfg(debug_assertions)]
     pub fn open_for_renaming(
         &self,
         root: PathBuf,

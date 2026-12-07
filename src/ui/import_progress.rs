@@ -6,15 +6,14 @@
 //! left, a line of errors when there are some, and “Cancel”. The numbers
 //! change at most a few times a second and the photo at most once a second,
 //! so that nothing flickers at several files a second; the bar follows
-//! every report. The speed and the name of the file are in tooltips and
-//! for a screen reader.
+//! every report. The speed is in a tooltip and for a screen reader.
 //!
 //! The time left does not follow the speed of the moment. For the first
 //! seconds it comes from earlier imports, then from the mean speed of the
 //! last seconds, and it changes at most once a second, by a small step.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -26,7 +25,6 @@ use gtk::glib;
 use super::import_panel::ASSUMED_SPEED;
 use super::preview::Preview;
 use crate::db::{FileRecord, FileState};
-use crate::import::Stage;
 
 /// How often the numbers change at most.
 const REFRESH: Duration = Duration::from_millis(250);
@@ -155,7 +153,6 @@ mod imp {
         pub verified: Cell<usize>,
         pub errors: Cell<usize>,
         /// The files being worked on, by position.
-        pub under_way: RefCell<BTreeMap<u64, Stage>>,
         /// When this run started.
         pub started: Cell<Option<Instant>>,
         pub pace: RefCell<Pace>,
@@ -243,7 +240,6 @@ impl ImportProgress {
             .set(files.iter().filter(|f| f.state == FileState::Error).count());
         imp.read.set(0);
         imp.files.replace(files);
-        imp.under_way.borrow_mut().clear();
         imp.started.set(Some(Instant::now()));
         imp.pace.replace(Pace::default());
         imp.pace.borrow_mut().add(Duration::ZERO, 0);
@@ -294,23 +290,16 @@ impl ImportProgress {
         self.refresh_soon();
     }
 
-    pub fn set_stage(&self, position: u64, stage: Stage) {
-        self.imp().under_way.borrow_mut().insert(position, stage);
-        self.refresh_soon();
-    }
-
     /// File `position` has its copy at `copy`, or was found there.
     pub fn file_done(&self, position: u64, copy: PathBuf) {
         let imp = self.imp();
         imp.latest.replace(Some((position, copy)));
-        imp.under_way.borrow_mut().remove(&position);
         imp.verified.set(imp.verified.get() + 1);
         self.refresh_soon();
     }
 
-    pub fn file_failed(&self, position: u64) {
+    pub fn file_failed(&self) {
         let imp = self.imp();
-        imp.under_way.borrow_mut().remove(&position);
         imp.errors.set(imp.errors.get() + 1);
         if imp.errors.get() == 1 {
             self.announce(&errors_text(1), gtk::AccessibleAnnouncementPriority::Medium);

@@ -404,10 +404,9 @@ impl HarvestWindow {
                 self.update_content();
                 imp.progress_page.focus_stop();
             }
-            Event::Stage { position, stage } => imp.progress_page.set_stage(position, stage),
             Event::Bytes(read) => imp.progress_page.set_read(read),
             Event::Done { position, copy } => imp.progress_page.file_done(position, copy),
-            Event::Error { position, .. } => imp.progress_page.file_failed(position),
+            Event::Error => imp.progress_page.file_failed(),
             Event::Finished { import, outcome } => self.import_finished(import, outcome),
         }
     }

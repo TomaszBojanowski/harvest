@@ -1391,7 +1391,7 @@ impl Tour {
             steady,
             &format!("the title keeps its words as the files go: {first}"),
         );
-        page.file_failed(1);
+        page.file_failed();
         let (_, error) = page.shown_texts();
         self.check(
             error.is_some(),

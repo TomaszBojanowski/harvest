@@ -1527,18 +1527,10 @@ fn a_run_tells_how_each_file_goes() {
     .unwrap();
     let events = events.into_inner().unwrap();
     assert!(matches!(&events[0], Event::Started { files } if files.len() == 3));
-    assert!(matches!(&events[1], Event::Error { position: 0 }));
+    assert!(matches!(&events[1], Event::Error));
     let files = db.files(id).unwrap();
     assert_eq!(files[0].error.as_deref(), Some(ISSUE_EMPTY));
     for position in [1, 2] {
-        let stages: Vec<Stage> = events
-            .iter()
-            .filter_map(|e| match e {
-                Event::Stage { position: p, stage } if *p == position => Some(*stage),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(stages, [Stage::Copy, Stage::Compare, Stage::Name]);
         assert!(
             events
                 .iter()

@@ -48,8 +48,6 @@ pub struct RowData {
     pub date: String,
     /// For sorting by date.
     pub sort_date: String,
-    /// The extensions of the other files of the kit.
-    pub others: Vec<String>,
     /// What is told of it, the most serious first.
     pub notes: Vec<(String, Level)>,
     pub selected: bool,
