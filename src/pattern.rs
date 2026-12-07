@@ -249,8 +249,8 @@ pub enum PatternError {
     OutsideDestination,
     /// It ends with `/`: there is no name of a file.
     NoFileName,
-    /// The name of the file has no `{ext}`: a RAW file and its JPEG would
-    /// get the same name, and a file an extension that is not its own.
+    /// The name of the file has no whole `{ext}`: a RAW file and its JPEG
+    /// would get the same name, and a file an extension that is not its own.
     NoExtension,
     /// The name of an album has a token for files only.
     NotInAlbum,
@@ -290,11 +290,12 @@ pub struct Pattern {
 }
 
 impl Pattern {
-    /// The pattern of an import.
+    /// The pattern of an import. Its name has the whole `{ext}`, in lower or
+    /// upper case at most, so that the files of a pair keep two names.
     pub fn parse(text: &str) -> Result<Self, PatternError> {
         let pattern = Self::parsed(text, Use::Import)?;
         let has_ext =
-            (pattern.segments.last()).is_some_and(|s| s.iter().any(|p| p.is(&Token::Ext)));
+            (pattern.segments.last()).is_some_and(|s| s.iter().any(Piece::is_whole_extension));
         if !has_ext {
             return Err(PatternError::NoExtension);
         }
@@ -1112,5 +1113,16 @@ mod tests {
             reserved.reserve(&pair, free),
             [PathBuf::from("a/P1-1.JPG"), PathBuf::from("a/P1-1.RW2")]
         );
+    }
+
+    #[test]
+    fn a_pair_keeps_two_names_with_the_extension_whole() {
+        // A part of the extension would give a RAW file and its JPEG one
+        // path, and no suffix could tell them apart.
+        assert_eq!(
+            Pattern::parse("{name}{ext|1:1}"),
+            Err(PatternError::NoExtension)
+        );
+        assert!(Pattern::parse("{name}{ext|upper}").is_ok());
     }
 }
