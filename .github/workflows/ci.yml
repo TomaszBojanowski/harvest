@@ -14,7 +14,6 @@
 # unreadable, and git takes a checkout of another owner for unsafe. /tmp,
 # where the tests make their files, is in memory: overlayfs of the
 # container keeps no exact times, so a rename syncs more than on a disk.
-# HEIC photos need the HEVC decoder of RPM Fusion, as on that computer.
 # When the tests fail, the stacks of a crash in the tour are kept. The
 # tests on images of cards and the tour in the Flatpak sandbox stay on the
 # computer of the author (they need udisks and flatpak-builder).
@@ -44,6 +43,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
     steps:
+      # RPM Fusion for libheif-freeworld, the HEVC decoder that the test of
+      # HEIC photos needs, as on the computer of the author.
       - name: Install the tools and libraries
         run: |
           dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
