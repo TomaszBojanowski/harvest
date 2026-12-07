@@ -251,9 +251,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M6 (D16–D63); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji (D68, D69). Sześć prób autora na sprzęcie przeszło; prowadzi przez nie `build-aux/proby.sh`, a sprząta po nich `build-aux/sprzatanie-po-probach.sh`. Automatyczna próba zmiany nazw (`proba-zmiany-nazw.sh --auto`) przeszła na dwóch prawdziwych katalogach: nowe nazwy po pierwszej i drugiej zmianie (272 z 543 plików; 16 z 16, pary JPG+RW2 z `.xmp` z jedną nazwą), po cofnięciu wszystkie pierwotne, sumy i źródło bez zmian.
-- **Znane ograniczenie, do rozwiązania po 0.1.0:** zmiana nazw nie przenosi komentarzy gThumb z `.comments`.
-- **W toku:** M7: gotowe do publikacji 0.1.0, którą robi autor.
+- **Zrobione:** M1–M6 (D16–D63); M7 bez publikacji: metainfo, README, strona, zrzuty 0.1.0, licencje, zgodność wersji (D68, D69); sześć prób autora na sprzęcie i automatyczna próba zmiany nazw na dwóch prawdziwych katalogach przeszły (`proby.sh`, `sprzatanie-po-probach.sh`). Poprawione 2026-12-07: fokus stron Dziennika, Ctrl+Z, Ctrl+A i Ctrl+Shift+A w polach tekstowych, fokus paneli z dołu w wąskim oknie; tour odcięty od montowań i strefy komputera, ze śladem fokusu przy niepowodzeniu; strona z ciemnymi i polskimi zrzutami jak Baseboard.
+- **W toku:** M7: publikacja 0.1.0 wstrzymana do decyzji autora (`m7-propozycje.md` §4).
+- **Po 0.1.0:** komentarze gThumb przy zmianie nazw; Ctrl+Z w oknie skrótów.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
