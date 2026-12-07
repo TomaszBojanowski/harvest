@@ -83,7 +83,7 @@ pub struct ImportUploads {
     pub tried: u64,
     /// The files the server has that are not in their album.
     pub to_album: u64,
-    /// The verified files that are not to be uploaded.
+    /// The files with a verified copy that are not to be uploaded.
     pub others: u64,
     pub bytes: u64,
     pub bytes_done: u64,
@@ -201,7 +201,8 @@ impl Database {
                 coalesce(sum(u.already), 0), coalesce(sum(u.trashed), 0),
                 coalesce(sum(u.state = 'waiting'), 0),
                 coalesce(sum(u.state = 'waiting' AND u.tries > 0), 0),
-                coalesce(sum(u.file_id IS NULL AND f.state = 'verified'), 0),
+                coalesce(sum(u.file_id IS NULL
+                    AND f.state IN ('verified', 'deleted_from_card')), 0),
                 coalesce(sum(CASE WHEN u.file_id IS NOT NULL THEN f.size END), 0),
                 coalesce(sum(CASE WHEN u.state = 'done' THEN f.size END), 0),
                 coalesce(sum(u.state = 'done' AND u.trashed = 0 AND u.in_album = 0
@@ -243,7 +244,8 @@ impl Database {
         Ok(uploads)
     }
 
-    /// The verified files of `import` wait to go to `to`, those that failed
+    /// The verified files of `import` wait to go to `to`, also those deleted
+    /// from the card since, whose copies are on disk, and those that failed
     /// or waited for another server too (D55).
     pub fn queue_import(&self, import: i64, to: &UploadTo) -> Result<(), DbError> {
         let server = &to.server;
@@ -261,7 +263,8 @@ impl Database {
         )?;
         transaction.execute(
             "INSERT INTO uploads (file_id, server, state)
-             SELECT id, ?2, 'waiting' FROM files WHERE import_id = ?1 AND state = 'verified'
+             SELECT id, ?2, 'waiting' FROM files
+             WHERE import_id = ?1 AND state IN ('verified', 'deleted_from_card')
              ON CONFLICT (file_id) DO NOTHING",
             params![import, server],
         )?;

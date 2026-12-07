@@ -1307,3 +1307,19 @@ fn the_image_of_a_card_can_be_deleted_from_on_an_image() {
     assert!(!card.starts_with(gtk::glib::user_cache_dir()));
     assert!(Root::open(&card).is_ok());
 }
+
+#[test]
+fn files_deleted_from_the_card_can_still_be_uploaded() {
+    let import = Import::new(&THREE);
+    assert_eq!(import.run(&RealSteps).deleted, 3);
+    let database = import.database();
+    let to = UploadTo {
+        server: "https://photos.example.org".to_owned(),
+        album: None,
+    };
+    let before = database.uploads_of(import.id).unwrap();
+    assert_eq!(before.others, 3, "the copies on disk can be uploaded");
+    database.queue_import(import.id, &to).unwrap();
+    let uploads = database.uploads_of(import.id).unwrap();
+    assert_eq!((uploads.waiting, uploads.others), (3, 0));
+}
