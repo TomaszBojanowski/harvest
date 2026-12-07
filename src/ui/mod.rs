@@ -17,6 +17,7 @@ mod window;
 pub(crate) use window::HarvestWindow;
 
 use adw::prelude::*;
+use gettextrs::gettext;
 use gtk::glib;
 
 /// A row of a file with how it went: its name, what happened, more of it in
@@ -43,6 +44,28 @@ pub(crate) fn marked_row(
     image.set_accessible_role(gtk::AccessibleRole::Presentation);
     row.add_prefix(&image);
     row
+}
+
+/// How long an import takes: “40 s”, “2 min”, “2 min 5 s”, then hours and
+/// minutes, “1 h 5 min”.
+pub(crate) fn time_text(seconds: u64) -> String {
+    if seconds < 60 {
+        // Translators: how long an import takes.
+        gettext("{seconds} s").replace("{seconds}", &seconds.to_string())
+    } else if seconds < 3600 && seconds.is_multiple_of(60) {
+        // Translators: how long an import takes, in minutes.
+        gettext("{minutes} min").replace("{minutes}", &(seconds / 60).to_string())
+    } else if seconds < 3600 {
+        // Translators: how long an import takes.
+        gettext("{minutes} min {seconds} s")
+            .replace("{minutes}", &(seconds / 60).to_string())
+            .replace("{seconds}", &(seconds % 60).to_string())
+    } else {
+        // Translators: how long an import takes, in hours and minutes.
+        gettext("{hours} h {minutes} min")
+            .replace("{hours}", &(seconds / 3600).to_string())
+            .replace("{minutes}", &(seconds % 3600 / 60).to_string())
+    }
 }
 
 /// `n` as the number by which `ngettext` picks a plural form; one past

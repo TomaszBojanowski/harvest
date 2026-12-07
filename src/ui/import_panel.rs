@@ -765,16 +765,8 @@ fn estimate_text(size: u64, speed: Option<u64>) -> String {
         // Translators: how long an import takes, after “Estimated time:”.
         gettext("under a minute")
     } else {
-        let minutes = seconds.div_ceil(60);
-        if minutes < 60 {
-            // Translators: how long an import takes, in minutes.
-            gettext("{minutes} min").replace("{minutes}", &minutes.to_string())
-        } else {
-            // Translators: how long an import takes, in hours and minutes.
-            gettext("{hours} h {minutes} min")
-                .replace("{hours}", &(minutes / 60).to_string())
-                .replace("{minutes}", &(minutes % 60).to_string())
-        }
+        // In whole minutes, up.
+        super::time_text(seconds.div_ceil(60) * 60)
     };
     // Translators: in the bar of the import panel.
     gettext("Estimated time: {time}").replace("{time}", &time)

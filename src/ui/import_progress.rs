@@ -505,23 +505,7 @@ fn rounded_left(seconds: u64) -> u64 {
 
 /// “about 1 min 10 s left”.
 fn left_text(seconds: u64) -> String {
-    let seconds = rounded_left(seconds);
-    let time = if seconds < 60 {
-        // Translators: how long an import still takes.
-        gettext("{seconds} s").replace("{seconds}", &seconds.max(1).to_string())
-    } else if seconds < 3600 && seconds.is_multiple_of(60) {
-        gettext("{minutes} min").replace("{minutes}", &(seconds / 60).to_string())
-    } else if seconds < 3600 {
-        // Translators: how long an import still takes.
-        gettext("{minutes} min {seconds} s")
-            .replace("{minutes}", &(seconds / 60).to_string())
-            .replace("{seconds}", &(seconds % 60).to_string())
-    } else {
-        // Translators: how long an import takes, in hours and minutes.
-        gettext("{hours} h {minutes} min")
-            .replace("{hours}", &(seconds / 3600).to_string())
-            .replace("{minutes}", &(seconds % 3600 / 60).to_string())
-    };
+    let time = super::time_text(rounded_left(seconds).max(1));
     // Translators: how long an import still takes.
     gettext("about {time} left").replace("{time}", &time)
 }
