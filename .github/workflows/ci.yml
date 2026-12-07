@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The checks of PLAN.md §8 on every push and pull request on main, as
+# build-aux/check.sh runs them: formatting, clippy on the debug and the
+# release build, and `meson test` with the tour on invisible X servers, in
+# Fedora 45 (GTK 4.24 and libadwaita 1.10, as the app is made on).
+# `meson test` allows no skipped test (HARVEST_TESTS_STRICT=1, set by
+# src/meson.build). Actions are pinned to commits and the runner to a
+# version of its system; the tests run in the container of a release of
+# Fedora, whose packages dnf brings up to date. The container is
+# privileged: the tour hides the mounts of the computer in a user namespace
+# of its own and mounts its test card on ramfs (tests/tour.sh), and the
+# test of the document portal needs FUSE. The tests on images of cards and
+# the tour in the Flatpak sandbox stay on the computer of the author (they
+# need udisks and flatpak-builder).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    container:
+      image: fedora:45
+      options: --privileged
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Install the tools and libraries
+        run: >
+          dnf install -y --setopt=install_weak_deps=False
+          git tar zstd gzip which util-linux findutils diffutils
+          gcc pkgconf-pkg-config meson python3
+          rust cargo clippy rustfmt
+          gtk4-devel libadwaita-devel glib2-devel gettext
+          libgexiv2-devel turbojpeg-devel sqlite-devel openssl-devel
+          gstreamer1-devel gstreamer1-plugins-base gstreamer1-plugins-good
+          gstreamer1-plugins-bad-free gstreamer1-plugin-openh264
+          desktop-file-utils appstream gsettings-desktop-schemas
+          xorg-x11-server-Xvfb dbus-daemon python3-gobject openssl
+          xdg-desktop-portal fuse3
+          glibc-langpack-pl
+          adwaita-sans-fonts adwaita-mono-fonts
+          mesa-dri-drivers gdb ShellCheck
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The dependencies, built once for each Cargo.lock, where
+      # .cargo/config.toml puts them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/cargo
+          key: fedora-45-cargo-${{ hashFiles('Cargo.lock') }}
+
+      # The checks of build-aux/check.sh, each a step of its own.
+      - name: Formatting
+        run: cargo fmt --check
+
+      - name: Clippy, debug
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Clippy, release
+        run: cargo clippy --release --all-targets -- -D warnings
+
+      - name: Configure
+        run: meson setup build -Dprofile=development
+
+      # The tour gives /run/media an empty file system of its own, as a
+      # session of a desktop has the folder.
+      - name: The folder of the cards
+        run: mkdir -p /run/media
+
+      # The tour starts an X server of its own for each run.
+      - name: Tests, with the tour
+        run: meson test -C build --print-errorlogs --timeout-multiplier 3
+
+      - name: Shellcheck
+        run: shellcheck -S warning build-aux/*.sh build-aux/flatpak/*.sh tests/*.sh
+
+      - name: Test log
+        if: failure()
+        run: cat build/meson-logs/testlog.txt
