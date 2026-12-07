@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The cleaning up after the trials on hardware (m7-proby.md), run by the
+# The cleaning up after the trials on hardware (build-aux/proby.sh), run by the
 # person who made them, never with sudo, and not while a harvest process
 # runs.
 #

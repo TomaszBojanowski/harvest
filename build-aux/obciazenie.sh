@@ -8,7 +8,7 @@
 #   a) videos, decoded as GStreamer chooses (vah264dec with VA-API);
 #   b) videos, decoded in software (vah264dec ranked NONE);
 #   c) JPEG photos instead of videos;
-#   d) as the tour that crashed once (card-pl-370x650): in Polish, 370 px,
+#   d) as the run card-pl-370x650 of the tour: in Polish, 370 px,
 #      the card and each folder with the files of the test card;
 #   e) an import of a large card (240 files) stopped and resumed at random
 #      moments until it is done, four times a run, into a folder in memory,

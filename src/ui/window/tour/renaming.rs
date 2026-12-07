@@ -33,7 +33,8 @@ const FILES: [(&str, u64); 5] = [
     ("IMG_2041.MOV", 120),
 ];
 
-/// When the first was taken: 2024-08-17 07:30:12 in the zone of the tour.
+/// When the first was taken: 2024-08-17 09:30:12 in the zone of the tour
+/// (07:30:12 UTC).
 const TAKEN: u64 = 1_723_879_812;
 
 /// The rows of the folder: one a kit.

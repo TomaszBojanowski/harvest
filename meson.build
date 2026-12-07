@@ -16,8 +16,8 @@ python = find_program('python3')
 run_command(python, 'tests' / 'versions.py', meson.project_source_root(), check: true)
 
 base_id = 'me.bojanowski.Harvest'
-# The development profile is another application: its own ID and icon, and
-# later its own database. The settings stay shared.
+# The development profile is another application: its own ID, icon and
+# database. The settings stay shared.
 if get_option('profile') == 'development'
   app_id = base_id + '.Devel'
   app_name = 'Harvest (Devel)'

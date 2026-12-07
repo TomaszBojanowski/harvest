@@ -37,8 +37,7 @@ static INITIALIZED: OnceLock<bool> = OnceLock::new();
 /// the main thread before any other thread reads metadata; later calls do
 /// nothing. Exiv2's warnings about vendor data are muted, errors stay.
 ///
-/// Reads may overlap in several threads. Writing XMP (the sidecars of M2)
-/// must not overlap any read: see `XMP_TOOLKIT` in Kadr.
+/// Reads may overlap in several threads.
 pub fn init() -> Result<(), Error> {
     // SAFETY: plain calls without arguments that own anything; the
     // `OnceLock` runs them once.

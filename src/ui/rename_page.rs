@@ -1237,8 +1237,6 @@ impl RenamePage {
                 key(&a.data()).cmp(&key(&b.data())).into()
             })
         };
-        // Translators: the title of a column of the table of renaming: the
-        // check boxes of the files.
         let columns: [(
             String,
             gtk::SignalListItemFactory,

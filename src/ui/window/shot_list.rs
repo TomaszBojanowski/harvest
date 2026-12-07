@@ -725,8 +725,6 @@ fn session_check_label(title: &str, detail: &str) -> String {
     gettext("Select session: {session}").replace("{session}", &session)
 }
 
-/// “Saturday, October 25”, with the year when it is not this one (D26);
-/// “No Date” for the shots without a time.
 /// “Oct 25, 09:10–10:05”: a session in the import panel.
 pub(super) fn session_label(shots: &[Shot]) -> String {
     let Some(taken) = shots.first().and_then(|s| s.main.taken.as_ref()) else {
@@ -752,6 +750,8 @@ pub(super) fn session_label(shots: &[Shot]) -> String {
     }
 }
 
+/// “Saturday, October 25”, with the year when it is not this one (D26);
+/// “No Date” for the shots without a time.
 fn session_title(shots: &[Shot], this_year: i32) -> String {
     let Some(taken) = shots.first().and_then(|s| s.main.taken.as_ref()) else {
         return gettext("No Date");

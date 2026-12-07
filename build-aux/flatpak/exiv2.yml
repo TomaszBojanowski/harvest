@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What gexiv2 reads EXIF with; the runtime has neither. With BMFF, for the
-# dates of HEIC photos (PLAN.md, M7).
+# dates of HEIC photos.
 name: exiv2
 buildsystem: cmake-ninja
 builddir: true

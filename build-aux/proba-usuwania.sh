@@ -5,7 +5,7 @@
 # from a card with the only originals. The author runs it; nothing else lets
 # a debug build delete from a real card (src/deletion/guard.rs).
 #
-# The card needs a file HARVEST-PROBA.TXT at its root, put there by hand, and
+# The card needs a file HARVEST-PROBA.TXT at its root, put there by proby.sh, and
 # its label typed at the start; no other card or disk may be mounted next to
 # it. The development build opens on that mounted
 # card with settings, a database, thumbnails and a destination of its own in

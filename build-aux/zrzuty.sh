@@ -1,16 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Screenshots of every view at 1200×800 and 360×640, in the light and the
+# Screenshots of the three views at 1200×800 and 360×640, in the light and the
 # dark style, to compare with docs/makiety/: the Import view at 1200×800
 # also side by side with mockups 01 (light) and 06 (dark). They go to
 # ~/.cache/harvest/zrzuty/<commit>/, outside the repository.
 #
 # The app runs on an invisible X server, as in the tour: a window of the
 # desktop that is not drawn (a locked screen) gets no frames, and its
-# transitions stop half way. It has a private session bus, so the cards
-# of the computer stay out, the font of a GNOME session and the buttons of
-# the window of this desktop.
+# transitions stop half way. It has a private session bus, the font of a
+# GNOME session and the buttons of the window of this desktop. A card in the
+# reader still shows (GIO reads the mounts of the computer): take it out
+# first.
 #
 # Usage: build-aux/zrzuty.sh [FOLDER]: FOLDER is shown as a source (a copy
 # of a card, for instance). Needs the debug build of build/ (the

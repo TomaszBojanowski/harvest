@@ -8,8 +8,9 @@
 # changes; a debug build renames nowhere but in that copy (src/guard.rs).
 #
 # By hand, the window opens on the Rename view of the copy, on a session
-# bus of its own with the accessibility bus on it and no volume monitor:
-# no card takes part. When it closes, every file of the copy is compared
+# bus of its own with the accessibility bus on it; a card in the reader
+# still shows on the Import view (GIO reads the mounts of the computer), but
+# no card is renamed: a debug build renames nowhere but in the copy. When it closes, every file of the copy is compared
 # with the one taken before by SHA-1, size and time of modification,
 # whatever its name, and counted when its name or folder is another. A
 # rename that was undone ends with no file of another name.

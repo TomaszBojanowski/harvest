@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The screen after an import (PLAN.md 5; docs/makiety/README.md, 04;
-//! D45): a few of the photos imported, the result, the numbers that are
-//! not zero in one line, and the files with a problem.
+//! D45): a few of the photos imported, the result, the files already on
+//! disk in one line when the result does not say them, and the files with
+//! a problem.
 
 use std::path::{Path, PathBuf};
 

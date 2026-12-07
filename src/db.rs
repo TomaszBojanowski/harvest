@@ -260,8 +260,7 @@ impl ImportState {
     }
 }
 
-/// How far a file got (PLAN.md 4.7). Later milestones add the transitions
-/// to `uploaded` and `deleted_from_card`.
+/// How far a file got (PLAN.md 4.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileState {
     Pending,
@@ -362,7 +361,7 @@ pub fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// An import as the Journal lists it (D50).
+/// An import as the Log lists it (D50).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportListing {
     pub id: i64,
@@ -1557,7 +1556,7 @@ mod tests {
         assert_eq!(database.recent_speed(None).unwrap(), None);
     }
 
-    /// The Journal lists the imports, the latest first, with the files
+    /// The Log lists the imports, the latest first, with the files
     /// copied and those not, and the first copied for its thumbnail (D50).
     #[test]
     fn the_imports_are_listed_the_latest_first_with_their_numbers() {

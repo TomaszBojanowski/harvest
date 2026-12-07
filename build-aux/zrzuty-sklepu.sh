@@ -215,7 +215,7 @@ printf '%s\n' '<busconfig>' '  <type>session</type>' '  <listen>unix:tmpdir=/tmp
     '    <allow own="*"/>' '  </policy>' '</busconfig>' > "$work/bus.conf"
 
 # As root of a user namespace with a network of its own: the hidden cards,
-# the card in memory, the names, the authority and the server; then the
+# the image of the card, the names, the authority and the server; then the
 # app as the user again, on a private bus with a key in a keyring in memory.
 cat > "$work/inside.sh" << 'INSIDE'
 set -eu

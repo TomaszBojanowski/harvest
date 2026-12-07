@@ -9,7 +9,7 @@
 pub const BASE_ID: &str = "me.bojanowski.Harvest";
 /// `me.bojanowski.Harvest`, or `me.bojanowski.Harvest.Devel` in the
 /// development profile (`meson setup -Dprofile=development`). It also names
-/// the icon and, later, the data folder, so a development build has its own
+/// the icon and the data folder, so a development build has its own
 /// database.
 pub const APP_ID: &str = match option_env!("HARVEST_APP_ID") {
     Some(id) => id,

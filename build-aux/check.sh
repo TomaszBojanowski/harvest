@@ -10,10 +10,10 @@
 # source tree; it is set up with the development profile when missing.
 # First it says which of the tools the tests need beyond the build are
 # missing (README.md), and stops. With KADR_DIR set to a clone of Kadr, the
-# code taken from Kadr is checked
-# against it too (build-aux/kadr-drift.py). At the end it says the slowest
-# run of the tour and the load of the system when the checks started: on a
-# busy computer the times of the tour say little.
+# code taken from Kadr is checked against it too (build-aux/kadr-drift.py).
+# At the end it says the slowest run of the tour and the load of the system
+# when the checks started: on a busy computer the times of the tour say
+# little.
 set -eu
 cd "$(dirname "$0")/.."
 load=$(cut -d ' ' -f 1-3 /proc/loadavg)

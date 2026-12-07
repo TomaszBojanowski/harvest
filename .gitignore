@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The build folder, the only one: meson, and cargo through .cargo/config.toml.
+# The build folder, the only one: meson, and cargo through .cargo/config.toml;
+# target/ is cargo's own when it runs without that file.
 /build/
 /target/
 

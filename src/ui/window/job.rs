@@ -144,7 +144,6 @@ impl HarvestWindow {
             .is_some_and(|job| sources[position].source.path == job.source)
     }
 
-    /// An import is copying.
     /// Where the import under way copies to.
     pub(super) fn import_destination(&self) -> Option<PathBuf> {
         let job = self.imp().job.borrow();
@@ -153,6 +152,7 @@ impl HarvestWindow {
             .map(|job| job.destination.clone())
     }
 
+    /// An import is copying.
     pub(super) fn import_is_running(&self) -> bool {
         self.imp()
             .job

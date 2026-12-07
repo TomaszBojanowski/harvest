@@ -619,10 +619,8 @@ async fn is_folder(file: &gio::File) -> bool {
     .is_ok_and(|info| info.file_type() == gio::FileType::Directory)
 }
 
-/// Writes the free space of the file system of `path` into the subtitle
-/// of `item`, with its size when `with_size`: “63.9 GB · 42.1 GB free”.
 /// The size of the card at `path` and its free space, as the subtitle of
-/// its item.
+/// its item: “63.9 GB · 42.1 GB free”.
 fn show_space(item: &adw::SidebarItem, path: &Path) {
     let file = gio::File::for_path(path);
     glib::spawn_future_local(glib::clone!(

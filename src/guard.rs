@@ -3,8 +3,8 @@
 //! Where a build for tests or for debugging may delete or rename files: in
 //! `~/.cache/harvest/`, also given by the document portal to a sandbox, on
 //! the loop device of an image that is there, and in the folder of a test of
-//! the same process. No test and no mistake touches
-//! the photos or a card of the person.
+//! the same process. No test and no mistake touches the photos or a card of
+//! the person.
 
 use std::fs::{self, File};
 use std::io;

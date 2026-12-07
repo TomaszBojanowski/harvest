@@ -15,9 +15,11 @@
 # the tests: it runs on a private session bus on which nothing can be
 # activated (no portal, no volume monitor of GVfs), with a Secret Service
 # in memory (fake_secrets.py), a list of the notifications
-# (fake_notifications.py) and an Immich server of its own (fake_immich.py), with its own home, runtime, configuration, data and
-# cache folders and the settings in memory. The cards of the computer stay out too: in a mount namespace
-# /run/media and /media get an empty file system of their own, and the test
+# (fake_notifications.py) and an Immich server of its own (fake_immich.py),
+# with its own home, runtime, configuration, data and cache folders and the
+# settings in memory. The cards of the computer stay out too: in a mount
+# namespace /run/media and /media get an empty file system of their own,
+# and the test
 # card is mounted in /run/media/USER as LUMIX, on ramfs (GIO does not list
 # tmpfs). /run/mount gets one too: libmount keeps there what it knows of the
 # mounts of the computer, GIO watches it, and a card put in or taken out of
@@ -46,7 +48,8 @@
 # ~/.cache/harvest, that is the card, and the folders of DATA are as before.
 # HARVEST_TOUR_IMMICH_SECONDS is how long the server takes over an upload;
 # HARVEST_TOUR_STRESS_AS="LANGUAGE LOCALE SIZE" sets its language and size
-# ("en C.UTF-8 1210x800" by default).
+# ("en C.UTF-8 1210x800" by default), and HARVEST_TOUR_STRESS_MODE which of
+# the tests of load runs (stress by default).
 #
 # Usage: tour.sh BINARY. `meson test` sets GSETTINGS_SCHEMA_DIR and
 # HARVEST_LOCALEDIR.
