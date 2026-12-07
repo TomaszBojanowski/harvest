@@ -76,7 +76,6 @@ use crate::config::app_name;
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
 use crate::ui::import_summary::ImportSummary;
-use crate::ui::path_preview::PathPreview;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
 
@@ -112,6 +111,9 @@ const STRESS_STOPS: usize = 200;
 /// What can be clicked in the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Target {
+    /// The link to the list of the tokens of a pattern, wherever a pattern
+    /// is shown.
+    TokensLink,
     /// A card or a folder in the sidebar, by its name.
     Source(String),
     /// "Choose Folder…" in the sidebar.
@@ -1103,7 +1105,7 @@ impl Tour {
             "a preset brings back a valid pattern, and it is saved",
         );
 
-        self.tokens_of(&inner.preview_row).await;
+        self.tokens_of(&inner.preview_row.imp().tokens_label).await;
         self.saved_choices().await;
 
         self.crosses_the_width().await;
@@ -1987,19 +1989,16 @@ impl Tour {
     }
 
     /// The link of a preview shows the list of tokens.
-    async fn tokens_of(&self, preview: &PathPreview) {
+    async fn tokens_of(&self, link: &gtk::Label) {
         let before = self.window.visible_dialog();
-        let _: bool = preview
-            .imp()
-            .tokens_label
-            .emit_by_name("activate-link", &[&"tokens"]);
+        let _: bool = link.emit_by_name("activate-link", &[&"tokens"]);
         let shown = until(2_000, || {
             self.window
                 .visible_dialog()
                 .is_some_and(|d| d.is::<adw::AlertDialog>())
         })
         .await;
-        self.check(shown, "the link of the preview shows the list of tokens");
+        self.check(shown, "the link shows the list of tokens");
         if let Some(dialog) = self.window.visible_dialog() {
             dialog.close();
             let closed = until(2_000, || self.window.visible_dialog() == before).await;
@@ -2462,7 +2461,13 @@ impl Tour {
     ) -> Vec<(Target, gtk::Widget)> {
         let mut found = Vec::new();
         for widget in clickables(root) {
-            match self.target(&widget) {
+            // The only link is the one to the tokens, wherever it is.
+            let target = if is_link(&widget) {
+                Some(Target::TokensLink)
+            } else {
+                self.target(&widget)
+            };
+            match target {
                 Some(target) => found.push((target, widget)),
                 None => self.check(
                     false,
@@ -2706,6 +2711,7 @@ impl Tour {
                 Target::ChangeDestination,
                 Target::Preset,
                 Target::PatternEntry,
+                Target::TokensLink,
                 Target::Template,
                 Target::EditTemplate,
                 Target::StartImport,
@@ -3816,9 +3822,16 @@ async fn pause(milliseconds: u64) {
     glib::timeout_future(Duration::from_millis(milliseconds)).await;
 }
 
+/// A label with a link in it, which a click follows.
+fn is_link(widget: &gtk::Widget) -> bool {
+    widget
+        .downcast_ref::<gtk::Label>()
+        .is_some_and(|label| label.uses_markup() && label.label().contains("<a "))
+}
+
 /// The widgets on screen under `root` that can be clicked: buttons, rows
-/// that can be activated, tiles, and anything else with an action. A
-/// widget that takes no clicks (the check box of a tile, which only shows
+/// that can be activated, links, tiles, and anything else with an action.
+/// A widget that takes no clicks (the check box of a tile, which only shows
 /// its state) is left out.
 fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
     let mut found = Vec::new();
@@ -3829,6 +3842,7 @@ fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
                 || widget.is::<gtk::CheckButton>()
                 || widget.is::<gtk::Switch>()
                 || widget.is::<gtk::TextView>()
+                || is_link(&widget)
                 || widget.is::<Tile>()
                 || widget.widget_name() == super::journal::ROW_NAME;
             let row = widget

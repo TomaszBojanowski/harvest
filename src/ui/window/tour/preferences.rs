@@ -39,6 +39,7 @@ impl Tour {
         let names = [
             Target::PhotoPattern,
             Target::VideoPattern,
+            Target::TokensLink,
             Target::SavePattern,
             Target::NextNumber,
             Target::CounterDigits,
@@ -171,7 +172,7 @@ impl Tour {
                 && settings.string("path-pattern") == "{YYYY}/{counter}{ext}",
             &format!("a pattern that cannot work says why and is not saved: {text}"),
         );
-        self.tokens_of(&inner.preview_row).await;
+        self.tokens_of(&inner.preview_row.imp().tokens_label).await;
 
         inner.videos_row.set_enable_expansion(true);
         inner.videos_row.set_expanded(true);

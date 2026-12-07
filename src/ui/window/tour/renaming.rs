@@ -300,6 +300,7 @@ impl Tour {
                     Target::RenameSubfolders,
                     Target::RenameKinds,
                     Target::RenamePreset,
+                    Target::TokensLink,
                     Target::RenameArrange,
                     Target::RenameMore,
                 ]);
@@ -494,6 +495,7 @@ impl Tour {
             &format!("the window is named after the folder: {}", self.title()),
         );
         self.survey("the Rename view with a folder", &self.rename_targets());
+        self.tokens_of(&self.rename_page().imp().tokens_label).await;
         self.rename_preview().await;
         self.rename_kinds_and_checks().await;
         self.rename_conflict(&folder).await;
