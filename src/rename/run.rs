@@ -471,7 +471,7 @@ fn carry_out<S: Steps>(
             .make(steps, folder)
             .map_err(|e| Why::File(folder.to_owned(), e))?;
     }
-    let temp = |position: i64| format!(".harvest-{id}-{position}");
+    let temp = |position: i64| crate::db::temp_name(id, position);
     let passes: &[RenamedState] = if plan.two_phases {
         &[RenamedState::Temp, RenamedState::Done]
     } else {
@@ -738,7 +738,7 @@ impl Back {
         }
         // In its old folder.
         self.new_folder = self.folder.clone();
-        let (stem, ext) = super::plan::split(&self.old);
+        let (stem, ext) = crate::pattern::split(&self.old);
         let (stem, ext) = (stem.to_owned(), ext.to_owned());
         for n in 1..1000 {
             if self.again {

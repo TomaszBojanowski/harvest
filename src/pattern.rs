@@ -606,7 +606,7 @@ fn fitted(name: &str) -> String {
     if name.len() <= MAX_NAME {
         return name.to_owned();
     }
-    let (stem, ext) = split_ext(name);
+    let (stem, ext) = split(name);
     let room = MAX_NAME.saturating_sub(ext.len());
     let mut end = room.min(stem.len());
     while !stem.is_char_boundary(end) {
@@ -618,7 +618,8 @@ fn fitted(name: &str) -> String {
 
 /// `P1.JPG` as `P1` and `.JPG`. A dot at the start does not begin an
 /// extension.
-fn split_ext(name: &str) -> (&str, &str) {
+/// A name split before its last dot; a dot at the start begins no extension.
+pub fn split(name: &str) -> (&str, &str) {
     match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
@@ -632,7 +633,7 @@ fn with_suffix(path: &Path, n: usize) -> PathBuf {
     }
     let name = path.file_name().map(|f| f.to_string_lossy().into_owned());
     let name = name.unwrap_or_default();
-    let (stem, ext) = split_ext(&name);
+    let (stem, ext) = split(&name);
     path.with_file_name(format!("{stem}-{n}{ext}"))
 }
 

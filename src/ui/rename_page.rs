@@ -27,10 +27,10 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use crate::config;
-use crate::pattern::PatternError;
+use crate::pattern::{PatternError, split};
 use crate::rename::CannotOpen;
 use crate::rename::look::{self, Looked};
-use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem, split};
+use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem};
 use crate::rename::replace::Replace;
 use crate::rename::run::Done;
 use crate::scan::DateSource;

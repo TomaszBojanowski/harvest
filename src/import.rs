@@ -1278,7 +1278,9 @@ fn ended(result: Result<(i64, Outcome), DbError>) -> Event {
 pub fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or(0)
 }
 
 /// Counts the states of the files and checks that each verified one has

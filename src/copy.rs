@@ -337,21 +337,8 @@ impl Part {
 
     /// Reads the copy back past the page cache and compares it.
     fn matches_on_disk<F: Fs>(&self, fs: &F, buffer: &mut [u8]) -> Result<bool, CopyError> {
-        sys::drop_cache(&self.file);
-        let mut sum = Sha1::new();
-        let mut offset = 0;
-        loop {
-            let read = match fs.read_back(&self.file, buffer, offset) {
-                Ok(0) => break,
-                Ok(read) => read,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(CopyError::Target(e)),
-            };
-            sum.update(&buffer[..read]);
-            offset += read as u64;
-        }
-        sys::drop_cache(&self.file);
-        Ok(offset == self.size && hex(&sum.finalize()) == self.sha1)
+        let (sha1, size) = sum_of_open(fs, &self.file, buffer)?;
+        Ok(size == self.size && sha1 == self.sha1)
     }
 
     /// Gives the verified copy the time of the source and the name
@@ -473,11 +460,16 @@ pub fn sum_on_disk<F: Fs>(
 ) -> Result<(String, u64), CopyError> {
     // A file already there is only compared: not even its time of access.
     let file = crate::source_file::open(path).map_err(CopyError::Target)?;
-    sys::drop_cache(&file);
+    sum_of_open(fs, &file, buffer)
+}
+
+/// The SHA-1 and length of the open `file`, read past the page cache.
+fn sum_of_open<F: Fs>(fs: &F, file: &File, buffer: &mut [u8]) -> Result<(String, u64), CopyError> {
+    sys::drop_cache(file);
     let mut sum = Sha1::new();
     let mut offset = 0;
     loop {
-        let read = match fs.read_back(&file, buffer, offset) {
+        let read = match fs.read_back(file, buffer, offset) {
             Ok(0) => break,
             Ok(read) => read,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -486,7 +478,7 @@ pub fn sum_on_disk<F: Fs>(
         sum.update(&buffer[..read]);
         offset += read as u64;
     }
-    sys::drop_cache(&file);
+    sys::drop_cache(file);
     Ok((hex(&sum.finalize()), offset))
 }
 

@@ -8,11 +8,10 @@ use std::sync::atomic::AtomicUsize;
 
 use sha1::{Digest, Sha1};
 
-use super::super::plan::{
-    Asked, Count, Counter, Files, Found, Media, Naming, plan as make_plan, split,
-};
+use super::super::plan::{Asked, Count, Counter, Files, Found, Media, Naming, plan as make_plan};
 use super::*;
 use crate::pattern::Pattern;
+use crate::pattern::split;
 use crate::scan::Kind;
 use crate::testutil::TestDir;
 

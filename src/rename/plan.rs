@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use super::replace::Replace;
 use crate::dates::LocalTime;
-use crate::pattern::{Fields, Pattern, clean_name};
+use crate::pattern::{Fields, Pattern, clean_name, split};
 use crate::scan::{DateSource, Kind, Taken};
 use crate::shots::is_jpeg_name;
 
@@ -178,14 +178,6 @@ impl Plan {
 
     pub fn problems(&self) -> usize {
         self.kits.iter().filter(|k| k.problem.is_some()).count()
-    }
-}
-
-/// A name split before its last dot; a dot at the start begins no extension.
-pub fn split(name: &str) -> (&str, &str) {
-    match name.rfind('.') {
-        Some(dot) if dot > 0 => name.split_at(dot),
-        _ => (name, ""),
     }
 }
 

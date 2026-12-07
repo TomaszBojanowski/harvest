@@ -26,7 +26,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 pub use deletion::{CardFile, CardImport};
 pub use renames::{
     BegunUndo, FileOfRename, NewRename, Phase, PlannedRename, RenameListing, RenameState,
-    RenamedState,
+    RenamedState, temp_name,
 };
 pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
 

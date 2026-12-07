@@ -167,15 +167,6 @@ fn due(tries: usize, tried_at: Option<i64>) -> Option<i64> {
     Some(tried_at.unwrap_or(0) + i64::try_from(delay.as_secs()).ok()?)
 }
 
-/// The time now, as the database keeps it.
-pub fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|since| i64::try_from(since.as_secs()).ok())
-        .unwrap_or(0)
-}
-
 /// What an error means for the rest of a pass.
 enum Meaning {
     /// It is about this file only.
@@ -510,7 +501,7 @@ pub fn start(
         let tell = |event| drop(sender.send_blocking(event));
         let reporter = Reporter::new(&stop, &tell);
         let pass = Database::open(&database)
-            .and_then(|db| run(&db, &client, &server, &reporter, unix_now()));
+            .and_then(|db| run(&db, &client, &server, &reporter, crate::import::unix_now()));
         tell(Event::Over(pass));
     });
     receiver

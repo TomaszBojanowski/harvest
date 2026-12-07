@@ -159,6 +159,12 @@ fn is_busy(transaction: &Transaction<'_>, root: &str) -> Result<bool, DbError> {
     Ok(false)
 }
 
+/// The name in between of file `position` of rename `id`, next to it: the
+/// rename gives it, and taking a rename back looks for it.
+pub fn temp_name(id: i64, position: i64) -> String {
+    format!(".harvest-{id}-{position}")
+}
+
 impl Database {
     /// Writes down a rename and its files before any of them moves, with the
     /// numbers of the counter it uses (D35), in one transaction. Each file
@@ -211,7 +217,7 @@ impl Database {
             )?;
             for (position, file) in (0_i64..).zip(files) {
                 let folder = Path::new(&file.old_path).parent().unwrap_or(Path::new("/"));
-                let temp = folder.join(format!(".harvest-{id}-{position}"));
+                let temp = folder.join(temp_name(id, position));
                 insert.execute(params![
                     id,
                     position,
