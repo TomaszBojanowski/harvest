@@ -16,7 +16,7 @@ use super::HarvestWindow;
 use crate::copy::RealFs;
 use crate::db::{self, Database, RenameListing, RenameState};
 use crate::import::unix_now;
-use crate::rename::run::{self, CannotUndo, Recovered, TakenBack};
+use crate::rename::run::{self, CannotUndo, Recovered};
 use crate::ui::count;
 
 impl HarvestWindow {
@@ -75,10 +75,7 @@ impl HarvestWindow {
     }
 
     fn renamed(&self, id: i64, files: u32) {
-        // Translators: a toast after renaming files.
-        let title = ngettext("Renamed {n} file", "Renamed {n} files", files)
-            .replace("{n}", &files.to_string());
-        let toast = adw::Toast::new(&title);
+        let toast = adw::Toast::new(&renamed_text(u64::from(files)));
         toast.set_button_label(Some(&gettext("_Undo")));
         toast.set_action_name(Some("win.undo-rename-id"));
         toast.set_action_target_value(Some(&id.to_variant()));
@@ -132,7 +129,7 @@ impl HarvestWindow {
                 window.pause_browsing_for_rename(false);
                 window.action_set_enabled("win.undo-rename-id", true);
                 match undone {
-                    Ok(taken) => window.toast(&undone_text(&taken)),
+                    Ok(taken) => window.toast(&undone_text(taken.back as u64, taken.of as u64)),
                     Err(e) => window.toast(&not_undone_text(&e)),
                 }
                 window.update_undo_rename();
@@ -229,16 +226,10 @@ impl HarvestWindow {
         while let Some(row) = imp.renamed_list.row_at_index(0) {
             imp.renamed_list.remove(&row);
         }
-        let name = |path: &str| {
-            Path::new(path)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        };
         for file in files.iter().take(SHOWN_FILES) {
             let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&name(&file.new_path)))
-                .subtitle(glib::markup_escape_text(&name(&file.old_path)))
+                .title(glib::markup_escape_text(db::file_name(&file.new_path)))
+                .subtitle(glib::markup_escape_text(db::file_name(&file.old_path)))
                 .build();
             imp.renamed_list.append(&row);
         }
@@ -313,24 +304,18 @@ const SHOWN_FILES: usize = 200;
 
 /// “Renamed 312 files”, or what was undone of it.
 fn renamed_title(rename: &RenameListing) -> String {
-    let n = count(rename.files);
     match rename.state {
-        RenameState::Undone if rename.back < rename.files => {
-            // Translators: the title of the details of a rename that was
-            // undone but for some files.
-            ngettext("Undid {done} of {n} file", "Undid {done} of {n} files", n)
-                .replace("{done}", &rename.back.to_string())
-                .replace("{n}", &rename.files.to_string())
-        }
-        RenameState::Undone => ngettext(
-            "Undid the rename of {n} file",
-            "Undid the rename of {n} files",
-            n,
-        )
-        .replace("{n}", &rename.files.to_string()),
-        _ => ngettext("Renamed {n} file", "Renamed {n} files", n)
-            .replace("{n}", &rename.files.to_string()),
+        RenameState::Undone => undone_text(rename.back, rename.files),
+        _ => renamed_text(rename.files),
     }
+}
+
+/// “Renamed 312 files”: the toast of a rename and the title of its details.
+fn renamed_text(files: u64) -> String {
+    // Translators: a toast after renaming files, and the title of the
+    // details of the rename in the Log.
+    ngettext("Renamed {n} file", "Renamed {n} files", count(files))
+        .replace("{n}", &files.to_string())
 }
 
 /// “and 112 more”, under the files listed.
@@ -375,22 +360,30 @@ fn not_undone_text(reason: &str) -> String {
     gettext("The rename cannot be undone: {reason}").replace("{reason}", reason)
 }
 
-fn undone_text(taken: &TakenBack) -> String {
-    let of = count(taken.of);
-    if taken.back == taken.of {
-        // Translators: a toast after a rename was undone.
+/// “Undid the rename of 312 files”, or of `back` of them when the others
+/// were changed or moved since: the toast of an undo and the title of the
+/// details of the rename.
+fn undone_text(back: u64, of: u64) -> String {
+    if back < of {
+        // Translators: a toast after a rename was undone in part, and the
+        // title of its details in the Log: the others were changed or
+        // moved since.
+        ngettext(
+            "Undid {done} of {n} file",
+            "Undid {done} of {n} files",
+            count(of),
+        )
+        .replace("{done}", &back.to_string())
+        .replace("{n}", &of.to_string())
+    } else {
+        // Translators: a toast after a rename was undone, and the title of
+        // its details in the Log.
         ngettext(
             "Undid the rename of {n} file",
             "Undid the rename of {n} files",
-            of,
+            count(of),
         )
-        .replace("{n}", &taken.of.to_string())
-    } else {
-        // Translators: a toast after a rename was undone in part: the
-        // others were changed or moved since.
-        ngettext("Undid {done} of {n} file", "Undid {done} of {n} files", of)
-            .replace("{done}", &taken.back.to_string())
-            .replace("{n}", &taken.of.to_string())
+        .replace("{n}", &of.to_string())
     }
 }
 
