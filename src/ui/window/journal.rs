@@ -269,12 +269,24 @@ impl HarvestWindow {
     }
 
     /// The page of details has the focus once it is on screen, so that
-    /// Escape and Alt+← go back from wherever the focus was.
+    /// Escape and Alt+← go back from wherever the focus was. GTK moves it
+    /// first to the child that had it last: a page that went with the focus
+    /// still in it, or a button hidden since, is not one it can move it to,
+    /// and the focus would stay where it was. The page starts from its first
+    /// widget instead; with none, the focus stays.
     fn focus_journal_page(&self) {
         let view = &self.imp().journal_view;
+        let Some(page) = view.visible_page() else {
+            return;
+        };
         let focus = RootExt::focus(self);
-        if !focus.is_some_and(|f| f.is_ancestor(&**view)) {
-            view.child_focus(gtk::DirectionType::TabForward);
+        if focus.as_ref().is_some_and(|f| f.is_ancestor(&page)) {
+            return;
+        }
+        RootExt::set_focus(self, None::<&gtk::Widget>);
+        forget_focus(view.upcast_ref());
+        if !view.child_focus(gtk::DirectionType::TabForward) {
+            RootExt::set_focus(self, focus.as_ref());
         }
     }
 
@@ -949,6 +961,16 @@ fn row_factory() -> gtk::SignalListItemFactory {
         }
     });
     factory
+}
+
+/// Forgets which child had the focus last, in `widget` and all under it.
+fn forget_focus(widget: &gtk::Widget) {
+    widget.set_focus_child(None::<&gtk::Widget>);
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        forget_focus(&c);
+        child = c.next_sibling();
+    }
 }
 
 #[cfg(test)]

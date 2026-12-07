@@ -3342,10 +3342,7 @@ impl Tour {
         self.survey("the details of an import", &self.current_targets());
         let focus = RootExt::focus(&self.window);
         self.check(
-            imp.journal_view.is_pop_on_escape()
-                && focus
-                    .as_ref()
-                    .is_some_and(|f| f.is_ancestor(&*imp.journal_view)),
+            imp.journal_view.is_pop_on_escape() && self.focus_on_log_page("details"),
             &format!(
                 "the details have the focus, so Escape and Alt+\u{2190} go back: {:?}",
                 focus.map(|f| f.type_().name())
@@ -3372,6 +3369,79 @@ impl Tour {
             back && self.title() == app_name() && !imp.journal_back.is_visible(),
             "\"Back\" goes back to the list of imports",
         );
+        self.log_page_takes_focus(first_import, "details", "the details of an import")
+            .await;
+    }
+
+    /// Whether the focus is on the page `tag` of the Log, and that page is
+    /// shown: Escape and Alt+\u{2190} go back only from there.
+    pub(super) fn focus_on_log_page(&self, tag: &str) -> bool {
+        let view = &self.imp().journal_view;
+        view.visible_page_tag().as_deref() == Some(tag)
+            && RootExt::focus(&self.window).is_some_and(|focus| {
+                view.find_page(tag)
+                    .is_some_and(|page| focus.is_ancestor(&page))
+            })
+    }
+
+    /// Opens the row at `position` of the Log again, first with the focus
+    /// nowhere, then on a button outside the Log, as when the row that had
+    /// it was drawn again or the Log came from the view switcher, and last
+    /// so while the Log still counts another of its pages, hidden, as the
+    /// one with the focus, as when that page went with the focus still in
+    /// it; the page `tag` it opens takes the focus each time. Ends on the
+    /// list.
+    pub(super) async fn log_page_takes_focus(&self, position: u32, tag: &str, place: &str) {
+        let imp = self.imp();
+        let other = if tag == "details" {
+            "rename"
+        } else {
+            "details"
+        };
+        for from in [
+            "nowhere",
+            "a button outside the Log",
+            "a button outside the Log, another page hidden with it",
+        ] {
+            if from == "nowhere" {
+                RootExt::set_focus(&self.window, None::<&gtk::Widget>);
+            } else {
+                let outside = find_all::<gtk::Button>(self.window.upcast_ref())
+                    .into_iter()
+                    .find(|b| {
+                        b.is_mapped() && b.is_focusable() && !b.is_ancestor(&*imp.journal_view)
+                    });
+                let moved = outside.is_some_and(|b| b.grab_focus());
+                self.check(
+                    moved,
+                    &format!("{place}: a button outside the Log takes the focus"),
+                );
+                if from.ends_with("hidden with it") {
+                    let hidden = imp.journal_view.find_page(other);
+                    imp.journal_view.set_focus_child(hidden.as_ref());
+                }
+            }
+            let _ = imp
+                .journal_list
+                .activate_action("list.activate-item", Some(&position.to_variant()));
+            let opened = until(2_000, || {
+                imp.journal_view.visible_page_tag().as_deref() == Some(tag)
+            })
+            .await;
+            pause(SETTLE).await;
+            self.check(
+                opened && self.focus_on_log_page(tag),
+                &format!(
+                    "{place} take the focus from {from}: {:?}",
+                    RootExt::focus(&self.window).map(|f| f.type_().name())
+                ),
+            );
+            self.window.journal_back();
+            until(2_000, || {
+                imp.journal_view.visible_page_tag().as_deref() == Some("imports")
+            })
+            .await;
+        }
     }
 
     /// The close button closes the window, which ends the tour.

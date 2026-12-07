@@ -980,6 +980,8 @@ impl Tour {
         })
         .await;
         self.check(listed, "the rename is the first row of the Log");
+        self.log_page_takes_focus(0, "rename", "the details of a rename")
+            .await;
         let _ = imp
             .journal_list
             .activate_action("list.activate-item", Some(&0u32.to_variant()));
