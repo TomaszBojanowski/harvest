@@ -683,6 +683,18 @@ impl Tour {
                 .activate_action("rename.show-panel", None)
                 .ok();
             pause(SETTLE).await;
+            if page.sheet.sheet().is_some() {
+                let inside =
+                    RootExt::focus(&self.window).is_some_and(|f| f.is_ancestor(&*page.panel));
+                self.check(
+                    inside,
+                    &format!(
+                        "in a narrow window the panel of the Rename view takes the focus, so \
+                         Escape closes it: {:?}",
+                        RootExt::focus(&self.window).map(|f| f.type_().name())
+                    ),
+                );
+            }
         }
         self.rename_page().activate_action("rename.more", None).ok();
         let more = until(2_000, || {

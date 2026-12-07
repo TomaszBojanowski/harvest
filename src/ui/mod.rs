@@ -15,3 +15,35 @@ mod upload_group;
 mod window;
 
 pub use window::HarvestWindow;
+
+use gtk::prelude::*;
+
+/// Once `panel`, just opened in a bottom sheet, is on screen, the keyboard
+/// focus goes to its first widget, unless it is in it already: Escape
+/// closes the sheet only from there, and Tab goes through the panel, not
+/// through what is under it.
+pub(crate) fn focus_sheet_panel(panel: &gtk::Widget) {
+    let target = panel.clone();
+    thumbnails::after_next_frame(panel, move || {
+        let focus = target.root().and_then(|root| root.focus());
+        if !target.is_mapped() || focus.is_some_and(|f| f.is_ancestor(&target)) {
+            return;
+        }
+        if !target.child_focus(gtk::DirectionType::TabForward) {
+            forget_focus(&target);
+            target.child_focus(gtk::DirectionType::TabForward);
+        }
+    });
+}
+
+/// Forgets which child had the focus last, in `widget` and all under it:
+/// GTK moves the focus first to that child, and to nothing when it is
+/// hidden since.
+pub(crate) fn forget_focus(widget: &gtk::Widget) {
+    widget.set_focus_child(None::<&gtk::Widget>);
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        forget_focus(&c);
+        child = c.next_sibling();
+    }
+}

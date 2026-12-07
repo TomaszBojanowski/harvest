@@ -1016,8 +1016,19 @@ impl Tour {
             "the button of the bar opens the import panel",
         );
         pause(SETTLE).await;
-        let found = self.survey("the import panel", &self.import_targets());
         let panel = self.window.import_panel();
+        if narrow {
+            let inside = RootExt::focus(&self.window).is_some_and(|f| f.is_ancestor(panel));
+            self.check(
+                inside,
+                &format!(
+                    "in a narrow window the import panel takes the focus, so Escape closes \
+                     it: {:?}",
+                    RootExt::focus(&self.window).map(|f| f.type_().name())
+                ),
+            );
+        }
+        let found = self.survey("the import panel", &self.import_targets());
         let inner = panel.imp();
         let title = inner.title.title();
         self.check(

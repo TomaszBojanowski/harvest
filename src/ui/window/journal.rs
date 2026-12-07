@@ -284,7 +284,7 @@ impl HarvestWindow {
             return;
         }
         RootExt::set_focus(self, None::<&gtk::Widget>);
-        forget_focus(view.upcast_ref());
+        crate::ui::forget_focus(view.upcast_ref());
         if !view.child_focus(gtk::DirectionType::TabForward) {
             RootExt::set_focus(self, focus.as_ref());
         }
@@ -961,16 +961,6 @@ fn row_factory() -> gtk::SignalListItemFactory {
         }
     });
     factory
-}
-
-/// Forgets which child had the focus last, in `widget` and all under it.
-fn forget_focus(widget: &gtk::Widget) {
-    widget.set_focus_child(None::<&gtk::Widget>);
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        forget_focus(&c);
-        child = c.next_sibling();
-    }
 }
 
 #[cfg(test)]

@@ -551,6 +551,7 @@ impl RenamePage {
         let imp = self.imp();
         if self.is_narrow() {
             imp.sheet.set_open(true);
+            crate::ui::focus_sheet_panel(imp.panel.upcast_ref());
         } else {
             imp.split.set_show_sidebar(true);
         }

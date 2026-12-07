@@ -69,6 +69,9 @@ impl HarvestWindow {
         let imp = self.imp();
         if imp.split_view.is_collapsed() {
             imp.import_sheet.set_open(open);
+            if open {
+                crate::ui::focus_sheet_panel(self.import_panel().upcast_ref());
+            }
         } else {
             imp.import_split.set_show_sidebar(open);
         }
