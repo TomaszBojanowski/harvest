@@ -6,11 +6,12 @@
 # runs.
 #
 # First every file of the copies the trials left, in PROBA
-# (~/Obrazy/Harvest-proba-0.1.0) and in the import folders of the trials of
-# deletion (~/.cache/harvest/robocze/proba-usuwania.*/import), has to have
-# a copy with the same SHA-256 somewhere in ZACHOWANE
-# (~/Obrazy/Harvest-zachowane). A file without one is copied there, under
-# the name of its folder and its path, never over another file (a name
+# (Harvest-proba-VERSION in the folder of pictures, as proby.sh makes it)
+# and in the import folders of the trials of deletion
+# (~/.cache/harvest/robocze/proba-usuwania.*/import), has to have a copy
+# with the same SHA-256 somewhere in ZACHOWANE (Harvest-zachowane in the
+# folder of pictures). A file without one is copied there, under the name
+# of its folder and its path, never over another file (a name
 # that is taken gets " (2)", " (3)"… before its extension), and everything
 # is checked again; when anything still has no copy, the script stops and
 # deletes nothing. The sources are read with O_NOATIME.
@@ -29,8 +30,11 @@
 #
 # Usage: build-aux/sprzatanie-po-probach.sh
 set -eu
-proba=${PROBA:-$HOME/Obrazy/Harvest-proba-0.1.0}
-zachowane=${ZACHOWANE:-$HOME/Obrazy/Harvest-zachowane}
+here=$(cd "$(dirname "$0")" && pwd)
+version=$(sed -n "s/^ *version: *'\([^']*\)'.*/\1/p" "$(dirname "$here")/meson.build" | head -n 1)
+pictures=$(xdg-user-dir PICTURES 2> /dev/null || echo "$HOME")
+proba=${PROBA:-$pictures/Harvest-proba-$version}
+zachowane=${ZACHOWANE:-$pictures/Harvest-zachowane}
 robocze=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/robocze
 media=${MEDIA:-/run/media/$(id -un)}
 app=me.bojanowski.Harvest//test

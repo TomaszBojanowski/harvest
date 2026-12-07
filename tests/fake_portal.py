@@ -4,10 +4,10 @@
 # The portals the app uses in a sandbox, for build-aux/flatpak/tour.sh. It
 # serves on the session bus it finds, which must be a private one, prints
 # "ready" once it has the name, then what it was asked. The secret is one of
-# this run, and a folder chooser is dismissed. With "metered" the network
-# is, with "saver" the system saves power.
+# this run, and a folder chooser is dismissed. The network is not metered
+# and the system does not save power.
 #
-# Usage: fake_portal.py [metered] [saver]
+# Usage: fake_portal.py
 
 import os
 import sys
@@ -18,8 +18,6 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
 SECRET = os.urandom(64)
-METERED = "metered" in sys.argv
-SAVER = "saver" in sys.argv
 XML = """
 <node>
   <interface name="org.freedesktop.portal.Secret">
@@ -154,13 +152,13 @@ def called(connection, sender, path, interface, method, args, invocation):
         said("Open:", what)
         invocation.return_value(respond(connection, sender, values[2].get("handle_token", "t")))
     elif method in ("GetAvailable", "GetMetered", "CanReach"):
-        invocation.return_value(GLib.Variant("(b)", (method != "GetMetered" or METERED,)))
+        invocation.return_value(GLib.Variant("(b)", (method != "GetMetered",)))
     elif method == "GetConnectivity":
         invocation.return_value(GLib.Variant("(u)", (4,)))
     elif method == "GetStatus":
         status = {
             "available": GLib.Variant("b", True),
-            "metered": GLib.Variant("b", METERED),
+            "metered": GLib.Variant("b", False),
             "connectivity": GLib.Variant("u", 4),
         }
         invocation.return_value(GLib.Variant("(a{sv})", (status,)))
@@ -175,7 +173,7 @@ def called(connection, sender, path, interface, method, args, invocation):
 
 def get(_c, _s, _p, _i, name):
     if name == "power-saver-enabled":
-        return GLib.Variant("b", SAVER)
+        return GLib.Variant("b", False)
     return GLib.Variant("a{sv}", {}) if name == "SupportedOptions" else GLib.Variant("u", 4)
 
 

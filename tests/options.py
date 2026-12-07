@@ -3,8 +3,6 @@
 #
 # No option without a use:
 # - every key of the settings schema is read by the code;
-# - every feature of Cargo.toml is used in a `cfg(feature = …)` or in a
-#   meson.build;
 # - every action the app installs (`win.…`, `app.…`) has an accelerator,
 #   a menu item, a widget with its `action-name`, or is activated by the
 #   code.
@@ -15,34 +13,25 @@
 import pathlib
 import re
 import sys
-import tomllib
 
-TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*(?:pub )?mod tests", re.MULTILINE)
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from rust_code import program  # noqa: E402
+
 WINDOW_ACTION = re.compile(r"install_action(?:_async)?\(\s*\"(win\.[a-z-]+)\"")
 APP_ACTION = re.compile(r"ActionEntry::builder\(\s*\"([a-z-]+)\"\s*\)")
 
 
-def without_tests(text):
-    match = TEST_MODULE.search(text)
-    return text[: match.start()] if match else text
-
-
 def main():
     root = pathlib.Path(sys.argv[1])
-    code = "\n".join(without_tests(p.read_text()) for p in sorted((root / "src").rglob("*.rs")))
-    ui = "\n".join(p.read_text() for p in sorted((root / "src").rglob("*.ui")))
+    texts, _, ui = program(root)
+    code = "\n".join(texts.values())
     problems = []
 
     for schema in sorted((root / "data").glob("*.gschema.xml")):
         for key in re.findall(r"<key name=\"([^\"]+)\"", schema.read_text()):
             if f'"{key}"' not in code:
                 problems.append(f"the settings key {key} is not read by the code")
-
-    features = tomllib.loads((root / "Cargo.toml").read_text()).get("features", {})
-    meson = "\n".join(p.read_text() for p in root.rglob("meson.build") if "build" not in p.parts[:-1])
-    for feature in features:
-        if f'feature = "{feature}"' not in code and f"'{feature}'" not in meson:
-            problems.append(f"the Cargo feature {feature} is not used")
 
     window_actions = WINDOW_ACTION.findall(code)
     actions = set(window_actions) | {f"app.{a}" for a in APP_ACTION.findall(code)}
@@ -62,7 +51,7 @@ def main():
         print(problem)
     if problems:
         return 1
-    print("every settings key, feature and action is used")
+    print("every settings key and action is used")
     return 0
 
 

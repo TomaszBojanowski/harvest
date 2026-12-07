@@ -32,7 +32,14 @@ xvfb=$!
 python3 -I "$repo/tests/fake_immich.py" > "$WORK/immich" &
 immich=$!
 trap 'kill $xvfb $immich 2> /dev/null || true' EXIT
-while ! [ -s "$WORK/display" ] || ! [ -s "$WORK/immich" ]; do sleep 0.1; done
+for _ in $(seq 100); do
+    [ -s "$WORK/display" ] && [ -s "$WORK/immich" ] && break
+    sleep 0.1
+done
+if ! [ -s "$WORK/display" ] || ! [ -s "$WORK/immich" ]; then
+    echo "Xvfb or the Immich server did not start"
+    exit 1
+fi
 cat > "$WORK/in-bus.sh" << 'RUN'
 python3 -I "$repo/tests/fake_portal.py" > "$WORK/portal" 2>&1 & portal=$!
 while ! grep -q ready "$WORK/portal"; do sleep 0.05; done

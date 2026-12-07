@@ -255,7 +255,11 @@ INSIDE
 Xvfb -displayfd 3 -screen 0 1920x1200x24 -nolisten tcp 3> "$work/display" 2> /dev/null &
 xvfb=$!
 trap 'kill $xvfb 2> /dev/null || true' EXIT
-while ! [ -s "$work/display" ]; do sleep 0.1; done
+for _ in $(seq 100); do
+    [ -s "$work/display" ] && break
+    sleep 0.1
+done
+[ -s "$work/display" ] || { echo "Xvfb did not start"; exit 1; }
 export work repo
 
 style=${STYLE:-light}
@@ -361,12 +365,15 @@ finish() {
         -alpha off -compose CopyOpacity -composite "$work/shadow.png"
     magick "$work/framed.png" "$work/shadow.png" -compose DstOver -composite "$out/$1$suffix.png"
 }
+missing=
 for shot in card uploading free-space rename log; do
     if [ -s "$raw/$shot.png" ]; then
         finish "$shot"
         echo "$out/$shot$suffix.png"
     else
         echo "no $shot.png"
+        missing=1
     fi
 done
+[ -z "$missing" ] || exit 1
 sh "$repo/build-aux/zrzuty-strony.sh" "$out"

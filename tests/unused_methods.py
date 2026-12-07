@@ -13,61 +13,12 @@ import pathlib
 import re
 import sys
 
-# Comments, strings and characters, so that only code is left.
-NOT_CODE = re.compile(
-    r"//[^\n]*|/\*.*?\*/"
-    r'|b?r(?P<hashes>#*)".*?"(?P=hashes)'
-    r'|b?"(?:\\.|[^"\\])*"'
-    r"|b?'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^'\\\n])'",
-    re.DOTALL,
-)
-TEST_ONLY = re.compile(r"#\[cfg\(test\)\]")
-TEST_FILE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from rust_code import end_of_item, program  # noqa: E402
+
 IMPL = re.compile(r"^[ \t]*(?:unsafe\s+)?impl\b(?P<head>[^{;]*)\{", re.MULTILINE)
 METHOD = re.compile(r"\bfn\s+(?P<name>\w+)")
-
-
-def blank(match):
-    """Spaces for what is taken out, with its lines kept."""
-    return re.sub(r"[^\n]", " ", match.group())
-
-
-def end_of_item(code, start):
-    """Where the item that starts at `start` ends: its `;` or its braces."""
-    depth = 0
-    for position in range(start, len(code)):
-        letter = code[position]
-        if letter == "{":
-            depth += 1
-        elif letter == "}":
-            depth -= 1
-            if depth <= 0:
-                return position + 1
-        elif letter == ";" and depth == 0:
-            return position + 1
-    return len(code)
-
-
-def without_tests(code):
-    """The code with its `#[cfg(test)]` items taken out."""
-    while match := TEST_ONLY.search(code):
-        end = end_of_item(code, match.end())
-        code = code[: match.start()] + blank(re.match(r"(?s).*", code[match.start() : end])) + code[end:]
-    return code
-
-
-def sources(root):
-    """The code of the program, by path, and what its .ui files say."""
-    raw = {path: path.read_text(encoding="utf-8") for path in sorted((root / "src").rglob("*.rs"))}
-    code = {path: NOT_CODE.sub(blank, text) for path, text in raw.items()}
-    tests = set()
-    for path, text in code.items():
-        # The modules of main.rs, lib.rs and mod.rs are next to them.
-        folder = path.parent if path.stem in ("main", "lib", "mod") else path.with_suffix("")
-        for match in TEST_FILE.finditer(text):
-            tests.add(folder / f"{match.group(1)}.rs")
-    ui = "\n".join(p.read_text(encoding="utf-8") for p in sorted((root / "src").rglob("*.ui")))
-    return {path: without_tests(text) for path, text in code.items() if path not in tests}, ui
 
 
 def methods(code):
@@ -86,7 +37,7 @@ def methods(code):
 
 def main():
     root = pathlib.Path(sys.argv[1])
-    code, ui = sources(root)
+    _, code, ui = program(root)
     words = {}
     for path, text in code.items():
         for match in re.finditer(r"\w+", text):

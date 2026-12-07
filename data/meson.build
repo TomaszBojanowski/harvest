@@ -24,9 +24,19 @@ desktop_file = i18n.merge_file(
   install_dir: datadir / 'applications',
 )
 
+# A check whose tool is missing says so: it is skipped, but fails under
+# HARVEST_TESTS_STRICT=1, as meson test runs it.
+missing_tool = [
+  '-c',
+  'echo "$1 is missing (README.md)"; [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && exit 1; exit 77',
+  'missing',
+]
+
 desktop_file_validate = find_program('desktop-file-validate', required: false)
 if desktop_file_validate.found()
   test('validate-desktop', desktop_file_validate, args: [desktop_file])
+else
+  test('validate-desktop', find_program('sh'), args: missing_tool + ['desktop-file-validate'], env: strict)
 endif
 
 metainfo_file = i18n.merge_file(
@@ -47,6 +57,8 @@ if appstreamcli.found()
   test('validate-metainfo', appstreamcli,
     args: ['validate', '--pedantic', '--no-net', '--explain', metainfo_file],
   )
+else
+  test('validate-metainfo', find_program('sh'), args: missing_tool + ['appstreamcli'], env: strict)
 endif
 
 # The development icon, with stripes, is installed under its own ID; the
@@ -72,4 +84,6 @@ compiled_schemas = gnome.compile_schemas(build_by_default: true, depend_files: f
 glib_compile_schemas = find_program('glib-compile-schemas', required: false)
 if glib_compile_schemas.found()
   test('validate-schema', glib_compile_schemas, args: ['--strict', '--dry-run', meson.current_source_dir()])
+else
+  test('validate-schema', find_program('sh'), args: missing_tool + ['glib-compile-schemas'], env: strict)
 endif

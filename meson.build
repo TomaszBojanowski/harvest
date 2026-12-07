@@ -44,13 +44,15 @@ bindir = prefix / get_option('bindir')
 datadir = prefix / get_option('datadir')
 localedir = prefix / get_option('localedir')
 
+# Under HARVEST_TESTS_STRICT=1 a missing tool fails a check instead of
+# skipping it.
+strict = ['HARVEST_TESTS_STRICT=1']
+
 subdir('data')
 subdir('po')
 subdir('src')
 
-# Checks of the source tree; each script says what it checks. Under
-# HARVEST_TESTS_STRICT=1 a missing tool fails a check instead of skipping it.
-strict = ['HARVEST_TESTS_STRICT=1']
+# Checks of the source tree; each script says what it checks.
 foreach check : ['versions', 'screenshots', 'gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status', 'pl_spaces', 'unused_methods', 'real_card']
   test(check.replace('_', '-'), python,
     args: [meson.project_source_root() / 'tests' / check + '.py', meson.project_source_root()],

@@ -146,6 +146,7 @@ for f in $(seq 30 34); do
 done
 
 table=
+failed=
 for variant in $variants; do
     kind=video rank= as="en C.UTF-8 1210x800" stress_mode=stress delay=0 seconds=0
     case $variant in
@@ -223,12 +224,14 @@ for variant in $variants; do
         stamp=$reports/obciazenie-$variant-$(date +%Y%m%d-%H%M%S)
         if grep -q 'crashed: the stacks' "$log"; then
             crashes=$((crashes + 1))
+            failed=1
             cp "$log" "$stamp.log"
             grep '^== ' "$log"
             echo "== its log: $stamp.log"
             break
         elif [ "$status" -ne 0 ]; then
             others=$((others + 1))
+            failed=1
             cp "$log" "$stamp.log"
             grep '^== .*FAILED' "$log" || true
             echo "== its log: $stamp.log"
@@ -242,3 +245,5 @@ done
 echo
 echo "variant runs crashes failures time"
 printf '%s' "$table"
+# A crash or a failure in any run fails the test.
+[ -z "$failed" ]

@@ -13,8 +13,9 @@
 # much of the card to use.
 #
 # The card is only read, without touching its times of access, and its list
-# of files with both times is compared before and after. The copies go to a temporary
-# folder under ~/.cache/harvest/robocze, removed at the end. The result also
+# of files and folders with both times is compared before and after: a
+# change fails the measurement. The copies go to a temporary folder under
+# ~/.cache/harvest/robocze, removed at the end. The result also
 # goes to ~/.cache/harvest/raporty.
 set -eu
 
@@ -98,12 +99,39 @@ for line in sys.stdin:
     exit 1
 }
 
+
+# The list of FOLDER, read without a change of its times of access: the
+# path, size and times of modification and access of each file and folder.
+listing() {
+    python3 -I - "$1" << 'LIST'
+import os
+import stat
+import sys
+
+NO_ATIME = os.O_RDONLY | os.O_NOATIME | os.O_CLOEXEC | os.O_DIRECTORY
+
+
+def walk(folder, prefix):
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        s = entry.stat(follow_symlinks=False)
+        print(f"{prefix}{entry.name} {s.st_size} {s.st_mtime_ns} {s.st_atime_ns}")
+        if stat.S_ISDIR(s.st_mode):
+            inner = os.open(entry.name, NO_ATIME, dir_fd=folder)
+            try:
+                walk(inner, f"{prefix}{entry.name}/")
+            finally:
+                os.close(inner)
+
+
+walk(os.open(sys.argv[1], NO_ATIME), "")
+LIST
+}
 {
     echo "Pomiar kopiowania, $(git rev-parse --short HEAD), $(uname -r)"
     unshare -Urm "$0" --ramfs "$bin" "$work"
     if [ -n "$card" ]; then
         echo "karta: $card ($(findmnt -n -o FSTYPE -T "$card"), $(findmnt -n -o SOURCE -T "$card"))"
-        before=$(find "$card/DCIM" -type f -printf '%P %s %T@ %A@\n' | sort)
+        before=$(listing "$card/DCIM")
         for chunk in 1 4 8; do
             result=$(measure read "$card/DCIM" - "$chunk" "$limit")
             [ -n "$result" ] || {
@@ -129,11 +157,12 @@ for line in sys.stdin:
                 printf "   %s MiB: %.1f%% szybkości samego odczytu (cel: co najmniej 90%%): %s\n",
                     n, 100 * c / a, (c >= 0.9 * a) ? "TAK" : "NIE" }'
         done
-        after=$(find "$card/DCIM" -type f -printf '%P %s %T@ %A@\n' | sort)
+        after=$(listing "$card/DCIM")
         if [ "$before" = "$after" ]; then
             echo "lista plików karty (nazwy, rozmiary, czasy modyfikacji i dostępu) bez zmian"
         else
             echo "UWAGA: lista plików karty się zmieniła"
+            : > "$work/changed"
         fi
     else
         echo "bez karty: pomiary a) i c) pominięte"
@@ -144,4 +173,5 @@ for line in sys.stdin:
     echo "the measurement did not finish"
     exit 1
 }
+[ ! -e "$work/changed" ] || exit 1
 echo "wynik: $report"

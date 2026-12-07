@@ -7,11 +7,13 @@ cargo_options = [
   '--target-dir', meson.project_build_root() / 'cargo',
 ]
 
-if get_option('buildtype') == 'release'
+# Only a debug build has the hooks, the tour and the guard of deletions; any
+# other build type (plain, as distributions build, too) is the release one.
+if get_option('buildtype') == 'debug'
+  rust_target = 'debug'
+else
   cargo_options += ['--release']
   rust_target = 'release'
-else
-  rust_target = 'debug'
 endif
 
 cargo_env = ['HARVEST_LOCALEDIR=' + localedir, 'HARVEST_APP_ID=' + app_id]

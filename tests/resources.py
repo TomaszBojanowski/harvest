@@ -17,6 +17,10 @@ import pathlib
 import re
 import sys
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from rust_code import program  # noqa: E402
+
 # Loaded by AdwApplication from the resource base path, never named.
 LOADED_BY_ADWAITA = {"shortcuts-dialog.ui"}
 
@@ -36,19 +40,12 @@ SET_IN_CODE = [
 ]
 SET_IN_UI = re.compile(r"<class name=\"([^\"]+)\"")
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?!\])|\brgba?\(")
-TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*(?:pub )?mod tests", re.MULTILINE)
-
-
-def without_tests(text):
-    """The text before the test module at the end of a file."""
-    match = TEST_MODULE.search(text)
-    return text[: match.start()] if match else text
 
 
 def main():
     root = pathlib.Path(sys.argv[1])
     src = root / "src"
-    rust = {p: without_tests(p.read_text()) for p in sorted(src.rglob("*.rs"))}
+    rust, _, _ = program(root)
     ui = {p: p.read_text() for p in sorted(src.rglob("*.ui"))}
     code = "\n".join(rust.values())
     problems = []

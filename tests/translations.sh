@@ -20,7 +20,11 @@ done
 status=0
 for lang in $(grep -v '^#' "$po/LINGUAS"); do
     file="$po/$lang.po"
-    stats=$(LC_ALL=C msgfmt --check --statistics --output-file=/dev/null "$file" 2>&1)
+    if ! stats=$(LC_ALL=C msgfmt --check --statistics --output-file=/dev/null "$file" 2>&1); then
+        echo "$lang.po: $stats"
+        status=1
+        continue
+    fi
     case "$stats" in
         *fuzzy* | *untranslated*)
             echo "$lang.po: $stats"
