@@ -2856,6 +2856,14 @@ impl Tour {
             &format!("{what} opens a folder chooser titled {title:?}: {seen:?}"),
         );
         if let Some(dialog) = dialog {
+            // GTK 4.24 crashes when a chooser closes while the bar of the
+            // path of its folder is still being made (GTK#8534): it is
+            // closed once made.
+            let made = until(5_000, || path_made(&dialog)).await;
+            self.check(
+                made,
+                &format!("the chooser of {what} shows the path of its folder"),
+            );
             dialog.close();
             let closed = until(2_000, || other().is_none()).await;
             self.check(closed, &format!("the chooser of {what} closes"));
@@ -3777,6 +3785,35 @@ async fn next_frame(window: &HarvestWindow) {
         let _ = sender.try_send(());
     });
     let _ = receiver.recv().await;
+}
+
+/// The folder chooser of GTK `dialog` has made the bar of its path. GTK
+/// makes it one folder up at a time and puts it in, the button of the
+/// folder pressed, once it is done. Out of a folder on disk (Recent), the
+/// bar has one place, made at once.
+#[expect(deprecated, reason = "the dialog of GtkFileDialog is a GtkFileChooser")]
+fn path_made(dialog: &gtk::Window) -> bool {
+    let folder = dialog
+        .dynamic_cast_ref::<gtk::FileChooser>()
+        .and_then(FileChooserExt::current_folder);
+    !folder.is_some_and(|f| f.is_native()) || path_shown(dialog.upcast_ref())
+}
+
+/// The bar of the path under `root` shows its folder.
+fn path_shown(root: &gtk::Widget) -> bool {
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if widget.type_().name() == "GtkPathBar" {
+            return find_all::<gtk::ToggleButton>(&widget)
+                .iter()
+                .any(ToggleButtonExt::is_active);
+        }
+        if path_shown(&widget) {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
 }
 
 /// Asks `done` every 50 ms for up to `milliseconds`.
