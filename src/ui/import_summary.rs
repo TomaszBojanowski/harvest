@@ -19,6 +19,7 @@ use crate::db::{FileRecord, FileState, file_name};
 use crate::deletion::gate::{COPY_CHANGED, Gate};
 use crate::import::{ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_TIME, Outcome};
 use crate::portal;
+use crate::ui::count;
 use crate::ui::window::day_and_time;
 
 /// The photos of the import shown at most.
@@ -562,7 +563,7 @@ fn numbers_text(outcome: &Outcome) -> Option<String> {
         ngettext(
             "{n} already on disk",
             "{n} already on disk",
-            u32::try_from(outcome.duplicates).unwrap_or(u32::MAX),
+            count(outcome.duplicates),
         )
         .replace("{n}", &outcome.duplicates.to_string())
     })
@@ -603,7 +604,6 @@ fn deleted_at_text(unix: i64) -> String {
 /// “140 Files Imported”, or what went wrong: how many of how many when
 /// some could not be copied (D44).
 fn headline_text(outcome: &Outcome) -> String {
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     if outcome.pending > 0 {
         let left = outcome.pending + outcome.to_try_again;
         return ngettext(
@@ -681,7 +681,6 @@ pub(super) fn notification(outcome: &Outcome, source: &str) -> (String, Option<S
     if outcome.pending > 0 || outcome.errors > 0 || outcome.card_gone {
         return (window_title(outcome), Some(headline_text(outcome)));
     }
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let copied = outcome.verified - outcome.duplicates;
     let title = if copied == 0 {
         headline_text(outcome)
@@ -723,12 +722,8 @@ pub(super) fn go_on_label(try_again: Option<u64>) -> String {
 }
 
 fn try_again_label(files: u64) -> String {
-    ngettext(
-        "_Try {n} File Again",
-        "_Try {n} Files Again",
-        u32::try_from(files).unwrap_or(u32::MAX),
-    )
-    .replace("{n}", &files.to_string())
+    ngettext("_Try {n} File Again", "_Try {n} Files Again", count(files))
+        .replace("{n}", &files.to_string())
 }
 
 /// The list of a file with `issue`.
@@ -780,7 +775,7 @@ fn problems(
         })
         .collect();
     if abandoned > 0 {
-        let count = u32::try_from(abandoned).unwrap_or(u32::MAX);
+        let count = count(abandoned);
         found.push(Problem {
             group: Group::Abandoned,
             name: ngettext("{n} file", "{n} files", count).replace("{n}", &abandoned.to_string()),

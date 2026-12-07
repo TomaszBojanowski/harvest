@@ -35,6 +35,7 @@ use crate::rename::replace::Replace;
 use crate::rename::run::Done;
 use crate::scan::DateSource;
 use crate::thumbs::ThumbKey;
+use crate::ui::count;
 use crate::ui::path_preview::error_text;
 use crate::ui::preview::Preview;
 pub(super) use row::{Level, RenameRow, RowData};
@@ -1074,7 +1075,7 @@ impl RenamePage {
         self.emit_by_name::<()>("running", &[&false]);
         match done {
             Ok(done) => {
-                let files = u32::try_from(done.files).unwrap_or(u32::MAX);
+                let files = count(done.files);
                 self.emit_by_name::<()>("renamed", &[&done.id, &files]);
             }
             Err(e) => {
@@ -1683,7 +1684,7 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
         }
         Why::NotReady => gettext("Nothing to rename"),
     };
-    let left = u32::try_from(failed.left.len()).unwrap_or(u32::MAX);
+    let left = count(failed.left.len());
     let rest = if failed.again {
         // Translators: after renaming failed.
         gettext("What was renamed is undone at the next start.")
@@ -1715,7 +1716,7 @@ pub(super) fn choose_folder_title() -> String {
 }
 
 fn reading_text(done: usize, all: usize) -> String {
-    let all_ = u32::try_from(all).unwrap_or(u32::MAX);
+    let all_ = count(all);
     // Translators: while a folder is read for renaming.
     ngettext("{done} of {n} file", "{done} of {n} files", all_)
         .replace("{done}", &done.to_string())
@@ -1725,9 +1726,8 @@ fn reading_text(done: usize, all: usize) -> String {
 /// “7 photos and videos”.
 fn files_text(looked: &Looked) -> String {
     let files = looked.shown.len();
-    let n = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     // Translators: the photos and videos of a folder to rename in.
-    ngettext("{n} photo or video", "{n} photos and videos", n(files))
+    ngettext("{n} photo or video", "{n} photos and videos", count(files))
         .replace("{n}", &files.to_string())
 }
 
@@ -1741,7 +1741,7 @@ fn skipped_text(looked: &Looked) -> String {
     if others == 0 {
         return String::new();
     }
-    let n = u32::try_from(others).unwrap_or(u32::MAX);
+    let n = count(others);
     // Translators: under the folder to rename in: files that are no photos
     // or videos, which go with one or stay.
     ngettext("Skipped {n} other file.", "Skipped {n} other files.", n)
@@ -1749,12 +1749,12 @@ fn skipped_text(looked: &Looked) -> String {
 }
 
 fn count_text(files: usize) -> String {
-    let n = u32::try_from(files).unwrap_or(u32::MAX);
+    let n = count(files);
     ngettext("{n} file", "{n} files", n).replace("{n}", &files.to_string())
 }
 
 fn renaming_text(done: usize, all: usize) -> String {
-    let n = u32::try_from(all).unwrap_or(u32::MAX);
+    let n = count(all);
     // Translators: in the bar while files are renamed.
     ngettext("Renaming: {done} of {n}", "Renaming: {done} of {n}", n)
         .replace("{done}", &done.to_string())
@@ -1762,7 +1762,7 @@ fn renaming_text(done: usize, all: usize) -> String {
 }
 
 fn problems_text(problems: usize) -> String {
-    let n = u32::try_from(problems).unwrap_or(u32::MAX);
+    let n = count(problems);
     // Translators: in the bar of renaming, on one line.
     ngettext(
         "{n} file cannot get its new name. Deselect it or change the pattern.",
@@ -1774,13 +1774,13 @@ fn problems_text(problems: usize) -> String {
 
 /// The same in a narrow window.
 fn conflicts_text(problems: usize) -> String {
-    let n = u32::try_from(problems).unwrap_or(u32::MAX);
+    let n = count(problems);
     // Translators: in the bar of renaming in a narrow window.
     ngettext("{n} conflict", "{n} conflicts", n).replace("{n}", &problems.to_string())
 }
 
 fn date_of_file_text(files: usize) -> String {
-    let n = u32::try_from(files).unwrap_or(u32::MAX);
+    let n = count(files);
     // Translators: in the bar of renaming: the photo has no date of its own.
     ngettext(
         "{n} file has the date of the file",
@@ -1795,7 +1795,7 @@ fn rename_label(moves: usize) -> String {
         // Translators: the button that renames files, with nothing to rename.
         return gettext("_Rename");
     }
-    let n = u32::try_from(moves).unwrap_or(u32::MAX);
+    let n = count(moves);
     // Translators: the button that renames files.
     ngettext("_Rename {n} File", "_Rename {n} Files", n).replace("{n}", &moves.to_string())
 }

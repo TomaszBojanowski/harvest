@@ -24,6 +24,7 @@ use super::shot_list::ShotList;
 use crate::import::{Refused, empty_files};
 use crate::portal;
 use crate::sources::Source;
+use crate::ui::count;
 
 /// The cards inserted.
 #[derive(Default)]
@@ -189,7 +190,7 @@ fn asks_text(asks: Asks) -> String {
         Asks::Empty(n) => ngettext(
             "{n} file has 0 bytes, usually a sign of a damaged card.",
             "{n} files have 0 bytes, usually a sign of a damaged card.",
-            u32::try_from(n).unwrap_or(u32::MAX),
+            count(n),
         )
         .replace("{n}", &n.to_string()),
     }

@@ -16,6 +16,7 @@ use crate::db::file_name;
 use crate::deletion::Why;
 use crate::deletion::gate::{Gate, Unmet};
 use crate::deletion::look::Look;
+use crate::ui::count;
 
 /// Why the last deletion of an import stopped, of what can change.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -275,10 +276,6 @@ fn row_widget(row: &Row) -> adw::ActionRow {
     image.set_accessible_role(gtk::AccessibleRole::Presentation);
     widget.add_prefix(&image);
     widget
-}
-
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// “Deleting from the card: 60 of 140”.

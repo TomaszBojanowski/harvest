@@ -18,6 +18,7 @@ use gtk::glib;
 use super::HarvestWindow;
 use crate::selection::Selection;
 use crate::shots::Shot;
+use crate::ui::count;
 
 impl HarvestWindow {
     pub(super) fn setup_bar(&self) {
@@ -102,21 +103,21 @@ fn import_text(files: usize, narrow: bool) -> String {
         // window.
         return gettext("Import…");
     }
-    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    let count = count(files);
     // Translators: the button that opens the import panel.
     ngettext("Import {n} File", "Import {n} Files", count).replace("{n}", &files.to_string())
 }
 
 /// “141 files · 16.1 GB”, on one line of a narrow window.
 fn narrow_bar_text(files: usize, size: u64) -> String {
-    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    let count = count(files);
     let files = ngettext("{n} file", "{n} files", count).replace("{n}", &files.to_string());
     format!("{files} · {}", glib::format_size(size))
 }
 
 /// “141 files selected · 16.1 GB · 718 GB free on disk”.
 fn bar_text(files: usize, size: u64, free: Option<u64>) -> String {
-    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    let count = count(files);
     let mut parts = vec![
         ngettext("{n} file selected", "{n} files selected", count)
             .replace("{n}", &files.to_string()),

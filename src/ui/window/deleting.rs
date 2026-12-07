@@ -27,6 +27,7 @@ use crate::deletion::look::{self, Look};
 use crate::deletion::{self, Event, OpenCard, Outcome, RealSteps, Refused, Steps, Task, Why};
 use crate::import::unix_now;
 use crate::sources;
+use crate::ui::count;
 use crate::ui::gate_card::{GateFacts, Stopped, done_text, notification, stay_text};
 
 /// The gates and the deletions of a window.
@@ -490,7 +491,6 @@ fn question(known: &Known) -> Option<Question> {
     else {
         return None;
     };
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let heading = ngettext(
         "Delete {n} File From Card {card}?",
         "Delete {n} Files From Card {card}?",

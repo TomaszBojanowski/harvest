@@ -17,6 +17,7 @@ use crate::copy::RealFs;
 use crate::db::{self, Database, RenameListing, RenameState};
 use crate::import::unix_now;
 use crate::rename::run::{self, CannotUndo, Recovered, TakenBack};
+use crate::ui::count;
 
 impl HarvestWindow {
     pub(super) fn setup_renaming(&self) {
@@ -312,7 +313,7 @@ const SHOWN_FILES: usize = 200;
 
 /// “Renamed 312 files”, or what was undone of it.
 fn renamed_title(rename: &RenameListing) -> String {
-    let n = u32::try_from(rename.files).unwrap_or(u32::MAX);
+    let n = count(rename.files);
     match rename.state {
         RenameState::Undone if rename.back < rename.files => {
             // Translators: the title of the details of a rename that was
@@ -334,7 +335,7 @@ fn renamed_title(rename: &RenameListing) -> String {
 
 /// “and 112 more”, under the files listed.
 fn more_files_text(more: usize) -> String {
-    let n = u32::try_from(more).unwrap_or(u32::MAX);
+    let n = count(more);
     // Translators: under the files listed in the details of a rename.
     ngettext("and {n} more file", "and {n} more files", n).replace("{n}", &more.to_string())
 }
@@ -375,7 +376,7 @@ fn not_undone_text(reason: &str) -> String {
 }
 
 fn undone_text(taken: &TakenBack) -> String {
-    let of = u32::try_from(taken.of).unwrap_or(u32::MAX);
+    let of = count(taken.of);
     if taken.back == taken.of {
         // Translators: a toast after a rename was undone.
         ngettext(

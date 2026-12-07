@@ -16,6 +16,7 @@ use super::immich_text::{detail, error_texts};
 use crate::db::{FailedUpload, ImportUploads, file_name};
 use crate::immich::ImmichError;
 use crate::immich::queue;
+use crate::ui::count;
 
 /// Why the uploads wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -434,10 +435,6 @@ pub(super) fn wait_text(wait: Wait) -> String {
         Wait::Power => gettext("The upload waits while the system saves power"),
         Wait::Metered => gettext("The upload waits for a network that is not metered"),
     }
-}
-
-fn count(n: u64) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// “140 files wait for the upload”.

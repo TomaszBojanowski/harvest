@@ -31,6 +31,7 @@ use crate::import::{
 };
 use crate::pattern::PatternError;
 use crate::sources::{self, Source};
+use crate::ui::count;
 use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
 
 /// An import shown in the window.
@@ -761,7 +762,7 @@ impl HarvestWindow {
 
 /// The heading and text of the question about an unfinished import.
 fn resume_texts(comparison: &Comparison, source: &Source) -> (String, String) {
-    let total = u32::try_from(comparison.total).unwrap_or(u32::MAX);
+    let total = count(comparison.total);
     if comparison.changed.is_empty() {
         let body = ngettext(
             "{left} of {total} file is left to copy.",
@@ -799,7 +800,7 @@ fn finish_label(comparison: &Comparison) -> String {
     ngettext(
         "_Finish {n} Unchanged",
         "_Finish {n} Unchanged",
-        u32::try_from(comparison.left).unwrap_or(u32::MAX),
+        count(comparison.left),
     )
     .replace("{n}", &comparison.left.to_string())
 }
@@ -840,7 +841,7 @@ pub(super) fn refused_text(refused: &Refused) -> String {
         Refused::SessionsWithoutName(n) => ngettext(
             "The pattern has {session}, and {n} shot has no session name.",
             "The pattern has {session}, and {n} shots have no session name.",
-            u32::try_from(*n).unwrap_or(u32::MAX),
+            count(*n),
         )
         .replace("{n}", &n.to_string()),
         Refused::NoSpace { needed, free } => {

@@ -19,6 +19,7 @@ use crate::import::{Patterns, space_needed, target_path};
 use crate::pattern::{self, Pattern, PatternError};
 use crate::scan::{Kind, MediaFile};
 use crate::sidecar::Template;
+use crate::ui::count;
 use crate::ui::path_preview::{PathPreview, read_pattern, saved_patterns};
 
 /// The name of the toggle for a pattern that is not a preset.
@@ -711,7 +712,7 @@ pub(super) fn preview_path(
 
 /// “1 file has 0 bytes (P1021402.JPG). …”, with the names as markup.
 fn empty_text(names: &[String]) -> String {
-    let count = u32::try_from(names.len()).unwrap_or(u32::MAX);
+    let count = count(names.len());
     let list = glib::markup_escape_text(&names.join(", "));
     ngettext(
         "{n} file has 0 bytes ({files}). This is usually a sign of a damaged card: it will not be copied.",
@@ -724,7 +725,7 @@ fn empty_text(names: &[String]) -> String {
 
 /// “Import of 141 files”, the title of the panel.
 fn title_text(files: usize) -> String {
-    let count = u32::try_from(files).unwrap_or(u32::MAX);
+    let count = count(files);
     // Translators: the title of the import panel, a noun phrase (in Polish
     // “Import 141 plików”).
     ngettext("Import of {n} File", "Import of {n} Files", count).replace("{n}", &files.to_string())

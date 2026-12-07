@@ -30,6 +30,7 @@ use crate::scan::DateSource;
 use crate::selection::Selection;
 use crate::sessions::{self, Move, Row, Session};
 use crate::shots::Shot;
+use crate::ui::count;
 use crate::ui::thumbnails::{ThumbnailLoader, after_next_frame};
 use crate::ui::tile::{self, Tile};
 
@@ -672,7 +673,7 @@ fn header_factory() -> gtk::SignalListItemFactory {
         let Some(check) = child.first_child().and_downcast::<gtk::CheckButton>() else {
             return;
         };
-        let target = u32::try_from(data.row.session).unwrap_or(u32::MAX);
+        let target = count(data.row.session);
         check.set_action_target_value(Some(&target.to_variant()));
         #[cfg(debug_assertions)]
         show_late(&check);
@@ -829,7 +830,7 @@ fn session_detail(shots: &[Shot]) -> String {
         let text = ngettext(
             "{n} imported already",
             "{n} imported already",
-            u32::try_from(imported).unwrap_or(u32::MAX),
+            count(imported),
         );
         parts.push(text.replace("{n}", &imported.to_string()));
     }
@@ -846,12 +847,7 @@ fn all_imported_text() -> String {
 
 /// “3 sessions”, for the subtitle of the window.
 pub(super) fn sessions_text(n: usize) -> String {
-    ngettext(
-        "{n} session",
-        "{n} sessions",
-        u32::try_from(n).unwrap_or(u32::MAX),
-    )
-    .replace("{n}", &n.to_string())
+    ngettext("{n} session", "{n} sessions", count(n)).replace("{n}", &n.to_string())
 }
 
 #[cfg(test)]

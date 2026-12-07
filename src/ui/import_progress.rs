@@ -25,6 +25,7 @@ use gtk::glib;
 use super::import_panel::ASSUMED_SPEED;
 use super::preview::Preview;
 use crate::db::{FileRecord, FileState};
+use crate::ui::count;
 
 /// How often the numbers change at most.
 const REFRESH: Duration = Duration::from_millis(250);
@@ -486,7 +487,7 @@ fn errors_text(errors: usize) -> String {
     ngettext(
         "{n} file was not copied",
         "{n} files were not copied",
-        u32::try_from(errors).unwrap_or(u32::MAX),
+        count(errors),
     )
     .replace("{n}", &errors.to_string())
 }

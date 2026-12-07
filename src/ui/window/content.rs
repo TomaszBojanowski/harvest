@@ -32,6 +32,7 @@ use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Known, Shot};
 use crate::sources::{self, Source};
 use crate::thumbs::ThumbKey;
+use crate::ui::count;
 use crate::ui::thumbnails::ThumbnailLoader;
 use crate::ui::tile::TileContent;
 
@@ -627,7 +628,7 @@ fn progress_text(done: usize, total: usize) -> String {
         // Translators: the photos and videos whose time has been read so far.
         "{done} of {total} file",
         "{done} of {total} files",
-        total as u32,
+        count(total),
     )
     .replace("{done}", &done.to_string())
     .replace("{total}", &total.to_string())
@@ -706,11 +707,6 @@ pub(super) fn shots_text(shots: &[Shot]) -> String {
     parts.join(", ")
 }
 
-/// A number for ngettext.
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
-}
-
 /// What the scan left out, so that nothing goes unnoticed (PLAN.md 1.2).
 fn note_text(contents: &Contents) -> String {
     let mut sentences = Vec::new();
@@ -720,7 +716,7 @@ fn note_text(contents: &Contents) -> String {
             ngettext(
                 "{n} file is neither a photo nor a video.",
                 "{n} files are neither photos nor videos.",
-                others as u32,
+                count(others),
             )
             .replace("{n}", &others.to_string()),
         );
@@ -731,7 +727,7 @@ fn note_text(contents: &Contents) -> String {
             ngettext(
                 "{n} file or folder cannot be read.",
                 "{n} files or folders cannot be read.",
-                unreadable as u32,
+                count(unreadable),
             )
             .replace("{n}", &unreadable.to_string()),
         );

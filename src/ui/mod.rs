@@ -18,6 +18,12 @@ pub(crate) use window::HarvestWindow;
 
 use gtk::prelude::*;
 
+/// `n` as the number by which `ngettext` picks a plural form; one past
+/// `u32::MAX` takes the form of the largest.
+pub(crate) fn count(n: impl TryInto<u32>) -> u32 {
+    n.try_into().unwrap_or(u32::MAX)
+}
+
 /// Once `panel`, just opened in a bottom sheet, is on screen, the keyboard
 /// focus goes to its first widget, unless it is in it already: Escape
 /// closes the sheet only from there, and Tab goes through the panel, not

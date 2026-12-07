@@ -21,6 +21,7 @@ use crate::dates::LocalTime;
 use crate::db::{ImportListing, ImportState, RenameListing, RenameState};
 use crate::import;
 use crate::sources::{self, Source};
+use crate::ui::count;
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
 use crate::ui::upload_group::waiting_text;
@@ -597,7 +598,6 @@ pub(crate) fn day_and_time(unix: i64) -> String {
 /// subtitle of a row.
 fn subtitle_parts(import: &ImportListing) -> Vec<String> {
     let when = day_and_time(import.started_at);
-    let count = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
     let files = match import.state {
         ImportState::Interrupted => ngettext(
             "stopped: {done} of {n} file",
@@ -653,7 +653,7 @@ fn failed_text(import: &ImportListing) -> Option<String> {
         ngettext(
             "{n} file was not copied",
             "{n} files were not copied",
-            u32::try_from(import.failed).unwrap_or(u32::MAX),
+            count(import.failed),
         )
         .replace("{n}", &import.failed.to_string())
     })
@@ -686,7 +686,7 @@ pub(super) fn rename_title(rename: &RenameListing) -> String {
 
 /// “November 30, 18:03”, “312 files”, “undone”: the subtitle of a rename.
 pub(super) fn rename_subtitle(rename: &RenameListing) -> String {
-    let n = u32::try_from(rename.files).unwrap_or(u32::MAX);
+    let n = count(rename.files);
     let files = ngettext("{n} file", "{n} files", n).replace("{n}", &rename.files.to_string());
     let mut parts = vec![day_and_time(rename.started_at), files];
     if rename.state == RenameState::Undone {
