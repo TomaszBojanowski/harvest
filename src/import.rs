@@ -700,7 +700,9 @@ enum FromCard {
     Sum(String),
 }
 
-/// A regular file of `size` bytes is at `path`.
+/// A regular file of `size` bytes is at `path`, itself: a link is no file,
+/// so that nothing is written through one. What only tells and counts
+/// follows links (`on_disk::in_place`).
 fn same_size_file(path: &Path, size: u64) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == size)
 }
@@ -1305,8 +1307,7 @@ pub(crate) fn outcome_of(
                 outcome.verified += 1;
                 outcome.duplicates += usize::from(file.duplicate);
                 outcome.warnings += usize::from(file.error.is_some());
-                let copy = fs::metadata(destination.join(&file.target_path));
-                if !copy.is_ok_and(|m| m.is_file() && m.len() == file.size) {
+                if !on_disk::in_place(&destination.join(&file.target_path), file.size) {
                     outcome.missing.push(file.target_path);
                 }
             }

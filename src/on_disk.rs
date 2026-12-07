@@ -63,7 +63,10 @@ pub(crate) fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<
     Ok(())
 }
 
-/// The copy at `copy` is in place: a file of `size` bytes.
+/// The copy at `copy` is in place: a file of `size` bytes, or a link to
+/// one, since a photo moved and linked back is still on disk. This only
+/// tells and counts; where the import writes, a link is no file
+/// (`import::same_size_file`).
 pub(crate) fn in_place(copy: &Path, size: u64) -> bool {
     fs::metadata(copy).is_ok_and(|m| m.is_file() && m.len() == size)
 }
@@ -786,6 +789,38 @@ mod tests {
                 OnDisk::New,
             ]
         );
+    }
+
+    /// A copy moved and linked back is the copy, for what is on the card
+    /// and for the pass over the disk.
+    #[test]
+    fn a_link_in_the_place_of_a_copy_is_the_copy() {
+        if !exiv2() {
+            return;
+        }
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let copies = photos(&dir, "Obrazy/2026");
+        let mut database = database(&dir);
+        pass(&mut database, &root);
+        let moved = dir.path().join("moved.JPG");
+        fs::rename(copies.join("P1000001.JPG"), &moved).unwrap();
+        std::os::unix::fs::symlink(&moved, copies.join("P1000001.JPG")).unwrap();
+        let card = photos(&dir, "card");
+        let events = scan::start(card.clone(), None, Arc::new(AtomicBool::new(false)));
+        let mut files = loop {
+            if let scan::Event::Finished(contents) = events.recv_blocking().unwrap() {
+                break contents.unwrap().files;
+            }
+        };
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        recognize(&database, &mut files).unwrap();
+        assert_eq!(files[0].on_disk, OnDisk::There(copies.join("P1000001.JPG")));
+        let tally = pass(&mut database, &root);
+        assert_eq!((tally.read, tally.gone), (0, 0), "{tally:?}");
+        let link = copies.join("P1000001.JPG").display().to_string();
+        let on_disk = database.photos_on_disk().unwrap();
+        assert!(on_disk.iter().any(|f| f.path == link));
     }
 
     #[test]

@@ -1736,6 +1736,64 @@ fn the_check_at_the_end_finds_a_copy_that_is_gone_or_cut() {
     assert!(!after.is_clean());
 }
 
+/// Where the import writes, a link at the name of a copy is no file of it,
+/// even to the same content: the copy goes under the next name, and the
+/// link and what it points to stay as they were.
+#[test]
+fn a_link_at_the_name_of_a_copy_is_passed_by() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    let elsewhere = dir.path().join("elsewhere.JPG");
+    fs::copy(&card.files[2].path, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, destination.join("P2.JPG")).unwrap();
+    let before = fs::read(&elsewhere).unwrap();
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(outcome.duplicates, 0, "{outcome:?}");
+    let link = destination.join("P2.JPG");
+    assert_eq!(fs::read_link(link).unwrap(), elsewhere);
+    assert_eq!(fs::read(&elsewhere).unwrap(), before);
+    assert_eq!(fs::read(destination.join("P2-1.JPG")).unwrap(), before);
+    let summary = outcome_of(&db, id, &destination).unwrap();
+    assert!(summary.missing.is_empty(), "{summary:?}");
+}
+
+/// Where the summary only counts, a link in the place of a copy to a file
+/// of its size is the copy, and one to a file of another size is not.
+#[test]
+fn the_summary_follows_a_link_in_the_place_of_a_copy() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    let moved = dir.path().join("moved.JPG");
+    fs::rename(destination.join("P2.JPG"), &moved).unwrap();
+    std::os::unix::fs::symlink(&moved, destination.join("P2.JPG")).unwrap();
+    let summary = outcome_of(&db, id, &destination).unwrap();
+    assert!(summary.missing.is_empty(), "{summary:?}");
+    let short = dir.path().join("short.JPG");
+    fs::write(&short, b"short").unwrap();
+    fs::remove_file(destination.join("P2.JPG")).unwrap();
+    std::os::unix::fs::symlink(&short, destination.join("P2.JPG")).unwrap();
+    let summary = outcome_of(&db, id, &destination).unwrap();
+    assert_eq!(summary.missing, ["P2.JPG"]);
+    // Imported again, the link is passed by, and the rest are copies already.
+    let (_, again) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!(again.duplicates, 3, "{again:?}");
+    assert_eq!(fs::read_link(destination.join("P2.JPG")).unwrap(), short);
+    assert_eq!(
+        fs::read(destination.join("P2-1.JPG")).unwrap(),
+        fs::read(&moved).unwrap()
+    );
+}
+
 #[test]
 fn a_time_the_disk_did_not_keep_is_a_warning() {
     struct DropsTheTime;
