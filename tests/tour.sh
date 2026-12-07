@@ -83,7 +83,11 @@ for _ in $(seq 100); do
     [ -s "$work/immich" ] && break
     sleep 0.05
 done
-[ -s "$work/immich" ] || skip "no Immich server for the tests"
+# A server that does not start is a failure, not a missing tool.
+if ! [ -s "$work/immich" ]; then
+    echo "the Immich server of the tests did not start"
+    exit 1
+fi
 
 # with-services.sh TESTS HOME COMMAND...: runs it next to a Secret Service in
 # memory and what takes the notifications, on the same bus.

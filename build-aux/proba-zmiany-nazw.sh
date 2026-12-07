@@ -338,8 +338,7 @@ elif command == "compare":
     unchanged, lines = source_lines(source, state)
     old = json.load(open(state + ".copy"))["sums"]
     new = sums(target)
-    key = lambda files: sorted(tuple(f[:3]) for f in files)
-    if key(old) == key(new):
+    if same_contents(old, new):
         lines.append(f"kopia: {many(len(new), 'plik', 'pliki', 'plików')}, sumy, rozmiary i czasy jak przedtem; "
                      f"{renamed(old, new)} ma inną nazwę albo katalog")
     else:
@@ -351,7 +350,7 @@ elif command == "compare":
     print("\n".join(lines))
     with open(report, "w") as out:
         out.write("\n".join(lines) + "\n")
-    sys.exit(0 if unchanged and key(old) == key(new) else 1)
+    sys.exit(0 if unchanged and same_contents(old, new) else 1)
 PY
 
 echo "kopiowanie $folder do $copy…"

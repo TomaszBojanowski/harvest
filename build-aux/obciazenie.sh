@@ -237,8 +237,8 @@ for variant in $variants; do
             echo "== its log: $stamp.log"
         fi
     done
-    seconds=$(($(date +%s) - started))
-    table="$table$variant $done_runs $crashes $others ${seconds}s
+    took=$(($(date +%s) - started))
+    table="$table$variant $done_runs $crashes $others ${took}s
 "
 done
 

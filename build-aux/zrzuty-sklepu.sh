@@ -40,12 +40,12 @@
 # Usage: build-aux/zrzuty-sklepu.sh FOLDER OUT
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
-build=${BUILD:-$HOME/.cache/harvest/robocze/build-sklep}
+build=${BUILD:-${XDG_CACHE_HOME:-$HOME/.cache}/harvest/robocze/build-sklep}
 [ -d "$build/meson-info" ] || meson setup "$build" "$repo" -Dprofile=default > /dev/null
 meson compile -C "$build" > /dev/null
 source=$(cd "$1" && pwd)
 out=$(mkdir -p "$2" && cd "$2" && pwd)
-base=$HOME/.cache/harvest/robocze/zrzuty-sklep
+base=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/robocze/zrzuty-sklep
 rm -rf "$base/run"
 mkdir -p "$base/run"
 work=$base/run
@@ -95,7 +95,7 @@ def taken(path):
 
 photos = sorted(os.listdir(copies))
 if not photos:
-    sys.exit(f"no JPEG photos in the folder")
+    sys.exit("no JPEG photos in the folder")
 dates = {name: taken(os.path.join(copies, name)) for name in photos}
 known = [d for d in dates.values() if d]
 if len(known) < len(photos) or max(known) - min(known) < datetime.timedelta(hours=3):
