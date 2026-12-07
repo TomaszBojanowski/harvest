@@ -152,6 +152,7 @@ LIST
             row "c) silnik karta -> dysk, $chunk MiB" "$result"
             rm -rf "$work/out"
             speed=$(echo "$result" | awk '{ print $4 }')
+            alone=
             eval "alone=\$read_$chunk"
             awk -v c="$speed" -v a="$alone" -v n="$chunk" 'BEGIN {
                 printf "   %s MiB: %.1f%% szybkości samego odczytu (cel: co najmniej 90%%): %s\n",

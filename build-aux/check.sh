@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Every check of the repository in one command: formatting, clippy on the
-# debug and the release build with -D warnings, and meson test (the tests
-# of the code and the checks of tests/). With --quick, for a hook before
-# each commit: formatting, clippy on the debug build and cargo test.
+# debug and the release build with -D warnings, meson test (the tests of
+# the code and the checks of tests/) and shellcheck on the scripts when it
+# is there. With --quick, for a hook before each commit: formatting, clippy
+# on the debug build, cargo test and the checks of the source tree, which
+# take seconds; every missing tool fails as in meson test.
 #
 # Usage: build-aux/check.sh [--quick]. The build folder is build/ in the
 # source tree; it is set up with the development profile when missing.
@@ -49,7 +51,22 @@ cargo clippy --all-targets -- -D warnings
 
 if [ -n "$quick" ]; then
     step "Tests"
-    cargo test
+    HARVEST_TESTS_STRICT=1 cargo test
+    step "Checks of the source tree"
+    # The same as meson test runs, from its list.
+    checks=$(sed -n "s/^foreach check : \[\(.*\)\]$/\1/p" meson.build | tr -d "',")
+    [ -n "$checks" ] || {
+        echo "no list of the checks in meson.build"
+        exit 1
+    }
+    for check in $checks; do
+        HARVEST_TESTS_STRICT=1 python3 -I "tests/$check.py" "$PWD" > /dev/null || {
+            echo "tests/$check.py failed:"
+            HARVEST_TESTS_STRICT=1 python3 -I "tests/$check.py" "$PWD"
+            exit 1
+        }
+    done
+    HARVEST_TESTS_STRICT=1 sh tests/translations.sh po
     exit 0
 fi
 
@@ -65,9 +82,18 @@ status=0
 step "Meson tests"
 meson test -C build --print-errorlogs || status=1
 
+step "Code taken from Kadr"
 if [ -n "${KADR_DIR:-}" ]; then
-    step "Code taken from Kadr"
     build-aux/kadr-drift.py "$PWD" "$KADR_DIR" || status=1
+else
+    echo "not compared: set KADR_DIR to a clone of Kadr"
+fi
+
+step "Scripts"
+if command -v shellcheck > /dev/null; then
+    shellcheck -S warning build-aux/*.sh build-aux/flatpak/*.sh tests/*.sh || status=1
+else
+    echo "not checked: shellcheck is missing"
 fi
 
 step "Time of the tour"

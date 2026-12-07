@@ -148,7 +148,7 @@ done
 table=
 failed=
 for variant in $variants; do
-    kind=video rank= as="en C.UTF-8 1210x800" stress_mode=stress delay=0 seconds=0
+    kind=video rank='' as="en C.UTF-8 1210x800" stress_mode=stress delay=0 seconds=0
     case $variant in
         b) rank=vah264dec:NONE ;;
         c) kind=jpeg ;;
