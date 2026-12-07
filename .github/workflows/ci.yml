@@ -9,9 +9,15 @@
 # Fedora, whose packages dnf brings up to date. The container is
 # privileged: the tour hides the mounts of the computer in a user namespace
 # of its own and mounts its test card on ramfs (tests/tour.sh), and the
-# test of the document portal needs FUSE. The tests on images of cards and
-# the tour in the Flatpak sandbox stay on the computer of the author (they
-# need udisks and flatpak-builder).
+# test of the document portal needs FUSE. The tests run as a user, as on
+# the computer of the author: root reads and writes what some tests make
+# unreadable, and git takes a checkout of another owner for unsafe. /tmp,
+# where the tests make their files, is in memory: overlayfs of the
+# container keeps no exact times, so a rename syncs more than on a disk.
+# HEIC photos need the HEVC decoder of RPM Fusion, as on that computer.
+# When the tests fail, the stacks of a crash in the tour are kept. The
+# tests on images of cards and the tour in the Flatpak sandbox stay on the
+# computer of the author (they need udisks and flatpak-builder).
 name: CI
 
 on:
@@ -33,27 +39,29 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: fedora:45
-      options: --privileged
+      options: --privileged --tmpfs /tmp:exec,size=8g
     timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: always
     steps:
       - name: Install the tools and libraries
-        run: >
-          dnf install -y --setopt=install_weak_deps=False
-          git tar zstd gzip which util-linux findutils diffutils
-          gcc pkgconf-pkg-config meson python3
-          rust cargo clippy rustfmt
-          gtk4-devel libadwaita-devel glib2-devel gettext
-          libgexiv2-devel turbojpeg-devel sqlite-devel openssl-devel
-          gstreamer1-devel gstreamer1-plugins-base gstreamer1-plugins-good
-          gstreamer1-plugins-bad-free gstreamer1-plugin-openh264
-          desktop-file-utils appstream gsettings-desktop-schemas
-          xorg-x11-server-Xvfb dbus-daemon python3-gobject openssl
-          xdg-desktop-portal fuse3
-          glibc-langpack-pl
-          adwaita-sans-fonts adwaita-mono-fonts
-          mesa-dri-drivers gdb ShellCheck
+        run: |
+          dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+          dnf install -y --setopt=install_weak_deps=False \
+            git tar zstd gzip which util-linux findutils diffutils \
+            gcc pkgconf-pkg-config meson python3 \
+            rust cargo clippy rustfmt \
+            gtk4-devel libadwaita-devel glib2-devel gettext \
+            libgexiv2-devel turbojpeg-devel sqlite-devel openssl-devel \
+            gstreamer1-devel gstreamer1-plugins-base gstreamer1-plugins-good \
+            gstreamer1-plugins-bad-free gstreamer1-plugin-openh264 \
+            desktop-file-utils appstream gsettings-desktop-schemas \
+            xorg-x11-server-Xvfb dbus-daemon python3-gobject openssl \
+            xdg-desktop-portal fuse3 \
+            glibc-langpack-pl \
+            adwaita-sans-fonts adwaita-mono-fonts \
+            libheif-freeworld \
+            mesa-dri-drivers gdb ShellCheck
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -85,9 +93,22 @@ jobs:
       - name: The folder of the cards
         run: mkdir -p /run/media
 
+      # The user of the tests owns the checkout and the home. The runner
+      # lets only a program of its own make a user namespace (AppArmor), the
+      # tour needs one; X servers need their folder in the new /tmp.
+      - name: A user for the tests
+        run: |
+          useradd -u 1001 -m tester
+          chown -R tester: "$GITHUB_WORKSPACE" "$HOME"
+          f=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$f" ]; then echo 0 > "$f"; fi
+          mkdir -m 1777 /tmp/.X11-unix
+
       # The tour starts an X server of its own for each run.
       - name: Tests, with the tour
-        run: meson test -C build --print-errorlogs --timeout-multiplier 3
+        run: >
+          setpriv --reuid=tester --regid=tester --init-groups
+          meson test -C build --print-errorlogs --timeout-multiplier 3
 
       - name: Shellcheck
         run: shellcheck -S warning build-aux/*.sh build-aux/flatpak/*.sh tests/*.sh
@@ -95,3 +116,11 @@ jobs:
       - name: Test log
         if: failure()
         run: cat build/meson-logs/testlog.txt
+
+      - name: Stacks of a crash in the tour
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tour
+          path: ~/.cache/harvest/raporty/*.txt
+          if-no-files-found: ignore
