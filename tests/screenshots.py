@@ -5,6 +5,8 @@
 # addresses the metainfo gives them on the website, in website/screenshots/:
 # every PNG of one has the same bytes as its copy in the other, and none is
 # missing from either. The pictures of the website alone (WebP) do not count.
+# The copy in data/ belongs to the source of the release, with the metainfo
+# that names it, so that it stays when the website changes.
 #
 # Usage: screenshots.py SOURCE_ROOT
 
