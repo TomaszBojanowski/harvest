@@ -41,7 +41,7 @@ impl HarvestWindow {
     /// selected now.
     pub(super) fn update_bar(&self) {
         let imp = self.imp();
-        let on_files = imp.view_stack.visible_child_name().as_deref() == Some("import")
+        let on_files = self.shows_view("import")
             && imp.source_stack.visible_child_name().as_deref() == Some("files");
         let list = self.shown_list().filter(|_| on_files);
         // At once, not slid in: the list under it is laid out once.

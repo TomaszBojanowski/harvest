@@ -421,7 +421,7 @@ impl HarvestWindow {
     /// its copies went.
     pub(super) fn open_destination(&self) {
         let imp = self.imp();
-        let destination = if imp.view_stack.visible_child_name().as_deref() == Some("log") {
+        let destination = if self.shows_view("log") {
             (imp.journal_shown.borrow().as_ref()).map(|import| PathBuf::from(&import.destination))
         } else {
             self.job_destination()
@@ -460,7 +460,7 @@ impl HarvestWindow {
     /// of an import.
     fn journal_title(&self) -> Option<String> {
         let imp = self.imp();
-        let on_log = imp.view_stack.visible_child_name().as_deref() == Some("log");
+        let on_log = self.shows_view("log");
         // Its own property: the bar around it is hidden on this view.
         let narrow = imp.selection_menu_button.get_visible();
         let shown = imp.journal_shown.borrow();

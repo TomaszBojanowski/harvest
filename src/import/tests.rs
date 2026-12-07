@@ -2378,3 +2378,25 @@ fn a_file_tried_again_and_left_keeps_its_reason() {
     assert_eq!(issues(&db, id)[1], "mismatch");
     assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Finished));
 }
+
+#[test]
+fn only_after_an_import_without_errors_and_warnings() {
+    let clean = || Outcome {
+        verified: 3,
+        ..Outcome::default()
+    };
+    assert!(clean().is_clean());
+    let changes: [fn(&mut Outcome); 6] = [
+        |o| o.interrupted = true,
+        |o| o.source_changed = 1,
+        |o| o.pending = 1,
+        |o| o.errors = 1,
+        |o| o.warnings = 1,
+        |o| o.missing.push("P1.JPG".to_owned()),
+    ];
+    for (n, change) in changes.iter().enumerate() {
+        let mut outcome = clean();
+        change(&mut outcome);
+        assert!(!outcome.is_clean(), "{n}");
+    }
+}

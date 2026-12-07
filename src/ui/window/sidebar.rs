@@ -130,8 +130,7 @@ impl HarvestWindow {
     /// hidden, on the Import view only.
     fn update_sidebar_button(&self) {
         let imp = self.imp();
-        let shown = imp.split_view.is_collapsed()
-            && imp.view_stack.visible_child_name().as_deref() == Some("import");
+        let shown = imp.split_view.is_collapsed() && self.shows_view("import");
         imp.sidebar_button.set_visible(shown);
         self.action_set_enabled("win.toggle-sidebar", shown);
     }

@@ -7,7 +7,6 @@
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gettextrs::gettext;
 use gtk::glib;
 
 use super::HarvestWindow;
@@ -18,7 +17,6 @@ use crate::scan::{Kind, MediaFile};
 use crate::shots::Shot;
 use crate::sources;
 use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts};
-use crate::ui::path_preview::tokens_markup;
 
 /// How many session names the panel offers.
 const RECENT_NAMES: usize = 6;
@@ -176,23 +174,12 @@ impl HarvestWindow {
 
     /// The source shown is a card.
     fn shows_card(&self) -> bool {
-        let imp = self.imp();
-        let current = imp.current.borrow();
-        imp.sources
-            .borrow()
-            .iter()
-            .any(|e| Some(&e.item) == current.as_ref() && e.source.is_card())
+        self.shown_source().is_some_and(|source| source.is_card())
     }
 
     /// The UUID of the card shown.
     fn shown_source_uuid(&self) -> Option<String> {
-        let imp = self.imp();
-        let current = imp.current.borrow();
-        imp.sources
-            .borrow()
-            .iter()
-            .find(|e| Some(&e.item) == current.as_ref())
-            .and_then(|e| e.source.uuid())
+        self.shown_source().and_then(|source| source.uuid())
     }
 
     /// Runs `f` on the database of the window, opened at first use.
@@ -225,10 +212,6 @@ impl HarvestWindow {
 
     /// The tokens of a pattern, with what each stands for.
     pub(super) fn show_pattern_tokens(&self) {
-        let dialog = adw::AlertDialog::new(Some(&gettext("Path Tokens")), None);
-        dialog.set_body_use_markup(true);
-        dialog.set_body(&tokens_markup(false));
-        dialog.add_response("close", &gettext("_Close"));
-        dialog.present(Some(self));
+        crate::ui::path_preview::show_tokens(self, false);
     }
 }

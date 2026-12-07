@@ -304,7 +304,8 @@ impl ImportPanel {
     /// Marks the saved pattern that is in the field.
     fn mark_saved(&self) {
         let saved = self.imp().saved.borrow();
-        let chosen = saved_choice(saved.iter().map(|(p, _)| p.as_str()), &self.pattern_text());
+        let text = self.pattern_text();
+        let chosen = saved.iter().position(|(pattern, _)| *pattern == text);
         for (index, (_, button)) in saved.iter().enumerate() {
             button.set_active(chosen == Some(index));
         }
@@ -684,10 +685,6 @@ fn needs_name(patterns: &Patterns, session: &SessionFacts) -> bool {
 
 /// Which of the saved `patterns` is `text`: the first, when some are the
 /// same.
-fn saved_choice<'a>(mut patterns: impl Iterator<Item = &'a str>, text: &str) -> Option<usize> {
-    patterns.position(|pattern| pattern == text)
-}
-
 /// The path `pattern` gives `file` in a session named `session`, with the
 /// number `counter` in at least `digits` digits.
 pub fn preview_path(
@@ -823,16 +820,6 @@ mod tests {
             path("{camera}/{type}/{counter}{ext}", ""),
             "DC-S5M2/Photos/0001.JPG"
         );
-    }
-
-    #[test]
-    fn the_saved_pattern_in_the_field_is_marked() {
-        let saved = ["{name}{ext}", "{date}{ext}", "{name}{ext}"];
-        let choice = |text: &str| saved_choice(saved.into_iter(), text);
-        assert_eq!(choice("{date}{ext}"), Some(1));
-        assert_eq!(choice("{name}{ext}"), Some(0));
-        assert_eq!(choice("{YYYY}/{name}{ext}"), None);
-        assert_eq!(saved_choice([].into_iter(), "{name}{ext}"), None);
     }
 
     #[test]

@@ -324,7 +324,7 @@ impl HarvestWindow {
     }
 
     pub(super) fn select_all(&self, state: bool) {
-        if self.shows_renaming() {
+        if self.shows_view("rename") {
             self.imp().rename_page.select_all(state);
             return;
         }

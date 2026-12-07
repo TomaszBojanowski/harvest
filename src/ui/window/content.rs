@@ -120,7 +120,7 @@ impl HarvestWindow {
         let journal = self.update_journal_header();
         if imp.view_stack.visible_child_name().as_deref() != Some("import") {
             let renaming = self
-                .shows_renaming()
+                .shows_view("rename")
                 .then(|| imp.rename_page.title())
                 .flatten();
             let title = journal.as_deref().or(renaming.as_deref());
@@ -448,15 +448,7 @@ impl HarvestWindow {
 
     /// The Import view shows a folder chosen by the user.
     fn shows_folder(&self) -> bool {
-        let imp = self.imp();
-        let on_import = imp.view_stack.visible_child_name().as_deref() == Some("import");
-        let current = imp.current.borrow();
-        on_import
-            && imp
-                .sources
-                .borrow()
-                .iter()
-                .any(|e| Some(&e.item) == current.as_ref() && !e.source.is_card())
+        self.shows_view("import") && self.shown_source().is_some_and(|source| !source.is_card())
     }
 }
 

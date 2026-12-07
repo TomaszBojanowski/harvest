@@ -223,7 +223,7 @@ mod imp {
             );
             klass.install_action_async("win.choose-folder", None, |window, _, _| async move {
                 // On the Rename view, the folder to rename in.
-                if window.shows_renaming() {
+                if window.shows_view("rename") {
                     let page = window.imp().rename_page.get();
                     let _ = page.activate_action("rename.choose-folder", None);
                 } else {

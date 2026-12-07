@@ -54,14 +54,7 @@ enum Refusal {
 impl HarvestWindow {
     /// The card that “Eject” is for: the source shown.
     fn card_to_eject(&self) -> Option<Source> {
-        let imp = self.imp();
-        let current = imp.current.borrow();
-        imp.sources
-            .borrow()
-            .iter()
-            .find(|e| Some(&e.item) == current.as_ref())
-            .map(|e| e.source.clone())
-            .filter(Source::is_card)
+        self.shown_source().filter(Source::is_card)
     }
 
     /// `card` can be ejected now: nothing is copied or deleted from it.
@@ -262,7 +255,8 @@ impl HarvestWindow {
     /// “Done” on the summary of the import of the card at `path`: the card
     /// that stayed until then, as its files could be deleted, goes.
     pub(super) fn eject_with_done(&self, path: &Path, asked: bool, clean: bool) {
-        if !goes_with_done(asked, clean) {
+        // Also with nothing deleted, when nothing went wrong (D58).
+        if !(asked && clean) {
             return;
         }
         let card = (self.imp().sources.borrow().iter())
@@ -302,12 +296,6 @@ fn is_in_use(error: &glib::Error) -> bool {
 /// (D58).
 fn goes_by_itself(gate: &Gate) -> bool {
     !matches!(gate, Gate::Open { deleted: 0, .. })
-}
-
-/// Leaving the summary ejects the card when that was `asked` for and nothing
-/// went wrong in the import, also with nothing deleted (D58).
-fn goes_with_done(asked: bool, clean: bool) -> bool {
-    asked && clean
 }
 
 /// “Card LUMIX can be removed”.
@@ -419,37 +407,6 @@ mod tests {
             stay: 1,
         };
         assert!(goes_by_itself(&done));
-    }
-
-    /// Leaving the summary is enough then, with nothing deleted (D58).
-    #[test]
-    fn done_ejects_the_card_when_it_was_asked_for_and_nothing_went_wrong() {
-        assert!(goes_with_done(true, true));
-        assert!(!goes_with_done(false, true));
-        assert!(!goes_with_done(true, false));
-        assert!(!goes_with_done(false, false));
-    }
-
-    #[test]
-    fn only_after_an_import_without_errors_and_warnings() {
-        let clean = || Outcome {
-            verified: 3,
-            ..Outcome::default()
-        };
-        assert!(clean().is_clean());
-        let changes: [fn(&mut Outcome); 6] = [
-            |o| o.interrupted = true,
-            |o| o.source_changed = 1,
-            |o| o.pending = 1,
-            |o| o.errors = 1,
-            |o| o.warnings = 1,
-            |o| o.missing.push("P1.JPG".to_owned()),
-        ];
-        for (n, change) in changes.iter().enumerate() {
-            let mut outcome = clean();
-            change(&mut outcome);
-            assert!(!outcome.is_clean(), "{n}");
-        }
     }
 
     #[test]

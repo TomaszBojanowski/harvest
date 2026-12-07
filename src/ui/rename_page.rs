@@ -35,7 +35,7 @@ use crate::rename::replace::Replace;
 use crate::rename::run::Done;
 use crate::scan::DateSource;
 use crate::thumbs::ThumbKey;
-use crate::ui::path_preview::{error_text, tokens_markup};
+use crate::ui::path_preview::error_text;
 use crate::ui::preview::Preview;
 pub use row::{Level, RenameRow, RowData};
 pub use work::Kinds;
@@ -951,11 +951,7 @@ impl RenamePage {
     }
 
     fn show_tokens(&self) {
-        let dialog = adw::AlertDialog::new(Some(&gettext("Path Tokens")), None);
-        dialog.set_body_use_markup(true);
-        dialog.set_body(&tokens_markup(true));
-        dialog.add_response("close", &gettext("_Close"));
-        dialog.present(Some(self));
+        crate::ui::path_preview::show_tokens(self, true);
     }
 
     /// The text and buttons of the bar.
@@ -1132,10 +1128,7 @@ impl RenamePage {
     }
 
     fn root_window(&self) -> Option<gtk::Window> {
-        self.root()
-            .and(gtk::Widget::root(self.upcast_ref()))
-            .and_downcast()
-            .or_else(|| gtk::Widget::root(self.upcast_ref()).and_downcast())
+        gtk::Widget::root(self.upcast_ref()).and_downcast()
     }
 
     /// Selects every row shown, or none.

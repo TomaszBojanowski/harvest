@@ -97,7 +97,7 @@ impl HarvestWindow {
     pub(super) fn update_undo_rename(&self) {
         let imp = self.imp();
         let last = self.last_rename();
-        let renaming = imp.view_stack.visible_child_name().as_deref() == Some("rename");
+        let renaming = self.shows_view("rename");
         let running = imp.rename_page.is_renaming();
         imp.undo_rename_button
             .set_visible(renaming && last.is_some());
@@ -301,9 +301,9 @@ impl HarvestWindow {
         }
     }
 
-    /// The Rename view is shown.
-    pub(super) fn shows_renaming(&self) -> bool {
-        self.imp().view_stack.visible_child_name().as_deref() == Some("rename")
+    /// The view `name` is shown: "import", "rename" or "log".
+    pub(super) fn shows_view(&self, name: &str) -> bool {
+        self.imp().view_stack.visible_child_name().as_deref() == Some(name)
     }
 }
 

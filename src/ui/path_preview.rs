@@ -164,10 +164,18 @@ pub fn error_text(error: &PatternError) -> String {
     }
 }
 
-/// The tokens of a pattern with what each stands for, as the body of a
-/// dialog.
-/// The tokens of a pattern and its modifiers, with `{exif:Key}` where
-/// files are renamed.
+/// The dialog of the tokens of a pattern and its modifiers, over `parent`;
+/// with `{exif:Key}` where files are renamed.
+pub fn show_tokens(parent: &impl IsA<gtk::Widget>, with_exif: bool) {
+    let dialog = adw::AlertDialog::new(Some(&gettext("Path Tokens")), None);
+    dialog.set_body_use_markup(true);
+    dialog.set_body(&tokens_markup(with_exif));
+    dialog.add_response("close", &gettext("_Close"));
+    dialog.present(Some(parent));
+}
+
+/// The tokens of a pattern and its modifiers, with what each stands for,
+/// as the body of a dialog; with `{exif:Key}` where files are renamed.
 pub fn tokens_markup(with_exif: bool) -> String {
     let mut tokens = vec![
         // Translators: what a token of a path pattern stands for.

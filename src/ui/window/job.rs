@@ -232,7 +232,7 @@ impl HarvestWindow {
             running: true,
             ended: String::new(),
             close_after: false,
-            from_log: self.imp().view_stack.visible_child_name().as_deref() == Some("log"),
+            from_log: self.shows_view("log"),
             import: None,
             eject,
             by_itself: false,
@@ -348,7 +348,7 @@ impl HarvestWindow {
         self.shown_source().map(|source| source.path)
     }
 
-    fn shown_source(&self) -> Option<Source> {
+    pub(super) fn shown_source(&self) -> Option<Source> {
         let imp = self.imp();
         let current = imp.current.borrow();
         imp.sources
