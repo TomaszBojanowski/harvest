@@ -742,9 +742,12 @@ impl RenamePage {
                 .position(|p| *p == Preset::Own)
                 .unwrap_or(4);
             imp.preset_row.set_selected(u32::try_from(own).unwrap_or(4));
-            let _ = self
+            if let Err(e) = self
                 .settings()
-                .set_string("rename-preset", Preset::Own.key());
+                .set_string("rename-preset", Preset::Own.key())
+            {
+                glib::g_warning!("harvest", "cannot save the preset: {e}");
+            }
             imp.note_label.set_visible(false);
             imp.quiet.set(false);
         }

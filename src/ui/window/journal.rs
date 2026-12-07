@@ -131,8 +131,7 @@ impl HarvestWindow {
             })
             .collect();
         let renames = self
-            .with_database(|database| database.renames())
-            .and_then(Result::ok)
+            .read_database("the renames", |database| database.renames())
             .unwrap_or_default();
         let shown = imp.journal_rows.replace(rows.clone());
         let renames_shown = imp.journal_renames.replace(renames.clone());
@@ -303,8 +302,8 @@ impl HarvestWindow {
     }
 
     pub(super) fn listed_import(&self, id: i64) -> Option<ImportListing> {
-        let imports = self.with_database(|database| database.imports())?;
-        imports.ok()?.into_iter().find(|import| import.id == id)
+        let imports = self.read_database("the imports", |database| database.imports())?;
+        imports.into_iter().find(|import| import.id == id)
     }
 
     /// Fills the page of details with `import`; false when it cannot be
@@ -400,8 +399,9 @@ impl HarvestWindow {
             .listed_import(import)
             .and_then(|import| self.source_of(&import));
         let to_go_on = self
-            .with_database(|database| database.import_to_go_on(import))
-            .and_then(Result::ok)
+            .read_database("the import to go on with", |database| {
+                database.import_to_go_on(import)
+            })
             .flatten();
         match (source, to_go_on) {
             (Some(source), Some(to_go_on)) => {

@@ -146,8 +146,9 @@ impl HarvestWindow {
             sample,
             speed: self.earlier_speed(),
             recent_names: self
-                .with_database(|database| database.recent_sessions(RECENT_NAMES))
-                .and_then(Result::ok)
+                .read_database("the recent sessions", |database| {
+                    database.recent_sessions(RECENT_NAMES)
+                })
                 .unwrap_or_default(),
             empty_files: import::empty_files(
                 shots
@@ -208,6 +209,18 @@ impl HarvestWindow {
             }
         }
         slot.as_mut().map(f)
+    }
+
+    /// What `f` reads from the database, or `None` with a warning that
+    /// `what` cannot be read.
+    pub(super) fn read_database<T>(
+        &self,
+        what: &str,
+        f: impl FnOnce(&mut Database) -> Result<T, db::DbError>,
+    ) -> Option<T> {
+        self.with_database(f)?
+            .inspect_err(|e| glib::g_warning!("harvest", "cannot read {what}: {e}"))
+            .ok()
     }
 
     /// The tokens of a pattern, with what each stands for.

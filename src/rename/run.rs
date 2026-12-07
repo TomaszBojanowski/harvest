@@ -503,7 +503,7 @@ fn carry_out<S: Steps>(
         }
         folders
             .sync(steps)
-            .map_err(|e| Why::File(PathBuf::new(), e))?;
+            .map_err(|e| Why::File(request.place.path().to_path_buf(), e))?;
     }
     steps.write_down()?;
     database.finish_rename(id, RenameState::Done, request.now, &[])?;
@@ -1000,7 +1000,14 @@ pub fn recover<S: Steps>(
         let root = PathBuf::from(&rename.root);
         let taken = match Place::open(&root) {
             Ok(place) => Some(take_back(database, steps, &place, id, now)?),
-            Err(_) => None,
+            Err(e) => {
+                gtk::glib::g_message!(
+                    "harvest",
+                    "cannot take back the rename in {}: {e:?}",
+                    root.display()
+                );
+                None
+            }
         };
         recovered.push(Recovered { root, taken });
     }

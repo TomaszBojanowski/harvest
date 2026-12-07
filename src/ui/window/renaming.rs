@@ -88,8 +88,7 @@ impl HarvestWindow {
 
     /// The rename that “Undo Last Rename” undoes.
     fn last_rename(&self) -> Option<i64> {
-        self.with_database(|database| database.last_rename())
-            .and_then(Result::ok)
+        self.read_database("the last rename", |database| database.last_rename())
             .flatten()
     }
 
@@ -146,14 +145,21 @@ impl HarvestWindow {
     /// At the start: renames that were broken off are taken back (D62).
     pub(super) fn recover_renames(&self) {
         let recovered = gio::spawn_blocking(|| {
-            let mut database = Database::open(&db::default_path()).ok()?;
-            run::recover(&mut database, &RealFs, unix_now()).ok()
+            let mut database = Database::open(&db::default_path())?;
+            run::recover(&mut database, &RealFs, unix_now())
         });
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
-                let recovered = recovered.await.ok().flatten().unwrap_or_default();
+                let recovered = match recovered.await {
+                    Ok(Ok(recovered)) => recovered,
+                    Ok(Err(e)) => {
+                        glib::g_warning!("harvest", "cannot take back broken off renames: {e}");
+                        Vec::new()
+                    }
+                    Err(_) => Vec::new(),
+                };
                 for one in &recovered {
                     window.toast(&recovered_text(one));
                 }
@@ -209,8 +215,9 @@ impl HarvestWindow {
     fn show_rename_details(&self, rename: RenameListing) {
         let imp = self.imp();
         let files = self
-            .with_database(|database| database.files_of_rename(rename.id))
-            .and_then(Result::ok)
+            .read_database("the files of the rename", |database| {
+                database.files_of_rename(rename.id)
+            })
             .unwrap_or_default();
         imp.renamed_title.set_label(&renamed_title(&rename));
         let folder = crate::sources::display_path(Path::new(&rename.root), &glib::home_dir());
@@ -254,10 +261,9 @@ impl HarvestWindow {
         let Some(shown) = shown else {
             return;
         };
-        let renames = self.with_database(|database| database.renames());
-        if let Some(rename) = renames
-            .and_then(Result::ok)
-            .and_then(|renames| renames.into_iter().find(|r| r.id == shown))
+        let renames = self.read_database("the renames", |database| database.renames());
+        if let Some(rename) =
+            renames.and_then(|renames| renames.into_iter().find(|r| r.id == shown))
         {
             self.show_rename_details(rename);
         }

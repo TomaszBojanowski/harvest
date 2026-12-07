@@ -431,10 +431,9 @@ impl HarvestWindow {
             return;
         }
         let (files, resumed) = self
-            .with_database(|database: &mut Database| {
-                Ok::<_, db::DbError>((database.files(import)?, database.is_resumed(import)?))
+            .read_database("the files of the import", |database: &mut Database| {
+                Ok((database.files(import)?, database.is_resumed(import)?))
             })
-            .and_then(Result::ok)
             .unwrap_or_default();
         let (details, source, root, destination, card, eject) = {
             let job = imp.job.borrow();

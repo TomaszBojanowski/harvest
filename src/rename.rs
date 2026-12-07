@@ -49,6 +49,11 @@ pub struct Place {
 }
 
 impl Place {
+    /// Where it is, without links.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Opens the folder at `path`, which is no link. A build for tests or
     /// for debugging renames only where [`guard`] lets it.
     pub fn open(path: &Path) -> Result<Self, CannotOpen> {

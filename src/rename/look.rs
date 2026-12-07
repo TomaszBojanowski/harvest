@@ -156,8 +156,11 @@ pub fn look(
         .collect();
     let zone = glib::TimeZone::local();
     let imported = database
-        .and_then(|path| Database::open(path).ok())
-        .and_then(|database| database.imported_files().ok())
+        .map(|path| Database::open(path).and_then(|database| database.imported_files()))
+        .transpose()
+        .inspect_err(|e| glib::g_warning!("harvest", "cannot read the log of imports: {e}"))
+        .ok()
+        .flatten()
         .unwrap_or_default();
     let total = media.len();
     for (done, i) in media.iter().enumerate() {
