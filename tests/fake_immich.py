@@ -7,7 +7,9 @@
 # sums of the files it took and its albums, nothing else; an address with
 # a path, as in …/other, has files of its own, and one as in …/slow takes its
 # time.
-# With SECONDS each upload takes that long, and the files NAME are too large.
+# With SECONDS each upload takes that long, read at a steady pace, so that
+# the app sees the bytes of a file go as from a slower server, and the
+# files NAME are too large.
 # It listens on a free port of this computer and prints its address.
 #
 # Usage: fake_immich.py [SECONDS [NAME...]]
@@ -80,7 +82,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response_only(100)
             self.end_headers()
         length = int(self.headers["content-length"])
-        body = self.rfile.read(length)
+        seconds = 0.3 if "/slow" in self.path else float(sys.argv[1] if sys.argv[1:] else 0)
+        if self.path.split("?")[0].endswith("/api/assets") and seconds > 0:
+            body = b""
+            for part in range(20):
+                body += self.rfile.read(length * (part + 1) // 20 - len(body))
+                time.sleep(seconds / 20)
+        else:
+            body = self.rfile.read(length)
         if len(body) < length:  # broken off by the app
             return
         path, taken = self.route()
@@ -97,7 +106,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200, {"results": results})
         elif path == "/api/assets":
             boundary = self.headers["content-type"].split("boundary=")[1].encode()
-            time.sleep(0.3 if "/slow" in self.path else float(sys.argv[1] if sys.argv[1:] else 0))
             if any(f'filename="{name}"'.encode() in body for name in sys.argv[2:]):
                 self.answer(413, {"message": "Payload Too Large", "statusCode": 413})
                 return
