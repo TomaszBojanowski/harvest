@@ -269,7 +269,7 @@
                                   <object class="AdwSidebar" id="sidebar">
                                     <child>
                                       <object class="AdwSidebarSection" id="cards_section">
-                                        <property name="title" translatable="yes">Cards and Cameras</property>
+                                        <property name="title" translatable="yes">Cards</property>
                                         <child>
                                           <object class="AdwSidebarItem" id="choose_folder_item">
                                             <property name="title" translatable="yes">Choose Folder…</property>

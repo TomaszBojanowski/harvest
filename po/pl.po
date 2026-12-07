@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 06:53+0100\n"
+"POT-Creation-Date: 2026-12-07 06:54+0100\n"
 "PO-Revision-Date: 2026-12-07 06:00+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -3071,8 +3071,8 @@ msgid "Import"
 msgstr "Import"
 
 #: src/ui/window.ui:272
-msgid "Cards and Cameras"
-msgstr "Karty i aparaty"
+msgid "Cards"
+msgstr "Karty"
 
 #: src/ui/window.ui:275
 msgid "Choose Folder…"
