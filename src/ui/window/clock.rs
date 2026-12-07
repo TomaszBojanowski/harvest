@@ -42,18 +42,33 @@ pub(crate) fn taken_text(time: &LocalTime) -> String {
 }
 
 fn taken_with(time: &LocalTime, twelve: bool) -> String {
+    let day = day_text(time, &short_day_format());
+    format!("{day}, {}", formatted(time, &seconds_format(twelve)))
+}
+
+/// The day of `time` in `format`, in the codes of g_date_time_format(); the
+/// day as ISO 8601 when it cannot be shown.
+pub(crate) fn day_text(time: &LocalTime, format: &str) -> String {
     // The clock of the camera has no zone: the day is shown as it is.
-    let day = glib::DateTime::from_utc(
+    glib::DateTime::from_utc(
         time.year,
         i32::from(time.month),
         i32::from(time.day),
-        0,
+        12,
         0,
         0.0,
     )
-    .map(|date| short_day_with_year(&date))
-    .unwrap_or_default();
-    format!("{day}, {}", formatted(time, &seconds_format(twelve)))
+    .and_then(|date| date.format(format))
+    .map_or_else(|_| time.iso(), |s| s.to_string())
+}
+
+/// `text` with a capital first letter: a day of the week or a month that
+/// starts a header, “Sobota”, not “sobota”.
+pub(crate) fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }
 
 /// “November 25, 2026”: a day with its year, in the Log.
@@ -69,13 +84,10 @@ pub(crate) fn day_with_year(date: &glib::DateTime) -> String {
 
 /// “Nov 25, 2026”: a day with its year and the month short, in the table
 /// of renaming.
-fn short_day_with_year(date: &glib::DateTime) -> String {
+fn short_day_format() -> String {
     // Translators: a day with its year and the month short, in the table of
     // renaming, in the codes of g_date_time_format(): in Polish “%-d %b %Y”.
-    let format = gettext("%b %-d, %Y");
-    date.format(&format)
-        .map(|s| s.to_string())
-        .unwrap_or_default()
+    gettext("%b %-d, %Y")
 }
 
 fn clock_format(twelve: bool) -> String {

@@ -21,7 +21,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gdk, gio, glib};
 
 use super::HarvestWindow;
-use super::clock::clock_text;
+use super::clock::{capitalized, clock_text, day_text};
 use super::content::{Scan, key_of, shots_text};
 use super::rows::{self, ROW_MARGIN, TilePool};
 use super::selecting::show_mixed;
@@ -734,17 +734,7 @@ pub(super) fn session_label(shots: &[Shot]) -> String {
     let time = &taken.time;
     // Translators: the short date of a session in the import panel, in the
     // codes of g_date_time_format(): in Polish “%-d %b”.
-    let format = gettext("%b %-d");
-    let date = glib::DateTime::from_utc(
-        time.year,
-        i32::from(time.month),
-        i32::from(time.day),
-        12,
-        0,
-        0.0,
-    )
-    .and_then(|date| date.format(&format))
-    .map_or_else(|_| time.iso(), |s| s.to_string());
+    let date = day_text(time, &gettext("%b %-d"));
     match hours_text(shots) {
         Some(hours) => format!("{date}, {hours}"),
         None => date,
@@ -773,22 +763,8 @@ fn date_text(time: &LocalTime, this_year: i32) -> String {
         // codes of g_date_time_format().
         gettext("%A, %B %-d, %Y")
     };
-    let text = glib::DateTime::from_utc(
-        time.year,
-        i32::from(time.month),
-        i32::from(time.day),
-        12,
-        0,
-        0.0,
-    )
-    .and_then(|date| date.format(&format))
-    .map(|s| s.to_string())
-    .unwrap_or_else(|_| time.iso());
-    // The day of the week starts the header: “Sobota”, not “sobota”.
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
+    // The day of the week starts the header.
+    capitalized(&day_text(time, &format))
 }
 
 /// “07:52–11:18”, the hours of `shots`, from the date of a file marked “~”

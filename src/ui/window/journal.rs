@@ -15,7 +15,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
-use super::clock::clock_text;
+use super::clock::{capitalized, clock_text};
 use super::job::{Asked, duration_text, summary_details};
 use crate::dates::LocalTime;
 use crate::db::{ImportListing, ImportState, RenameListing, RenameState};
@@ -561,11 +561,7 @@ fn month_text(unix: i64) -> String {
         .and_then(|(date, _)| date.format(&format).ok())
         .map(|s| s.to_string())
         .unwrap_or_default();
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
+    capitalized(&text)
 }
 
 /// “LUMIX → ~/Pictures”, “Folder “photos” → ~/Pictures”.
