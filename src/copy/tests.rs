@@ -691,3 +691,16 @@ fn a_read_past_the_caches_reads_a_file_on_a_disk() {
     assert!(sys::read_direct(&missing).is_err());
     assert!(read_start(&RealFs, &missing).is_err());
 }
+
+#[test]
+fn a_new_folder_is_synced_into_its_parent() {
+    let dir = TestDir::new();
+    let spy = Spy::default();
+    make_folder(&spy, &dir.path().join("out/2026/10-25")).unwrap();
+    assert!(dir.path().join("out/2026/10-25").is_dir());
+    // One for each folder made.
+    assert_eq!(*spy.0.lock().unwrap(), ["fsync folder"; 3]);
+    let spy = Spy::default();
+    make_folder(&spy, &dir.path().join("out/2026/10-26")).unwrap();
+    assert_eq!(*spy.0.lock().unwrap(), ["fsync folder"]);
+}

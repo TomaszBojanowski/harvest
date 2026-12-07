@@ -730,6 +730,10 @@ fn an_error_of_the_card_stops_the_deletion() {
     let outcome = import.run(&steps);
     assert_eq!(outcome.deleted, 2);
     assert!(matches!(outcome.stopped, Some(Why::CardRemoved)));
+    // Its file may be gone without a word: the deletion stays begun, for
+    // the start to settle.
+    let broken_off = import.database().deletions_broken_off().unwrap();
+    assert_eq!(broken_off, [import.id]);
     let expected = Gate::Open {
         files: 1,
         bytes: bytes_of("P2.MP4").len() as u64,

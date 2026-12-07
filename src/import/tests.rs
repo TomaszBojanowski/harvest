@@ -2437,3 +2437,24 @@ fn the_file_on_the_card_is_that_of_the_plan_by_its_size_and_its_time() {
         &planned(100, BASE_TIME + 7 * 60 * 1_000_000_000)
     ));
 }
+
+#[test]
+fn a_file_found_on_disk_already_gets_no_sidecar() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    fs::copy(&card.files[2].path, destination.join("P2.JPG")).unwrap();
+    let mut request = request(&card, &destination, "{name}{ext}");
+    request.template = Some(Template {
+        author: "Anna".to_owned(),
+        ..Template::default()
+    });
+    let mut db = database(&dir);
+    let (_, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!(outcome.duplicates, 1, "{outcome:?}");
+    let files = tree(&destination);
+    // The copy of the user stays as it is, with nothing next to it.
+    assert!(files.iter().any(|f| f == "P1.JPG.xmp"), "{files:?}");
+    assert!(!files.iter().any(|f| f == "P2.JPG.xmp"), "{files:?}");
+}

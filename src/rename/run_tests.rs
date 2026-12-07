@@ -1869,3 +1869,21 @@ fn nothing_is_renamed_on_a_card_on_an_image() {
     assert!(Place::open(&image.join("photos")).is_ok());
     fs::remove_dir(image.join("photos")).unwrap();
 }
+
+#[test]
+fn a_file_written_to_since_its_rename_is_not_taken_back() {
+    let world = World::new(DIRECT.0);
+    let plan = world.plan(DIRECT.1);
+    let id = world.run(&Faulty::none(), &plan).unwrap().id;
+    // The same file, which an editor wrote to since and gave back its time:
+    // the same number and time, another size.
+    let renamed = world.photos.join("p.JPG");
+    let time = fs::metadata(&renamed).unwrap().modified().unwrap();
+    let mut file = fs::OpenOptions::new().append(true).open(&renamed).unwrap();
+    io::Write::write_all(&mut file, b"edited").unwrap();
+    file.set_modified(time).unwrap();
+    drop(file);
+    let undone = world.undo(id);
+    assert!(renamed.exists(), "{undone:?}");
+    assert!(!world.photos.join("a.JPG").exists(), "{undone:?}");
+}
