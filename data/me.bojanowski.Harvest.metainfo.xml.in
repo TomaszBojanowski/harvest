@@ -63,6 +63,19 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.1.1" date="2026-12-07">
+      <description>
+        <p>A maintenance release.</p>
+        <ul>
+          <li>Files deleted from the card can still be uploaded to Immich from the Log</li>
+          <li>A thumbnail comes back when a card taken out while it loaded is inserted again</li>
+          <li>A second RAW file of the same name is imported as a shot of its own</li>
+          <li>A name pattern with only part of the extension is refused instead of stopping the import</li>
+          <li>“Open in Files” says when the folder of a rename is gone</li>
+          <li>Clearer texts, among them “Abandon the Rest” and “Saved Patterns”</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-07">
       <description>
         <p>The first release.</p>
