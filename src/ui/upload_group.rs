@@ -251,15 +251,13 @@ impl UploadGroup {
         imp.failed_list.remove_all();
         for upload in failed {
             let (text, detail) = failed_texts(&upload.error);
-            let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(file_name(&upload.target_path)))
-                .subtitle(glib::markup_escape_text(&text))
-                .tooltip_text(detail.as_deref().unwrap_or(&upload.target_path))
-                .build();
-            let image = gtk::Image::from_icon_name("dialog-warning-symbolic");
-            image.add_css_class("warning");
-            image.set_accessible_role(gtk::AccessibleRole::Presentation);
-            row.add_prefix(&image);
+            let row = super::marked_row(
+                file_name(&upload.target_path),
+                &text,
+                Some(detail.as_deref().unwrap_or(&upload.target_path)),
+                "dialog-warning-symbolic",
+                "warning",
+            );
             imp.failed_list.append(&row);
         }
         imp.failed.replace(failed.to_vec());

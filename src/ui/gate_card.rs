@@ -256,26 +256,18 @@ impl GateCard {
 }
 
 fn row_widget(row: &Row) -> adw::ActionRow {
-    let widget = adw::ActionRow::builder()
-        .title(glib::markup_escape_text(&row.title).as_str())
-        .subtitle(glib::markup_escape_text(&row.subtitle).as_str())
-        .build();
-    if let Some(detail) = &row.detail {
-        widget.set_tooltip_text(Some(detail));
-        widget
-            .upcast_ref::<gtk::Widget>()
-            .update_property(&[gtk::accessible::Property::Description(detail)]);
-    }
     let (icon, class) = match row.mark {
         Mark::Good => ("object-select-symbolic", "success"),
         Mark::Warning => ("dialog-warning-symbolic", "warning"),
         Mark::Note => ("action-unavailable-symbolic", "dimmed"),
     };
-    let image = gtk::Image::from_icon_name(icon);
-    image.add_css_class(class);
-    image.set_accessible_role(gtk::AccessibleRole::Presentation);
-    widget.add_prefix(&image);
-    widget
+    super::marked_row(
+        &row.title,
+        &row.subtitle,
+        row.detail.as_deref(),
+        icon,
+        class,
+    )
 }
 
 /// “Deleting from the card: 60 of 140”.

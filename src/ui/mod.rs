@@ -16,7 +16,34 @@ mod window;
 
 pub(crate) use window::HarvestWindow;
 
-use gtk::prelude::*;
+use adw::prelude::*;
+use gtk::glib;
+
+/// A row of a file with how it went: its name, what happened, more of it in
+/// a tooltip and for a screen reader, and an icon of `class`, which a
+/// screen reader passes over.
+pub(crate) fn marked_row(
+    title: &str,
+    subtitle: &str,
+    detail: Option<&str>,
+    icon: &str,
+    class: &str,
+) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(glib::markup_escape_text(title).as_str())
+        .subtitle(glib::markup_escape_text(subtitle).as_str())
+        .build();
+    if let Some(detail) = detail {
+        row.set_tooltip_text(Some(detail));
+        row.upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Description(detail)]);
+    }
+    let image = gtk::Image::from_icon_name(icon);
+    image.add_css_class(class);
+    image.set_accessible_role(gtk::AccessibleRole::Presentation);
+    row.add_prefix(&image);
+    row
+}
 
 /// `n` as the number by which `ngettext` picks a plural form; one past
 /// `u32::MAX` takes the form of the largest.

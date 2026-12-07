@@ -521,24 +521,12 @@ fn widths(buttons: i32) -> (i32, i32, i32) {
 
 /// The row of a file with a problem.
 fn problem_row(problem: &Problem) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(glib::markup_escape_text(&problem.name).as_str())
-        .subtitle(glib::markup_escape_text(&problem.text).as_str())
-        .build();
-    if let Some(detail) = &problem.detail {
-        row.set_tooltip_text(Some(detail));
-        row.upcast_ref::<gtk::Widget>()
-            .update_property(&[gtk::accessible::Property::Description(detail)]);
-    }
     let (icon, class) = match problem.group {
         Group::Skipped | Group::Abandoned => ("action-unavailable-symbolic", "dimmed"),
         Group::Errors | Group::Warnings => ("dialog-warning-symbolic", "warning"),
     };
-    let image = gtk::Image::from_icon_name(icon);
-    image.add_css_class(class);
-    image.set_accessible_role(gtk::AccessibleRole::Presentation);
-    row.add_prefix(&image);
-    row
+    let detail = problem.detail.as_deref();
+    super::marked_row(&problem.name, &problem.text, detail, icon, class)
 }
 
 /// At most `most` of `items`, evenly spread from the first to the last.
