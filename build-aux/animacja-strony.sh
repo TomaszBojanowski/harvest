@@ -1,87 +1,135 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The film of the website and its frames that stand still, made from the
-# films of build-aux/zrzuty-sklepu.sh with MOVIE=1 (FILMS/filmSUFFIX.mkv, the
-# window on the X server, ten frames a second), as the pictures of the
-# website are made from its screenshots (build-aux/zrzuty-strony.sh): the
-# window alone, without the edge of 5 px that it has on an X server without
-# a compositor. For each film, in OUT:
+# The film of the website and its frames that stand still, made from what
+# build-aux/zrzuty-sklepu.sh films with MOVIE=1: FILMS/filmSUFFIX, each frame
+# the app painted (BGRA), and FILMS/filmSUFFIX.times, the time of each frame
+# on the clock of the frames. The film has 30 frames a second at even
+# times: each is the last frame the app painted by then, as a screen shows
+# it, so the animations of GTK and libadwaita run as they ran. For each
+# film, in OUT:
 #
-#   harvestSUFFIX.webm        the run from the window without a card to the
-#                             deletion from the card, its last frame held for
-#                             HOLD seconds (1.5), VP9 without sound, CRF (28);
-#   harvest-stillSUFFIX.webp  its frame at STILL seconds (the summary with
-#                             the upload), for a visitor who wants no motion;
-#   importSUFFIX.webp         its frame at IMPORT seconds (the import under
-#                             way), the step of the copying.
+#   harvestSUFFIX.webm        from START seconds after the first frame
+#                             (1.5) to TAIL seconds after the last (1.8),
+#                             VP9 without sound, CRF (28); its last FADE
+#                             seconds (0.5) cross into its first frame, so
+#                             that it loops without a seam;
+#   harvest-stillSUFFIX.webp  its first frame, the photos of the card, for a
+#                             visitor who wants no motion and as its poster;
+#   importSUFFIX.webp         its frame at IMPORT seconds after START (6.5),
+#                             the import under way.
 #
-# STILL and IMPORT count from the first frame with the window. All are
-# 1200 × 800. The frames that stand still have transparent corners of 15
-# px, as the screenshots; the film has none, the website rounds it. A film:
-# animated WebP of the same run left blocks of an older frame on the flat
-# background in its lossy kinds and took 2.8 MB lossless, VP9 takes under
-# 400 kB.
+# The frames that stand still have transparent corners of 15 px, as the
+# screenshots; the film has none, the website rounds it. It prints how many
+# frames the film has, how many the app painted, the longest time between
+# two of them in an animation (frames less than 40 ms apart) and between
+# two updates (less than 250 ms apart), and how many frames of the film
+# repeat the one before in an animation.
 #
 # Usage: build-aux/animacja-strony.sh FILMS OUT
 set -eu
 films=$(cd "$1" && pwd)
 out=$(mkdir -p "$2" && cd "$2" && pwd)
 crf=${CRF:-28}
-hold=${HOLD:-1.5}
-still=${STILL:-10.2}
-import=${IMPORT:-6.3}
-edge=5
+start=${START:-1.5}
+tail=${TAIL:-1.8}
+fade=${FADE:-0.5}
+import=${IMPORT:-6.5}
 radius=15
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# frame FILM SECONDS PNG: the screen at SECONDS.
-frame() {
-    ffmpeg -loglevel error -y -ss "$2" -i "$1" -frames:v 1 "$3"
-}
+cat > "$work/frames.py" << 'PY'
+import bisect
+import os
+import sys
 
-for film in "$films"/film*.mkv; do
-    name=$(basename "$film" .mkv)
-    suffix=${name#film}
-    # The window, from the middle of the film: what is not black.
-    frame "$film" 10 "$work/middle.png"
-    # shellcheck disable=SC2046 # four numbers
-    set -- $(magick "$work/middle.png" -fuzz 2% -trim \
-        -format '%w %h %[fx:page.x] %[fx:page.y]' info:)
-    w=$(($1 - 2 * edge)) h=$(($2 - 2 * edge)) x=$(($3 + edge)) y=$(($4 + edge))
-    geometry=${w}x$h+$x+$y
-    # Its first and last frames: the window shown.
-    ffmpeg -loglevel error -i "$film" -vf "crop=$w:$h:$x:$y" "$work/f%04d.png"
-    first='' last=''
-    for f in "$work"/f*.png; do
-        n=$(basename "$f" .png)
-        n=${n#f}
-        if magick "$f" -format '%[fx:mean > 0.05]' info: | grep -q 1; then
-            [ -n "$first" ] || first=$n
-            last=$n
-        fi
+# frames.py FILM START TAIL IMPORT WORK: the frames of the film, 30 a second, to
+# the standard output; the first and the one of the import to
+# WORK/first.bgra and WORK/import.bgra; the size, the length and the
+# numbers to WORK/numbers.
+film, start, tail, at_import, work = sys.argv[1], *map(float, sys.argv[2:5]), sys.argv[5]
+times, size = [], None
+for line in open(film + ".times"):
+    t, w, h = map(int, line.split())
+    times.append(t / 1e6)
+    size = size or (w, h)
+    if (w, h) != size:
+        sys.exit(f"{film}: frames of two sizes")
+w, h = size
+frame_bytes = w * h * 4
+paint = open(film, "rb")
+
+
+def frame(i):
+    paint.seek(i * frame_bytes)
+    return paint.read(frame_bytes)
+
+
+# The animations: frames painted less than 40 ms apart.
+runs, begin = [], 0
+for i in range(1, len(times) + 1):
+    if i == len(times) or times[i] - times[i - 1] >= 0.040:
+        if i - begin > 2:
+            runs.append((times[begin], times[i - 1]))
+        begin = i
+
+
+def moving(t):
+    return any(a <= t <= b for a, b in runs)
+
+
+step = 1 / 30
+first_t = times[0] + start
+count = int((times[-1] + tail - first_t) * 30)
+used, repeats, out = None, 0, sys.stdout.buffer
+for k in range(count):
+    t = first_t + k * step
+    i = max(0, bisect.bisect_right(times, t) - 1)
+    if i == used and moving(t):
+        repeats += 1
+    data = frame(i)
+    if k == 0:
+        open(os.path.join(work, "first.bgra"), "wb").write(data)
+    if abs(t - (first_t + at_import)) < step / 2:
+        open(os.path.join(work, "import.bgra"), "wb").write(data)
+    out.write(data)
+    used = i
+gaps = [b - a for a, b in zip(times, times[1:]) if first_t <= a]
+in_runs = max((g for g in gaps if g < 0.040), default=0)
+updates = max((g for g in gaps if g < 0.25), default=0)
+open(os.path.join(work, "numbers"), "w").write(
+    f"{w} {h} {count} {count / 30:.2f} {len(times)} {in_runs * 1000:.0f} "
+    f"{updates * 1000:.0f} {repeats}\n")
+PY
+
+for times in "$films"/film*.times; do
+    film=${times%.times}
+    suffix=${film##*/film}
+    python3 -I "$work/frames.py" "$film" "$start" "$tail" "$import" "$work" > "$work/frames.bgra"
+    read -r w h count duration painted in_runs updates repeats < "$work/numbers"
+    for still in first import; do
+        ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s "${w}x$h" -i "$work/$still.bgra" \
+            "$work/$still.png"
     done
-    [ -n "$first" ] || {
-        echo "$film: no window"
-        exit 1
-    }
-    start=$(echo "$first" | awk '{ printf "%.1f", ($1 - 1) / 10 }')
-    end=$(echo "$last" | awk '{ printf "%.1f", ($1 - 1) / 10 }')
-    magick -size "${w}x$h" xc:black -fill white \
-        -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) $radius,$radius" "$work/mask.png"
-    ffmpeg -loglevel error -y -ss "$start" -to "$end" -i "$film" \
-        -vf "crop=$w:$h:$x:$y,tpad=stop_mode=clone:stop_duration=$hold" \
+    # The last FADE seconds cross into the first frame.
+    offset=$(echo "$duration $fade" | awk '{ print $1 - $2 }')
+    ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s "${w}x$h" -r 30 -i "$work/frames.bgra" \
+        -loop 1 -t "$fade" -r 30 -i "$work/first.png" \
+        -filter_complex "[0:v]format=yuv420p[film];[1:v]format=yuv420p[first];[film][first]xfade=transition=fade:duration=$fade:offset=$offset" \
         -c:v libvpx-vp9 -b:v 0 -crf "$crf" -tune-content screen -row-mt 1 -deadline good \
         -cpu-used 1 -pix_fmt yuv420p -an -map_metadata -1 "$out/harvest$suffix.webm"
-    for pair in "harvest-still $still" "import $import"; do
-        # shellcheck disable=SC2086 # a name and a number
+    magick -size "${w}x$h" xc:black -fill white \
+        -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) $radius,$radius" "$work/mask.png"
+    for pair in "harvest-still first" "import import"; do
+        # shellcheck disable=SC2086 # two names
         set -- $pair
-        frame "$film" "$(echo "$start $2" | awk '{ print $1 + $2 }')" "$work/still.png"
-        magick "$work/still.png" -crop "$geometry" +repage "$work/mask.png" -alpha off \
-            -compose CopyOpacity -composite -quality 90 -define webp:method=6 "$out/$1$suffix.webp"
+        magick "$work/$2.png" "$work/mask.png" -alpha off -compose CopyOpacity -composite \
+            -quality 90 -define webp:method=6 "$out/$1$suffix.webp"
     done
-    echo "$out/harvest$suffix.webm: $(stat -c %s "$out/harvest$suffix.webm") B," \
-        "$start–$end s of the film"
-    rm -f "$work"/f*.png
+    echo "$out/harvest$suffix.webm: ${w}×$h, $count frames at 30 a second ($duration s)," \
+        "$(stat -c %s "$out/harvest$suffix.webm") B; $painted frames painted, at most $in_runs ms" \
+        "apart in an animation and $updates ms between updates; $repeats frames repeat the" \
+        "one before in an animation"
+    rm -f "$work/frames.bgra"
 done
