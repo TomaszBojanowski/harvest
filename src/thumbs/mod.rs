@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/thumbs/mod.rs (e79beaa), adapted: previews of RW2 files and videos, HEIC through GdkPixbuf, cover instead of fit, a thumbnail taken from the cache marked as used for its cleaning.
+// From Kadr: src/thumbs/mod.rs (e79beaa), adapted: previews of RW2 files and videos, HEIC through GdkPixbuf, cover instead of fit, a thumbnail taken from the cache marked as used for its cleaning, no marker after an error of reading, which a card taken out gives.
 
 //! Thumbnails, from Kadr: generation, a disk cache and a pool of threads.
 //! Returns pixels; turning them into textures is the job of the window.
@@ -158,7 +158,9 @@ fn failure_marker(cached: &Path) -> PathBuf {
 /// Returns the cached thumbnail, or generates and caches it. A failure
 /// leaves a marker, so that the next request (e.g. at the next start) does
 /// not try again; a changed file has another key and is tried again. A
-/// video or a HEIC leaves none: a decoder installed later may read it.
+/// video or a HEIC leaves none: a decoder installed later may read it. Nor
+/// does an error of reading: a card taken out gives one, and the same file
+/// reads well once the card is back.
 pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, ThumbError> {
     let cached = cache_path(cache_root, key);
     if let Ok(data) = fs::read(&cached) {
@@ -179,11 +181,13 @@ pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, 
     let img = match generate(&key.path) {
         Ok(img) => img,
         Err(e) => {
-            // A missing file is not a broken one: no marker.
-            let missing = matches!(&e, ThumbError::Io(io) if io.kind() == io::ErrorKind::NotFound);
+            let read = matches!(
+                &e,
+                ThumbError::Io(_) | ThumbError::Jpeg(jpeg::JpegError::Io(_))
+            );
             let decoder =
                 matches!(&e, ThumbError::Heif(_)) || scan::kind_of(&key.path) == Some(Kind::Video);
-            if !missing && !decoder {
+            if !read && !decoder {
                 let _ = fs::create_dir_all(marker.parent().expect("cache path has a parent"));
                 let _ = File::create(&marker);
             }
@@ -581,5 +585,21 @@ mod tests {
         load_or_generate(&cache, &key).unwrap();
         let modified = fs::metadata(&cached).unwrap().modified().unwrap();
         assert!(modified > long_ago, "the use is not written");
+    }
+
+    #[test]
+    fn a_read_error_that_passes_is_tried_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TestDir::new();
+        let path = dir.write("card/P1.JPG", &camera_jpeg(1));
+        let cache = dir.path().join("cache");
+        let key = key_for(&path);
+        // The card does not answer for a moment: an error but "not found".
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        let first = load_or_generate(&cache, &key);
+        assert!(matches!(first, Err(ThumbError::Io(_))), "{first:?}");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        let second = load_or_generate(&cache, &key);
+        assert!(second.is_ok(), "{:?}", second.err());
     }
 }
