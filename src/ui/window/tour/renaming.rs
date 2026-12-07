@@ -543,9 +543,12 @@ impl Tour {
             .shown_rename_rows()
             .into_iter()
             .find(|r| r.old == "P1021394.JPG")
-            .map(|r| r.date.trim_start_matches('~').to_owned());
+            .map(|r| r.date);
+        let told = taken
+            .as_ref()
+            .map(|t| format!("~{}", super::super::clock::taken_text(t)));
         self.check(
-            date.is_some() && date == taken.as_ref().map(super::super::clock::taken_text),
+            date.is_some() && date == told,
             &format!("the row tells when the photo was taken: {date:?}"),
         );
         let notes: Vec<String> = self

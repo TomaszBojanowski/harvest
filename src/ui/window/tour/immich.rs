@@ -221,6 +221,7 @@ impl Tour {
     /// and go once it is over (D52), and the summary tells it (D55).
     pub(super) async fn uploading(&self) {
         let Some(server) = var("HARVEST_TOUR_IMMICH") else {
+            self.check(false, "there is an Immich server for the tour");
             return;
         };
         let settings = self.window.settings();
@@ -247,11 +248,7 @@ impl Tour {
             done,
             &format!("after the import its files are uploaded: {:?}", uploads()),
         );
-        let uploaded = self
-            .window
-            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok())
-            .flatten()
-            .unwrap_or_default();
+        let uploaded = self.latest_files();
         self.check(
             uploaded.iter().all(|f| f.state == FileState::Uploaded),
             "the files of the import say so",

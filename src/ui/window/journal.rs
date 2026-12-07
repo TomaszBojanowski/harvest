@@ -520,6 +520,19 @@ impl HarvestWindow {
             .unwrap_or_default();
         (rows, self.journal_title())
     }
+
+    /// The import of row `position` of the Log and the import whose details
+    /// are shown (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn journal_row_and_shown(&self, position: u32) -> (Option<i64>, Option<i64>) {
+        let imp = self.imp();
+        let row = (imp.journal_list.model())
+            .and_then(|model| model.item(position))
+            .and_downcast::<glib::BoxedAnyObject>()
+            .and_then(|o| o.try_borrow::<JournalRow>().ok().map(|row| row.import.id));
+        let shown = imp.journal_shown.borrow().as_ref().map(|import| import.id);
+        (row, shown)
+    }
 }
 
 /// The local time of `unix` seconds, as a camera would note it.

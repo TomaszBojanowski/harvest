@@ -710,11 +710,7 @@ impl Tour {
                 self.selected()
             ),
         );
-        let copied = self
-            .window
-            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok())
-            .flatten()
-            .unwrap_or_default();
+        let copied = self.latest_files();
         for file in &copied {
             let _ = std::fs::remove_file(self.window.destination().join(&file.target_path));
         }
@@ -1179,6 +1175,8 @@ impl Tour {
 
     /// Waits for the summary and leaves it for the shots.
     async fn leave_summary(&self) {
+        let shown = until(15_000, || self.page() == "summary").await;
+        self.check(shown, "the import ends with its summary");
         let done = self.imp().summary_page.done_button();
         done.activate();
         let back = until(2_000, || self.page() == "files").await;
@@ -1263,6 +1261,14 @@ impl Tour {
                 self.selected()
             ),
         );
+    }
+
+    /// The files of the latest import, as the database has them.
+    fn latest_files(&self) -> Vec<FileRecord> {
+        self.window
+            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok())
+            .flatten()
+            .unwrap_or_default()
     }
 
     /// Every file of the latest import has a copy with its bytes and time.
@@ -1652,11 +1658,12 @@ impl Tour {
 
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.start_import("date").await;
-        until(10_000, || self.page() == "summary").await;
+        let ended = until(10_000, || self.page() == "summary").await;
         let again = self.imp().summary_page.headline();
+        let on_disk = self.latest_files().iter().filter(|f| f.duplicate).count();
         self.check(
-            again.contains('5'),
-            &format!("the same import again finds its files: {again}"),
+            ended && on_disk == 5,
+            &format!("the same import again finds its 5 files on disk: {on_disk}, {again}"),
         );
         let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(
@@ -2999,11 +3006,7 @@ impl Tour {
     /// of the card, and nothing temporary is left.
     fn all_copies_right(&self, root: &std::path::Path, destination: &std::path::Path) -> bool {
         use std::os::unix::fs::MetadataExt;
-        let records = self
-            .window
-            .with_database(|db| db.files(db.latest_import().ok().flatten()?).ok())
-            .flatten()
-            .unwrap_or_default();
+        let records = self.latest_files();
         let time = |p: &std::path::Path| {
             std::fs::metadata(p)
                 .map(|m| (m.mtime(), m.mtime_nsec()))
@@ -3501,11 +3504,12 @@ impl Tour {
         })
         .await;
         pause(SETTLE).await;
-        let (_, shown) = self.window.journal_rows();
+        let (row, shown) = self.window.journal_row_and_shown(first_import);
         let headline = imp.journal_summary.headline();
         self.check(
             opened
-                && shown.as_deref() == Some(self.title().as_str())
+                && row.is_some()
+                && shown == row
                 && imp.journal_back.is_visible()
                 && self.title_is_whole()
                 && !headline.is_empty(),
