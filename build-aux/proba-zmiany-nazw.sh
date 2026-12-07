@@ -367,8 +367,8 @@ if [ -n "$auto" ]; then
         kill -0 "$xvfb" 2> /dev/null || { echo "Xvfb się nie uruchomił" >&2; exit 1; }
         sleep 0.1
     done
-    # /run/media and /media are empty in a namespace of mounts of its own:
-    # the program sees no card.
+    # /run/media, /media and /run/mount are empty in a namespace of mounts
+    # of its own, as in the tour: the program sees no card.
     # shellcheck disable=SC2016 # the variables of the inner shell
     env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY \
         DISPLAY=":$(cat "$work/display")" GDK_BACKEND=x11 GTK_A11Y=none \
@@ -379,6 +379,7 @@ if [ -n "$auto" ]; then
         HARVEST_DEBUG_TOUR=rename-trial \
         timeout 3600 unshare --user --map-root-user --mount sh -c 'mount -t tmpfs tmpfs /run/media
             if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
+            if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
             exec unshare --user --map-user="$1" --map-group="$2" dbus-run-session --config-file="$3" -- "$4"' \
         sh "$(id -u)" "$(id -g)" "$work/bus.conf" "$PWD/build/src/harvest" > "$work/log" 2>&1 &
     program=$!
@@ -398,12 +399,19 @@ if [ -n "$auto" ]; then
     python3 -I "$work/proba.py" auto "$folder" "$copy" "$work/stan" "$report" || status=1
 else
     echo "okno otwiera się na kopii; po zamknięciu porównanie"
+    # The cards of the computer are hidden as in the automatic trial.
+    # shellcheck disable=SC2016 # the variables of the inner shell
     env -u DBUS_SESSION_BUS_ADDRESS \
         XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" \
         GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="$PWD/build/data" \
         HARVEST_LOCALEDIR="$PWD/build/po" ADW_DEBUG_COLOR_SCHEME="$scheme" \
         HARVEST_DEBUG_RENAME="$copy" \
-        dbus-run-session --config-file="$work/bus.conf" -- sh -c "cd '$PWD/build' && '$work/run.sh'" \
+        unshare --user --map-root-user --mount sh -c 'mount -t tmpfs tmpfs /run/media
+            if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
+            if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+            cd "$4" || exit 1
+            exec unshare --user --map-user="$1" --map-group="$2" dbus-run-session --config-file="$3" -- "$5"' \
+        sh "$(id -u)" "$(id -g)" "$work/bus.conf" "$PWD/build" "$work/run.sh" \
         > "$work/log" 2>&1 || status=$?
     python3 -I "$work/proba.py" compare "$folder" "$copy" "$work/stan" "$report" || status=1
 fi

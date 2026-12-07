@@ -9,9 +9,9 @@
 # The app runs on an invisible X server, as in the tour: a window of the
 # desktop that is not drawn (a locked screen) gets no frames, and its
 # transitions stop half way. It has a private session bus, the font of a
-# GNOME session and the buttons of the window of this desktop. A card in the
-# reader still shows (GIO reads the mounts of the computer): take it out
-# first.
+# GNOME session and the buttons of the window of this desktop, and, as in
+# the tour, a namespace of mounts of its own with /run/media, /media and
+# /run/mount empty: no card of the computer shows.
 #
 # Usage: build-aux/zrzuty.sh [FOLDER]: FOLDER is shown as a source (a copy
 # of a card, for instance). Needs the debug build of build/ (the
@@ -70,9 +70,15 @@ ninja -C build > /dev/null
 # The window is sometimes caught empty while a page changes: it tries again.
 shot() {
     for _ in 1 2 3 4 5; do
+        # shellcheck disable=SC2016 # the variables of the inner shell
         if HARVEST_DEBUG_VIEW=$1 HARVEST_DEBUG_SIZE=$2 ADW_DEBUG_COLOR_SCHEME=$3 \
-            HARVEST_DEBUG_SCREENSHOT="$4" dbus-run-session --config-file="$home/bus.conf" -- \
-            meson devenv -C build ./src/harvest 2>&1 | grep -q "screenshot saved"; then
+            HARVEST_DEBUG_SCREENSHOT="$4" unshare --user --map-root-user --mount sh -c '
+                mount -t tmpfs tmpfs /run/media
+                if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
+                if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+                exec unshare --user --map-user="$1" --map-group="$2" \
+                    dbus-run-session --config-file="$3" -- meson devenv -C build ./src/harvest' \
+            sh "$(id -u)" "$(id -g)" "$home/bus.conf" 2>&1 | grep -q "screenshot saved"; then
             echo "$4"
             return 0
         fi
