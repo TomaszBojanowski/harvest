@@ -28,6 +28,12 @@
         </child>
         <child>
           <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes" context="shortcut window">Undo the Last Rename</property>
+            <property name="action-name">win.undo-rename</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
             <property name="title" translatable="yes" context="shortcut window">Show Sidebar</property>
             <property name="action-name">win.toggle-sidebar</property>
           </object>

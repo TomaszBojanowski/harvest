@@ -3300,6 +3300,32 @@ impl Tour {
             _ => false,
         };
         self.check(opened && right, &format!("{action} opens its dialog"));
+        if action == "app.shortcuts" {
+            // Ctrl+Z of the Rename view is listed too, once the dialog has
+            // made its rows.
+            let titles = || -> Vec<String> {
+                dialog
+                    .as_ref()
+                    .map(|d| find_all::<gtk::Label>(d.upcast_ref()))
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|l| l.label().to_string())
+                    .collect()
+            };
+            let listed = until(2_000, || {
+                titles()
+                    .iter()
+                    .any(|t| t == "Undo the Last Rename" || t == "Cofnięcie ostatniej zmiany nazw")
+            })
+            .await;
+            self.check(
+                listed,
+                &format!(
+                    "the keyboard shortcuts list Ctrl+Z, which undoes the last rename: {} labels",
+                    titles().len()
+                ),
+            );
+        }
         if let Some(dialog) = dialog {
             dialog.close();
             let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
