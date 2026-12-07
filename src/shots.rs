@@ -126,8 +126,13 @@ pub fn shots(files: &[MediaFile], import_raw: bool) -> Vec<Shot> {
                 .and_then(|k| raws.get(k))
                 .filter(|_| paired.insert(key.clone()))
                 .map(|raw| (*raw).clone())
-        } else if file.kind == Kind::Raw && key.as_ref().is_some_and(|k| jpegs.contains(k)) {
-            // Shown with its JPEG.
+        } else if file.kind == Kind::Raw
+            && key.as_ref().is_some_and(|k| {
+                jpegs.contains(k) && raws.get(k).is_some_and(|r| r.path == file.path)
+            })
+        {
+            // Shown with its JPEG; another RAW of the same name is a shot of
+            // its own.
             continue;
         } else {
             None
@@ -377,5 +382,16 @@ mod tests {
         ];
         assert!(shots(&files, true).iter().all(|s| s.raw.is_none()));
         assert_eq!(shots(&files, true).len(), 4);
+    }
+
+    #[test]
+    fn a_second_raw_of_the_same_name_is_a_shot_of_its_own() {
+        let files = [
+            file("/c/P1.JPG", Kind::Photo),
+            file("/c/P1.RW2", Kind::Raw),
+            file("/c/P1.DNG", Kind::Raw),
+        ];
+        let all: usize = shots(&files, true).iter().map(|s| s.files().count()).sum();
+        assert_eq!(all, 3, "{:?}", names(&shots(&files, true)));
     }
 }
