@@ -202,7 +202,13 @@ mod imp {
             klass.install_action("win.open-renamed", None, |window, _, _| {
                 window.open_renamed();
             });
+            // Ctrl+Z, Ctrl+A and Ctrl+Shift+A in a text field are its own:
+            // they undo the typing and select its text, not the files.
             klass.install_action("win.undo-rename", None, |window, _, _| {
+                if let Some(text) = window.focused_text() {
+                    let _ = text.activate_action("text.undo", None);
+                    return;
+                }
                 window.undo_last_rename();
             });
             // The rename with this number.
@@ -244,9 +250,17 @@ mod imp {
                 window.remove_folder_of_menu();
             });
             klass.install_action("win.select-all", None, |window, _, _| {
+                if let Some(text) = window.focused_text() {
+                    let _ = text.activate_action("selection.select-all", None);
+                    return;
+                }
                 window.select_all(true);
             });
             klass.install_action("win.select-none", None, |window, _, _| {
+                if let Some(text) = window.focused_text() {
+                    selecting::unselect_text(&text);
+                    return;
+                }
                 window.select_all(false);
             });
             klass.install_action("win.select-new", None, |window, _, _| {

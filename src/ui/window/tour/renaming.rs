@@ -822,6 +822,29 @@ impl Tour {
                         keys.iter().any(|k| k == "<Control>z"),
                         &format!("Ctrl+Z undoes the last rename: {keys:?}"),
                     );
+                    // In the pattern, Ctrl+Z is the field's own: the rename
+                    // stays. The field has no typing to undo meanwhile.
+                    let row = page.imp().pattern_view.get();
+                    row.buffer().set_enable_undo(false);
+                    let focused = row.grab_focus();
+                    let state = format!(
+                        "mapped {} sensitive {} focusable {}",
+                        row.is_mapped(),
+                        row.is_sensitive(),
+                        row.is_focusable()
+                    );
+                    WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+                    let undone = until(2_000, || sums(folder) == *before).await;
+                    self.check(
+                        focused && !undone,
+                        &format!(
+                            "Ctrl+Z in the pattern undoes no rename: focused {focused} ({state}), \
+                             undone {undone}, focus {:?}",
+                            RootExt::focus(&self.window).map(|f| f.type_().name())
+                        ),
+                    );
+                    row.buffer().set_enable_undo(true);
+                    RootExt::set_focus(&self.window, None::<&gtk::Widget>);
                     WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
                 }
             }

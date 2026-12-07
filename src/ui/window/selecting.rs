@@ -317,6 +317,12 @@ impl HarvestWindow {
         self.show_selection();
     }
 
+    /// The text field with the keyboard focus, if it has it.
+    pub(super) fn focused_text(&self) -> Option<gtk::Widget> {
+        let focus = RootExt::focus(self)?;
+        (focus.is::<gtk::Text>() || focus.is::<gtk::TextView>()).then_some(focus)
+    }
+
     pub(super) fn select_all(&self, state: bool) {
         if self.shows_renaming() {
             self.imp().rename_page.select_all(state);
@@ -409,6 +415,18 @@ fn edge_speed(y: f64, height: f64) -> f64 {
     };
     let speed = EDGE_SPEED * depth.min(2.0);
     if y < edge { -speed } else { speed }
+}
+
+/// Leaves no text of `text`, a text field, selected.
+pub(super) fn unselect_text(text: &gtk::Widget) {
+    if let Some(editable) = text.downcast_ref::<gtk::Text>() {
+        let at = editable.position();
+        editable.select_region(at, at);
+    } else if let Some(view) = text.downcast_ref::<gtk::TextView>() {
+        let buffer = view.buffer();
+        let at = buffer.iter_at_mark(&buffer.get_insert());
+        buffer.select_range(&at, &at);
+    }
 }
 
 #[cfg(test)]

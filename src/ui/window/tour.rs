@@ -959,6 +959,33 @@ impl Tour {
         );
     }
 
+    /// In a name, Ctrl+A and Ctrl+Shift+A are the field's own: they select
+    /// its text, not the shots.
+    fn name_keeps_its_keys(&self, row: &(impl IsA<gtk::Widget> + IsA<gtk::Editable>)) {
+        let field = find_all::<gtk::Text>(row.upcast_ref()).into_iter().next();
+        let before = self.selected();
+        let focused = field.as_ref().is_some_and(|f| f.grab_focus());
+        WidgetExt::activate_action(&self.window, "win.select-all", None).ok();
+        let all = self.selected();
+        let whole = field.as_ref().and_then(|f| f.selection_bounds());
+        WidgetExt::activate_action(&self.window, "win.select-none", None).ok();
+        let none = self.selected();
+        let left = field.as_ref().and_then(|f| f.selection_bounds());
+        let length = i32::try_from(row.text().chars().count()).unwrap_or(0);
+        self.check(
+            focused
+                && all == before
+                && none == before
+                && whole == Some((0, length))
+                && left.is_none(),
+            &format!(
+                "Ctrl+A and Ctrl+Shift+A in a name select its text, not the shots: \
+                 {before} {all} {none} {whole:?} {left:?}"
+            ),
+        );
+        RootExt::set_focus(&self.window, None::<&gtk::Widget>);
+    }
+
     /// The import panel: the button of the bar opens it with the selected
     /// files and the path of the first one. Each preset gives its pattern
     /// and path, a session name goes into the path, a pattern that cannot
@@ -1047,6 +1074,7 @@ impl Tour {
                 text.contains("2026/2026-10-25 Hel_ plaża/P1000003.MP4"),
                 &format!("the name of the session goes into the path, cleaned: {text}"),
             );
+            self.name_keeps_its_keys(row);
         } else {
             self.check(false, "the panel has a row for a session");
         }
