@@ -7,11 +7,6 @@
 //! asked for, but not while its files can be deleted and none was: then with
 //! “Done”.
 
-#![allow(
-    unsafe_code,
-    reason = "the processes of a mount operation have no safe wrapper"
-)]
-
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -20,7 +15,6 @@ use std::time::Duration;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
-use gtk::glib::translate::ToGlibPtr;
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
@@ -29,6 +23,9 @@ use super::notifying::Of;
 use crate::deletion::gate::Gate;
 use crate::import::Outcome;
 use crate::sources::Source;
+
+mod processes;
+use processes::processes_of;
 
 /// How often a card that the app itself still uses is tried again, and how
 /// long after each try.
@@ -349,23 +346,6 @@ fn mount_operation(users: Rc<RefCell<Vec<i32>>>) -> gio::MountOperation {
     operation
 }
 
-/// The numbers of the processes in an array of a signal.
-fn processes_of(value: &glib::Value) -> Vec<i32> {
-    if value.type_().name() != "GArray" {
-        return Vec::new();
-    }
-    // SAFETY: the value holds a GArray, as its type says, of GPid, which is
-    // an int; it lives as long as the value.
-    unsafe {
-        let array = glib::gobject_ffi::g_value_get_boxed(value.to_glib_none().0)
-            .cast::<glib::ffi::GArray>();
-        if array.is_null() || (*array).len == 0 {
-            return Vec::new();
-        }
-        std::slice::from_raw_parts((*array).data.cast::<i32>(), (*array).len as usize).to_vec()
-    }
-}
-
 /// The processes that are not this one.
 fn others(processes: &[i32]) -> Vec<i32> {
     let own = i32::try_from(std::process::id()).unwrap_or(0);
@@ -451,25 +431,5 @@ mod tests {
         assert!(is_in_use(&error(gio::IOErrorEnum::Failed, udisks)));
         let refused = "GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorized";
         assert!(!is_in_use(&error(gio::IOErrorEnum::Failed, refused)));
-    }
-
-    /// The processes of the signal as the system gives them.
-    #[test]
-    fn the_processes_of_a_mount_operation_are_read() {
-        let pids: [i32; 3] = [11, 22, 33];
-        let mut value;
-        // SAFETY: an array of three numbers, taken over by the value.
-        unsafe {
-            let array = glib::ffi::g_array_new(0, 0, 4);
-            glib::ffi::g_array_append_vals(array, pids.as_ptr().cast(), 3);
-            value =
-                glib::Value::from_type(glib::translate::from_glib(glib::ffi::g_array_get_type()));
-            glib::gobject_ffi::g_value_take_boxed(
-                glib::translate::ToGlibPtrMut::to_glib_none_mut(&mut value).0,
-                array.cast(),
-            );
-        }
-        assert_eq!(processes_of(&value), pids);
-        assert!(processes_of(&"not an array".to_value()).is_empty());
     }
 }
