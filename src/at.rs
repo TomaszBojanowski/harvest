@@ -77,3 +77,17 @@ pub fn stat(folder: &File, name: &OsStr) -> io::Result<Stat> {
             .saturating_add(stat.st_mtime_nsec),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_never_a_path() {
+        for name in ["", ".", "..", "a/b", "/a"] {
+            assert!(c_name(OsStr::new(name)).is_err(), "{name:?}");
+        }
+        assert!(c_name(OsStr::new("P1000001.JPG")).is_ok());
+        assert!(c_name(OsStr::new(".harvest-1-0")).is_ok());
+    }
+}

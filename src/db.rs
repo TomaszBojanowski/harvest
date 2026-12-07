@@ -1778,4 +1778,30 @@ mod tests {
         );
         assert!(wrong.is_err());
     }
+
+    #[test]
+    fn a_photo_gone_from_the_disk_goes_only_with_the_time_it_had() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let file = |path: &str| DiskFile {
+            path: path.to_owned(),
+            size: 10,
+            mtime_ns: Some(100),
+            key: None,
+            sha1: None,
+        };
+        database
+            .put_on_disk(&[file("/p/a.JPG"), file("/p/b.JPG")])
+            .unwrap();
+        // b.JPG was written again since it was found gone: it stays.
+        let gone = [
+            ("/p/a.JPG".to_owned(), Some(100)),
+            ("/p/b.JPG".to_owned(), Some(200)),
+        ];
+        assert_eq!(database.remove_from_disk(&gone).unwrap(), 1);
+        let left: Vec<String> = (database.photos_on_disk().unwrap().into_iter())
+            .map(|f| f.path)
+            .collect();
+        assert_eq!(left, ["/p/b.JPG"]);
+    }
 }

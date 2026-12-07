@@ -2400,3 +2400,40 @@ fn only_after_an_import_without_errors_and_warnings() {
         assert!(!outcome.is_clean(), "{n}");
     }
 }
+
+#[test]
+fn the_file_on_the_card_is_that_of_the_plan_by_its_size_and_its_time() {
+    let dir = TestDir::new();
+    let path = dir.write("card/DCIM/100/P1.JPG", &[7; 100]);
+    File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_times(
+            FileTimes::new()
+                .set_modified(UNIX_EPOCH + Duration::from_nanos(BASE_TIME.cast_unsigned())),
+        )
+        .unwrap();
+    let planned = |size: u64, mtime_ns: i64| FileRecord {
+        id: 1,
+        position: 0,
+        shot: 0,
+        source_path: path.display().to_string(),
+        size,
+        mtime_ns,
+        target_path: String::new(),
+        sha1: None,
+        state: FileState::Pending,
+        duplicate: false,
+        error: None,
+        source_changed: false,
+        session: None,
+    };
+    assert!(same_on_card(&path, &planned(100, BASE_TIME)));
+    // Each alone tells another file (D40).
+    assert!(!same_on_card(&path, &planned(101, BASE_TIME)));
+    assert!(!same_on_card(
+        &path,
+        &planned(100, BASE_TIME + 7 * 60 * 1_000_000_000)
+    ));
+}

@@ -744,9 +744,22 @@ fn told_to_stop_it_takes_back_what_it_did() {
 #[test]
 fn a_plan_that_is_old_by_now_changes_nothing() {
     type Change = fn(&Path);
-    let changes: [(&str, Change); 5] = [
+    let changes: [(&str, Change); 6] = [
         ("a.JPG", |p| {
             fs::write(p.join("a.JPG"), "longer than it was before").unwrap()
+        }),
+        ("sub/b.JPG", |p| {
+            // The same time, another size.
+            let time = fs::metadata(p.join("sub/b.JPG"))
+                .unwrap()
+                .modified()
+                .unwrap();
+            fs::write(p.join("sub/b.JPG"), "longer than it was before").unwrap();
+            let file = File::options()
+                .write(true)
+                .open(p.join("sub/b.JPG"))
+                .unwrap();
+            file.set_modified(time).unwrap();
         }),
         ("a.JPG", |p| fs::remove_file(p.join("a.JPG")).unwrap()),
         ("a.RW2", |p| {
