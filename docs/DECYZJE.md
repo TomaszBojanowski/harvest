@@ -30,7 +30,7 @@ numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PLAN.md`.
 | D21 | 2026-11-21 | Próg przerwy między sesjami (90 min) jako stała w kodzie; ustawienie (klucz GSettings) dochodzi razem z oknem Preferencji. Stała **zastąpiona przez D64**. | §4.2 |
 | D22 | 2026-11-21 | Domyślnie wszystkie ujęcia źródła zaznaczone. | §4.2 |
 | D23 | 2026-11-21 | Kliknięcie kafelka przełącza jego zaznaczenie (model pól wyboru), nie zaznacza samego klikniętego. | §4.2 |
-| D24 | 2026-11-21 | Pole „Sesja” w nagłówku sesji w M2 (krok 5), nie w M1. | §6 (M2) |
+| D24 | 2026-11-21 | Pole „Sesja” w nagłówku sesji w M2 (krok 5), nie w M1. **Zastąpione:** nazwy sesji są w panelu importu (makieta 02). | §6 (M2) |
 | D25 | 2026-11-21 | Przycisk „Importuj N plików” w dolnym pasku dopiero w M2; w M1 pasek pokazuje zaznaczenie i wolne miejsce. | §6 (M1, M2) |
 | D26 | 2026-11-21 | Rok w nagłówku sesji tylko wtedy, gdy jest inny niż bieżący. | §4.2 |
 | D27 | 2026-11-21 | Czas z daty pliku bez korekty przesunięcia strefy czasowej; plik bez daty w metadanych może trafić do innej sesji i jest oznaczony „~”. Korekta dopiero przy rzeczywistej karcie z takimi plikami: na karcie z Lumixa wszystkie 653 pliki mają datę z EXIF albo z `mvhd`. | §4.4 |
