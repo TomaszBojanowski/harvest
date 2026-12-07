@@ -223,14 +223,14 @@ impl Tour {
         other.present();
         let away = until(2_000, || !self.window.is_active()).await;
         for notify in [false, true] {
+            // tests/tour.sh counts what is told.
             let set = settings.set_boolean("notify", notify);
-            let unseen = self.window.is_unseen();
             self.activate("win.select-all");
             self.start_import("date").await;
             let done = until(10_000, || self.page() == "summary").await;
             pause(SETTLE).await;
             self.check(
-                away && set.is_ok() && done && unseen == notify,
+                away && set.is_ok() && done,
                 &format!("an import ends when another window is active: {notify}"),
             );
             self.leave_summary().await;

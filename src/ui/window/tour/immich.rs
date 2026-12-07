@@ -320,10 +320,12 @@ impl Tour {
             upload_targets(&summary) == [Target::UploadPreferences]
         })
         .await;
+        // The tour runs with notifications off; one told while the window
+        // is not active is in upload_stops_unseen.
         let told = self.imp().uploading.notified.borrow().is_some();
         self.check(
-            told != self.window.is_active(),
-            &format!("an error that stays is told unless the window is active: {told}"),
+            !told,
+            &format!("nothing is told while notifications are off: {told}"),
         );
         pause(SETTLE).await;
         self.survey(
