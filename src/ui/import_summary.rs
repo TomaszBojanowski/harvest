@@ -38,12 +38,8 @@ pub(crate) struct SummaryFacts {
     pub(crate) files: Vec<FileRecord>,
     /// Where from and to, how much and how long.
     pub(crate) details: SummaryDetails,
-    /// The name of the source.
-    pub(crate) source: String,
     /// The folder the paths of the files are relative to.
     pub(crate) root: PathBuf,
-    /// Where the copies are.
-    pub(crate) destination: PathBuf,
     /// The source is a card, not a folder.
     pub(crate) card: bool,
 }
@@ -337,10 +333,11 @@ impl ImportSummary {
     pub(crate) fn show_facts(&self, facts: &SummaryFacts) {
         let imp = self.imp();
         let outcome = &facts.outcome;
-        self.show_photos(&facts.files, &facts.root, &facts.destination);
+        self.show_photos(&facts.files, &facts.root, &facts.details.destination);
         imp.headline.set_label(&headline_text(outcome));
         // How a stopped import goes on is said where it can go on.
-        let note = note_text(outcome, &facts.source, facts.card).filter(|_| !imp.in_log.get());
+        let note =
+            note_text(outcome, &facts.details.source, facts.card).filter(|_| !imp.in_log.get());
         imp.note.set_visible(note.is_some());
         for class in ["warning", "dimmed"] {
             imp.note.remove_css_class(class);

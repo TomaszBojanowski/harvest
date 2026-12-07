@@ -461,9 +461,7 @@ impl HarvestWindow {
             outcome,
             files,
             details,
-            source,
             root,
-            destination,
             card,
         });
         self.update_import_actions();
