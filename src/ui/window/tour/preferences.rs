@@ -144,6 +144,8 @@ impl Tour {
                 .map(Target::PreferencesPage),
         );
         targets.extend_from_slice(expected);
+        // In a narrow window the dialog is a sheet that slides in.
+        until(5_000, || self.can_click_all(dialog.upcast_ref(), &targets)).await;
         self.survey_in(
             dialog.upcast_ref(),
             &format!("the preferences, {name}"),

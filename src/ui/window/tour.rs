@@ -2471,13 +2471,7 @@ impl Tour {
     ) -> Vec<(Target, gtk::Widget)> {
         let mut found = Vec::new();
         for widget in clickables(root) {
-            // The only link is the one to the tokens, wherever it is.
-            let target = if is_link(&widget) {
-                Some(Target::TokensLink)
-            } else {
-                self.target(&widget)
-            };
-            match target {
+            match self.clickable_target(&widget) {
                 Some(target) => found.push((target, widget)),
                 None => self.check(
                     false,
@@ -2498,6 +2492,25 @@ impl Tour {
             }
         }
         found
+    }
+
+    /// What the clickable `widget` is: the only link is the one to the
+    /// tokens, wherever it is.
+    fn clickable_target(&self, widget: &gtk::Widget) -> Option<Target> {
+        if is_link(widget) {
+            Some(Target::TokensLink)
+        } else {
+            self.target(widget)
+        }
+    }
+
+    /// Every one of `targets` can be clicked in `root` now.
+    fn can_click_all(&self, root: &gtk::Widget, targets: &[Target]) -> bool {
+        let found: Vec<Target> = clickables(root)
+            .iter()
+            .filter_map(|widget| self.clickable_target(widget))
+            .collect();
+        targets.iter().all(|target| found.contains(target))
     }
 
     fn target(&self, widget: &gtk::Widget) -> Option<Target> {
@@ -3787,28 +3800,38 @@ async fn next_frame(window: &HarvestWindow) {
     let _ = receiver.recv().await;
 }
 
-/// The folder chooser of GTK `dialog` has made the bar of its path. GTK
-/// makes it one folder up at a time and puts it in, the button of the
-/// folder pressed, once it is done. Out of a folder on disk (Recent), the
-/// bar has one place, made at once.
+/// The folder chooser of GTK `dialog` has made the bar of the path of its
+/// folder. GTK makes it one folder up at a time and puts it in, the button
+/// of the folder pressed, once it is done; it makes one first for the
+/// folder the app runs in. Out of a folder on disk (Recent), the bar has
+/// one place, made at once.
 #[expect(deprecated, reason = "the dialog of GtkFileDialog is a GtkFileChooser")]
 fn path_made(dialog: &gtk::Window) -> bool {
     let folder = dialog
         .dynamic_cast_ref::<gtk::FileChooser>()
-        .and_then(FileChooserExt::current_folder);
-    !folder.is_some_and(|f| f.is_native()) || path_shown(dialog.upcast_ref())
+        .and_then(FileChooserExt::current_folder)
+        .filter(FileExt::is_native);
+    folder.is_none_or(|folder| path_shown(dialog.upcast_ref(), &folder))
 }
 
-/// The bar of the path under `root` shows its folder.
-fn path_shown(root: &gtk::Widget) -> bool {
+/// The bar of the path under `root` shows `folder`: the pressed button is
+/// named as it is, or is the root, which has an icon alone.
+fn path_shown(root: &gtk::Widget, folder: &gio::File) -> bool {
     let mut child = root.first_child();
     while let Some(widget) = child {
         if widget.type_().name() == "GtkPathBar" {
+            let name = folder.basename().map(|n| n.to_string_lossy().into_owned());
             return find_all::<gtk::ToggleButton>(&widget)
                 .iter()
-                .any(ToggleButtonExt::is_active);
+                .filter(|button| button.is_active())
+                .any(|button| {
+                    folder.parent().is_none()
+                        || find_all::<gtk::Label>(button.upcast_ref())
+                            .iter()
+                            .any(|label| Some(label.text().to_string()) == name)
+                });
         }
-        if path_shown(&widget) {
+        if path_shown(&widget, folder) {
             return true;
         }
         child = widget.next_sibling();

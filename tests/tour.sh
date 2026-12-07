@@ -54,7 +54,7 @@
 # Usage: tour.sh BINARY. `meson test` sets GSETTINGS_SCHEMA_DIR and
 # HARVEST_LOCALEDIR.
 set -eu
-binary=$1
+binary=$(realpath "$1")
 fixtures=$(cd "$(dirname "$0")" && pwd)/fixtures
 
 # Without what the tour needs it is skipped (77), but never under
@@ -197,6 +197,10 @@ if [ -n "$folders" ]; then
     mount -t ramfs folders "$at"
     cp -R "$folders/." "$at/"
 fi
+# The app runs in /: a folder chooser of GTK makes the bar of the path of
+# the folder it runs in first, and closed while that is under way GTK 4.24
+# crashes (GTK#8534); / has one place.
+cd /
 exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 '
 
