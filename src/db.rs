@@ -1541,6 +1541,26 @@ mod tests {
     }
 
     #[test]
+    fn an_import_counts_for_the_speed_from_a_gigabyte() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let finished = |database: &mut Database, bytes: u64| {
+            let id = database
+                .plan_import(&import(), 0, |_| vec![file(0, "a.JPG")])
+                .unwrap();
+            database
+                .set_import_state(id, ImportState::Finished, 2)
+                .unwrap();
+            // 100 MB/s.
+            database.set_speed(id, bytes, bytes / 100_000).unwrap();
+        };
+        finished(&mut database, 999_999_000);
+        assert_eq!(database.recent_speed(None).unwrap(), None);
+        finished(&mut database, 1_000_000_000);
+        assert_eq!(database.recent_speed(None).unwrap(), Some(100_000_000));
+    }
+
+    #[test]
     fn an_import_with_a_break_does_not_count_for_the_speed() {
         let dir = TestDir::new();
         let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
