@@ -607,7 +607,7 @@ impl HarvestWindow {
         let (heading, body) = resume_texts(&comparison, &source);
         let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
         dialog.add_response("later", &gettext("_Not Now"));
-        dialog.add_response("end", &gettext("_End the Import"));
+        dialog.add_response("end", &gettext("_Abandon the Rest"));
         if comparison.left > 0 {
             dialog.add_response("finish", &finish_label(&comparison));
             dialog.set_response_appearance("finish", adw::ResponseAppearance::Suggested);

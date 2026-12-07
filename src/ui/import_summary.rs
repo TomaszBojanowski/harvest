@@ -861,7 +861,7 @@ pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
         (ISSUE_CHANGED, true) => gettext("The file on the card is gone or changed"),
         (ISSUE_CHANGED, false) => gettext("The file is gone or changed"),
         // Translators: of a file left when an import was ended.
-        (ISSUE_ABANDONED, _) => gettext("Not copied, as the import was ended"),
+        (ISSUE_ABANDONED, _) => gettext("Not copied: the rest was abandoned"),
         ("no_space", _) => gettext("The disk ran out of space"),
         ("mismatch", true) => gettext("The copy differed from the card twice"),
         ("mismatch", false) => gettext("The copy differed from the original twice"),

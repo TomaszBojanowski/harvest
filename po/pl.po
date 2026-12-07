@@ -1137,8 +1137,8 @@ msgstr "Plik zniknął albo się zmienił"
 
 #. Translators: of a file left when an import was ended.
 #: src/ui/import_summary.rs:864
-msgid "Not copied, as the import was ended"
-msgstr "Nie skopiowano, bo import zakończono"
+msgid "Not copied: the rest was abandoned"
+msgstr "Nie skopiowano: reszta porzucona"
 
 #: src/ui/import_summary.rs:865
 msgid "The disk ran out of space"
@@ -2621,8 +2621,8 @@ msgid "_Not Now"
 msgstr "_Nie teraz"
 
 #: src/ui/window/job.rs:610
-msgid "_End the Import"
-msgstr "_Zakończ import"
+msgid "_Abandon the Rest"
+msgstr "_Porzuć resztę"
 
 #
 #: src/ui/window/job.rs:724
