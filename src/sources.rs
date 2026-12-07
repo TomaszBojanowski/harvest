@@ -11,7 +11,7 @@ use gtk::prelude::*;
 use crate::portal;
 
 #[derive(Clone, Debug)]
-pub enum SourceKind {
+pub(crate) enum SourceKind {
     /// A mounted volume with a `DCIM` folder at its root.
     Card(gio::Mount),
     /// A folder chosen by the user.
@@ -19,17 +19,17 @@ pub enum SourceKind {
 }
 
 #[derive(Clone, Debug)]
-pub struct Source {
-    pub kind: SourceKind,
+pub(crate) struct Source {
+    pub(crate) kind: SourceKind,
     /// The folder the files are read from: the root of the card, or the
     /// chosen folder.
-    pub path: PathBuf,
+    pub(crate) path: PathBuf,
     /// The label of the card, or the name of the folder.
-    pub name: String,
+    pub(crate) name: String,
 }
 
 impl Source {
-    pub fn card(mount: gio::Mount, path: PathBuf) -> Self {
+    pub(crate) fn card(mount: gio::Mount, path: PathBuf) -> Self {
         let name = mount.name().to_string();
         Self {
             kind: SourceKind::Card(mount),
@@ -38,7 +38,7 @@ impl Source {
         }
     }
 
-    pub fn folder(path: PathBuf) -> Self {
+    pub(crate) fn folder(path: PathBuf) -> Self {
         let name = path.file_name().map_or_else(
             || path.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
@@ -50,13 +50,13 @@ impl Source {
         }
     }
 
-    pub fn is_card(&self) -> bool {
+    pub(crate) fn is_card(&self) -> bool {
         matches!(self.kind, SourceKind::Card(_))
     }
 
     /// The folder scanned for photos and videos: `DCIM` on a card, the
     /// chosen folder itself.
-    pub fn scan_root(&self) -> PathBuf {
+    pub(crate) fn scan_root(&self) -> PathBuf {
         match self.kind {
             SourceKind::Card(_) => self.path.join("DCIM"),
             SourceKind::Folder => self.path.clone(),
@@ -64,7 +64,7 @@ impl Source {
     }
 
     /// The UUID of the volume of a card; a folder has none.
-    pub fn uuid(&self) -> Option<String> {
+    pub(crate) fn uuid(&self) -> Option<String> {
         let mount = self.mount()?;
         mount
             .uuid()
@@ -72,7 +72,7 @@ impl Source {
             .map(|uuid| uuid.to_string())
     }
 
-    pub fn mount(&self) -> Option<&gio::Mount> {
+    pub(crate) fn mount(&self) -> Option<&gio::Mount> {
         match &self.kind {
             SourceKind::Card(mount) => Some(mount),
             SourceKind::Folder => None,
@@ -82,7 +82,7 @@ impl Source {
 
 /// `path` for people, as it is on the computer: `~/Obrazy` for a folder in
 /// `home`, `~` for `home` itself.
-pub fn display_path(path: &Path, home: &Path) -> String {
+pub(crate) fn display_path(path: &Path, home: &Path) -> String {
     let path = portal::host_path(path);
     match path.strip_prefix(home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
@@ -94,7 +94,7 @@ pub fn display_path(path: &Path, home: &Path) -> String {
 /// The destination folder of the `destination-folder` setting: empty
 /// means the pictures folder of the user, and a leading `~/` stands for
 /// `home`.
-pub fn destination_folder(setting: &str, home: &Path, pictures: Option<PathBuf>) -> PathBuf {
+pub(crate) fn destination_folder(setting: &str, home: &Path, pictures: Option<PathBuf>) -> PathBuf {
     if setting.is_empty() {
         return pictures.unwrap_or_else(|| home.join("Pictures"));
     }
@@ -110,12 +110,12 @@ pub fn destination_folder(setting: &str, home: &Path, pictures: Option<PathBuf>)
 /// Where cards and folders go in a list of `cards` cards followed by
 /// `folders` folders: a new card after the other cards, a new folder at
 /// the end.
-pub fn insert_position(is_card: bool, cards: usize, folders: usize) -> usize {
+pub(crate) fn insert_position(is_card: bool, cards: usize, folders: usize) -> usize {
     if is_card { cards } else { cards + folders }
 }
 
 /// `folders` with `folder` at the end, or `None` when it is there already.
-pub fn folder_added(folders: &[String], folder: &str) -> Option<Vec<String>> {
+pub(crate) fn folder_added(folders: &[String], folder: &str) -> Option<Vec<String>> {
     if folders.iter().any(|f| f == folder) {
         return None;
     }
@@ -125,7 +125,7 @@ pub fn folder_added(folders: &[String], folder: &str) -> Option<Vec<String>> {
 }
 
 /// `folders` without `folder`, or `None` when it was not there.
-pub fn folder_removed(folders: &[String], folder: &str) -> Option<Vec<String>> {
+pub(crate) fn folder_removed(folders: &[String], folder: &str) -> Option<Vec<String>> {
     let left: Vec<String> = folders.iter().filter(|f| *f != folder).cloned().collect();
     (left.len() != folders.len()).then_some(left)
 }
@@ -133,7 +133,7 @@ pub fn folder_removed(folders: &[String], folder: &str) -> Option<Vec<String>> {
 /// Which of the sources left is shown after the one at `removed` goes
 /// away from a list of `len` sources: the one that takes its place, or
 /// the one before it when it was the last.
-pub fn next_after_removal(len: usize, removed: usize) -> Option<usize> {
+pub(crate) fn next_after_removal(len: usize, removed: usize) -> Option<usize> {
     let left = len.checked_sub(1)?;
     if left == 0 {
         None

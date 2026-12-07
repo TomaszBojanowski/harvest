@@ -26,79 +26,79 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/preferences.ui")]
-    pub struct Preferences {
+    pub(crate) struct Preferences {
         #[template_child]
-        pub folder_row: TemplateChild<adw::ActionRow>,
+        pub(crate) folder_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub session_break: TemplateChild<adw::SpinRow>,
+        pub(crate) session_break: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub import_raw: TemplateChild<adw::SwitchRow>,
+        pub(crate) import_raw: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub pattern_row: TemplateChild<adw::EntryRow>,
+        pub(crate) pattern_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub preview_row: TemplateChild<PathPreview>,
+        pub(crate) preview_row: TemplateChild<PathPreview>,
         #[template_child]
-        pub videos_row: TemplateChild<adw::ExpanderRow>,
+        pub(crate) videos_row: TemplateChild<adw::ExpanderRow>,
         #[template_child]
-        pub video_pattern_row: TemplateChild<adw::EntryRow>,
+        pub(crate) video_pattern_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub video_preview_row: TemplateChild<PathPreview>,
+        pub(crate) video_preview_row: TemplateChild<PathPreview>,
         #[template_child]
-        pub patterns_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) patterns_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub save_pattern_row: TemplateChild<adw::ButtonRow>,
+        pub(crate) save_pattern_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
-        pub next_number: TemplateChild<adw::SpinRow>,
+        pub(crate) next_number: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub counter_digits: TemplateChild<adw::SpinRow>,
+        pub(crate) counter_digits: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub template_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) template_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub template_author: TemplateChild<adw::EntryRow>,
+        pub(crate) template_author: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub template_rights: TemplateChild<adw::EntryRow>,
+        pub(crate) template_rights: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub template_keywords: TemplateChild<adw::EntryRow>,
+        pub(crate) template_keywords: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub template_place: TemplateChild<adw::EntryRow>,
+        pub(crate) template_place: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub template_description: TemplateChild<adw::EntryRow>,
+        pub(crate) template_description: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub server_row: TemplateChild<adw::EntryRow>,
+        pub(crate) server_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub key_row: TemplateChild<adw::PasswordEntryRow>,
+        pub(crate) key_row: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
-        pub connection_row: TemplateChild<adw::ActionRow>,
+        pub(crate) connection_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub connection_stack: TemplateChild<gtk::Stack>,
+        pub(crate) connection_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub check_row: TemplateChild<adw::ButtonRow>,
+        pub(crate) check_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
-        pub upload_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) upload_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub auto_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) auto_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub album_row: TemplateChild<adw::EntryRow>,
+        pub(crate) album_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub eject_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) eject_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub after_upload_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) after_upload_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub auto_import_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) auto_import_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub notify_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) notify_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub disconnect_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) disconnect_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub disconnect_row: TemplateChild<adw::ButtonRow>,
+        pub(crate) disconnect_row: TemplateChild<adw::ButtonRow>,
         /// The check of the connection whose result counts.
-        pub check_turn: Cell<u32>,
+        pub(crate) check_turn: Cell<u32>,
         /// The person typed the key in the field; otherwise it is the one
         /// of the keyring.
-        pub key_typed: Cell<bool>,
-        pub settings: OnceCell<gio::Settings>,
+        pub(crate) key_typed: Cell<bool>,
+        pub(crate) settings: OnceCell<gio::Settings>,
         /// The rows of the saved patterns.
-        pub pattern_rows: RefCell<Vec<adw::ActionRow>>,
+        pub(crate) pattern_rows: RefCell<Vec<adw::ActionRow>>,
     }
 
     #[glib::object_subclass]
@@ -130,14 +130,14 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct Preferences(ObjectSubclass<imp::Preferences>)
+    pub(crate) struct Preferences(ObjectSubclass<imp::Preferences>)
         @extends adw::PreferencesDialog, adw::Dialog, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::ShortcutManager;
 }
 
 impl Preferences {
     /// The dialog for `settings`.
-    pub fn new(settings: &gio::Settings) -> Self {
+    pub(crate) fn new(settings: &gio::Settings) -> Self {
         let dialog: Self = glib::Object::new();
         let _ = dialog.imp().settings.set(settings.clone());
         let imp = dialog.imp();
@@ -357,7 +357,7 @@ impl Preferences {
     }
 
     /// Shows where the copies go: “~/Pictures · 718 GB free”.
-    pub fn show_destination(&self, folder: &str) {
+    pub(crate) fn show_destination(&self, folder: &str) {
         self.imp()
             .folder_row
             .set_subtitle(&glib::markup_escape_text(folder));
@@ -366,7 +366,7 @@ impl Preferences {
     /// Shows the number the counter gives next, and warns when it and
     /// those after it may have been used: the numbers below `given` were
     /// given once (D67).
-    pub fn show_next_number(&self, next: u64, given: u64) {
+    pub(crate) fn show_next_number(&self, next: u64, given: u64) {
         let row = &self.imp().next_number;
         // A number above the most that can be set stays as it is.
         let most = row.adjustment().upper();

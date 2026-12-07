@@ -14,7 +14,7 @@ mod tile;
 mod upload_group;
 mod window;
 
-pub use window::HarvestWindow;
+pub(crate) use window::HarvestWindow;
 
 use gtk::prelude::*;
 

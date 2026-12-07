@@ -30,7 +30,7 @@ fn video_error(e: impl std::fmt::Display) -> ThumbError {
     ThumbError::Video(e.to_string())
 }
 
-pub fn first_frame(path: &Path) -> Result<DynamicImage, ThumbError> {
+pub(super) fn first_frame(path: &Path) -> Result<DynamicImage, ThumbError> {
     init()?;
     // Stays open until the pipeline has stopped, below.
     let file = crate::source_file::open(path)?;

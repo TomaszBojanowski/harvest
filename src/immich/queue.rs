@@ -32,19 +32,19 @@ const RETRIES: [Duration; 3] = [
 ];
 
 /// Why a file was not uploaded, in the database.
-pub const MISSING: &str = "missing";
-pub const CHANGED: &str = "changed";
-pub const UNREADABLE: &str = "unreadable";
-pub const SIDECAR: &str = "sidecar";
-pub const UNSUPPORTED: &str = "unsupported";
-pub const TOO_LARGE: &str = "too_large";
+pub(crate) const MISSING: &str = "missing";
+pub(crate) const CHANGED: &str = "changed";
+pub(crate) const UNREADABLE: &str = "unreadable";
+pub(crate) const SIDECAR: &str = "sidecar";
+pub(crate) const UNSUPPORTED: &str = "unsupported";
+pub(crate) const TOO_LARGE: &str = "too_large";
 
 /// How often the bytes on their way are told.
 const TOLD_EVERY: Duration = Duration::from_millis(200);
 
 /// How a pass goes on.
 #[derive(Debug)]
-pub enum Event {
+pub(crate) enum Event {
     /// So many files are due.
     Started(usize),
     /// One of them went, or could not.
@@ -63,7 +63,7 @@ pub enum Event {
 }
 
 /// Where a pass tells how it goes, and what stops it.
-pub struct Reporter<'a> {
+pub(crate) struct Reporter<'a> {
     stop: &'a AtomicBool,
     tell: &'a dyn Fn(Event),
     started: Instant,
@@ -74,7 +74,7 @@ pub struct Reporter<'a> {
 }
 
 impl<'a> Reporter<'a> {
-    pub fn new(stop: &'a AtomicBool, tell: &'a dyn Fn(Event)) -> Self {
+    pub(crate) fn new(stop: &'a AtomicBool, tell: &'a dyn Fn(Event)) -> Self {
         let now = Instant::now();
         Self {
             stop,
@@ -116,7 +116,7 @@ impl Watch for Reporter<'_> {
 
 /// How a pass ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Ended {
+pub(crate) enum Ended {
     /// No file waits any more.
     Done,
     /// It was told to stop.
@@ -130,23 +130,23 @@ pub enum Ended {
 
 /// What a pass did.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pass {
+pub(crate) struct Pass {
     /// Files sent, and files the server had already, in its trash too.
-    pub sent: u64,
-    pub already: u64,
-    pub failed: u64,
+    pub(crate) sent: u64,
+    pub(crate) already: u64,
+    pub(crate) failed: u64,
     /// Files added to their albums.
-    pub added: u64,
+    pub(crate) added: u64,
     /// Why files on the server are not in their albums.
-    pub album: Option<ImmichError>,
-    pub ended: Ended,
+    pub(crate) album: Option<ImmichError>,
+    pub(crate) ended: Ended,
     /// When the next file that could not go is tried again by itself.
-    pub next: Option<Duration>,
+    pub(crate) next: Option<Duration>,
 }
 
 /// When a pass that ended with `error`, the `tries`-th in a row, is tried
 /// again by itself: as the server says, or later each time, then no more.
-pub fn retry_in(tries: usize, error: &ImmichError) -> Option<Duration> {
+pub(crate) fn retry_in(tries: usize, error: &ImmichError) -> Option<Duration> {
     let delay = *RETRIES.get(tries)?;
     match error {
         ImmichError::Busy {
@@ -203,7 +203,7 @@ fn ended_by(error: ImmichError) -> Ended {
 
 /// Uploads the files that wait for `server` and are due at `now`, until
 /// it is told to stop.
-pub fn run(
+pub(crate) fn run(
     database: &Database,
     client: &Client,
     server: &Address,
@@ -488,7 +488,7 @@ fn settle(
 }
 
 /// A pass on a thread of its own; the channel tells how it goes.
-pub fn start(
+pub(crate) fn start(
     database: PathBuf,
     server: Address,
     key: ApiKey,

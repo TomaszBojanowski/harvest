@@ -22,74 +22,74 @@ use std::os::raw::{c_char, c_int, c_long};
 use gtk::glib::ffi::{GError, gboolean};
 
 #[repr(C)]
-pub struct GExiv2Metadata {
+pub(super) struct GExiv2Metadata {
     _private: [u8; 0],
 }
 
 #[repr(C)]
-pub struct GExiv2PreviewProperties {
+pub(super) struct GExiv2PreviewProperties {
     _private: [u8; 0],
 }
 
 #[repr(C)]
-pub struct GExiv2PreviewImage {
+pub(super) struct GExiv2PreviewImage {
     _private: [u8; 0],
 }
 
 /// `GExiv2Orientation`: 0 = unspecified, 1–8 as in EXIF.
-pub type GExiv2Orientation = c_int;
+pub(super) type GExiv2Orientation = c_int;
 
 /// `GExiv2LogLevel`
-pub type GExiv2LogLevel = c_int;
-pub const GEXIV2_LOG_LEVEL_ERROR: GExiv2LogLevel = 3;
+pub(super) type GExiv2LogLevel = c_int;
+pub(super) const GEXIV2_LOG_LEVEL_ERROR: GExiv2LogLevel = 3;
 
 // Linked by build.rs through pkg-config (`gexiv2-0.16`).
 unsafe extern "C" {
-    pub fn gexiv2_initialize() -> gboolean;
-    pub fn gexiv2_log_set_level(level: GExiv2LogLevel);
+    pub(super) fn gexiv2_initialize() -> gboolean;
+    pub(super) fn gexiv2_log_set_level(level: GExiv2LogLevel);
 
-    pub fn gexiv2_metadata_new() -> *mut GExiv2Metadata;
-    pub fn gexiv2_metadata_open_buf(
+    pub(super) fn gexiv2_metadata_new() -> *mut GExiv2Metadata;
+    pub(super) fn gexiv2_metadata_open_buf(
         this: *mut GExiv2Metadata,
         data: *const u8,
         n_data: c_long,
         error: *mut *mut GError,
     ) -> gboolean;
 
-    pub fn gexiv2_metadata_has_tag(
+    pub(super) fn gexiv2_metadata_has_tag(
         this: *mut GExiv2Metadata,
         tag: *const c_char,
         error: *mut *mut GError,
     ) -> gboolean;
-    pub fn gexiv2_metadata_get_tag_string(
+    pub(super) fn gexiv2_metadata_get_tag_string(
         this: *mut GExiv2Metadata,
         tag: *const c_char,
         error: *mut *mut GError,
     ) -> *mut c_char;
-    pub fn gexiv2_metadata_get_tag_interpreted_string(
+    pub(super) fn gexiv2_metadata_get_tag_interpreted_string(
         this: *mut GExiv2Metadata,
         tag: *const c_char,
         error: *mut *mut GError,
     ) -> *mut c_char;
-    pub fn gexiv2_metadata_get_orientation(
+    pub(super) fn gexiv2_metadata_get_orientation(
         this: *mut GExiv2Metadata,
         error: *mut *mut GError,
     ) -> GExiv2Orientation;
 
-    pub fn gexiv2_metadata_get_preview_properties(
+    pub(super) fn gexiv2_metadata_get_preview_properties(
         this: *mut GExiv2Metadata,
     ) -> *mut *mut GExiv2PreviewProperties;
-    pub fn gexiv2_metadata_get_preview_image(
+    pub(super) fn gexiv2_metadata_get_preview_image(
         this: *mut GExiv2Metadata,
         props: *mut GExiv2PreviewProperties,
         error: *mut *mut GError,
     ) -> *mut GExiv2PreviewImage;
-    pub fn gexiv2_preview_properties_get_mime_type(
+    pub(super) fn gexiv2_preview_properties_get_mime_type(
         this: *mut GExiv2PreviewProperties,
     ) -> *const c_char;
-    pub fn gexiv2_preview_properties_get_width(this: *mut GExiv2PreviewProperties) -> u32;
-    pub fn gexiv2_preview_properties_get_height(this: *mut GExiv2PreviewProperties) -> u32;
-    pub fn gexiv2_preview_image_get_data(
+    pub(super) fn gexiv2_preview_properties_get_width(this: *mut GExiv2PreviewProperties) -> u32;
+    pub(super) fn gexiv2_preview_properties_get_height(this: *mut GExiv2PreviewProperties) -> u32;
+    pub(super) fn gexiv2_preview_image_get_data(
         this: *mut GExiv2PreviewImage,
         size: *mut u32,
     ) -> *const u8;

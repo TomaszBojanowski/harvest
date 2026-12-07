@@ -34,7 +34,7 @@ use crate::ui::thumbnails::{ThumbnailLoader, after_next_frame};
 use crate::ui::tile::{self, Tile};
 
 /// The shots of a source as the list shows them.
-pub struct ShotList {
+pub(crate) struct ShotList {
     shots: Rc<[Shot]>,
     sessions: Rc<[Session]>,
     selection: Rc<RefCell<Selection>>,
@@ -74,7 +74,7 @@ impl ShotList {
     /// Leaves selected only the first shots up to `limit` bytes (debug
     /// builds, for a trial import).
     #[cfg(debug_assertions)]
-    pub fn limit_selection(&self, limit: u64) {
+    pub(crate) fn limit_selection(&self, limit: u64) {
         let sizes = self.shots.iter().map(|s| s.files().map(|f| f.size).sum());
         let within = shots_within(sizes, limit);
         let mut selection = self.selection.borrow_mut();
@@ -86,7 +86,7 @@ impl ShotList {
     /// The shots of a source, selected unless imported already (D46);
     /// after a refresh, as they were in `previous` (by their paths). A
     /// break of more than `pause` seconds starts a session.
-    pub fn new(shots: Vec<Shot>, pause: i64, previous: Option<&Self>) -> Self {
+    pub(crate) fn new(shots: Vec<Shot>, pause: i64, previous: Option<&Self>) -> Self {
         let shots: Rc<[Shot]> = shots.into();
         let at_first = shots.iter().map(|s| (s.main.path.as_path(), !s.imported()));
         let selection = match previous {
@@ -103,7 +103,7 @@ impl ShotList {
     /// The shots of `old` made again, after the photos on disk were looked
     /// through or a setting changed (D46): selected as at first unless the
     /// user changed the selection of `old`.
-    pub fn again(shots: Vec<Shot>, pause: i64, old: &Self) -> Self {
+    pub(crate) fn again(shots: Vec<Shot>, pause: i64, old: &Self) -> Self {
         let shots: Rc<[Shot]> = shots.into();
         let selection = Selection::again(
             shots.iter().map(|s| (s.main.path.as_path(), !s.imported())),
@@ -133,55 +133,55 @@ impl ShotList {
         }
     }
 
-    pub fn model(&self) -> &gtk::NoSelection {
+    pub(crate) fn model(&self) -> &gtk::NoSelection {
         &self.model
     }
 
-    pub fn shots(&self) -> &[Shot] {
+    pub(crate) fn shots(&self) -> &[Shot] {
         &self.shots
     }
 
     /// The places of a row (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn columns(&self) -> usize {
+    pub(crate) fn columns(&self) -> usize {
         self.columns.get()
     }
 
-    pub fn session_count(&self) -> usize {
+    pub(crate) fn session_count(&self) -> usize {
         self.sessions.len()
     }
 
     /// The shots of session `session`.
-    pub fn session_range(&self, session: usize) -> Option<Range<usize>> {
+    pub(crate) fn session_range(&self, session: usize) -> Option<Range<usize>> {
         self.sessions.get(session).map(|s| s.shots.clone())
     }
 
     /// The shots of the session of shot `shot`.
-    pub fn session_of(&self, shot: usize) -> Option<Range<usize>> {
+    pub(crate) fn session_of(&self, shot: usize) -> Option<Range<usize>> {
         self.sessions
             .iter()
             .find(|s| s.shots.contains(&shot))
             .map(|s| s.shots.clone())
     }
 
-    pub fn focus(&self) -> Option<usize> {
+    pub(crate) fn focus(&self) -> Option<usize> {
         self.focus.get()
     }
 
-    pub fn set_focus(&self, shot: Option<usize>) {
+    pub(crate) fn set_focus(&self, shot: Option<usize>) {
         self.focus.set(shot);
     }
 
     /// The shot a key moves the focus to from `shot`.
-    pub fn moved(&self, shot: usize, step: Move) -> Option<usize> {
+    pub(crate) fn moved(&self, shot: usize, step: Move) -> Option<usize> {
         sessions::moved(&self.rows.borrow(), shot, step)
     }
 
-    pub fn selection(&self) -> Ref<'_, Selection> {
+    pub(crate) fn selection(&self) -> Ref<'_, Selection> {
         self.selection.borrow()
     }
 
-    pub fn selection_mut(&self) -> RefMut<'_, Selection> {
+    pub(crate) fn selection_mut(&self) -> RefMut<'_, Selection> {
         self.selection.borrow_mut()
     }
 
@@ -224,7 +224,7 @@ impl ShotList {
     }
 
     /// The position in the list of the row of the shot `shot`.
-    pub fn position_of(&self, shot: usize) -> Option<u32> {
+    pub(crate) fn position_of(&self, shot: usize) -> Option<u32> {
         sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row).ok())
     }
 

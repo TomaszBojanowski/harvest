@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-pub struct ByteLru<K, V> {
+pub(crate) struct ByteLru<K, V> {
     budget: usize,
     used: usize,
     tick: u64,
@@ -20,7 +20,7 @@ struct Entry<V> {
 }
 
 impl<K: Eq + Hash + Clone, V: Clone> ByteLru<K, V> {
-    pub fn new(budget: usize) -> Self {
+    pub(crate) fn new(budget: usize) -> Self {
         Self {
             budget,
             used: 0,
@@ -29,7 +29,7 @@ impl<K: Eq + Hash + Clone, V: Clone> ByteLru<K, V> {
         }
     }
 
-    pub fn get(&mut self, key: &K) -> Option<V> {
+    pub(crate) fn get(&mut self, key: &K) -> Option<V> {
         self.tick += 1;
         let tick = self.tick;
         self.entries.get_mut(key).map(|e| {
@@ -41,7 +41,7 @@ impl<K: Eq + Hash + Clone, V: Clone> ByteLru<K, V> {
     /// Inserts and then drops the least recently used entries until the total
     /// size fits the budget. Eviction is a linear scan: the cache holds a few
     /// hundred entries.
-    pub fn insert(&mut self, key: K, value: V, bytes: usize) {
+    pub(crate) fn insert(&mut self, key: K, value: V, bytes: usize) {
         self.tick += 1;
         let entry = Entry {
             value,
@@ -67,7 +67,7 @@ impl<K: Eq + Hash + Clone, V: Clone> ByteLru<K, V> {
         }
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.entries.clear();
         self.used = 0;
     }

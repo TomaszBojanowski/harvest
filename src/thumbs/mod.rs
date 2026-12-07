@@ -18,9 +18,9 @@ mod lru;
 mod pool;
 mod video;
 
-pub use age::remove_unused_in_background;
-pub use lru::ByteLru;
-pub use pool::{ThumbJob, ThumbPool, stop_all};
+pub(crate) use age::remove_unused_in_background;
+pub(crate) use lru::ByteLru;
+pub(crate) use pool::{ThumbJob, ThumbPool, stop_all};
 
 use std::fmt;
 use std::fs::{self, File};
@@ -40,7 +40,7 @@ use crate::metadata;
 use crate::scan::{self, Kind};
 
 /// Longer side of a stored thumbnail, in pixels.
-pub const THUMB_SIZE: u32 = 512;
+pub(crate) const THUMB_SIZE: u32 = 512;
 const JPEG_QUALITY: u8 = 85;
 /// Part of the cache folder's name: another version makes every thumbnail
 /// again, lazily, as the tiles show.
@@ -51,15 +51,15 @@ const HEAD_BUFFER: usize = 72 * 1024;
 /// Identifies one version of one file. A changed file gets a new key, so the
 /// cache never needs invalidating.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ThumbKey {
-    pub path: PathBuf,
-    pub size: u64,
-    pub mtime_ns: i128,
+pub(crate) struct ThumbKey {
+    pub(crate) path: PathBuf,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i128,
 }
 
 impl ThumbKey {
     /// SHA-256 of path, size and mtime, as 64 hex digits.
-    pub fn digest(&self) -> String {
+    pub(crate) fn digest(&self) -> String {
         let mut h = Sha256::new();
         h.update(self.path.as_os_str().as_encoded_bytes());
         h.update([0]);
@@ -70,7 +70,7 @@ impl ThumbKey {
 }
 
 /// `<cache_root>/512-v1/<first two hex digits>/<digest>.jpg`
-pub fn cache_path(cache_root: &Path, key: &ThumbKey) -> PathBuf {
+pub(crate) fn cache_path(cache_root: &Path, key: &ThumbKey) -> PathBuf {
     let digest = key.digest();
     cache_root
         .join(format!("{THUMB_SIZE}-v{CACHE_VERSION}"))
@@ -80,14 +80,14 @@ pub fn cache_path(cache_root: &Path, key: &ThumbKey) -> PathBuf {
 
 /// RGB pixels, 3 bytes each, rows without padding.
 #[derive(Debug)]
-pub struct Thumbnail {
-    pub width: u32,
-    pub height: u32,
-    pub rgb: Vec<u8>,
+pub(crate) struct Thumbnail {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) rgb: Vec<u8>,
 }
 
 #[derive(Debug)]
-pub enum ThumbError {
+pub(crate) enum ThumbError {
     Io(io::Error),
     Jpeg(jpeg::JpegError),
     Decode(image::ImageError),
@@ -161,7 +161,7 @@ fn failure_marker(cached: &Path) -> PathBuf {
 /// video or a HEIC leaves none: a decoder installed later may read it. Nor
 /// does an error of reading: a card taken out gives one, and the same file
 /// reads well once the card is back.
-pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, ThumbError> {
+pub(crate) fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, ThumbError> {
     let cached = cache_path(cache_root, key);
     if let Ok(data) = fs::read(&cached) {
         match image::load_from_memory_with_format(&data, ImageFormat::Jpeg) {
@@ -204,7 +204,11 @@ pub fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, 
 /// copy of the same file on the disk, and cached under `key`: the file of
 /// `key` (on a card) is not read (D45). A failure leaves no marker, as the
 /// file itself may still give one.
-pub fn from_copy(cache_root: &Path, key: &ThumbKey, copy: &Path) -> Result<Thumbnail, ThumbError> {
+pub(crate) fn from_copy(
+    cache_root: &Path,
+    key: &ThumbKey,
+    copy: &Path,
+) -> Result<Thumbnail, ThumbError> {
     let cached = cache_path(cache_root, key);
     if let Ok(data) = fs::read(&cached)
         && let Ok(img) = image::load_from_memory_with_format(&data, ImageFormat::Jpeg)
@@ -356,7 +360,7 @@ fn store(path: &Path, img: &DynamicImage) -> io::Result<()> {
 
 /// The size `width`×`height` scaled to cover `bounds`: the smallest with
 /// its proportions that is at least as wide and as high, at least 1×1.
-pub fn cover(width: u32, height: u32, bounds: (u32, u32)) -> (u32, u32) {
+pub(crate) fn cover(width: u32, height: u32, bounds: (u32, u32)) -> (u32, u32) {
     let (w, h) = (u64::from(width.max(1)), u64::from(height.max(1)));
     let (bw, bh) = (u64::from(bounds.0.max(1)), u64::from(bounds.1.max(1)));
     // The side that touches the bounds, the other one rounded up.
@@ -371,7 +375,7 @@ pub fn cover(width: u32, height: u32, bounds: (u32, u32)) -> (u32, u32) {
 /// `thumb` scaled down with Lanczos3 to cover `bounds`, then cut to them
 /// around its middle, so that a tile draws it pixel for pixel. Never
 /// enlarged: in larger bounds the GPU scales it up.
-pub fn covered(thumb: Thumbnail, bounds: (u32, u32)) -> Thumbnail {
+pub(crate) fn covered(thumb: Thumbnail, bounds: (u32, u32)) -> Thumbnail {
     let (width, height) = cover(thumb.width, thumb.height, bounds);
     if width >= thumb.width || height >= thumb.height {
         return thumb;

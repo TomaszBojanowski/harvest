@@ -30,7 +30,7 @@ use super::tile::Tile;
 use crate::thumbs::{ByteLru, ThumbError, ThumbJob, ThumbKey, ThumbPool, Thumbnail};
 
 /// The folder of the disk cache of the thumbnails.
-pub fn cache_root() -> PathBuf {
+pub(super) fn cache_root() -> PathBuf {
     glib::user_cache_dir()
         .join(crate::config::APP_ID)
         .join("thumbnails")
@@ -43,7 +43,7 @@ const CACHE_BUDGET_BYTES: usize = 200 * 1024 * 1024;
 const RESIZE_DELAY: Duration = Duration::from_millis(150);
 
 #[derive(Clone)]
-pub struct ThumbnailLoader(Rc<Inner>);
+pub(crate) struct ThumbnailLoader(Rc<Inner>);
 
 /// A tile that waits for a texture.
 struct Pending {
@@ -81,7 +81,7 @@ struct Place {
 }
 
 impl ThumbnailLoader {
-    pub fn new(cache_root: &Path) -> Self {
+    pub(crate) fn new(cache_root: &Path) -> Self {
         let (sender, receiver) = async_channel::unbounded();
         // Two: one reads the card while the other decodes. More read the
         // card at once and get less from it: on the Lumix card (cache
@@ -110,7 +110,7 @@ impl ThumbnailLoader {
     }
 
     /// The list's scrolled window: what shows in it decides what is sent.
-    pub fn set_viewport(&self, viewport: &gtk::ScrolledWindow) {
+    pub(crate) fn set_viewport(&self, viewport: &gtk::ScrolledWindow) {
         self.0.viewport.replace(Some(viewport.downgrade()));
         let flush_later = |weak: Weak<Inner>| {
             move || {
@@ -131,7 +131,7 @@ impl ThumbnailLoader {
     }
 
     /// Shows the thumbnail of `key` in `tile`, now or when it is ready.
-    pub fn request(&self, key: &ThumbKey, tile: &Tile) {
+    pub(crate) fn request(&self, key: &ThumbKey, tile: &Tile) {
         if self.0.failed.borrow().contains(key) {
             self.forget(tile);
             tile.set_failed();
@@ -178,14 +178,14 @@ impl ThumbnailLoader {
 
     /// `tile` lets go of its shot; the work is cancelled if no other tile
     /// waits for it.
-    pub fn release(&self, tile: &Tile) {
+    pub(crate) fn release(&self, tile: &Tile) {
         self.forget(tile);
     }
 
     /// The size of `tile` changed: once it has stayed put for
     /// `RESIZE_DELAY`, the tile gets a texture of the new size (meanwhile it
     /// scales the one it has).
-    pub fn refresh(&self, tile: &Tile) {
+    pub(crate) fn refresh(&self, tile: &Tile) {
         let address = tile.as_ptr() as usize;
         self.0
             .resized
@@ -198,7 +198,7 @@ impl ThumbnailLoader {
 
     /// Puts the thumbnails of `keys` into the disk cache when no tile waits,
     /// in this order; replaces the earlier list.
-    pub fn prefetch(&self, mut keys: Vec<ThumbKey>) {
+    pub(crate) fn prefetch(&self, mut keys: Vec<ThumbKey>) {
         if let Some(root) = self.0.held.borrow().as_ref() {
             keys.retain(|key| !key.path.starts_with(root));
         }
@@ -206,7 +206,7 @@ impl ThumbnailLoader {
     }
 
     /// Reads nothing more under `root`, or goes on reading with none.
-    pub fn hold(&self, root: Option<&Path>) {
+    pub(crate) fn hold(&self, root: Option<&Path>) {
         self.0.held.replace(root.map(Path::to_owned));
         if let Some(root) = root {
             self.0.pool.drop_under(root);
@@ -221,12 +221,12 @@ impl ThumbnailLoader {
     }
 
     /// A file under `root` is being read.
-    pub fn is_reading(&self, root: &Path) -> bool {
+    pub(crate) fn is_reading(&self, root: &Path) -> bool {
         self.0.pool.is_reading(root)
     }
 
     /// Forgets failures, so that a refresh tries again.
-    pub fn clear_failures(&self) {
+    pub(crate) fn clear_failures(&self) {
         self.0.failed.borrow_mut().clear();
     }
 
@@ -496,7 +496,7 @@ fn texture_from(thumb: Thumbnail) -> gdk::Texture {
 
 /// Runs `f` once, after the next frame of `widget`'s window has been laid
 /// out and drawn; on the next idle when the window is not realized.
-pub fn after_next_frame(widget: &impl IsA<gtk::Widget>, f: impl FnOnce() + 'static) {
+pub(super) fn after_next_frame(widget: &impl IsA<gtk::Widget>, f: impl FnOnce() + 'static) {
     let clock = widget
         .root()
         .and_then(|root| root.frame_clock())

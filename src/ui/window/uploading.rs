@@ -30,7 +30,7 @@ const REFRESH: Duration = Duration::from_millis(200);
 
 /// The uploads of a window.
 #[derive(Default)]
-pub struct Uploading {
+pub(crate) struct Uploading {
     /// Set, it stops the pass under way.
     stop: RefCell<Option<Arc<AtomicBool>>>,
     /// A pass was asked for while one was under way: it may not know of all
@@ -149,7 +149,7 @@ impl HarvestWindow {
 
     /// The files that could not go are tried again as if they never had
     /// been: at the start, when the network is back and on a click.
-    pub fn upload_afresh(&self) {
+    pub(crate) fn upload_afresh(&self) {
         if let Some(server) = self.immich_server() {
             let forgotten = self.with_database(|db| db.forget_upload_tries(server.as_str()));
             if let Some(Err(e)) = forgotten {
@@ -161,7 +161,7 @@ impl HarvestWindow {
 
     /// Something that stood in the way of the uploads changed: they go on
     /// now, or stop.
-    pub fn upload_again(&self) {
+    pub(crate) fn upload_again(&self) {
         let uploading = &self.imp().uploading;
         uploading.tries.set(0);
         uploading.cancel_retry();

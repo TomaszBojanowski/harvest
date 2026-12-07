@@ -14,47 +14,51 @@ use crate::deletion::gate::COPY_CHANGED;
 
 /// A file of an import, as its deletion needs it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CardFile {
-    pub id: i64,
-    pub state: FileState,
+pub(crate) struct CardFile {
+    pub(crate) id: i64,
+    pub(crate) state: FileState,
     /// Relative to the root of the card.
-    pub source_path: String,
-    pub size: u64,
+    pub(crate) source_path: String,
+    pub(crate) size: u64,
     /// The time of the file on the card, as planned.
-    pub mtime_ns: i64,
-    pub sha1: Option<String>,
+    pub(crate) mtime_ns: i64,
+    pub(crate) sha1: Option<String>,
     /// Its error or warning.
-    pub issue: Option<String>,
-    pub source_changed: bool,
+    pub(crate) issue: Option<String>,
+    pub(crate) source_changed: bool,
     /// At its deletion the file on the card was not the one of the plan.
-    pub stays: bool,
-    pub copy: PathBuf,
+    pub(crate) stays: bool,
+    pub(crate) copy: PathBuf,
     /// The time of the copy when it was verified; none when the copy is
     /// known to be another by now.
-    pub copy_mtime_ns: Option<i64>,
+    pub(crate) copy_mtime_ns: Option<i64>,
     /// The server has it, not in its trash.
-    pub uploaded: bool,
+    pub(crate) uploaded: bool,
 }
 
 impl CardFile {
     /// Its copy was verified, and it was not deleted yet.
-    pub fn is_left(&self) -> bool {
+    pub(crate) fn is_left(&self) -> bool {
         self.state.has_copy() && self.state != FileState::DeletedFromCard
     }
 }
 
 /// An import whose files may be deleted from its card.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CardImport {
+pub(crate) struct CardImport {
     /// It is from a card, not a folder.
-    pub card: bool,
-    pub finished: bool,
-    pub files: Vec<CardFile>,
+    pub(crate) card: bool,
+    pub(crate) finished: bool,
+    pub(crate) files: Vec<CardFile>,
 }
 
 impl Database {
     /// The files of `import`, with what `server` has of them.
-    pub fn card_import(&self, import: i64, server: Option<&str>) -> Result<CardImport, DbError> {
+    pub(crate) fn card_import(
+        &self,
+        import: i64,
+        server: Option<&str>,
+    ) -> Result<CardImport, DbError> {
         let (kind, state, destination): (String, String, String) = self.connection.query_row(
             "SELECT source_kind, state, destination FROM imports WHERE id = ?1",
             [import],
@@ -106,7 +110,7 @@ impl Database {
     }
 
     /// Files of `import` are about to be deleted from its card.
-    pub fn deletion_starts(&self, import: i64, now: i64) -> Result<(), DbError> {
+    pub(crate) fn deletion_starts(&self, import: i64, now: i64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE imports SET deleting_at = ?2 WHERE id = ?1",
             params![import, now],
@@ -115,7 +119,7 @@ impl Database {
     }
 
     /// The file is not on the card any more.
-    pub fn deleted_from_card(&self, file: i64, now: i64) -> Result<(), DbError> {
+    pub(crate) fn deleted_from_card(&self, file: i64, now: i64) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET state = 'deleted_from_card', deleted_at = ?2
@@ -125,7 +129,7 @@ impl Database {
     }
 
     /// The file on the card is not the one of the plan: it stays there.
-    pub fn stays_on_card(&self, file: i64) -> Result<(), DbError> {
+    pub(crate) fn stays_on_card(&self, file: i64) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET stays = 1 WHERE id = ?1 AND state IN ('verified', 'uploaded')",
@@ -135,7 +139,7 @@ impl Database {
 
     /// The copy of the file has another sum than that of the import: the
     /// gate stays closed.
-    pub fn copy_changed(&self, file: i64) -> Result<(), DbError> {
+    pub(crate) fn copy_changed(&self, file: i64) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET error = ?2 WHERE id = ?1 AND state IN ('verified', 'uploaded')",
@@ -145,7 +149,7 @@ impl Database {
 
     /// The deletion ended with each file written down; its time is kept once
     /// all of them are gone, but those that stay.
-    pub fn deletion_ends(&self, import: i64, now: i64) -> Result<(), DbError> {
+    pub(crate) fn deletion_ends(&self, import: i64, now: i64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE imports SET deleting_at = NULL, deleted_at = CASE WHEN NOT EXISTS
                 (SELECT 1 FROM files
@@ -161,7 +165,7 @@ impl Database {
 
     /// The imports whose deletion did not end: some of their files may be
     /// gone without being written down.
-    pub fn deletions_broken_off(&self) -> Result<Vec<i64>, DbError> {
+    pub(crate) fn deletions_broken_off(&self) -> Result<Vec<i64>, DbError> {
         let mut query = self
             .connection
             .prepare("SELECT id FROM imports WHERE deleting_at IS NOT NULL ORDER BY id")?;
@@ -170,7 +174,7 @@ impl Database {
     }
 
     /// When the files of `import` were deleted, all but those that stay.
-    pub fn deleted_at(&self, import: i64) -> Result<Option<i64>, DbError> {
+    pub(crate) fn deleted_at(&self, import: i64) -> Result<Option<i64>, DbError> {
         Ok(self.connection.query_row(
             "SELECT deleted_at FROM imports WHERE id = ?1",
             [import],

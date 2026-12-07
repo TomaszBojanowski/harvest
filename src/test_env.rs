@@ -7,7 +7,7 @@
 
 /// Leaves the test out for something missing, or fails it under
 /// `HARVEST_TESTS_STRICT=1`.
-pub fn skip(test: &str, why: &str) {
+pub(crate) fn skip(test: &str, why: &str) {
     if std::env::var_os("HARVEST_TESTS_STRICT").is_some_and(|value| value == "1") {
         panic!("{test}: {why}; HARVEST_TESTS_STRICT=1 allows no skipped test");
     }

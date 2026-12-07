@@ -13,23 +13,23 @@ use std::cmp::Ordering;
 use gtk::glib;
 
 #[derive(Clone, Debug)]
-pub struct LocalTime {
-    pub year: i32,
-    pub month: u8,
-    pub day: u8,
-    pub hour: u8,
-    pub minute: u8,
-    pub second: u8,
+pub(crate) struct LocalTime {
+    pub(crate) year: i32,
+    pub(crate) month: u8,
+    pub(crate) day: u8,
+    pub(crate) hour: u8,
+    pub(crate) minute: u8,
+    pub(crate) second: u8,
     /// The digits of a fraction of a second as EXIF `SubSecTime*` has
     /// them: `832` is 0.832 s, `05` is 0.05 s.
-    pub subsec: Option<String>,
+    pub(crate) subsec: Option<String>,
 }
 
 impl LocalTime {
     /// EXIF `YYYY:MM:DD HH:MM:SS` with the digits of `SubSecTime*`. Empty
     /// or zeroed values (`0000:00:00 00:00:00`, blanks) give `None`; a bad
     /// fraction is left out.
-    pub fn from_exif(datetime: &str, subsec: Option<&str>) -> Option<Self> {
+    pub(crate) fn from_exif(datetime: &str, subsec: Option<&str>) -> Option<Self> {
         let b = datetime
             .trim_matches(|c: char| c.is_whitespace() || c == '\0')
             .as_bytes();
@@ -58,7 +58,7 @@ impl LocalTime {
     }
 
     /// `secs` seconds since 1970 (UTC) as a clock in `zone` showed them.
-    pub fn from_unix(secs: i64, zone: &glib::TimeZone) -> Option<Self> {
+    pub(crate) fn from_unix(secs: i64, zone: &glib::TimeZone) -> Option<Self> {
         let time = glib::DateTime::from_unix_utc(secs)
             .ok()?
             .to_timezone(zone)
@@ -84,7 +84,7 @@ impl LocalTime {
     }
 
     /// The day of the week, 1 to 7 from Monday on.
-    pub fn weekday(&self) -> u8 {
+    pub(crate) fn weekday(&self) -> u8 {
         // Sakamoto's method: 0 is Sunday.
         const MONTHS: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
         let year = self.year - i32::from(self.month < 3);
@@ -116,7 +116,7 @@ impl LocalTime {
     }
 
     /// `2026-10-07 20:03:04.832`
-    pub fn iso(&self) -> String {
+    pub(crate) fn iso(&self) -> String {
         let mut s = format!(
             "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
             self.year, self.month, self.day, self.hour, self.minute, self.second

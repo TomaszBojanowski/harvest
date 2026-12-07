@@ -50,10 +50,10 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 /// What the log says of a file with a problem; the summary reads it. The
 /// list of imports in the Log tries again the files that failed for any
 /// other reason (D51), in SQL of its own (`Database::imports`).
-pub const ISSUE_EMPTY: &str = "empty";
-pub const ISSUE_TIME: &str = "time_not_kept";
-pub const ISSUE_CHANGED: &str = "source_changed";
-pub const ISSUE_ABANDONED: &str = "abandoned";
+pub(crate) const ISSUE_EMPTY: &str = "empty";
+pub(crate) const ISSUE_TIME: &str = "time_not_kept";
+pub(crate) const ISSUE_CHANGED: &str = "source_changed";
+pub(crate) const ISSUE_ABANDONED: &str = "abandoned";
 
 /// A file the card did not give, to try again (D43); the error follows.
 const ISSUE_READ: &str = "source: ";
@@ -105,52 +105,52 @@ const QUARTER_NS: u64 = 900 * 1_000_000_000;
 
 /// The bytes that must be free for an import of `size` bytes (D36): all of
 /// it and 1% of it, at least 100 MB.
-pub fn space_needed(size: u64) -> u64 {
+pub(crate) fn space_needed(size: u64) -> u64 {
     size.saturating_add((size / 100).max(MIN_MARGIN))
 }
 
 /// Where an import comes from.
 #[derive(Clone, Debug)]
-pub struct SourceFacts {
+pub(crate) struct SourceFacts {
     /// `card` or `folder`.
-    pub kind: &'static str,
-    pub label: String,
-    pub uuid: Option<String>,
+    pub(crate) kind: &'static str,
+    pub(crate) label: String,
+    pub(crate) uuid: Option<String>,
     /// The folder the paths of the files are relative to in the database.
-    pub path: PathBuf,
+    pub(crate) path: PathBuf,
 }
 
 /// A shot to import: one file, or a JPEG and its RAW file.
 #[derive(Clone, Debug)]
-pub struct ShotRequest {
-    pub files: Vec<MediaFile>,
+pub(crate) struct ShotRequest {
+    pub(crate) files: Vec<MediaFile>,
     /// The name of its session; may be empty.
-    pub session: String,
+    pub(crate) session: String,
 }
 
 /// What the import panel asks for.
 #[derive(Clone, Debug)]
-pub struct Request {
-    pub source: SourceFacts,
-    pub destination: PathBuf,
-    pub pattern: String,
+pub(crate) struct Request {
+    pub(crate) source: SourceFacts,
+    pub(crate) destination: PathBuf,
+    pub(crate) pattern: String,
     /// The pattern of the videos, when they have one of their own.
-    pub video_pattern: Option<String>,
-    pub shots: Vec<ShotRequest>,
+    pub(crate) video_pattern: Option<String>,
+    pub(crate) shots: Vec<ShotRequest>,
     /// The digits of `{counter}`.
-    pub digits: usize,
+    pub(crate) digits: usize,
     /// The values of `{type}`.
-    pub photos: String,
-    pub videos: String,
+    pub(crate) photos: String,
+    pub(crate) videos: String,
     /// The template of metadata for the sidecars of the photos.
-    pub template: Option<Template>,
+    pub(crate) template: Option<Template>,
     /// Where the files are uploaded to (D52).
-    pub upload: Option<UploadTo>,
+    pub(crate) upload: Option<UploadTo>,
 }
 
 /// Why an import does not start.
 #[derive(Debug)]
-pub enum Refused {
+pub(crate) enum Refused {
     Pattern(PatternError),
     /// The pattern has `{session}` and this many shots have no name.
     SessionsWithoutName(usize),
@@ -168,13 +168,13 @@ pub enum Refused {
 /// The pattern of the photos, RAW files with them, and that of the videos
 /// when they have one of their own (PLAN.md 4.4).
 #[derive(Clone, Debug)]
-pub struct Patterns {
+pub(crate) struct Patterns {
     photos: Pattern,
     videos: Option<Pattern>,
 }
 
 impl Patterns {
-    pub fn parse(photos: &str, videos: Option<&str>) -> Result<Self, PatternError> {
+    pub(crate) fn parse(photos: &str, videos: Option<&str>) -> Result<Self, PatternError> {
         Ok(Self {
             photos: Pattern::parse(photos)?,
             videos: videos.map(Pattern::parse).transpose()?,
@@ -182,7 +182,7 @@ impl Patterns {
     }
 
     /// The pattern of a file of `kind`.
-    pub fn of(&self, kind: Kind) -> &Pattern {
+    pub(crate) fn of(&self, kind: Kind) -> &Pattern {
         match (kind, &self.videos) {
             (Kind::Video, Some(videos)) => videos,
             _ => &self.photos,
@@ -199,7 +199,7 @@ impl ShotRequest {
 
 /// The folder nearest to `path` that exists: `path` itself, or what it
 /// will be made in.
-pub fn existing_folder(path: &Path) -> Option<&Path> {
+pub(crate) fn existing_folder(path: &Path) -> Option<&Path> {
     path.ancestors().find(|p| p.is_dir())
 }
 
@@ -209,7 +209,7 @@ fn all_files(request: &Request) -> impl Iterator<Item = &MediaFile> {
 
 /// The checks before the first read of the card (PLAN.md 4.3, 4.5, D36,
 /// D39).
-pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refused> {
+pub(crate) fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refused> {
     let patterns = Patterns::parse(&request.pattern, request.video_pattern.as_deref())
         .map_err(Refused::Pattern)?;
     let unnamed = request
@@ -251,7 +251,7 @@ pub fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refused> {
 
 /// The names of `files` of 0 bytes, usually a sign of a damaged card: a
 /// warning before the start, and they are not copied.
-pub fn empty_files<'a>(files: impl Iterator<Item = &'a MediaFile>) -> Vec<String> {
+pub(crate) fn empty_files<'a>(files: impl Iterator<Item = &'a MediaFile>) -> Vec<String> {
     files
         .filter(|f| f.size == 0)
         .map(|f| f.name.clone())
@@ -287,7 +287,7 @@ fn planned_path(
 }
 
 /// The path `pattern` gives `file`.
-pub fn target_path(
+pub(crate) fn target_path(
     pattern: &Pattern,
     file: &MediaFile,
     session: &str,
@@ -388,7 +388,7 @@ fn beside_copy(
 /// the counter it takes, in one transaction (D35). Both files of a pair
 /// share a number and a suffix; a pair with one file on disk goes next to
 /// its copy (D46).
-pub fn plan(
+pub(crate) fn plan(
     database: &mut Database,
     request: &Request,
     patterns: &Patterns,
@@ -498,7 +498,7 @@ pub fn plan(
 /// `records` verified are on disk now, at their copies under `destination`,
 /// as a scan would find them (D46); a file that failed stays as it was.
 /// The paths of those files.
-pub fn note_copies(
+pub(crate) fn note_copies(
     files: &mut [MediaFile],
     source: &Path,
     destination: &Path,
@@ -526,7 +526,7 @@ pub fn note_copies(
 
 /// How an import goes, for the window.
 #[derive(Debug)]
-pub enum Event {
+pub(crate) enum Event {
     /// It did not start.
     Refused(Refused),
     /// It stopped on an error of its database.
@@ -552,37 +552,37 @@ pub enum Event {
 }
 
 /// Where the events of a run go.
-pub type Report<'a> = &'a (dyn Fn(Event) + Sync);
+pub(crate) type Report<'a> = &'a (dyn Fn(Event) + Sync);
 
 /// What an import did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Outcome {
+pub(crate) struct Outcome {
     /// Interrupted with files left, which a resume finishes.
-    pub interrupted: bool,
+    pub(crate) interrupted: bool,
     /// Files with a verified copy, duplicates among them.
-    pub verified: usize,
+    pub(crate) verified: usize,
     /// Of those, files that were at the destination already.
-    pub duplicates: usize,
-    pub errors: usize,
+    pub(crate) duplicates: usize,
+    pub(crate) errors: usize,
     /// Left to copy.
-    pub pending: usize,
+    pub(crate) pending: usize,
     /// Copies that are good but with something not right, such as a time
     /// the file system did not keep.
-    pub warnings: usize,
+    pub(crate) warnings: usize,
     /// Verified files whose copy is not there at the end with its size.
-    pub missing: Vec<String>,
+    pub(crate) missing: Vec<String>,
     /// Files that were gone or different on the card at a resume (D40).
-    pub source_changed: usize,
+    pub(crate) source_changed: usize,
     /// Of the errors, files the card did not give, which a resume tries
     /// again (D43).
-    pub to_try_again: usize,
+    pub(crate) to_try_again: usize,
     /// It stopped because its card was pulled out.
-    pub card_gone: bool,
+    pub(crate) card_gone: bool,
 }
 
 impl Outcome {
     /// Every file has its copy and nothing is wrong.
-    pub fn is_clean(&self) -> bool {
+    pub(crate) fn is_clean(&self) -> bool {
         !self.interrupted
             && self.errors == 0
             && self.pending == 0
@@ -1100,7 +1100,7 @@ fn second_stage<F: Fs>(
 /// how it goes. Setting `stop` lets the files under way finish and leaves
 /// the rest `pending`.
 #[expect(clippy::too_many_arguments, reason = "what one run of an import needs")]
-pub fn run<F: Fs>(
+pub(crate) fn run<F: Fs>(
     fs: &F,
     database: &Database,
     import: i64,
@@ -1219,7 +1219,7 @@ pub fn run<F: Fs>(
 
 /// Starts `request` on a thread of its own: the checks, the plan and the
 /// copying. The window follows it through the events.
-pub fn start<F: Fs + Send + 'static>(
+pub(crate) fn start<F: Fs + Send + 'static>(
     fs: F,
     request: Request,
     database: PathBuf,
@@ -1277,7 +1277,7 @@ fn ended(result: Result<(i64, Outcome), DbError>) -> Event {
 }
 
 /// The time now, as the database keeps it.
-pub fn unix_now() -> i64 {
+pub(crate) fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -1287,7 +1287,7 @@ pub fn unix_now() -> i64 {
 
 /// Counts the states of the files and checks that each verified one has
 /// its copy, of its size (PLAN.md 4.5).
-pub fn outcome_of(
+pub(crate) fn outcome_of(
     database: &Database,
     import: i64,
     destination: &Path,
@@ -1317,7 +1317,7 @@ pub fn outcome_of(
 
 /// The time of a file on the card is what the plan says, or that time
 /// moved by a time zone (D40).
-pub fn same_time(planned: i64, now: i64) -> bool {
+pub(crate) fn same_time(planned: i64, now: i64) -> bool {
     let apart = planned.abs_diff(now);
     apart == 0 || (apart <= LARGEST_ZONE_NS && apart.is_multiple_of(QUARTER_NS))
 }
@@ -1332,24 +1332,24 @@ fn same_on_card(path: &Path, record: &FileRecord) -> bool {
 
 /// An unfinished import compared with what is on the card now (D40).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Comparison {
-    pub import: i64,
-    pub label: String,
-    pub destination: PathBuf,
+pub(crate) struct Comparison {
+    pub(crate) import: i64,
+    pub(crate) label: String,
+    pub(crate) destination: PathBuf,
     /// The files of the plan.
-    pub total: usize,
+    pub(crate) total: usize,
     /// The files left to copy that are still as planned.
-    pub left: usize,
+    pub(crate) left: usize,
     /// The files of the plan gone or different on the card.
-    pub changed: Vec<i64>,
+    pub(crate) changed: Vec<i64>,
     /// The files that could not be copied are tried again (D51).
-    pub try_again: bool,
+    pub(crate) try_again: bool,
 }
 
 /// Compares each file of the plan with the card: its path, size and time.
 /// A file whose `.part` was written is read again and compared with the
 /// sum noted then.
-pub fn compare_with_source<F: Fs>(
+pub(crate) fn compare_with_source<F: Fs>(
     fs: &F,
     database: &Database,
     unfinished: &Unfinished,
@@ -1360,7 +1360,7 @@ pub fn compare_with_source<F: Fs>(
 
 /// As [`compare_with_source`], to try again every file of a finished import
 /// that could not be copied (D51).
-pub fn compare_to_try_again<F: Fs>(
+pub(crate) fn compare_to_try_again<F: Fs>(
     fs: &F,
     database: &Database,
     import: &Unfinished,
@@ -1451,7 +1451,7 @@ fn apply_comparison(database: &Database, comparison: &Comparison) -> Result<(), 
 
 /// What to do with an unfinished import.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Resume {
+pub(crate) enum Resume {
     /// Copy the files left that are still as planned.
     Finish,
     /// Leave them: the import ends here, with what it has.
@@ -1459,7 +1459,7 @@ pub enum Resume {
 }
 
 /// Goes on with an unfinished import on a thread of its own.
-pub fn resume<F: Fs + Send + 'static>(
+pub(crate) fn resume<F: Fs + Send + 'static>(
     fs: F,
     comparison: Comparison,
     root: PathBuf,

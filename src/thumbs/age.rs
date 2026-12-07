@@ -20,7 +20,7 @@ const USE_KEPT: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// `path` was taken from the cache at `now`: its time becomes `now`,
 /// unless it was set less than a day before.
-pub fn mark_used(path: &Path, now: SystemTime) -> io::Result<()> {
+pub(super) fn mark_used(path: &Path, now: SystemTime) -> io::Result<()> {
     let modified = fs::metadata(path)?.modified()?;
     if now.duration_since(modified).is_ok_and(|age| age < USE_KEPT) {
         return Ok(());
@@ -30,7 +30,7 @@ pub fn mark_used(path: &Path, now: SystemTime) -> io::Result<()> {
 
 /// Removes the files under `root` not used since 30 days before `now`, and
 /// the folders left empty; `root` stays. Returns how many files went.
-pub fn remove_unused(root: &Path, now: SystemTime) -> io::Result<usize> {
+pub(super) fn remove_unused(root: &Path, now: SystemTime) -> io::Result<usize> {
     let Some(limit) = now.checked_sub(UNUSED) else {
         return Ok(0);
     };
@@ -59,7 +59,7 @@ pub fn remove_unused(root: &Path, now: SystemTime) -> io::Result<usize> {
 }
 
 /// Runs `remove_unused` on `root` in a thread of its own, now.
-pub fn remove_unused_in_background(root: &Path) {
+pub(crate) fn remove_unused_in_background(root: &Path) {
     let root = root.to_path_buf();
     let spawned = thread::Builder::new()
         .name("thumbnail-cache".into())

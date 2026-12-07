@@ -21,7 +21,7 @@ use gtk::glib::gobject_ffi::g_object_unref;
 use super::ffi;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Error(pub String);
+pub(crate) struct Error(pub String);
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -38,7 +38,7 @@ static INITIALIZED: OnceLock<bool> = OnceLock::new();
 /// nothing. Exiv2's warnings about vendor data are muted, errors stay.
 ///
 /// Reads may overlap in several threads.
-pub fn init() -> Result<(), Error> {
+pub(crate) fn init() -> Result<(), Error> {
     // SAFETY: plain calls without arguments that own anything; the
     // `OnceLock` runs them once.
     let ok = *INITIALIZED.get_or_init(|| unsafe {
@@ -96,15 +96,15 @@ unsafe fn borrowed_string(p: *const c_char) -> Option<String> {
 
 /// One embedded preview, in the order Exiv2 lists them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PreviewInfo {
-    pub index: usize,
-    pub mime_type: String,
-    pub width: u32,
-    pub height: u32,
+pub(crate) struct PreviewInfo {
+    pub(crate) index: usize,
+    pub(crate) mime_type: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
 /// The metadata of one file. Owned by one thread at a time.
-pub struct Metadata(NonNull<ffi::GExiv2Metadata>);
+pub(crate) struct Metadata(NonNull<ffi::GExiv2Metadata>);
 
 // SAFETY: gexiv2/Exiv2 keep no thread-bound state per object, so an object
 // may move between threads. It is not Sync: concurrent use of one object is
@@ -136,7 +136,7 @@ impl Metadata {
 
     /// Reads the metadata of an image in memory, which must stay alive and
     /// unchanged as long as previews are read from the result.
-    pub fn open_buf(data: &[u8]) -> Result<Self, Error> {
+    pub(crate) fn open_buf(data: &[u8]) -> Result<Self, Error> {
         let m = Self::new()?;
         let len = std::os::raw::c_long::try_from(data.len())
             .map_err(|_| Error("buffer too large".into()))?;
@@ -157,14 +157,14 @@ impl Metadata {
     }
 
     /// EXIF orientation, 1–8; `None` when not set.
-    pub fn orientation(&self) -> Result<Option<u8>, Error> {
+    pub(crate) fn orientation(&self) -> Result<Option<u8>, Error> {
         // SAFETY: `self` is alive for the call.
         let o = call(|e| unsafe { ffi::gexiv2_metadata_get_orientation(self.ptr(), e) })?;
         Ok(u8::try_from(o).ok().filter(|o| (1..=8).contains(o)))
     }
 
     /// The previews embedded in the file.
-    pub fn previews(&self) -> Vec<PreviewInfo> {
+    pub(crate) fn previews(&self) -> Vec<PreviewInfo> {
         // SAFETY: transfer none; the array lives as long as `self`.
         unsafe {
             let list = ffi::gexiv2_metadata_get_preview_properties(self.ptr());
@@ -189,7 +189,7 @@ impl Metadata {
     }
 
     /// The bytes of preview `index` of [`Metadata::previews`].
-    pub fn preview_data(&self, index: usize) -> Result<Vec<u8>, Error> {
+    pub(crate) fn preview_data(&self, index: usize) -> Result<Vec<u8>, Error> {
         // SAFETY: the property array is borrowed from `self` and checked for
         // length; the image is transfer full and released before returning.
         unsafe {
@@ -220,7 +220,7 @@ impl Metadata {
     }
 
     /// The value of `tag` as a string, `None` when the file has no such tag.
-    pub fn tag_string(&self, tag: &str) -> Result<Option<String>, Error> {
+    pub(crate) fn tag_string(&self, tag: &str) -> Result<Option<String>, Error> {
         if !self.has_tag(tag)? {
             return Ok(None);
         }
@@ -235,7 +235,7 @@ impl Metadata {
 
     /// The value of `tag` for people, such as `F2.8` or `1/250 s`; `None`
     /// when the file has no such tag.
-    pub fn tag_for_people(&self, tag: &str) -> Result<Option<String>, Error> {
+    pub(crate) fn tag_for_people(&self, tag: &str) -> Result<Option<String>, Error> {
         if !self.has_tag(tag)? {
             return Ok(None);
         }

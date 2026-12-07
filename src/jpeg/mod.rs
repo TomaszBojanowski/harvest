@@ -13,8 +13,8 @@ mod mpf;
 #[cfg(test)]
 pub(crate) mod testutil;
 
-pub use exif::orientation;
-pub use mpf::find_preview;
+pub(crate) use exif::orientation;
+pub(crate) use mpf::find_preview;
 
 use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -24,7 +24,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 const MAX_SEGMENTS: usize = 1024;
 
 #[derive(Debug)]
-pub enum JpegError {
+pub(crate) enum JpegError {
     NotJpeg,
     Malformed(&'static str),
     Io(io::Error),
@@ -50,31 +50,31 @@ impl From<io::Error> for JpegError {
 
 /// Size of the image as stored in the frame header (before EXIF rotation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FrameSize {
-    pub width: u32,
-    pub height: u32,
+pub(crate) struct FrameSize {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
 /// The APP2 "MPF" segment (CIPA DC-007).
 #[derive(Debug)]
-pub struct MpfSegment {
+pub(crate) struct MpfSegment {
     /// TIFF-structured data that follows the `MPF\0` identifier.
-    pub tiff: Vec<u8>,
+    pub(crate) tiff: Vec<u8>,
     /// Absolute file offset of that TIFF header. Image offsets in the MP index
     /// are relative to it.
-    pub base: u64,
+    pub(crate) base: u64,
 }
 
 #[derive(Debug, Default)]
-pub struct JpegInfo {
+pub(crate) struct JpegInfo {
     /// TIFF data of the APP1 "Exif" segment.
-    pub exif: Option<Vec<u8>>,
-    pub mpf: Option<MpfSegment>,
-    pub frame: Option<FrameSize>,
+    pub(crate) exif: Option<Vec<u8>>,
+    pub(crate) mpf: Option<MpfSegment>,
+    pub(crate) frame: Option<FrameSize>,
 }
 
 /// Reads the header segments of a JPEG file, stopping at the first scan.
-pub fn read_info<R: Read + Seek>(r: &mut R) -> Result<JpegInfo, JpegError> {
+pub(crate) fn read_info<R: Read + Seek>(r: &mut R) -> Result<JpegInfo, JpegError> {
     let mut soi = [0u8; 2];
     r.read_exact(&mut soi).map_err(|_| JpegError::NotJpeg)?;
     if soi != [0xFF, 0xD8] {

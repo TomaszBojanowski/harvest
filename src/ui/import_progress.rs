@@ -52,7 +52,7 @@ const LEFT_EVERY: Duration = Duration::from_secs(1);
 
 /// The pace of an import: bytes read at moments since it started.
 #[derive(Debug, Default)]
-pub struct Pace {
+pub(crate) struct Pace {
     samples: VecDeque<(Duration, u64)>,
     /// When the time left last changed, and to what, in seconds.
     shown: Option<(Duration, f64)>,
@@ -111,53 +111,53 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/import-progress.ui")]
-    pub struct ImportProgress {
+    pub(crate) struct ImportProgress {
         #[template_child]
-        pub preview: TemplateChild<Preview>,
+        pub(crate) preview: TemplateChild<Preview>,
         #[template_child]
-        pub title: TemplateChild<gtk::Label>,
+        pub(crate) title: TemplateChild<gtk::Label>,
         #[template_child]
-        pub source_label: TemplateChild<gtk::Label>,
+        pub(crate) source_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub bar: TemplateChild<gtk::ProgressBar>,
+        pub(crate) bar: TemplateChild<gtk::ProgressBar>,
         #[template_child]
-        pub bytes_label: TemplateChild<gtk::Label>,
+        pub(crate) bytes_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub error_box: TemplateChild<gtk::Box>,
+        pub(crate) error_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub error_label: TemplateChild<gtk::Label>,
+        pub(crate) error_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub stop_button: TemplateChild<gtk::Button>,
+        pub(crate) stop_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub stop_bar: TemplateChild<gtk::ActionBar>,
+        pub(crate) stop_bar: TemplateChild<gtk::ActionBar>,
         #[template_child]
-        pub stop_bar_button: TemplateChild<gtk::Button>,
+        pub(crate) stop_bar_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub low: TemplateChild<adw::Breakpoint>,
+        pub(crate) low: TemplateChild<adw::Breakpoint>,
         /// The change of the numbers waiting for its moment.
-        pub refresh: RefCell<Option<glib::SourceId>>,
+        pub(crate) refresh: RefCell<Option<glib::SourceId>>,
         /// The quarters of the import told to a screen reader.
-        pub told: Cell<u32>,
+        pub(crate) told: Cell<u32>,
         /// The folder the paths of the files are relative to.
-        pub root: RefCell<PathBuf>,
+        pub(crate) root: RefCell<PathBuf>,
         /// The file of the photo shown, and when it came.
-        pub shown: Cell<Option<(u64, Instant)>>,
+        pub(crate) shown: Cell<Option<(u64, Instant)>>,
         /// The file verified last and its copy, whose photo comes next.
-        pub latest: RefCell<Option<(u64, PathBuf)>>,
+        pub(crate) latest: RefCell<Option<(u64, PathBuf)>>,
         /// The files of the plan.
-        pub files: RefCell<Vec<FileRecord>>,
+        pub(crate) files: RefCell<Vec<FileRecord>>,
         /// The bytes of the files done before this run.
-        pub bytes_before: Cell<u64>,
-        pub bytes_total: Cell<u64>,
-        pub read: Cell<u64>,
-        pub verified: Cell<usize>,
-        pub errors: Cell<usize>,
+        pub(crate) bytes_before: Cell<u64>,
+        pub(crate) bytes_total: Cell<u64>,
+        pub(crate) read: Cell<u64>,
+        pub(crate) verified: Cell<usize>,
+        pub(crate) errors: Cell<usize>,
         /// The files being worked on, by position.
         /// When this run started.
-        pub started: Cell<Option<Instant>>,
-        pub pace: RefCell<Pace>,
+        pub(crate) started: Cell<Option<Instant>>,
+        pub(crate) pace: RefCell<Pace>,
         /// Bytes a second of earlier imports, or the cautious assumption.
-        pub earlier_speed: Cell<u64>,
+        pub(crate) earlier_speed: Cell<u64>,
     }
 
     #[glib::object_subclass]
@@ -206,7 +206,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct ImportProgress(ObjectSubclass<imp::ImportProgress>)
+    pub(crate) struct ImportProgress(ObjectSubclass<imp::ImportProgress>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -215,7 +215,7 @@ impl ImportProgress {
     /// Starts over with the files of a plan from `source` at `root`, those
     /// already done counted, and the speed of earlier imports if there were
     /// any.
-    pub fn start(
+    pub(crate) fn start(
         &self,
         files: Vec<FileRecord>,
         earlier_speed: Option<u64>,
@@ -250,7 +250,7 @@ impl ImportProgress {
     }
 
     /// Gives the keyboard focus to the button that stops the import.
-    pub fn focus_stop(&self) {
+    pub(crate) fn focus_stop(&self) {
         self.shown_stop_button().grab_focus();
     }
 
@@ -282,7 +282,7 @@ impl ImportProgress {
     }
 
     /// The bytes read from the card so far in this run.
-    pub fn set_read(&self, read: u64) {
+    pub(crate) fn set_read(&self, read: u64) {
         let imp = self.imp();
         imp.read.set(read);
         imp.pace.borrow_mut().add(self.elapsed(), read);
@@ -291,14 +291,14 @@ impl ImportProgress {
     }
 
     /// File `position` has its copy at `copy`, or was found there.
-    pub fn file_done(&self, position: u64, copy: PathBuf) {
+    pub(crate) fn file_done(&self, position: u64, copy: PathBuf) {
         let imp = self.imp();
         imp.latest.replace(Some((position, copy)));
         imp.verified.set(imp.verified.get() + 1);
         self.refresh_soon();
     }
 
-    pub fn file_failed(&self) {
+    pub(crate) fn file_failed(&self) {
         let imp = self.imp();
         imp.errors.set(imp.errors.get() + 1);
         if imp.errors.get() == 1 {
@@ -308,7 +308,7 @@ impl ImportProgress {
     }
 
     /// The import stops after the files under way.
-    pub fn set_stopping(&self) {
+    pub(crate) fn set_stopping(&self) {
         self.imp().stop_button.set_label(&gettext("Stopping…"));
     }
 
@@ -430,27 +430,27 @@ impl ImportProgress {
 
     /// The button that stops the import (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn stop_button(&self) -> gtk::Button {
+    pub(crate) fn stop_button(&self) -> gtk::Button {
         self.shown_stop_button()
     }
 
     /// The button is in the bar of a low window (debug builds, for the
     /// tour).
     #[cfg(debug_assertions)]
-    pub fn stop_is_in_bar(&self) -> bool {
+    pub(crate) fn stop_is_in_bar(&self) -> bool {
         self.imp().stop_bar.is_visible()
     }
 
     /// The photo of the file being copied (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn preview(&self) -> Preview {
+    pub(crate) fn preview(&self) -> Preview {
         self.imp().preview.get()
     }
 
     /// The title and the line of errors, when it is shown (debug builds,
     /// for the tour).
     #[cfg(debug_assertions)]
-    pub fn shown_texts(&self) -> (String, Option<String>) {
+    pub(crate) fn shown_texts(&self) -> (String, Option<String>) {
         self.refresh();
         let imp = self.imp();
         (
@@ -463,7 +463,7 @@ impl ImportProgress {
 
     /// The files verified so far (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn verified(&self) -> usize {
+    pub(crate) fn verified(&self) -> usize {
         self.imp().verified.get()
     }
 }

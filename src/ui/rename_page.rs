@@ -27,7 +27,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use crate::config;
-use crate::pattern::{PatternError, split};
+use crate::pattern::split;
 use crate::rename::CannotOpen;
 use crate::rename::look::{self, Looked};
 use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem};
@@ -37,8 +37,8 @@ use crate::scan::DateSource;
 use crate::thumbs::ThumbKey;
 use crate::ui::path_preview::error_text;
 use crate::ui::preview::Preview;
-pub use row::{Level, RenameRow, RowData};
-pub use work::Kinds;
+pub(super) use row::{Level, RenameRow, RowData};
+pub(super) use work::Kinds;
 use work::{Told, Wish};
 
 /// How long after the last change the plan is made again.
@@ -46,7 +46,7 @@ const PLAN_DELAY: Duration = Duration::from_millis(150);
 
 /// The presets of the pattern, in the order of the row (D60).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Preset {
+pub(super) enum Preset {
     DateTime,
     DateSessionCounter,
     SlideShow,
@@ -55,7 +55,7 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 5] = [
         Self::DateTime,
         Self::DateSessionCounter,
         Self::SlideShow,
@@ -81,7 +81,7 @@ impl Preset {
             .unwrap_or(Self::DateTime)
     }
 
-    pub fn title(self) -> String {
+    pub(super) fn title(self) -> String {
         match self {
             // Translators: a preset of the names of renamed files.
             Self::DateTime => gettext("Date and Time"),
@@ -100,7 +100,7 @@ impl Preset {
     }
 
     /// Its pattern; that of a pattern of one's own is in the settings.
-    pub fn pattern(self) -> Option<&'static str> {
+    pub(super) fn pattern(self) -> Option<&'static str> {
         match self {
             Self::DateTime => Some("{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}"),
             Self::DateSessionCounter => Some("{date}_{session}_{counter}{ext|lower}"),
@@ -132,88 +132,88 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/rename-page.ui")]
-    pub struct RenamePage {
+    pub(crate) struct RenamePage {
         #[template_child]
-        pub stack: TemplateChild<gtk::Stack>,
+        pub(crate) stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub narrow: TemplateChild<adw::Breakpoint>,
+        pub(crate) narrow: TemplateChild<adw::Breakpoint>,
         #[template_child]
-        pub sheet: TemplateChild<adw::BottomSheet>,
+        pub(crate) sheet: TemplateChild<adw::BottomSheet>,
         #[template_child]
-        pub split: TemplateChild<adw::OverlaySplitView>,
+        pub(crate) split: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
-        pub filter_banner: TemplateChild<adw::Banner>,
+        pub(crate) filter_banner: TemplateChild<adw::Banner>,
         #[template_child]
-        pub files_stack: TemplateChild<gtk::Stack>,
+        pub(crate) files_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub reading_page: TemplateChild<adw::StatusPage>,
+        pub(crate) reading_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub table: TemplateChild<gtk::ColumnView>,
+        pub(crate) table: TemplateChild<gtk::ColumnView>,
         #[template_child]
-        pub list: TemplateChild<gtk::ListView>,
+        pub(crate) list: TemplateChild<gtk::ListView>,
         #[template_child]
-        pub panel_button: TemplateChild<gtk::Button>,
+        pub(crate) panel_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub warning_box: TemplateChild<gtk::Box>,
+        pub(crate) warning_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub warning_icon: TemplateChild<gtk::Image>,
+        pub(crate) warning_icon: TemplateChild<gtk::Image>,
         #[template_child]
-        pub warning_label: TemplateChild<gtk::Label>,
+        pub(crate) warning_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub rename_button: TemplateChild<gtk::Button>,
+        pub(crate) rename_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub stop_button: TemplateChild<gtk::Button>,
+        pub(crate) stop_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub count_label: TemplateChild<gtk::Label>,
+        pub(crate) count_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub panel: TemplateChild<adw::NavigationView>,
+        pub(crate) panel: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub folder_row: TemplateChild<adw::ActionRow>,
+        pub(crate) folder_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub subfolders_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) subfolders_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub kinds: TemplateChild<adw::ToggleGroup>,
+        pub(crate) kinds: TemplateChild<adw::ToggleGroup>,
         #[template_child]
-        pub skipped_label: TemplateChild<gtk::Label>,
+        pub(crate) skipped_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub preset_row: TemplateChild<adw::ComboRow>,
+        pub(crate) preset_row: TemplateChild<adw::ComboRow>,
         #[template_child]
-        pub pattern_row: TemplateChild<adw::PreferencesRow>,
+        pub(crate) pattern_row: TemplateChild<adw::PreferencesRow>,
         #[template_child]
-        pub pattern_view: TemplateChild<gtk::TextView>,
+        pub(crate) pattern_view: TemplateChild<gtk::TextView>,
         #[template_child]
-        pub folders_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) folders_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub example_label: TemplateChild<gtk::Label>,
+        pub(crate) example_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub tokens_label: TemplateChild<gtk::Label>,
+        pub(crate) tokens_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub note_label: TemplateChild<gtk::Label>,
+        pub(crate) note_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub count_group: TemplateChild<adw::ToggleGroup>,
+        pub(crate) count_group: TemplateChild<adw::ToggleGroup>,
         #[template_child]
-        pub start_row: TemplateChild<adw::SpinRow>,
+        pub(crate) start_row: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub step_row: TemplateChild<adw::SpinRow>,
+        pub(crate) step_row: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub digits_row: TemplateChild<adw::SpinRow>,
+        pub(crate) digits_row: TemplateChild<adw::SpinRow>,
         #[template_child]
-        pub find_row: TemplateChild<adw::EntryRow>,
+        pub(crate) find_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub replace_row: TemplateChild<adw::EntryRow>,
+        pub(crate) replace_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub regex_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) regex_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub remove_empty_row: TemplateChild<adw::SwitchRow>,
-        pub settings: OnceCell<gio::Settings>,
+        pub(crate) remove_empty_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) settings: OnceCell<gio::Settings>,
         /// The rows of the kits, in the order of the plan.
-        pub store: OnceCell<gio::ListStore>,
-        pub filter: OnceCell<gtk::CustomFilter>,
-        pub state: RefCell<State>,
+        pub(crate) store: OnceCell<gio::ListStore>,
+        pub(crate) filter: OnceCell<gtk::CustomFilter>,
+        pub(crate) state: RefCell<State>,
         /// The panel is filled in by the code, not by the user.
-        pub quiet: Cell<bool>,
+        pub(crate) quiet: Cell<bool>,
         /// The window is up to 600 sp wide.
-        pub is_narrow: Cell<bool>,
+        pub(crate) is_narrow: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -276,42 +276,40 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct RenamePage(ObjectSubclass<imp::RenamePage>)
+    pub(crate) struct RenamePage(ObjectSubclass<imp::RenamePage>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 /// What the view works with.
 #[derive(Default)]
-pub struct State {
+pub(crate) struct State {
     /// The folder, and the files in it when they were opened from Files.
-    pub asked: Option<look::Asked>,
+    pub(crate) asked: Option<look::Asked>,
     /// What was found there.
-    pub looked: Option<Arc<Mutex<Looked>>>,
+    pub(crate) looked: Option<Arc<Mutex<Looked>>>,
     /// Stops the look through the folder when set, or when dropped.
-    pub looking: Option<Arc<AtomicBool>>,
+    pub(crate) looking: Option<Arc<AtomicBool>>,
     /// The selection that the user changed, by the places of the files.
-    pub selected: HashMap<usize, bool>,
+    pub(crate) selected: HashMap<usize, bool>,
     /// The plan of what is shown, and of which wish.
-    pub plan: Option<Arc<Plan>>,
+    pub(crate) plan: Option<Arc<Plan>>,
     /// Counts the plans asked for: the answer to an older one is late.
-    pub planned: u64,
+    pub(crate) planned: u64,
     /// The count of the plan shown: until it is the last one asked for, the
     /// plan shown is not that of the panel, and cannot be carried out.
-    pub shown: u64,
-    pub plan_timer: Option<glib::SourceId>,
+    pub(crate) shown: u64,
+    pub(crate) plan_timer: Option<glib::SourceId>,
     /// The rows by the place of their main file.
-    pub rows: HashMap<usize, RenameRow>,
+    pub(crate) rows: HashMap<usize, RenameRow>,
     /// Set to stop the rename under way.
-    pub running: Option<Arc<AtomicBool>>,
+    pub(crate) running: Option<Arc<AtomicBool>>,
     /// How far it is: done of all.
-    pub progress: (usize, usize),
+    pub(crate) progress: (usize, usize),
     /// An import goes into this folder.
-    pub importing: Option<PathBuf>,
+    pub(crate) importing: Option<PathBuf>,
     /// Only the rows with notes of this level are shown.
-    pub only: Option<Level>,
-    /// The pattern cannot be read.
-    pub pattern_error: Option<PatternError>,
+    pub(crate) only: Option<Level>,
 }
 
 impl RenamePage {
@@ -502,14 +500,14 @@ impl RenamePage {
     }
 
     /// The pattern as it is typed.
-    pub fn pattern_text(&self) -> String {
+    pub(crate) fn pattern_text(&self) -> String {
         let buffer = self.imp().pattern_view.buffer();
         buffer
             .text(&buffer.start_iter(), &buffer.end_iter(), false)
             .to_string()
     }
 
-    pub fn set_pattern_text(&self, text: &str) {
+    pub(crate) fn set_pattern_text(&self, text: &str) {
         self.imp().pattern_view.buffer().set_text(text);
     }
 
@@ -551,7 +549,7 @@ impl RenamePage {
 
     /// Opens `root` for renaming, with only `only` of its files when they
     /// were dropped or opened from Files.
-    pub fn open(&self, root: PathBuf, only: Option<HashSet<PathBuf>>) {
+    pub(crate) fn open(&self, root: PathBuf, only: Option<HashSet<PathBuf>>) {
         let deep = match &only {
             // Files in folders of the one they share.
             Some(files) => files.iter().any(|file| file.parent() != Some(&root)),
@@ -563,7 +561,7 @@ impl RenamePage {
 
     /// Opens what was dropped or opened from Files: a folder, or files with
     /// the folder they share.
-    pub fn open_paths(&self, paths: &[PathBuf]) {
+    pub(crate) fn open_paths(&self, paths: &[PathBuf]) {
         if let Some(folder) = paths.iter().find(|path| path.is_dir()) {
             self.open(folder.clone(), None);
             return;
@@ -576,20 +574,20 @@ impl RenamePage {
     }
 
     /// The name of the folder shown, for the title of the window.
-    pub fn title(&self) -> Option<String> {
+    pub(crate) fn title(&self) -> Option<String> {
         let root = self.root()?;
         Some(root.file_name()?.to_string_lossy().into_owned())
     }
 
     /// The folder shown, when one is.
-    pub fn root(&self) -> Option<PathBuf> {
+    pub(crate) fn root(&self) -> Option<PathBuf> {
         let state = self.imp().state.borrow();
         state.asked.as_ref().map(|asked| asked.root.clone())
     }
 
     /// Looks through the folder again: “With Subfolders” changed, or files
     /// were renamed.
-    pub fn look_again(&self) {
+    pub(crate) fn look_again(&self) {
         let deep = self.imp().subfolders_row.is_active();
         let mut state = self.imp().state.borrow_mut();
         let Some(asked) = state.asked.as_mut() else {
@@ -1094,12 +1092,12 @@ impl RenamePage {
     }
 
     /// A rename is under way.
-    pub fn is_renaming(&self) -> bool {
+    pub(crate) fn is_renaming(&self) -> bool {
         self.imp().state.borrow().running.is_some()
     }
 
     /// An import goes into `destination`, or none.
-    pub fn set_importing(&self, destination: Option<PathBuf>) {
+    pub(crate) fn set_importing(&self, destination: Option<PathBuf>) {
         let root = self.root();
         let into = destination.filter(|destination| {
             root.as_ref()
@@ -1135,7 +1133,7 @@ impl RenamePage {
     }
 
     /// Selects every row shown, or none.
-    pub fn select_all(&self, selected: bool) {
+    pub(crate) fn select_all(&self, selected: bool) {
         let imp = self.imp();
         let mut state = imp.state.borrow_mut();
         let files: Vec<usize> = state.rows.keys().copied().collect();
@@ -1712,7 +1710,7 @@ fn count_name(count: Count) -> &'static str {
     }
 }
 
-pub fn choose_folder_title() -> String {
+pub(super) fn choose_folder_title() -> String {
     gettext("Rename Files in a Folder")
 }
 

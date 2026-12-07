@@ -28,47 +28,47 @@ const LONGEST: usize = 255;
 
 /// A photo or video, as it is known.
 #[derive(Clone, Debug)]
-pub struct Media {
-    pub kind: Kind,
-    pub taken: Option<Taken>,
-    pub camera: String,
+pub(crate) struct Media {
+    pub(crate) kind: Kind,
+    pub(crate) taken: Option<Taken>,
+    pub(crate) camera: String,
     /// The session of its import.
-    pub session: String,
+    pub(crate) session: String,
     /// The fields of EXIF that the pattern asks for.
-    pub exif: BTreeMap<String, String>,
+    pub(crate) exif: BTreeMap<String, String>,
     /// Its name on the card, when the log of the imports has it.
-    pub original: Option<String>,
-    pub selected: bool,
+    pub(crate) original: Option<String>,
+    pub(crate) selected: bool,
 }
 
 /// A file found.
 #[derive(Clone, Debug)]
-pub struct Found {
+pub(crate) struct Found {
     /// The folder, relative to the place.
-    pub folder: PathBuf,
-    pub name: String,
-    pub size: u64,
-    pub mtime_ns: i64,
-    pub inode: u64,
+    pub(crate) folder: PathBuf,
+    pub(crate) name: String,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i64,
+    pub(crate) inode: u64,
     /// Not a photo nor a video: it goes with one, or stays.
-    pub media: Option<Media>,
+    pub(crate) media: Option<Media>,
 }
 
 /// The files looked through.
 #[derive(Clone, Debug, Default)]
-pub struct Files {
-    pub files: Vec<Found>,
+pub(crate) struct Files {
+    pub(crate) files: Vec<Found>,
     /// What else has a name in a folder: folders, links, hidden files.
-    pub others: BTreeMap<PathBuf, Vec<String>>,
+    pub(crate) others: BTreeMap<PathBuf, Vec<String>>,
     /// The folders whose file system takes `a` and `A` for one name.
-    pub ignore_case: BTreeSet<PathBuf>,
+    pub(crate) ignore_case: BTreeSet<PathBuf>,
     /// The name of the place itself, for `{folder}`.
-    pub place: String,
+    pub(crate) place: String,
 }
 
 /// Where the counter starts again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Count {
+pub(crate) enum Count {
     /// Nowhere: the numbers go on from those of the imports (D35).
     On,
     InFolder,
@@ -76,39 +76,39 @@ pub enum Count {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Counter {
-    pub count: Count,
+pub(crate) struct Counter {
+    pub(crate) count: Count,
     /// The first number; of [`Count::On`] the next one of the database.
-    pub start: u64,
-    pub step: u64,
-    pub digits: usize,
+    pub(crate) start: u64,
+    pub(crate) step: u64,
+    pub(crate) digits: usize,
     /// More digits where the last number needs them, so that the names still
     /// sort byte by byte (D60).
-    pub grow: bool,
+    pub(crate) grow: bool,
 }
 
 #[derive(Clone, Debug)]
-pub enum Naming {
+pub(crate) enum Naming {
     Pattern(Pattern),
     /// The name on the card.
     Original,
 }
 
 #[derive(Clone, Debug)]
-pub struct Asked {
-    pub naming: Naming,
+pub(crate) struct Asked {
+    pub(crate) naming: Naming,
     /// The folders of the pattern too: files move into them (PLAN.md 4.11).
-    pub organize: bool,
-    pub counter: Counter,
-    pub replace: Option<Replace>,
+    pub(crate) organize: bool,
+    pub(crate) counter: Counter,
+    pub(crate) replace: Option<Replace>,
     /// The names of `{type}`.
-    pub photos: String,
-    pub videos: String,
+    pub(crate) photos: String,
+    pub(crate) videos: String,
 }
 
 /// What is told of a kit.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Note {
+pub(crate) enum Note {
     Unchanged,
     /// Its date is that of the file.
     DateOfFile,
@@ -120,7 +120,7 @@ pub enum Note {
 
 /// Why a kit cannot be renamed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Problem {
+pub(crate) enum Problem {
     /// A file that is not renamed has this name.
     Taken(String),
     NoDate,
@@ -129,54 +129,56 @@ pub enum Problem {
 }
 
 #[derive(Clone, Debug)]
-pub struct Kit {
-    pub folder: PathBuf,
+pub(crate) struct Kit {
+    pub(crate) folder: PathBuf,
     /// The folder it goes to, which is its own but where folders are
     /// arranged too.
-    pub new_folder: PathBuf,
+    pub(crate) new_folder: PathBuf,
     /// Its files, the main one first, by their places in [`Files::files`].
-    pub files: Vec<usize>,
+    pub(crate) files: Vec<usize>,
     /// Their new names, as they are where nothing changes.
-    pub names: Vec<String>,
-    pub selected: bool,
-    pub notes: Vec<Note>,
-    pub problem: Option<Problem>,
+    pub(crate) names: Vec<String>,
+    pub(crate) selected: bool,
+    pub(crate) notes: Vec<Note>,
+    pub(crate) problem: Option<Problem>,
 }
 
 /// A file that gets another name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Move {
-    pub kit: usize,
-    pub folder: PathBuf,
-    pub old: String,
-    pub new_folder: PathBuf,
-    pub new: String,
-    pub size: u64,
-    pub mtime_ns: i64,
-    pub inode: u64,
+pub(crate) struct Move {
+    pub(crate) kit: usize,
+    pub(crate) folder: PathBuf,
+    pub(crate) old: String,
+    pub(crate) new_folder: PathBuf,
+    pub(crate) new: String,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i64,
+    pub(crate) inode: u64,
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Plan {
+pub(crate) struct Plan {
     /// In the order of their numbers: by date, then by name.
-    pub kits: Vec<Kit>,
-    /// The files that go with no photo or video.
-    pub left_out: usize,
+    pub(crate) kits: Vec<Kit>,
+    /// The files that go with no photo or video (for the tests, which count
+    /// every file once).
+    #[cfg(test)]
+    pub(crate) left_out: usize,
     /// Some name is free only once another file has left it, also by the
     /// case of its letters: everything goes by a name in between.
-    pub two_phases: bool,
+    pub(crate) two_phases: bool,
     /// The first number given and the one after the last, of [`Count::On`].
-    pub numbers: Option<(u64, u64)>,
-    pub moves: Vec<Move>,
+    pub(crate) numbers: Option<(u64, u64)>,
+    pub(crate) moves: Vec<Move>,
 }
 
 impl Plan {
     /// Nothing stands in the way, and there is something to do.
-    pub fn can_run(&self) -> bool {
+    pub(crate) fn can_run(&self) -> bool {
         self.problems() == 0 && !self.moves.is_empty()
     }
 
-    pub fn problems(&self) -> usize {
+    pub(crate) fn problems(&self) -> usize {
         self.kits.iter().filter(|k| k.problem.is_some()).count()
     }
 }
@@ -480,9 +482,9 @@ fn shared_key(names: &[String]) -> String {
 }
 
 /// The plan for what was found and asked for.
-pub fn plan(found: &Files, asked: &Asked) -> Plan {
+pub(crate) fn plan(found: &Files, asked: &Asked) -> Plan {
     let files = &found.files;
-    let (mut groups, left_out) = groups(files);
+    let (mut groups, _left_out) = groups(files);
     groups.sort_by(|a, b| by_date(&files[a.files[0].0], &files[b.files[0].0]));
     let (given, after) = numbers(&groups, files, &asked.counter);
     let counts = matches!(&asked.naming, Naming::Pattern(p) if p.counts());
@@ -530,7 +532,8 @@ pub fn plan(found: &Files, asked: &Asked) -> Plan {
     let mut plan = Plan {
         numbers: (counts && asked.counter.count == Count::On)
             .then_some((asked.counter.start, after)),
-        left_out,
+        #[cfg(test)]
+        left_out: _left_out,
         ..Plan::default()
     };
     for (k, kit) in kits

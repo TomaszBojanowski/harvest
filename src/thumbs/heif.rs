@@ -18,7 +18,7 @@ use super::ThumbError;
 
 /// The photo in `path`, turned the way its file says: its EXIF orientation
 /// says the same once more. `None` when it is not in boxes of ISO media.
-pub fn picture(path: &Path) -> Result<Option<DynamicImage>, ThumbError> {
+pub(super) fn picture(path: &Path) -> Result<Option<DynamicImage>, ThumbError> {
     let mut file = crate::source_file::open(path)?;
     let mut kind = [0; 4];
     if file.read_exact_at(&mut kind, 4).is_err() || &kind != b"ftyp" {

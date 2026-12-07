@@ -26,53 +26,53 @@ const CUSTOM: &str = "custom";
 
 /// The speed an import is estimated at, in bytes a second, until earlier
 /// imports say better: a card in a slow reader. It is never shown.
-pub const ASSUMED_SPEED: u64 = 40_000_000;
+pub(super) const ASSUMED_SPEED: u64 = 40_000_000;
 
 /// The number `{counter}` shows in the preview.
 const PREVIEW_COUNTER: u64 = 1;
 
 /// A session with selected shots.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SessionFacts {
+pub(crate) struct SessionFacts {
     /// What tells it apart from the other sessions: the path of its first
     /// file, which stays over a refresh.
-    pub key: String,
+    pub(crate) key: String,
     /// “Oct 25, 09:10–10:05”.
-    pub title: String,
+    pub(crate) title: String,
     /// It has selected photos, and selected videos.
-    pub photos: bool,
-    pub videos: bool,
+    pub(crate) photos: bool,
+    pub(crate) videos: bool,
 }
 
 /// What the panel shows of the selection.
 #[derive(Clone, Debug)]
-pub struct Facts {
-    pub files: usize,
-    pub size: u64,
+pub(crate) struct Facts {
+    pub(crate) files: usize,
+    pub(crate) size: u64,
     /// The free space on the disk of the destination, once read.
-    pub free: Option<u64>,
+    pub(crate) free: Option<u64>,
     /// The destination folder, as people see it.
-    pub folder: String,
-    pub sessions: Vec<SessionFacts>,
+    pub(crate) folder: String,
+    pub(crate) sessions: Vec<SessionFacts>,
     /// A selected file, for the preview of its path, and the key of its
     /// session.
-    pub sample: Option<(MediaFile, String)>,
+    pub(crate) sample: Option<(MediaFile, String)>,
     /// How fast earlier imports went, in bytes a second.
-    pub speed: Option<u64>,
+    pub(crate) speed: Option<u64>,
     /// The selected files of 0 bytes.
-    pub empty_files: Vec<String>,
+    pub(crate) empty_files: Vec<String>,
     /// The session names used lately, the latest first.
-    pub recent_names: Vec<String>,
+    pub(crate) recent_names: Vec<String>,
     /// They are on a card, not in a folder.
-    pub card: bool,
+    pub(crate) card: bool,
 }
 
 /// The row of a session: its day and hours, and a field for its name.
 #[derive(Clone, Debug)]
-pub struct SessionRow {
-    pub key: String,
-    pub row: adw::PreferencesRow,
-    pub entry: gtk::Entry,
+pub(crate) struct SessionRow {
+    pub(crate) key: String,
+    pub(crate) row: adw::PreferencesRow,
+    pub(crate) entry: gtk::Entry,
 }
 
 mod imp {
@@ -80,58 +80,58 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/import-panel.ui")]
-    pub struct ImportPanel {
+    pub(crate) struct ImportPanel {
         #[template_child]
-        pub title: TemplateChild<adw::WindowTitle>,
+        pub(crate) title: TemplateChild<adw::WindowTitle>,
         #[template_child]
-        pub empty_banner: TemplateChild<adw::Banner>,
+        pub(crate) empty_banner: TemplateChild<adw::Banner>,
         #[template_child]
-        pub folder_row: TemplateChild<adw::ActionRow>,
+        pub(crate) folder_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub presets: TemplateChild<adw::ToggleGroup>,
+        pub(crate) presets: TemplateChild<adw::ToggleGroup>,
         #[template_child]
-        pub saved_row: TemplateChild<adw::PreferencesRow>,
+        pub(crate) saved_row: TemplateChild<adw::PreferencesRow>,
         #[template_child]
-        pub saved_box: TemplateChild<adw::WrapBox>,
+        pub(crate) saved_box: TemplateChild<adw::WrapBox>,
         #[template_child]
-        pub pattern_row: TemplateChild<adw::EntryRow>,
+        pub(crate) pattern_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub preview_row: TemplateChild<PathPreview>,
+        pub(crate) preview_row: TemplateChild<PathPreview>,
         #[template_child]
-        pub sessions_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) sessions_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub template_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) template_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub after_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) after_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub upload_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) upload_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub eject_row: TemplateChild<adw::SwitchRow>,
+        pub(crate) eject_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub estimate_label: TemplateChild<gtk::Label>,
+        pub(crate) estimate_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub estimate_note: TemplateChild<gtk::Label>,
+        pub(crate) estimate_note: TemplateChild<gtk::Label>,
         #[template_child]
-        pub start_button: TemplateChild<gtk::Button>,
-        pub settings: OnceCell<gio::Settings>,
-        pub facts: RefCell<Option<Facts>>,
+        pub(crate) start_button: TemplateChild<gtk::Button>,
+        pub(crate) settings: OnceCell<gio::Settings>,
+        pub(crate) facts: RefCell<Option<Facts>>,
         /// The pattern in the field and that of the videos, when they can
         /// work.
-        pub patterns: RefCell<Option<Patterns>>,
+        pub(crate) patterns: RefCell<Option<Patterns>>,
         /// The saved patterns, each with its button.
-        pub saved: RefCell<Vec<(String, gtk::ToggleButton)>>,
+        pub(crate) saved: RefCell<Vec<(String, gtk::ToggleButton)>>,
         /// The rows of the sessions, with their keys.
-        pub session_rows: RefCell<Vec<SessionRow>>,
+        pub(crate) session_rows: RefCell<Vec<SessionRow>>,
         /// The names given to sessions, by their keys.
-        pub session_names: RefCell<HashMap<String, String>>,
+        pub(crate) session_names: RefCell<HashMap<String, String>>,
         /// The row with the recent session names, under the sessions.
-        pub recent_row: OnceCell<adw::PreferencesRow>,
-        pub recent_box: OnceCell<adw::WrapBox>,
+        pub(crate) recent_row: OnceCell<adw::PreferencesRow>,
+        pub(crate) recent_box: OnceCell<adw::WrapBox>,
         /// The names on it, and whether it is in the group now.
-        pub recent_names: RefCell<Vec<String>>,
-        pub recent_shown: Cell<bool>,
+        pub(crate) recent_names: RefCell<Vec<String>>,
+        pub(crate) recent_shown: Cell<bool>,
         /// The field and the toggles are set from each other.
-        pub syncing: Cell<bool>,
+        pub(crate) syncing: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -162,13 +162,13 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct ImportPanel(ObjectSubclass<imp::ImportPanel>)
+    pub(crate) struct ImportPanel(ObjectSubclass<imp::ImportPanel>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 impl ImportPanel {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         glib::Object::new()
     }
 
@@ -235,7 +235,7 @@ impl ImportPanel {
     /// What comes after the next import, as the preferences say: the server
     /// its files go to, without one there is no switch, and the card, which
     /// a folder is not.
-    pub fn reset_after(&self) {
+    pub(crate) fn reset_after(&self) {
         let imp = self.imp();
         let settings = self.settings();
         let server = Address::parse(&settings.string("immich-server")).ok();
@@ -258,13 +258,13 @@ impl ImportPanel {
     }
 
     /// The files of the import are to be uploaded.
-    pub fn uploads(&self) -> bool {
+    pub(crate) fn uploads(&self) -> bool {
         let row = &self.imp().upload_row;
         row.get_visible() && row.is_active()
     }
 
     /// The card is to be ejected after the import.
-    pub fn ejects(&self) -> bool {
+    pub(crate) fn ejects(&self) -> bool {
         let row = &self.imp().eject_row;
         row.get_visible() && row.is_active()
     }
@@ -312,7 +312,7 @@ impl ImportPanel {
     }
 
     /// Shows `facts`, the selection as it is now.
-    pub fn show_facts(&self, facts: Facts) {
+    pub(crate) fn show_facts(&self, facts: Facts) {
         let imp = self.imp();
         imp.title.set_title(&title_text(facts.files));
         imp.title
@@ -468,7 +468,7 @@ impl ImportPanel {
     }
 
     /// The template to write, when it is on and says anything.
-    pub fn template(&self) -> Option<Template> {
+    pub(crate) fn template(&self) -> Option<Template> {
         let settings = self.settings();
         let text = |key: &str| settings.string(key).to_string();
         let template = Template {
@@ -483,7 +483,7 @@ impl ImportPanel {
 
     /// The buttons of the recent names (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn recent_list(&self) -> Option<adw::WrapBox> {
+    pub(crate) fn recent_list(&self) -> Option<adw::WrapBox> {
         self.imp().recent_box.get().cloned()
     }
 
@@ -572,12 +572,12 @@ impl ImportPanel {
     }
 
     /// The pattern in the field.
-    pub fn pattern_text(&self) -> String {
+    pub(crate) fn pattern_text(&self) -> String {
         self.imp().pattern_row.text().to_string()
     }
 
     /// The pattern of the videos, when they have one of their own.
-    pub fn video_pattern_text(&self) -> Option<String> {
+    pub(crate) fn video_pattern_text(&self) -> Option<String> {
         let settings = self.settings();
         settings
             .boolean("video-pattern-enabled")
@@ -585,7 +585,7 @@ impl ImportPanel {
     }
 
     /// The least number of digits of `{counter}`.
-    pub fn counter_digits(&self) -> usize {
+    pub(crate) fn counter_digits(&self) -> usize {
         usize::try_from(self.settings().int("counter-digits")).unwrap_or(1)
     }
 
@@ -594,7 +594,7 @@ impl ImportPanel {
     }
 
     /// The name given to the session `key`.
-    pub fn session_name(&self, key: &str) -> String {
+    pub(crate) fn session_name(&self, key: &str) -> String {
         self.imp()
             .session_names
             .borrow()
@@ -625,13 +625,13 @@ impl ImportPanel {
 
     /// The path in the preview now (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn preview_text(&self) -> String {
+    pub(crate) fn preview_text(&self) -> String {
         self.imp().preview_row.text()
     }
 
     /// The pattern in the field is valid (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn pattern_is_valid(&self) -> bool {
+    pub(crate) fn pattern_is_valid(&self) -> bool {
         self.imp().patterns.borrow().is_some() && !self.imp().pattern_row.has_css_class("error")
     }
 }
@@ -687,7 +687,7 @@ fn needs_name(patterns: &Patterns, session: &SessionFacts) -> bool {
 /// same.
 /// The path `pattern` gives `file` in a session named `session`, with the
 /// number `counter` in at least `digits` digits.
-pub fn preview_path(
+pub(super) fn preview_path(
     pattern: &Pattern,
     file: &MediaFile,
     session: &str,

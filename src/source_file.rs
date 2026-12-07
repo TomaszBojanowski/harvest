@@ -43,34 +43,34 @@ fn open_with(path: &Path, extra: i32) -> io::Result<File> {
 }
 
 /// Opens the file at `path` for reading.
-pub fn open(path: &Path) -> io::Result<File> {
+pub(crate) fn open(path: &Path) -> io::Result<File> {
     open_with(path, 0)
 }
 
 /// Opens the file at `path` for reads past every cache (`O_DIRECT`).
-pub fn open_direct(path: &Path) -> io::Result<File> {
+pub(crate) fn open_direct(path: &Path) -> io::Result<File> {
     open_with(path, libc::O_DIRECT)
 }
 
 /// An entry of a folder.
 #[derive(Debug)]
-pub struct Entry {
-    pub name: OsString,
-    pub path: PathBuf,
+pub(crate) struct Entry {
+    pub(crate) name: OsString,
+    pub(crate) path: PathBuf,
     /// A folder itself, not a link to one.
-    pub is_dir: bool,
+    pub(crate) is_dir: bool,
 }
 
 /// The entries of a folder, without `.` and `..`.
 #[derive(Debug)]
-pub struct Entries {
+pub(crate) struct Entries {
     dir: NonNull<libc::DIR>,
     folder: PathBuf,
     failed: bool,
 }
 
 /// Lists the folder at `path`.
-pub fn read_dir(path: &Path) -> io::Result<Entries> {
+pub(crate) fn read_dir(path: &Path) -> io::Result<Entries> {
     let file = open_with(path, libc::O_DIRECTORY)?;
     let fd = OwnedFd::from(file).into_raw_fd();
     // SAFETY: `fd` is an open descriptor of a folder; on success the stream

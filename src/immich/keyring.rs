@@ -14,7 +14,7 @@ use crate::config::BASE_ID;
 /// What the keyring says when it fails: the service is not there, the
 /// person did not unlock it.
 #[derive(Debug)]
-pub struct KeyringError(String);
+pub(crate) struct KeyringError(String);
 
 impl fmt::Display for KeyringError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -43,7 +43,7 @@ async fn unlocked() -> Result<Keyring, KeyringError> {
 }
 
 /// The key stored for `address`.
-pub async fn load(address: &Address) -> Result<Option<ApiKey>, KeyringError> {
+pub(crate) async fn load(address: &Address) -> Result<Option<ApiKey>, KeyringError> {
     let items = unlocked().await?.search_items(&attributes(address)).await?;
     let Some(item) = items.first() else {
         return Ok(None);
@@ -53,7 +53,7 @@ pub async fn load(address: &Address) -> Result<Option<ApiKey>, KeyringError> {
 }
 
 /// Stores `key` for `address`, in place of another one.
-pub async fn store(address: &Address, key: &ApiKey) -> Result<(), KeyringError> {
+pub(crate) async fn store(address: &Address, key: &ApiKey) -> Result<(), KeyringError> {
     // As the programs that show the keyring list it.
     let label = format!("Harvest: {}", address.as_str());
     unlocked()
@@ -64,7 +64,7 @@ pub async fn store(address: &Address, key: &ApiKey) -> Result<(), KeyringError> 
 }
 
 /// Takes the key of `address` out of the keyring.
-pub async fn forget(address: &Address) -> Result<(), KeyringError> {
+pub(crate) async fn forget(address: &Address) -> Result<(), KeyringError> {
     unlocked().await?.delete(&attributes(address)).await?;
     Ok(())
 }

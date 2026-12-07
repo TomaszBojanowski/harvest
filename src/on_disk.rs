@@ -33,7 +33,7 @@ use crate::scan::{self, Head, Kind, MediaFile};
 
 /// What the photos on disk say of a file of a source (D46).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum OnDisk {
+pub(crate) enum OnDisk {
     /// It has no key, or no photo on disk has its key: a new file.
     #[default]
     New,
@@ -47,7 +47,7 @@ pub enum OnDisk {
 /// What the photos on disk in `database` say of each of `files`, by key;
 /// a copy is only looked at with `stat`. A file in a folder chosen as a
 /// source that is itself among the photos on disk is its own copy.
-pub fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbError> {
+pub(crate) fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbError> {
     for file in files {
         let Some(key) = &file.key else {
             continue;
@@ -64,13 +64,13 @@ pub fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbE
 }
 
 /// The copy at `copy` is in place: a file of `size` bytes.
-pub fn in_place(copy: &Path, size: u64) -> bool {
+pub(crate) fn in_place(copy: &Path, size: u64) -> bool {
     fs::metadata(copy).is_ok_and(|m| m.is_file() && m.len() == size)
 }
 
 /// When a file was modified, in nanoseconds since 1970, as the table of the
 /// photos on disk keeps it.
-pub fn mtime_ns(meta: &Metadata) -> Option<i64> {
+pub(crate) fn mtime_ns(meta: &Metadata) -> Option<i64> {
     meta.mtime()
         .checked_mul(1_000_000_000)?
         .checked_add(meta.mtime_nsec())
@@ -81,7 +81,7 @@ pub fn mtime_ns(meta: &Metadata) -> Option<i64> {
 /// of a photo, the `mvhd` time of a video in seconds since 1970 in UTC, so
 /// that it does not depend on the time zone of the computer. A file with
 /// no time of its own has no key.
-pub fn key(
+pub(crate) fn key(
     kind: Kind,
     size: u64,
     exif: Option<&LocalTime>,
@@ -103,7 +103,7 @@ pub fn key(
 
 /// Why looking through the photos on disk waits (D49).
 #[derive(Clone, Copy, Debug)]
-pub enum Reason {
+pub(crate) enum Reason {
     /// An import reads and writes the same disks.
     Import,
     /// The system saves power.
@@ -114,7 +114,7 @@ pub enum Reason {
 
 /// Tells the thread looking through the photos on disk to wait or to stop.
 #[derive(Debug, Default)]
-pub struct Pause {
+pub(crate) struct Pause {
     stopped: AtomicBool,
     /// Whether each [`Reason`] holds.
     reasons: Mutex<[bool; 3]>,
@@ -122,13 +122,13 @@ pub struct Pause {
 }
 
 impl Pause {
-    pub fn set(&self, reason: Reason, holds: bool) {
+    pub(crate) fn set(&self, reason: Reason, holds: bool) {
         let mut reasons = self.reasons.lock().unwrap_or_else(PoisonError::into_inner);
         reasons[reason as usize] = holds;
         self.changed.notify_all();
     }
 
-    pub fn stop(&self) {
+    pub(crate) fn stop(&self) {
         let _reasons = self.reasons.lock().unwrap_or_else(PoisonError::into_inner);
         self.stopped.store(true, Ordering::Relaxed);
         self.changed.notify_all();
@@ -149,20 +149,20 @@ impl Pause {
 
 /// What a pass over the photos on disk did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Tally {
+pub(crate) struct Tally {
     /// Photos and videos found.
-    pub found: usize,
+    pub(crate) found: usize,
     /// Of those, the new and changed ones, whose headers were read.
-    pub read: usize,
+    pub(crate) read: usize,
     /// Those gone from the disk.
-    pub gone: usize,
+    pub(crate) gone: usize,
 }
 
 /// Looks through the photos and videos in `folders` and in every
 /// destination of an import on a thread of its own, and brings the table
 /// of the photos on disk in `database` up to date. `pause` makes it wait
 /// or stop. The channel tells how far it got, and when it is over.
-pub fn start(
+pub(crate) fn start(
     database: PathBuf,
     folders: Vec<PathBuf>,
     pause: Arc<Pause>,
@@ -228,7 +228,7 @@ pub fn start(
 
 /// How far looking through the photos on disk got.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
+pub(crate) enum Event {
     /// `done` photos and videos of about `estimate`: those known before
     /// until a root is listed, then those found there.
     Progress {

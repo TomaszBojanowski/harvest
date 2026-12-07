@@ -273,7 +273,7 @@ fn var(name: &str) -> Option<String> {
 impl HarvestWindow {
     /// Starts the tour when `HARVEST_DEBUG_TOUR` is set: the test of load
     /// when it is `stress`.
-    pub fn start_tour(&self) {
+    pub(crate) fn start_tour(&self) {
         let Some(mode) = var("HARVEST_DEBUG_TOUR") else {
             return;
         };

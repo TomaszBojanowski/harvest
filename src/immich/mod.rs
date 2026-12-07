@@ -7,33 +7,33 @@ mod address;
 mod client;
 #[cfg(test)]
 mod fake;
-pub mod keyring;
+pub(crate) mod keyring;
 mod multipart;
-pub mod queue;
+pub(crate) mod queue;
 
 use std::fmt;
 
-pub use address::{Address, AddressError};
+pub(crate) use address::{Address, AddressError};
 #[cfg(debug_assertions)]
-pub use client::Known;
+pub(crate) use client::Known;
 #[cfg(test)]
-pub use client::Version;
-pub use client::{Client, Connection, ImmichError};
+pub(crate) use client::Version;
+pub(crate) use client::{Client, Connection, ImmichError};
 
 /// The key of an account. It is only ever sent in the header of a request
 /// and kept in the keyring: printed, it says nothing (D53).
 #[derive(Clone, PartialEq, Eq)]
-pub struct ApiKey(String);
+pub(crate) struct ApiKey(String);
 
 impl ApiKey {
     /// The key as it was typed or stored; nothing but spaces is none.
-    pub fn new(text: &str) -> Option<Self> {
+    pub(crate) fn new(text: &str) -> Option<Self> {
         let text = text.trim();
         (!text.is_empty()).then(|| Self(text.to_owned()))
     }
 
     /// The key itself, for a request and the keyring only.
-    pub fn secret(&self) -> &str {
+    pub(crate) fn secret(&self) -> &str {
         &self.0
     }
 }

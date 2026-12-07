@@ -15,7 +15,7 @@ use crate::db;
 use crate::on_disk::{self, Event, Pause, Reason};
 
 /// Looking through the photos on disk; dropped, it stops.
-pub struct Browsing {
+pub(crate) struct Browsing {
     pause: Arc<Pause>,
     power: gio::PowerProfileMonitor,
     power_changed: Option<glib::SignalHandlerId>,
@@ -32,7 +32,7 @@ impl Drop for Browsing {
 
 impl HarvestWindow {
     /// Starts looking through the photos on disk, once.
-    pub fn look_through_photos_on_disk(&self) {
+    pub(crate) fn look_through_photos_on_disk(&self) {
         if self.imp().browsing.borrow().is_some() {
             return;
         }

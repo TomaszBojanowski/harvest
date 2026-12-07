@@ -49,6 +49,9 @@ ureq = { version = "3.5.2", default-features = false, features = ["native-tls-no
 [lints.rust]
 unsafe_code = "deny"
 unused_qualifications = "warn"
+# The crate is a program: nothing is public outside it, so that the
+# compiler finds the code nothing uses.
+unreachable_pub = "warn"
 
 # Lints aimed at code nobody needs, not at style; clippy runs with
 # `-D warnings`. A deliberate exception is an `#[expect(…, reason = "…")]`

@@ -20,7 +20,7 @@ const RAMFS_MAGIC: i64 = 0x8584_58f6;
 const REAL_CARD: &str = "HARVEST_DEBUG_REAL_CARD";
 
 /// Refuses `folder`, opened at `root`, where this build must not delete.
-pub fn check(root: &Path, folder: &File) -> io::Result<()> {
+pub(super) fn check(root: &Path, folder: &File) -> io::Result<()> {
     if !cfg!(any(test, debug_assertions)) {
         return Ok(());
     }

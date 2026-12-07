@@ -68,7 +68,7 @@ mod imp {
     use super::*;
 
     #[derive(Default)]
-    pub struct TileRow {
+    pub(crate) struct TileRow {
         pub(super) item: RefCell<Option<glib::BoxedAnyObject>>,
         /// Its tiles, from the first shot of the row on.
         pub(super) tiles: RefCell<Vec<Tile>>,
@@ -145,7 +145,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct TileRow(ObjectSubclass<imp::TileRow>)
+    pub(crate) struct TileRow(ObjectSubclass<imp::TileRow>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }

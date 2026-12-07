@@ -32,42 +32,42 @@ const MARGINS: i32 = 24;
 
 /// What the window knows of a finished import.
 #[derive(Clone, Debug)]
-pub struct SummaryFacts {
-    pub outcome: Outcome,
-    pub files: Vec<FileRecord>,
+pub(crate) struct SummaryFacts {
+    pub(crate) outcome: Outcome,
+    pub(crate) files: Vec<FileRecord>,
     /// Where from and to, how much and how long.
-    pub details: SummaryDetails,
+    pub(crate) details: SummaryDetails,
     /// The name of the source.
-    pub source: String,
+    pub(crate) source: String,
     /// The folder the paths of the files are relative to.
-    pub root: PathBuf,
+    pub(crate) root: PathBuf,
     /// Where the copies are.
-    pub destination: PathBuf,
+    pub(crate) destination: PathBuf,
     /// The source is a card, not a folder.
-    pub card: bool,
+    pub(crate) card: bool,
 }
 
 /// How an import can be gone on with from its details in the Log (D51).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GoOn {
-    pub import: i64,
+pub(crate) struct GoOn {
+    pub(crate) import: i64,
     /// Files that could not be copied to try again; none to finish one
     /// that stopped.
-    pub try_again: Option<u64>,
+    pub(crate) try_again: Option<u64>,
     /// Its source is not there: what stands instead of the button.
-    pub absent: Option<String>,
+    pub(crate) absent: Option<String>,
 }
 
 /// “LUMIX → ~/Pictures · 16.1 GB · 2 min 51 s”, in parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SummaryDetails {
-    pub source: String,
-    pub destination: PathBuf,
+pub(crate) struct SummaryDetails {
+    pub(crate) source: String,
+    pub(crate) destination: PathBuf,
     /// The destination as it is shown, `~` for the home folder.
-    pub shown_destination: String,
-    pub size: String,
+    pub(crate) shown_destination: String,
+    pub(crate) size: String,
     /// How long it took, when it is over.
-    pub time: Option<String>,
+    pub(crate) time: Option<String>,
 }
 
 /// The lists of files with a problem (D44).
@@ -100,63 +100,63 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/import-summary.ui")]
-    pub struct ImportSummary {
+    pub(crate) struct ImportSummary {
         #[template_child]
-        pub thumbs: TemplateChild<gtk::Box>,
+        pub(crate) thumbs: TemplateChild<gtk::Box>,
         #[template_child]
-        pub headline: TemplateChild<gtk::Label>,
+        pub(crate) headline: TemplateChild<gtk::Label>,
         #[template_child]
-        pub note: TemplateChild<gtk::Label>,
+        pub(crate) note: TemplateChild<gtk::Label>,
         #[template_child]
-        pub details: TemplateChild<adw::WrapBox>,
+        pub(crate) details: TemplateChild<adw::WrapBox>,
         #[template_child]
-        pub numbers_line: TemplateChild<gtk::Label>,
+        pub(crate) numbers_line: TemplateChild<gtk::Label>,
         #[template_child]
-        pub errors_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) errors_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub errors_list: TemplateChild<gtk::ListBox>,
+        pub(crate) errors_list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub warnings_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) warnings_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub warnings_list: TemplateChild<gtk::ListBox>,
+        pub(crate) warnings_list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub skipped_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) skipped_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub skipped_list: TemplateChild<gtk::ListBox>,
+        pub(crate) skipped_list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub abandoned_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) abandoned_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub abandoned_list: TemplateChild<gtk::ListBox>,
+        pub(crate) abandoned_list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub deleted_label: TemplateChild<gtk::Label>,
+        pub(crate) deleted_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub stay_label: TemplateChild<gtk::Label>,
+        pub(crate) stay_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub narrow: TemplateChild<adw::Breakpoint>,
+        pub(crate) narrow: TemplateChild<adw::Breakpoint>,
         #[template_child]
-        pub both_clamp: TemplateChild<adw::Clamp>,
+        pub(crate) both_clamp: TemplateChild<adw::Clamp>,
         #[template_child]
-        pub columns: TemplateChild<gtk::Grid>,
+        pub(crate) columns: TemplateChild<gtk::Grid>,
         #[template_child]
-        pub column_clamp: TemplateChild<adw::Clamp>,
+        pub(crate) column_clamp: TemplateChild<adw::Clamp>,
         #[template_child]
-        pub buttons: TemplateChild<adw::WrapBox>,
+        pub(crate) buttons: TemplateChild<adw::WrapBox>,
         #[template_child]
-        pub gate_clamp: TemplateChild<adw::Clamp>,
+        pub(crate) gate_clamp: TemplateChild<adw::Clamp>,
         #[template_child]
-        pub gate_card: TemplateChild<GateCard>,
+        pub(crate) gate_card: TemplateChild<GateCard>,
         #[template_child]
-        pub upload_group: TemplateChild<UploadGroup>,
+        pub(crate) upload_group: TemplateChild<UploadGroup>,
         #[template_child]
-        pub done_button: TemplateChild<gtk::Button>,
+        pub(crate) done_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub resume_button: TemplateChild<gtk::Button>,
+        pub(crate) resume_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub eject_button: TemplateChild<gtk::Button>,
+        pub(crate) eject_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub open_button: TemplateChild<gtk::Button>,
+        pub(crate) open_button: TemplateChild<gtk::Button>,
         /// The details of an import in the Log.
-        pub in_log: std::cell::Cell<bool>,
+        pub(crate) in_log: std::cell::Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -199,7 +199,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct ImportSummary(ObjectSubclass<imp::ImportSummary>)
+    pub(crate) struct ImportSummary(ObjectSubclass<imp::ImportSummary>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -208,7 +208,7 @@ impl ImportSummary {
     /// Shows an import in the Log: without “Done” and how a stopped one goes
     /// on, with “Open in Files” and, when there is something to go on with,
     /// “Finish” or “Try 2 Files Again”, or why not now (D51).
-    pub fn show_in_log(&self, facts: &SummaryFacts, go_on: Option<&GoOn>) {
+    pub(crate) fn show_in_log(&self, facts: &SummaryFacts, go_on: Option<&GoOn>) {
         let imp = self.imp();
         imp.in_log.set(true);
         self.show_facts(facts);
@@ -235,12 +235,12 @@ impl ImportSummary {
     }
 
     /// Shows the uploads of the import.
-    pub fn show_uploads(&self, facts: &UploadFacts) {
+    pub(crate) fn show_uploads(&self, facts: &UploadFacts) {
         self.imp().upload_group.show(facts);
     }
 
     /// “Eject Card” is there while the card of the import is.
-    pub fn show_eject(&self, shown: bool) {
+    pub(crate) fn show_eject(&self, shown: bool) {
         self.imp().eject_button.set_visible(shown);
         self.fit();
     }
@@ -278,7 +278,7 @@ impl ImportSummary {
     /// Shows the gate of the deletion from the card; none for a folder, and
     /// until it is known. In the Log an import whose files were deleted says
     /// only when.
-    pub fn show_gate(&self, facts: Option<&GateFacts>) {
+    pub(crate) fn show_gate(&self, facts: Option<&GateFacts>) {
         let imp = self.imp();
         let deleted = facts
             .filter(|_| imp.in_log.get())
@@ -301,13 +301,13 @@ impl ImportSummary {
     }
 
     /// “Cancel” of a deletion under way gets the keyboard focus.
-    pub fn focus_gate(&self) {
+    pub(crate) fn focus_gate(&self) {
         self.imp().gate_card.focus_cancel();
     }
 
     /// The buttons of the gate are about to change: the keyboard focus goes
     /// to another one when it was there, or nowhere.
-    pub fn leave_gate(&self) {
+    pub(crate) fn leave_gate(&self) {
         let gate = &self.imp().gate_card;
         let focus = self.root().map(|root| root.focus());
         if self.is_mapped() && focus.is_some_and(|f| f.is_none_or(|f| f.is_ancestor(&**gate))) {
@@ -317,14 +317,14 @@ impl ImportSummary {
 
     /// The card of the gate (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn gate_card(&self) -> GateCard {
+    pub(crate) fn gate_card(&self) -> GateCard {
         self.imp().gate_card.clone()
     }
 
     /// What was deleted from the card and what stays, when the Log says it
     /// (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn deleted_texts(&self) -> Vec<String> {
+    pub(crate) fn deleted_texts(&self) -> Vec<String> {
         let imp = self.imp();
         [&imp.deleted_label, &imp.stay_label]
             .into_iter()
@@ -333,7 +333,7 @@ impl ImportSummary {
             .collect()
     }
 
-    pub fn show_facts(&self, facts: &SummaryFacts) {
+    pub(crate) fn show_facts(&self, facts: &SummaryFacts) {
         let imp = self.imp();
         let outcome = &facts.outcome;
         self.show_photos(&facts.files, &facts.root, &facts.destination);
@@ -428,7 +428,7 @@ impl ImportSummary {
 
     /// Gives the keyboard focus to what comes next: finishing a stopped
     /// import, or leaving the summary.
-    pub fn focus_next(&self) {
+    pub(crate) fn focus_next(&self) {
         let imp = self.imp();
         if imp.resume_button.is_visible() {
             imp.resume_button.grab_focus();
@@ -441,21 +441,21 @@ impl ImportSummary {
 
     /// The button that leaves the summary (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn done_button(&self) -> gtk::Button {
+    pub(crate) fn done_button(&self) -> gtk::Button {
         self.imp().done_button.clone()
     }
 
     /// The button that finishes a stopped import (debug builds, for the
     /// tour).
     #[cfg(debug_assertions)]
-    pub fn resume_button(&self) -> gtk::Button {
+    pub(crate) fn resume_button(&self) -> gtk::Button {
         self.imp().resume_button.clone()
     }
 
     /// The line under the headline, when it is shown (debug builds, for
     /// the tour).
     #[cfg(debug_assertions)]
-    pub fn note(&self) -> Option<String> {
+    pub(crate) fn note(&self) -> Option<String> {
         let note = &self.imp().note;
         note.is_visible().then(|| note.label().to_string())
     }
@@ -463,7 +463,7 @@ impl ImportSummary {
     /// The photos of the import with a picture and the line of numbers
     /// (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn photos_and_numbers(&self) -> (usize, Option<String>) {
+    pub(crate) fn photos_and_numbers(&self) -> (usize, Option<String>) {
         let imp = self.imp();
         let photos = std::iter::successors(imp.thumbs.first_child(), gtk::Widget::next_sibling)
             .filter(|w| {
@@ -478,14 +478,14 @@ impl ImportSummary {
     /// Shows the photos of `files` as after their import (debug builds,
     /// for the tour).
     #[cfg(debug_assertions)]
-    pub fn show_photos_of(&self, files: &[FileRecord], root: &Path, destination: &Path) {
+    pub(crate) fn show_photos_of(&self, files: &[FileRecord], root: &Path, destination: &Path) {
         self.show_photos(files, root, destination);
     }
 
     /// The width and the height of each photo, as laid out last (debug
     /// builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn photo_sizes(&self) -> Vec<(i32, i32)> {
+    pub(crate) fn photo_sizes(&self) -> Vec<(i32, i32)> {
         std::iter::successors(self.imp().thumbs.first_child(), gtk::Widget::next_sibling)
             .map(|w| (w.width(), w.height()))
             .collect()
@@ -494,7 +494,7 @@ impl ImportSummary {
     /// The tooltip of the destination in the line under the headline, and
     /// whether that part stays on one line (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn destination_part(&self) -> Option<(String, bool)> {
+    pub(crate) fn destination_part(&self) -> Option<(String, bool)> {
         std::iter::successors(self.imp().details.first_child(), gtk::Widget::next_sibling)
             .filter_map(|w| w.downcast::<gtk::Label>().ok())
             .find_map(|label| {
@@ -505,7 +505,7 @@ impl ImportSummary {
 
     /// The headline now (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn headline(&self) -> String {
+    pub(crate) fn headline(&self) -> String {
         self.imp().headline.label().to_string()
     }
 }
@@ -663,7 +663,7 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
 /// says: stopped only when the source is gone or files are left to copy,
 /// finished with errors when only errors are left, even errors to try
 /// again.
-pub fn window_title(outcome: &Outcome) -> String {
+pub(super) fn window_title(outcome: &Outcome) -> String {
     if outcome.pending > 0 || outcome.card_gone {
         gettext("Import Stopped")
     } else if outcome.errors > 0 {
@@ -677,7 +677,7 @@ pub fn window_title(outcome: &Outcome) -> String {
 /// The title and text of the notification of an import that ended: how many
 /// files of which source, with what else there is to know, or that it
 /// stopped or had errors (PLAN.md 4.10).
-pub fn notification(outcome: &Outcome, source: &str) -> (String, Option<String>) {
+pub(super) fn notification(outcome: &Outcome, source: &str) -> (String, Option<String>) {
     if outcome.pending > 0 || outcome.errors > 0 || outcome.card_gone {
         return (window_title(outcome), Some(headline_text(outcome)));
     }
@@ -717,7 +717,7 @@ fn resume_label(outcome: &Outcome) -> String {
 }
 
 /// “Finish”, or “Try 2 Files Again”, of an import in the Log.
-pub fn go_on_label(try_again: Option<u64>) -> String {
+pub(super) fn go_on_label(try_again: Option<u64>) -> String {
     // Translators: the button of a stopped import in the Log.
     try_again.map_or_else(|| gettext("_Finish"), try_again_label)
 }
@@ -837,7 +837,7 @@ fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
 
 /// What the log says of a file, plainly, and the error of the system
 /// behind it, if there is one (D44); of a file on a card or in a folder.
-pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
+pub(super) fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
     let (code, detail) = match issue.split_once(": ") {
         Some((code, detail)) => (code, Some(detail.to_owned())),
         None => (issue, None),

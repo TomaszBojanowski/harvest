@@ -45,9 +45,9 @@ const FOR_ALBUM: [&str; 3] = ["album.read", "album.create", "albumAsset.create"]
 
 /// The version of a server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
-pub struct Version {
-    pub major: u32,
-    pub minor: u32,
+pub(crate) struct Version {
+    pub(crate) major: u32,
+    pub(crate) minor: u32,
 }
 
 impl fmt::Display for Version {
@@ -58,7 +58,7 @@ impl fmt::Display for Version {
 
 /// What went wrong with a request. None of it has the key in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ImmichError {
+pub(crate) enum ImmichError {
     /// No answer: no network, no such host, a connection refused, broken
     /// off or too slow.
     Unreachable(String),
@@ -104,11 +104,11 @@ impl fmt::Display for ImmichError {
 
 /// What a check of a connection found.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Connection {
+pub(crate) struct Connection {
     /// “3.4.2”.
-    pub version: String,
+    pub(crate) version: String,
     /// The name of the account, when the key may read it.
-    pub account: Option<String>,
+    pub(crate) account: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -135,7 +135,7 @@ struct User {
 
 /// What the server says of a file it is asked about.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Known {
+pub(crate) enum Known {
     /// It does not have it.
     New,
     /// It has it, as this asset, maybe in its trash.
@@ -146,7 +146,7 @@ pub enum Known {
 
 /// What became of a file that was to be added to an album.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Added {
+pub(crate) enum Added {
     /// It is in the album, maybe was before.
     Yes,
     /// The server does not have it any more, or not for this account.
@@ -157,15 +157,15 @@ pub enum Added {
 
 /// A file the server took.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Sent {
-    pub asset: String,
+pub(crate) struct Sent {
+    pub(crate) asset: String,
     /// It had it before.
-    pub already: bool,
+    pub(crate) already: bool,
 }
 
 /// Why a file was not uploaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NotSent {
+pub(crate) enum NotSent {
     /// The copy on disk, or a stop.
     Copy(Broken),
     Server(ImmichError),
@@ -237,14 +237,14 @@ struct Refusal {
 }
 
 /// A server and the key of an account on it.
-pub struct Client {
+pub(crate) struct Client {
     agent: Agent,
     address: Address,
     key: ApiKey,
 }
 
 impl Client {
-    pub fn new(address: Address, key: ApiKey) -> Self {
+    pub(crate) fn new(address: Address, key: ApiKey) -> Self {
         let agent = Agent::config_builder()
             .tls_config(
                 TlsConfig::builder()
@@ -273,7 +273,7 @@ impl Client {
 
     /// Whether the server is there, is an Immich the app knows, and takes
     /// uploads with the key, into an album too when one is set.
-    pub fn check(&self, album: bool) -> Result<Connection, ImmichError> {
+    pub(crate) fn check(&self, album: bool) -> Result<Connection, ImmichError> {
         let ping: Ping = self.get("/server/ping", false)?;
         if ping.res != "pong" {
             return Err(ImmichError::NotImmich(ping.res));
@@ -300,7 +300,7 @@ impl Client {
     }
 
     /// The version of the server, when the app knows its API.
-    pub fn version(&self) -> Result<String, ImmichError> {
+    pub(crate) fn version(&self) -> Result<String, ImmichError> {
         let server: ServerVersion = self.get("/server/version", false)?;
         if server.version < OLDEST {
             return Err(ImmichError::TooOld(server.version));
@@ -309,7 +309,7 @@ impl Client {
     }
 
     /// What the server knows of the files with these sums, in their order.
-    pub fn known(&self, sums: &[&str]) -> Result<Vec<Known>, ImmichError> {
+    pub(crate) fn known(&self, sums: &[&str]) -> Result<Vec<Known>, ImmichError> {
         let asked = Asked {
             assets: sums
                 .iter()
@@ -337,7 +337,7 @@ impl Client {
 
     /// The album of the account with this name, the oldest of several; made
     /// when there is none.
-    pub fn album(&self, name: &str) -> Result<String, ImmichError> {
+    pub(crate) fn album(&self, name: &str) -> Result<String, ImmichError> {
         let asked = glib::Uri::escape_string(name, None, false);
         let albums: Vec<Album> = self.get(&format!("/albums?isOwned=true&name={asked}"), true)?;
         let oldest = albums
@@ -356,7 +356,11 @@ impl Client {
 
     /// Adds files of the server to an album, what became of each in their
     /// order.
-    pub fn add_to_album(&self, album: &str, assets: &[&str]) -> Result<Vec<Added>, ImmichError> {
+    pub(crate) fn add_to_album(
+        &self,
+        album: &str,
+        assets: &[&str],
+    ) -> Result<Vec<Added>, ImmichError> {
         let path = self.address.api(&format!("/albums/{album}/assets"));
         let added: Vec<AddedFile> = self.send(self.agent.put(path), &Ids { ids: assets })?;
         let of = |asset: &&str| {
@@ -376,7 +380,7 @@ impl Client {
     }
 
     /// Uploads a copy, byte for byte, unless `watch` stops it.
-    pub fn upload(&self, upload: &Upload, watch: &dyn Watch) -> Result<Sent, NotSent> {
+    pub(crate) fn upload(&self, upload: &Upload, watch: &dyn Watch) -> Result<Sent, NotSent> {
         let name = upload
             .copy
             .file_name()

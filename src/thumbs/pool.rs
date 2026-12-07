@@ -29,13 +29,13 @@ use super::{ThumbError, ThumbKey, Thumbnail, cache_path, covered, load_or_genera
 
 /// One thumbnail at one size.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ThumbJob {
-    pub key: ThumbKey,
+pub(crate) struct ThumbJob {
+    pub(crate) key: ThumbKey,
     /// Physical pixels to cover (see [`super::cover`]).
-    pub bounds: (u32, u32),
+    pub(crate) bounds: (u32, u32),
 }
 
-pub type ThumbResult = (ThumbJob, Result<Thumbnail, ThumbError>);
+pub(super) type ThumbResult = (ThumbJob, Result<Thumbnail, ThumbError>);
 
 #[derive(Default)]
 struct State {
@@ -103,20 +103,20 @@ static POOLS: Mutex<Vec<Weak<Workers>>> = Mutex::new(Vec::new());
 
 /// Stops the threads of every pool: the last thing before the process
 /// exits.
-pub fn stop_all() {
+pub(crate) fn stop_all() {
     let pools = std::mem::take(&mut *POOLS.lock().unwrap_or_else(|e| e.into_inner()));
     for workers in pools.iter().filter_map(Weak::upgrade) {
         workers.stop();
     }
 }
 
-pub struct ThumbPool {
+pub(crate) struct ThumbPool {
     shared: Arc<Shared>,
     workers: Arc<Workers>,
 }
 
 impl ThumbPool {
-    pub fn new(
+    pub(crate) fn new(
         threads: usize,
         cache_root: &Path,
         results: &async_channel::Sender<ThumbResult>,
@@ -148,7 +148,7 @@ impl ThumbPool {
     }
 
     /// Queues `job` at the front; moves it there if it is already queued.
-    pub fn request(&self, job: ThumbJob) {
+    pub(crate) fn request(&self, job: ThumbJob) {
         let mut state = self.shared.lock();
         if state.in_flight.contains(&job) {
             return;
@@ -163,13 +163,13 @@ impl ThumbPool {
 
     /// The thumbnails to put into the disk cache when there is nothing
     /// else to do, first first; replaces the earlier list.
-    pub fn set_background(&self, keys: Vec<ThumbKey>) {
+    pub(crate) fn set_background(&self, keys: Vec<ThumbKey>) {
         self.shared.lock().background = keys.into();
         self.shared.wake.notify_all();
     }
 
     /// Drops `job` from the queue if it has not started yet.
-    pub fn cancel(&self, job: &ThumbJob) {
+    pub(crate) fn cancel(&self, job: &ThumbJob) {
         let mut state = self.shared.lock();
         if let Some(pos) = state.queue.iter().position(|j| j == job) {
             state.queue.remove(pos);
@@ -177,14 +177,14 @@ impl ThumbPool {
     }
 
     /// Drops everything that has not started yet of the files under `root`.
-    pub fn drop_under(&self, root: &Path) {
+    pub(crate) fn drop_under(&self, root: &Path) {
         let mut state = self.shared.lock();
         state.queue.retain(|job| !job.key.path.starts_with(root));
         state.background.retain(|key| !key.path.starts_with(root));
     }
 
     /// A thread works on a file under `root`.
-    pub fn is_reading(&self, root: &Path) -> bool {
+    pub(crate) fn is_reading(&self, root: &Path) -> bool {
         let state = self.shared.lock();
         state.reading.iter().any(|path| path.starts_with(root))
     }

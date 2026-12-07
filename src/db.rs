@@ -23,12 +23,12 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
-pub use deletion::{CardFile, CardImport};
-pub use renames::{
+pub(crate) use deletion::{CardFile, CardImport};
+pub(crate) use renames::{
     BegunUndo, FileOfRename, NewRename, Phase, PlannedRename, RenameListing, RenameState,
     RenamedState, temp_name,
 };
-pub use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
+pub(crate) use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
@@ -183,7 +183,7 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 static OPENING: Mutex<()> = Mutex::new(());
 
 #[derive(Debug)]
-pub enum DbError {
+pub(crate) enum DbError {
     Sqlite(rusqlite::Error),
     Io(io::Error),
     /// The database is of schema version `found`, newer than this program
@@ -231,7 +231,7 @@ impl From<io::Error> for DbError {
 
 /// How far an import got.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ImportState {
+pub(crate) enum ImportState {
     Running,
     /// Stopped with files left to copy: it can be resumed.
     Interrupted,
@@ -262,7 +262,7 @@ impl ImportState {
 
 /// How far a file got (PLAN.md 4.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FileState {
+pub(crate) enum FileState {
     Pending,
     /// `.part` written and synced, the sum of the card known.
     Copied,
@@ -275,7 +275,7 @@ pub enum FileState {
 
 impl FileState {
     /// The copy is in its place and was verified, whatever came after.
-    pub fn has_copy(self) -> bool {
+    pub(crate) fn has_copy(self) -> bool {
         matches!(
             self,
             Self::Verified | Self::Uploaded | Self::DeletedFromCard
@@ -297,143 +297,143 @@ impl FileState {
 
 /// An import about to start.
 #[derive(Clone, Debug)]
-pub struct NewImport {
-    pub started_at: i64,
+pub(crate) struct NewImport {
+    pub(crate) started_at: i64,
     /// `card` or `folder`.
-    pub source_kind: &'static str,
-    pub source_label: String,
-    pub source_uuid: Option<String>,
-    pub source_path: String,
-    pub destination: String,
-    pub pattern: String,
+    pub(crate) source_kind: &'static str,
+    pub(crate) source_label: String,
+    pub(crate) source_uuid: Option<String>,
+    pub(crate) source_path: String,
+    pub(crate) destination: String,
+    pub(crate) pattern: String,
     /// The template of metadata, as `sidecar::Template::stored` gives it.
-    pub template: Option<String>,
+    pub(crate) template: Option<String>,
     /// Where its files are uploaded to.
-    pub upload: Option<UploadTo>,
+    pub(crate) upload: Option<UploadTo>,
 }
 
 /// A file of the plan of an import.
 #[derive(Clone, Debug)]
-pub struct NewFile {
+pub(crate) struct NewFile {
     /// The shot it belongs to: a RAW file and its JPEG share one.
-    pub shot: u64,
-    pub source_path: String,
-    pub size: u64,
-    pub mtime_ns: i64,
-    pub taken: Option<String>,
-    pub camera: Option<String>,
+    pub(crate) shot: u64,
+    pub(crate) source_path: String,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i64,
+    pub(crate) taken: Option<String>,
+    pub(crate) camera: Option<String>,
     /// The key of its shot (D46).
-    pub key: Option<String>,
+    pub(crate) key: Option<String>,
     /// Relative to the destination.
-    pub target_path: String,
+    pub(crate) target_path: String,
     /// The name of its session, if it has one.
-    pub session: Option<String>,
+    pub(crate) session: Option<String>,
 }
 
 /// A file of an import as the database has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileRecord {
-    pub id: i64,
-    pub position: u64,
-    pub shot: u64,
-    pub source_path: String,
-    pub size: u64,
-    pub mtime_ns: i64,
-    pub target_path: String,
-    pub sha1: Option<String>,
-    pub state: FileState,
-    pub duplicate: bool,
-    pub error: Option<String>,
+pub(crate) struct FileRecord {
+    pub(crate) id: i64,
+    pub(crate) position: u64,
+    pub(crate) shot: u64,
+    pub(crate) source_path: String,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i64,
+    pub(crate) target_path: String,
+    pub(crate) sha1: Option<String>,
+    pub(crate) state: FileState,
+    pub(crate) duplicate: bool,
+    pub(crate) error: Option<String>,
     /// The file on the card is gone or differs from the plan (D40).
-    pub source_changed: bool,
-    pub session: Option<String>,
+    pub(crate) source_changed: bool,
+    pub(crate) session: Option<String>,
 }
 
 impl FileRecord {
     /// Its name on the card.
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         file_name(&self.source_path)
     }
 }
 
 /// The last part of a path of the database, which has slashes.
-pub fn file_name(path: &str) -> &str {
+pub(crate) fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
 /// An import as the Log lists it (D50).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ImportListing {
-    pub id: i64,
-    pub started_at: i64,
+pub(crate) struct ImportListing {
+    pub(crate) id: i64,
+    pub(crate) started_at: i64,
     /// The seconds it took, unless it was gone on with after a break.
-    pub took: Option<u64>,
+    pub(crate) took: Option<u64>,
     /// From a card, not a folder.
-    pub card: bool,
-    pub source_label: String,
-    pub source_uuid: Option<String>,
-    pub source_path: String,
-    pub destination: String,
-    pub state: ImportState,
-    pub files: u64,
+    pub(crate) card: bool,
+    pub(crate) source_label: String,
+    pub(crate) source_uuid: Option<String>,
+    pub(crate) source_path: String,
+    pub(crate) destination: String,
+    pub(crate) state: ImportState,
+    pub(crate) files: u64,
     /// Copied and verified, or found there already.
-    pub copied: u64,
+    pub(crate) copied: u64,
     /// Not copied: failed, left out or left when the import was ended.
-    pub failed: u64,
+    pub(crate) failed: u64,
     /// Of those, the ones to try again: not empty, left out or left (D51).
-    pub to_try_again: u64,
+    pub(crate) to_try_again: u64,
     /// The files that wait for their upload.
-    pub waiting: u64,
+    pub(crate) waiting: u64,
     /// Of all its files.
-    pub size: u64,
+    pub(crate) size: u64,
     /// The first file copied, for a thumbnail.
-    pub photo: Option<FileRecord>,
+    pub(crate) photo: Option<FileRecord>,
 }
 
 /// A verified copy, as [`Database::mark_verified`] notes it.
 #[derive(Clone, Copy, Debug)]
-pub struct Verified<'a> {
+pub(crate) struct Verified<'a> {
     /// Relative to the destination.
-    pub target_path: &'a str,
+    pub(crate) target_path: &'a str,
     /// The copy on disk.
-    pub copy: &'a Path,
+    pub(crate) copy: &'a Path,
     /// When the copy was modified, if that could be read.
-    pub mtime_ns: Option<i64>,
-    pub sha1: &'a str,
+    pub(crate) mtime_ns: Option<i64>,
+    pub(crate) sha1: &'a str,
     /// It was there before and both were read in this import (D37).
-    pub duplicate: bool,
+    pub(crate) duplicate: bool,
     /// What is not right with a good copy.
-    pub warning: Option<&'a str>,
+    pub(crate) warning: Option<&'a str>,
 }
 
 /// A photo or video on disk, with the key of its shot (D46).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DiskFile {
-    pub path: String,
-    pub size: u64,
+pub(crate) struct DiskFile {
+    pub(crate) path: String,
+    pub(crate) size: u64,
     /// `None` when its header is still to be read.
-    pub mtime_ns: Option<i64>,
-    pub key: Option<String>,
+    pub(crate) mtime_ns: Option<i64>,
+    pub(crate) key: Option<String>,
     /// Known from an import.
-    pub sha1: Option<String>,
+    pub(crate) sha1: Option<String>,
 }
 
 /// An import left with files to copy.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unfinished {
-    pub id: i64,
-    pub label: String,
-    pub destination: String,
+pub(crate) struct Unfinished {
+    pub(crate) id: i64,
+    pub(crate) label: String,
+    pub(crate) destination: String,
 }
 
-pub struct Database {
+pub(crate) struct Database {
     connection: Connection,
 }
 
 impl Database {
     /// Opens the database at `path`, making it and its folder if needed,
     /// and brings its schema up to date.
-    pub fn open(path: &Path) -> Result<Self, DbError> {
+    pub(crate) fn open(path: &Path) -> Result<Self, DbError> {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
@@ -452,12 +452,12 @@ impl Database {
     }
 
     /// The number the counter gives next.
-    pub fn next_number(&self) -> Result<u64, DbError> {
+    pub(crate) fn next_number(&self) -> Result<u64, DbError> {
         self.of_counter("next")
     }
 
     /// The numbers below this one were given once.
-    pub fn given_numbers(&self) -> Result<u64, DbError> {
+    pub(crate) fn given_numbers(&self) -> Result<u64, DbError> {
         self.of_counter("given")
     }
 
@@ -468,7 +468,7 @@ impl Database {
     }
 
     /// The number the counter gives next from now on, lower too (D67).
-    pub fn set_next_number(&self, next: u64) -> Result<(), DbError> {
+    pub(crate) fn set_next_number(&self, next: u64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE counter SET next = ?1 WHERE id = 1",
             params![stored(next)?],
@@ -480,7 +480,7 @@ impl Database {
     /// with reserving `numbers` numbers of the counter (D35): `files` gets
     /// the first of them. If anything fails, neither the import nor the
     /// numbers remain.
-    pub fn plan_import(
+    pub(crate) fn plan_import(
         &mut self,
         import: &NewImport,
         numbers: u64,
@@ -543,14 +543,14 @@ impl Database {
 
     /// The latest import (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn latest_import(&self) -> Result<Option<i64>, DbError> {
+    pub(crate) fn latest_import(&self) -> Result<Option<i64>, DbError> {
         Ok(self
             .connection
             .query_row("SELECT max(id) FROM imports", [], |row| row.get(0))?)
     }
 
     /// The files of an import, in the order of its plan.
-    pub fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
+    pub(crate) fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
                 state, duplicate, error, source_changed, session
@@ -561,7 +561,7 @@ impl Database {
     }
 
     /// Every import, the latest first, with the numbers of its files.
-    pub fn imports(&self) -> Result<Vec<ImportListing>, DbError> {
+    pub(crate) fn imports(&self) -> Result<Vec<ImportListing>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT i.id, i.started_at,
                 CASE WHEN i.resumed = 0 THEN max(i.finished_at - i.started_at, 0) END,
@@ -614,7 +614,7 @@ impl Database {
 
     /// The state of `import` (tests and, in debug builds, the tour).
     #[cfg(any(test, debug_assertions))]
-    pub fn import_state(&self, import: i64) -> Result<Option<ImportState>, DbError> {
+    pub(crate) fn import_state(&self, import: i64) -> Result<Option<ImportState>, DbError> {
         let state: Option<String> = self
             .connection
             .query_row("SELECT state FROM imports WHERE id = ?1", [import], |row| {
@@ -626,7 +626,7 @@ impl Database {
 
     /// Ends or interrupts an import. `finished_at` is set unless it can
     /// still go on.
-    pub fn set_import_state(
+    pub(crate) fn set_import_state(
         &self,
         import: i64,
         state: ImportState,
@@ -642,7 +642,7 @@ impl Database {
 
     /// Notes how long an import that ran from start to end without a break
     /// took to read its `bytes`.
-    pub fn set_speed(&self, import: i64, bytes: u64, ms: u64) -> Result<(), DbError> {
+    pub(crate) fn set_speed(&self, import: i64, bytes: u64, ms: u64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE imports SET read_bytes = ?2, read_ms = ?3 WHERE id = ?1",
             params![import, stored(bytes)?, stored(ms)?],
@@ -653,7 +653,7 @@ impl Database {
     /// An import is gone on with after a break: from now on it does not say
     /// how long it took, nor how fast its card is. Cut off by a crash it is
     /// found again as one to finish.
-    pub fn mark_resumed(&self, import: i64) -> Result<(), DbError> {
+    pub(crate) fn mark_resumed(&self, import: i64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE imports SET state = 'running', finished_at = NULL, resumed = 1
              WHERE id = ?1",
@@ -663,7 +663,7 @@ impl Database {
     }
 
     /// Whether `import` was gone on with after a break.
-    pub fn is_resumed(&self, import: i64) -> Result<bool, DbError> {
+    pub(crate) fn is_resumed(&self, import: i64) -> Result<bool, DbError> {
         Ok(self.connection.query_row(
             "SELECT resumed FROM imports WHERE id = ?1",
             [import],
@@ -673,7 +673,7 @@ impl Database {
 
     /// What [`Database::set_speed`] noted for `import`.
     #[cfg(test)]
-    pub fn import_speed(&self, import: i64) -> Result<Option<(u64, u64)>, DbError> {
+    pub(crate) fn import_speed(&self, import: i64) -> Result<Option<(u64, u64)>, DbError> {
         let row: (Option<i64>, Option<i64>) = self.connection.query_row(
             "SELECT read_bytes, read_ms FROM imports WHERE id = ?1",
             [import],
@@ -688,7 +688,7 @@ impl Database {
     /// The median speed, in bytes a second, of the latest finished imports
     /// of at least 1 GB that had no break: those from the card `uuid` when
     /// there are any, otherwise from any source.
-    pub fn recent_speed(&self, uuid: Option<&str>) -> Result<Option<u64>, DbError> {
+    pub(crate) fn recent_speed(&self, uuid: Option<&str>) -> Result<Option<u64>, DbError> {
         let of_card = match uuid {
             Some(uuid) => self.speeds(
                 "AND source_uuid = ?3",
@@ -722,7 +722,7 @@ impl Database {
     }
 
     /// The `.part` of a pending file is written and synced.
-    pub fn mark_copied(&self, file: i64, sha1: &str) -> Result<(), DbError> {
+    pub(crate) fn mark_copied(&self, file: i64, sha1: &str) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET state = 'copied', sha1 = ?2, error = NULL
@@ -733,7 +733,7 @@ impl Database {
 
     /// The copy of a file read back and is in its place. It joins the
     /// photos on disk with the key of the file, in the same transaction.
-    pub fn mark_verified(&self, file: i64, verified: &Verified<'_>) -> Result<(), DbError> {
+    pub(crate) fn mark_verified(&self, file: i64, verified: &Verified<'_>) -> Result<(), DbError> {
         let transaction = self.connection.unchecked_transaction()?;
         self.change(
             file,
@@ -766,7 +766,7 @@ impl Database {
     }
 
     /// The paths of the photos and videos on disk with the key `key`.
-    pub fn copies_of(&self, key: &str) -> Result<Vec<String>, DbError> {
+    pub(crate) fn copies_of(&self, key: &str) -> Result<Vec<String>, DbError> {
         let mut query = self
             .connection
             .prepare_cached("SELECT path FROM on_disk WHERE key = ?1 ORDER BY path")?;
@@ -775,7 +775,7 @@ impl Database {
     }
 
     /// Every destination of an import.
-    pub fn destinations(&self) -> Result<Vec<String>, DbError> {
+    pub(crate) fn destinations(&self) -> Result<Vec<String>, DbError> {
         let mut query = self
             .connection
             .prepare("SELECT DISTINCT destination FROM imports ORDER BY destination")?;
@@ -785,7 +785,10 @@ impl Database {
 
     /// The size and the time of modification of the photos and videos on
     /// disk under the folder `root`, by path.
-    pub fn photos_under(&self, root: &str) -> Result<HashMap<String, (u64, Option<i64>)>, DbError> {
+    pub(crate) fn photos_under(
+        &self,
+        root: &str,
+    ) -> Result<HashMap<String, (u64, Option<i64>)>, DbError> {
         let from = format!("{}/", root.trim_end_matches('/'));
         // Right after every path that starts with `from`: '0' follows '/'.
         let to = format!("{}0", &from[..from.len() - 1]);
@@ -804,7 +807,7 @@ impl Database {
     /// Writes down photos and videos on disk as their headers were read, in
     /// one transaction. A sum known from an import stays while the file has
     /// the size and the time of modification it had then.
-    pub fn put_on_disk(&mut self, files: &[DiskFile]) -> Result<(), DbError> {
+    pub(crate) fn put_on_disk(&mut self, files: &[DiskFile]) -> Result<(), DbError> {
         if files.is_empty() {
             return Ok(());
         }
@@ -833,7 +836,10 @@ impl Database {
 
     /// Takes away the photos and videos gone from the disk, each unless
     /// its time of modification changed meanwhile; says how many went.
-    pub fn remove_from_disk(&mut self, gone: &[(String, Option<i64>)]) -> Result<usize, DbError> {
+    pub(crate) fn remove_from_disk(
+        &mut self,
+        gone: &[(String, Option<i64>)],
+    ) -> Result<usize, DbError> {
         let transaction = self.connection.transaction()?;
         let mut removed = 0;
         {
@@ -849,7 +855,7 @@ impl Database {
 
     /// The photos and videos on disk, by path (for the tests and the tour).
     #[cfg(any(test, debug_assertions))]
-    pub fn photos_on_disk(&self) -> Result<Vec<DiskFile>, DbError> {
+    pub(crate) fn photos_on_disk(&self) -> Result<Vec<DiskFile>, DbError> {
         let mut query = self
             .connection
             .prepare("SELECT path, size, mtime_ns, key, sha1 FROM on_disk ORDER BY path")?;
@@ -867,7 +873,7 @@ impl Database {
 
     /// A file not finished yet goes to another name, noted before it takes
     /// it, so that a resume finds the copy there.
-    pub fn set_target(&self, file: i64, target_path: &str) -> Result<(), DbError> {
+    pub(crate) fn set_target(&self, file: i64, target_path: &str) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET target_path = ?2
@@ -878,7 +884,7 @@ impl Database {
 
     /// A file that failed while the card was being pulled out is to be
     /// copied again (D43).
-    pub fn reopen(&self, file: i64) -> Result<(), DbError> {
+    pub(crate) fn reopen(&self, file: i64) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET state = 'pending', error = NULL WHERE id = ?1 AND state = 'error'",
@@ -888,7 +894,7 @@ impl Database {
 
     /// A file the card did not give is tried once more, its error kept
     /// until then (D43).
-    pub fn retry(&self, file: i64) -> Result<(), DbError> {
+    pub(crate) fn retry(&self, file: i64) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET state = 'pending' WHERE id = ?1 AND state = 'error'",
@@ -897,7 +903,7 @@ impl Database {
     }
 
     /// The error of a failed file becomes `issue`.
-    pub fn settle(&self, file: i64, issue: &str) -> Result<(), DbError> {
+    pub(crate) fn settle(&self, file: i64, issue: &str) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET error = ?2 WHERE id = ?1 AND state = 'error'",
@@ -906,7 +912,7 @@ impl Database {
     }
 
     /// What keeps a file from being finished; a resume tries again.
-    pub fn note_issue(&self, file: i64, issue: &str) -> Result<(), DbError> {
+    pub(crate) fn note_issue(&self, file: i64, issue: &str) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET error = ?2 WHERE id = ?1 AND state IN ('pending', 'copied')",
@@ -915,7 +921,7 @@ impl Database {
     }
 
     /// The template of metadata of an import, as it was stored.
-    pub fn import_template(&self, import: i64) -> Result<Option<String>, DbError> {
+    pub(crate) fn import_template(&self, import: i64) -> Result<Option<String>, DbError> {
         Ok(self.connection.query_row(
             "SELECT template FROM imports WHERE id = ?1",
             [import],
@@ -924,7 +930,7 @@ impl Database {
     }
 
     /// The session names used, the latest first.
-    pub fn recent_sessions(&self, limit: usize) -> Result<Vec<String>, DbError> {
+    pub(crate) fn recent_sessions(&self, limit: usize) -> Result<Vec<String>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT session FROM files WHERE session IS NOT NULL AND session <> ''
              GROUP BY session ORDER BY max(import_id) DESC, max(id) DESC LIMIT ?1",
@@ -934,7 +940,7 @@ impl Database {
     }
 
     /// Import `id`, to go on with it.
-    pub fn import_to_go_on(&self, id: i64) -> Result<Option<Unfinished>, DbError> {
+    pub(crate) fn import_to_go_on(&self, id: i64) -> Result<Option<Unfinished>, DbError> {
         Ok(self
             .connection
             .query_row(
@@ -954,7 +960,7 @@ impl Database {
     /// The latest import of this source with files left: a card by its
     /// UUID and label, a folder by its path. One still `running` was cut
     /// off by a crash.
-    pub fn unfinished_import(
+    pub(crate) fn unfinished_import(
         &self,
         kind: &str,
         uuid: Option<&str>,
@@ -990,14 +996,14 @@ impl Database {
     }
 
     /// The file on the card is not what the plan says (D40).
-    pub fn mark_source_changed(&self, file: i64) -> Result<(), DbError> {
+    pub(crate) fn mark_source_changed(&self, file: i64) -> Result<(), DbError> {
         self.connection
             .execute("UPDATE files SET source_changed = 1 WHERE id = ?1", [file])?;
         Ok(())
     }
 
     /// A file whose `.part` was cut off goes back to be copied again.
-    pub fn reopen_copied(&self, import: i64) -> Result<(), DbError> {
+    pub(crate) fn reopen_copied(&self, import: i64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE files SET state = 'pending' WHERE import_id = ?1 AND state = 'copied'",
             [import],
@@ -1006,7 +1012,7 @@ impl Database {
     }
 
     /// A file failed, with the reason for the log.
-    pub fn mark_error(&self, file: i64, message: &str) -> Result<(), DbError> {
+    pub(crate) fn mark_error(&self, file: i64, message: &str) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET state = 'error', error = ?2
@@ -1017,7 +1023,7 @@ impl Database {
 
     /// Runs `sql` as it is (tests).
     #[cfg(test)]
-    pub fn execute_for_test(&self, sql: &str) {
+    pub(crate) fn execute_for_test(&self, sql: &str) {
         self.connection.execute_batch(sql).unwrap();
     }
 
@@ -1040,7 +1046,7 @@ fn median(values: &[u64]) -> Option<u64> {
 }
 
 /// Where the database of this build is: a development build has its own.
-pub fn default_path() -> PathBuf {
+pub(crate) fn default_path() -> PathBuf {
     gtk::glib::user_data_dir()
         .join(crate::config::APP_ID)
         .join("harvest.sqlite3")

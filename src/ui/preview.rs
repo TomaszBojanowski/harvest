@@ -28,21 +28,21 @@ mod imp {
     use super::*;
 
     #[derive(Default)]
-    pub struct Preview {
-        pub stack: gtk::Stack,
+    pub(crate) struct Preview {
+        pub(crate) stack: gtk::Stack,
         /// Two pictures, so that one fades into the other.
-        pub pictures: [gtk::Picture; 2],
-        pub icon: gtk::Image,
+        pub(crate) pictures: [gtk::Picture; 2],
+        pub(crate) icon: gtk::Image,
         /// The picture shown now.
-        pub shown: Cell<usize>,
+        pub(crate) shown: Cell<usize>,
         /// The file asked for last.
-        pub key: RefCell<Option<ThumbKey>>,
+        pub(crate) key: RefCell<Option<ThumbKey>>,
         /// A picture is being made.
-        pub loading: Cell<bool>,
+        pub(crate) loading: Cell<bool>,
         /// A picture was shown.
-        pub pictured: Cell<bool>,
+        pub(crate) pictured: Cell<bool>,
         /// Its width when nothing tells it.
-        pub natural: Cell<i32>,
+        pub(crate) natural: Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -116,7 +116,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct Preview(ObjectSubclass<imp::Preview>)
+    pub(crate) struct Preview(ObjectSubclass<imp::Preview>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -129,7 +129,7 @@ impl Default for Preview {
 
 impl Preview {
     /// Its width when the container leaves it free.
-    pub fn set_natural_width(&self, width: i32) {
+    pub(crate) fn set_natural_width(&self, width: i32) {
         self.imp().natural.set(width);
         self.queue_resize();
     }
@@ -137,7 +137,7 @@ impl Preview {
     /// Shows the thumbnail of `file`, of the source in `root`, from the
     /// cache, or made from `copy`, its copy on the disk; its name is the
     /// tooltip and is told to a screen reader.
-    pub fn show(&self, file: &FileRecord, root: &Path, copy: PathBuf) {
+    pub(crate) fn show(&self, file: &FileRecord, root: &Path, copy: PathBuf) {
         let key = ThumbKey {
             path: root.join(&file.source_path),
             size: file.size,
@@ -147,7 +147,7 @@ impl Preview {
     }
 
     /// Shows the thumbnail of a file on the disk, named `name`.
-    pub fn show_file(&self, key: &ThumbKey, name: &str) {
+    pub(crate) fn show_file(&self, key: &ThumbKey, name: &str) {
         self.show_key(key.clone(), name, key.path.clone());
     }
 
@@ -184,7 +184,7 @@ impl Preview {
 
     /// A picture is being made (for the screen of progress, which asks for
     /// the next one only after).
-    pub fn is_loading(&self) -> bool {
+    pub(crate) fn is_loading(&self) -> bool {
         self.imp().loading.get()
     }
 
@@ -221,7 +221,7 @@ impl Preview {
     }
 
     /// An icon in place of a thumbnail.
-    pub fn show_icon(&self, name: &str) {
+    pub(crate) fn show_icon(&self, name: &str) {
         let imp = self.imp();
         imp.key.replace(None);
         imp.pictured.set(false);
@@ -231,7 +231,7 @@ impl Preview {
     }
 
     /// Nothing shown, the next file starts afresh.
-    pub fn clear(&self) {
+    pub(crate) fn clear(&self) {
         let imp = self.imp();
         imp.key.replace(None);
         imp.pictured.set(false);
@@ -242,7 +242,7 @@ impl Preview {
 
     /// A thumbnail is shown, not the icon (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn has_picture(&self) -> bool {
+    pub(crate) fn has_picture(&self) -> bool {
         let imp = self.imp();
         imp.stack.visible_child().as_ref() != Some(imp.icon.upcast_ref())
     }

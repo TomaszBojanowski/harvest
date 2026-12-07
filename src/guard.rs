@@ -16,7 +16,7 @@ use gtk::glib;
 use crate::portal;
 
 /// `folder`, opened at `root`, is such a place.
-pub fn is_for_tests(root: &Path, folder: &File) -> io::Result<bool> {
+pub(crate) fn is_for_tests(root: &Path, folder: &File) -> io::Result<bool> {
     let cache = glib::user_cache_dir().join("harvest");
     let given = glib::home_dir().join(".cache/harvest");
     Ok(is_under(&cache, root, folder)?

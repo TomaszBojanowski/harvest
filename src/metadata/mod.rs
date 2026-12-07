@@ -6,29 +6,29 @@
 
 mod ffi;
 mod gexiv2;
-pub mod head;
+pub(crate) mod head;
 
 use std::io::Read;
 use std::ops::Deref;
 use std::path::Path;
 
-pub use gexiv2::{Error, Metadata, init};
+pub(crate) use gexiv2::{Error, Metadata, init};
 
 use crate::dates::LocalTime;
 
 /// What a photo says of itself.
 #[derive(Clone, Debug, Default)]
-pub struct PhotoDetails {
+pub(crate) struct PhotoDetails {
     /// When it was taken, from EXIF `DateTimeOriginal` and
     /// `SubSecTimeOriginal`.
-    pub time: Option<LocalTime>,
+    pub(crate) time: Option<LocalTime>,
     /// The model of the camera, from EXIF `Model`.
-    pub camera: Option<String>,
+    pub(crate) camera: Option<String>,
 }
 
 /// The details of the photo at `path`; none when it has no EXIF or cannot
 /// be read.
-pub fn photo_details(path: &Path) -> PhotoDetails {
+pub(crate) fn photo_details(path: &Path) -> PhotoDetails {
     let Some(metadata) = open(path) else {
         return PhotoDetails::default();
     };
@@ -47,7 +47,10 @@ pub fn photo_details(path: &Path) -> PhotoDetails {
 /// people: `LensModel` of `Exif.Photo`, `Exif.Image` or `Exif.GPSInfo`, or
 /// a whole key such as `Exif.Photo.FNumber`. One that is not there, or is
 /// empty, is left out.
-pub fn exif_values(path: &Path, keys: &[&str]) -> std::collections::BTreeMap<String, String> {
+pub(crate) fn exif_values(
+    path: &Path,
+    keys: &[&str],
+) -> std::collections::BTreeMap<String, String> {
     let Some(metadata) = open(path) else {
         return std::collections::BTreeMap::new();
     };
@@ -76,7 +79,7 @@ const LARGEST_READ: u64 = 1024 * 1024 * 1024;
 
 /// Metadata read from a file in memory. Exiv2 reads previews from the same
 /// bytes later, so they stay as long as it does.
-pub struct InMemory {
+pub(crate) struct InMemory {
     // Dropped before the bytes it points to.
     metadata: Metadata,
     _bytes: Vec<u8>,
@@ -104,7 +107,7 @@ fn read_source(path: &Path, limit: u64) -> Result<Vec<u8>, Error> {
 }
 
 /// The metadata of the whole file at `path`, with its previews.
-pub fn open_whole(path: &Path) -> Result<InMemory, Error> {
+pub(crate) fn open_whole(path: &Path) -> Result<InMemory, Error> {
     let bytes = read_source(path, LARGEST_READ)?;
     Ok(InMemory {
         metadata: Metadata::open_buf(&bytes)?,
@@ -157,7 +160,7 @@ fn open(path: &Path) -> Option<InMemory> {
 }
 
 #[cfg(test)]
-pub mod tests {
+pub(crate) mod tests {
     use std::fs;
 
     use super::*;
@@ -165,7 +168,7 @@ pub mod tests {
     /// A JPEG with nothing but EXIF `DateTimeOriginal` (and
     /// `SubSecTimeOriginal` when given): a little-endian TIFF with IFD0
     /// pointing to the Exif IFD.
-    pub fn exif_jpeg(datetime: &str, subsec: Option<&str>) -> Vec<u8> {
+    pub(crate) fn exif_jpeg(datetime: &str, subsec: Option<&str>) -> Vec<u8> {
         fn entry(tiff: &mut Vec<u8>, tag: u16, kind: u16, count: u32, value: [u8; 4]) {
             tiff.extend_from_slice(&tag.to_le_bytes());
             tiff.extend_from_slice(&kind.to_le_bytes());

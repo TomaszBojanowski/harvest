@@ -36,7 +36,7 @@ use crate::db::{
 };
 
 /// What renaming asks of the system, that a test makes fail.
-pub trait Steps: Fs {
+pub(crate) trait Steps: Fs {
     /// Takes away one of the two names of a file that has both.
     fn remove_name(&self, path: &Path) -> io::Result<()> {
         fs::remove_file(path)
@@ -61,7 +61,7 @@ impl Steps for RealFs {}
 
 /// Why nothing was renamed.
 #[derive(Debug)]
-pub enum Why {
+pub(crate) enum Why {
     /// The plan has a problem, or nothing to do.
     NotReady,
     Stopped,
@@ -99,34 +99,34 @@ impl From<DbError> for Why {
 }
 
 #[derive(Debug)]
-pub struct Failed {
-    pub why: Why,
+pub(crate) struct Failed {
+    pub(crate) why: Why,
     /// The files that could not get their old names again.
-    pub left: Vec<PathBuf>,
+    pub(crate) left: Vec<PathBuf>,
     /// The next start tries again.
-    pub again: bool,
+    pub(crate) again: bool,
 }
 
 #[derive(Debug)]
-pub struct Done {
-    pub id: i64,
-    pub files: usize,
+pub(crate) struct Done {
+    pub(crate) id: i64,
+    pub(crate) files: usize,
 }
 
 /// How far taking a rename back came.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TakenBack {
-    pub back: usize,
-    pub of: usize,
+pub(crate) struct TakenBack {
+    pub(crate) back: usize,
+    pub(crate) of: usize,
     /// The files that stay under another name than their old one.
-    pub left: Vec<PathBuf>,
+    pub(crate) left: Vec<PathBuf>,
     /// Something could not be moved now: the next start tries again.
-    pub again: bool,
+    pub(crate) again: bool,
 }
 
 /// Why a rename is not undone.
 #[derive(Debug)]
-pub enum CannotUndo {
+pub(crate) enum CannotUndo {
     /// It is not done, or is undone already.
     NotDone,
     /// A later rename has moved some of its files: that one goes first.
@@ -295,20 +295,20 @@ fn change_by_link<S: Steps>(
 }
 
 /// What is to be renamed, and where.
-pub struct Request<'a> {
-    pub place: &'a Place,
-    pub plan: &'a Plan,
+pub(crate) struct Request<'a> {
+    pub(crate) place: &'a Place,
+    pub(crate) plan: &'a Plan,
     /// As it was typed, for the log.
-    pub pattern: &'a str,
-    pub now: i64,
-    pub stop: &'a AtomicBool,
+    pub(crate) pattern: &'a str,
+    pub(crate) now: i64,
+    pub(crate) stop: &'a AtomicBool,
     /// The folders that the files leave empty are taken away (D62).
-    pub remove_empty: bool,
+    pub(crate) remove_empty: bool,
 }
 
 /// Carries out a plan. Every file is looked at first; after an error, or
 /// when told to stop, all of them have their old names again.
-pub fn run<S: Steps>(
+pub(crate) fn run<S: Steps>(
     database: &mut Database,
     steps: &S,
     request: &Request<'_>,
@@ -883,7 +883,7 @@ fn take_back<S: Steps>(
 
 /// Undoes rename `id`. A kit of which a file has been changed, moved or
 /// replaced since, or whose old name is taken, stays as it is.
-pub fn undo<S: Steps>(
+pub(crate) fn undo<S: Steps>(
     database: &mut Database,
     steps: &S,
     id: i64,
@@ -979,15 +979,15 @@ fn kits_that_stay(place: &Place, backs: &[Back]) -> HashSet<usize> {
 
 /// A rename that the program did not finish, taken back.
 #[derive(Debug)]
-pub struct Recovered {
-    pub root: PathBuf,
+pub(crate) struct Recovered {
+    pub(crate) root: PathBuf,
     /// None when its folder is not there, or cannot be opened.
-    pub taken: Option<TakenBack>,
+    pub(crate) taken: Option<TakenBack>,
 }
 
 /// At the start: takes back every rename that was broken off, also one that
 /// was being undone (D62).
-pub fn recover<S: Steps>(
+pub(crate) fn recover<S: Steps>(
     database: &mut Database,
     steps: &S,
     now: i64,

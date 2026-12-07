@@ -6,7 +6,7 @@
 use regex::Regex;
 
 #[derive(Clone, Debug)]
-pub enum Replace {
+pub(crate) enum Replace {
     Text { find: String, with: String },
     Regex { find: Regex, with: String },
 }
@@ -14,7 +14,7 @@ pub enum Replace {
 impl Replace {
     /// `None` when there is nothing to find; the error of a regular
     /// expression that is none.
-    pub fn new(find: &str, with: &str, is_regex: bool) -> Result<Option<Self>, String> {
+    pub(crate) fn new(find: &str, with: &str, is_regex: bool) -> Result<Option<Self>, String> {
         if find.is_empty() {
             return Ok(None);
         }
@@ -30,7 +30,7 @@ impl Replace {
 
     /// Every place of `stem` replaced; `$1` and `${name}` stand for the
     /// groups of a regular expression.
-    pub fn apply(&self, stem: &str) -> String {
+    pub(crate) fn apply(&self, stem: &str) -> String {
         match self {
             Self::Text { find, with } => stem.replace(find, with),
             Self::Regex { find, with } => find.replace_all(stem, with).into_owned(),

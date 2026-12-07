@@ -9,7 +9,7 @@ use crate::immich::ImmichError;
 
 /// What an error of the server says, and what to do about it or what the
 /// server said.
-pub fn error_texts(error: &ImmichError) -> (String, String) {
+pub(super) fn error_texts(error: &ImmichError) -> (String, String) {
     match error {
         ImmichError::Unreachable(_) | ImmichError::Busy { .. } => {
             (gettext("The Immich server does not answer"), String::new())
@@ -49,7 +49,7 @@ pub fn error_texts(error: &ImmichError) -> (String, String) {
 
 /// The cause of an error as the system or the server told it, for a
 /// tooltip: never the key (D53).
-pub fn detail(error: &ImmichError) -> String {
+pub(super) fn detail(error: &ImmichError) -> String {
     let text = error.to_string();
     text.chars().take(200).collect()
 }

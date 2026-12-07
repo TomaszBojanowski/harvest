@@ -16,11 +16,11 @@ use sha1::{Digest, Sha1};
 use super::Address;
 
 /// The key the server takes.
-pub const KEY: &str = "good-key";
+pub(super) const KEY: &str = "good-key";
 
 /// What happens to a request instead of its answer.
 #[derive(Clone, Debug)]
-pub enum Fault {
+pub(super) enum Fault {
     /// This status, with this body; a server that will not take an upload
     /// says so before it is sent.
     Status(u16, &'static str),
@@ -42,17 +42,17 @@ pub enum Fault {
 
 /// A file the server has.
 #[derive(Clone, Debug)]
-pub struct Asset {
-    pub id: String,
-    pub sha1: String,
-    pub bytes: Vec<u8>,
+pub(super) struct Asset {
+    pub(crate) id: String,
+    pub(crate) sha1: String,
+    pub(crate) bytes: Vec<u8>,
     /// The fields of its upload.
-    pub fields: Vec<(String, String)>,
-    pub trashed: bool,
+    pub(crate) fields: Vec<(String, String)>,
+    pub(crate) trashed: bool,
 }
 
 impl Asset {
-    pub fn field(&self, name: &str) -> Option<&str> {
+    pub(super) fn field(&self, name: &str) -> Option<&str> {
         self.fields
             .iter()
             .find(|(n, _)| n == name)
@@ -62,30 +62,30 @@ impl Asset {
 
 /// An album of the account, or shared with it by another.
 #[derive(Clone, Debug)]
-pub struct Album {
-    pub id: String,
-    pub name: String,
-    pub created: String,
-    pub owned: bool,
-    pub assets: Vec<String>,
+pub(super) struct Album {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) created: String,
+    pub(crate) owned: bool,
+    pub(crate) assets: Vec<String>,
 }
 
 /// A request as it came.
 #[derive(Clone, Debug)]
-pub struct Request {
-    pub method: String,
-    pub path: String,
+pub(super) struct Request {
+    pub(crate) method: String,
+    pub(crate) path: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
 
 impl Request {
     /// The bytes of its body that came.
-    pub fn length(&self) -> usize {
+    pub(super) fn length(&self) -> usize {
         self.body.len()
     }
 
-    pub fn header(&self, name: &str) -> Option<&str> {
+    pub(super) fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
@@ -107,7 +107,7 @@ struct State {
     stumbled: usize,
 }
 
-pub struct FakeImmich {
+pub(super) struct FakeImmich {
     port: u16,
     state: Arc<Mutex<State>>,
     stop: Arc<AtomicBool>,
@@ -115,7 +115,7 @@ pub struct FakeImmich {
 }
 
 impl FakeImmich {
-    pub fn start() -> Self {
+    pub(super) fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let state = Arc::new(Mutex::new(State {
@@ -156,54 +156,54 @@ impl FakeImmich {
         self.state.lock().unwrap()
     }
 
-    pub fn address(&self) -> Address {
+    pub(super) fn address(&self) -> Address {
         Address::parse(&format!("http://127.0.0.1:{}", self.port)).unwrap()
     }
 
-    pub fn set_key(&self, key: &str) {
+    pub(super) fn set_key(&self, key: &str) {
         key.clone_into(&mut self.state().key);
     }
 
-    pub fn set_permissions(&self, permissions: &[&str]) {
+    pub(super) fn set_permissions(&self, permissions: &[&str]) {
         self.state().permissions = permissions.iter().map(|p| (*p).to_owned()).collect();
     }
 
-    pub fn set_version(&self, major: u32, minor: u32) {
+    pub(super) fn set_version(&self, major: u32, minor: u32) {
         self.state().version = (major, minor);
     }
 
     /// The next request fails.
-    pub fn fail_next(&self, fault: Fault) {
+    pub(super) fn fail_next(&self, fault: Fault) {
         self.state().faults.push_back((None, fault));
     }
 
     /// The next request for `path` fails.
-    pub fn fail_at(&self, path: &str, fault: Fault) {
+    pub(super) fn fail_at(&self, path: &str, fault: Fault) {
         let entry = (Some(path.to_owned()), fault);
         self.state().faults.push_back(entry);
     }
 
     /// The server answers 500 to every upload of the file `name`.
-    pub fn stumble_over(&self, name: &str) {
+    pub(super) fn stumble_over(&self, name: &str) {
         self.state().stumbling = Some(name.to_owned());
     }
 
     /// How often it did.
-    pub fn stumbled(&self) -> usize {
+    pub(super) fn stumbled(&self) -> usize {
         self.state().stumbled
     }
 
     /// The files the server has.
-    pub fn assets(&self) -> Vec<Asset> {
+    pub(super) fn assets(&self) -> Vec<Asset> {
         self.state().assets.clone()
     }
 
-    pub fn albums(&self) -> Vec<Album> {
+    pub(super) fn albums(&self) -> Vec<Album> {
         self.state().albums.clone()
     }
 
     /// The server has an album made on this day.
-    pub fn has_album(&self, name: &str, created: &str, owned: bool) {
+    pub(super) fn has_album(&self, name: &str, created: &str, owned: bool) {
         let mut state = self.state();
         let id = format!("album-{}", state.albums.len() + 1);
         state.albums.push(Album {
@@ -216,12 +216,12 @@ impl FakeImmich {
     }
 
     /// The file is not on the server any more.
-    pub fn loses(&self, asset: &str) {
+    pub(super) fn loses(&self, asset: &str) {
         self.state().assets.retain(|a| a.id != asset);
     }
 
     /// The server has a file with this sum, maybe in its trash.
-    pub fn has(&self, sha1: &str, trashed: bool) {
+    pub(super) fn has(&self, sha1: &str, trashed: bool) {
         let mut state = self.state();
         let id = format!("asset-{}", state.assets.len() + 1);
         state.assets.push(Asset {
@@ -234,7 +234,7 @@ impl FakeImmich {
     }
 
     /// The requests so far.
-    pub fn requests(&self) -> Vec<Request> {
+    pub(super) fn requests(&self) -> Vec<Request> {
         self.state().requests.clone()
     }
 }

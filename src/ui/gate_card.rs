@@ -19,7 +19,7 @@ use crate::deletion::look::Look;
 
 /// Why the last deletion of an import stopped, of what can change.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Stopped {
+pub(crate) enum Stopped {
     Cancelled,
     CardRemoved,
     /// The copy of this name is not in its place.
@@ -35,7 +35,7 @@ pub enum Stopped {
 
 impl Stopped {
     /// None for a copy that changed: the database keeps that.
-    pub fn of(why: &Why) -> Option<Self> {
+    pub(crate) fn of(why: &Why) -> Option<Self> {
         let name = |copy: &std::path::Path| file_name(&copy.to_string_lossy()).to_owned();
         Some(match why {
             Why::Cancelled => Self::Cancelled,
@@ -77,17 +77,17 @@ impl Stopped {
 
 /// What the card of the gate shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GateFacts {
-    pub look: Look,
+pub(crate) struct GateFacts {
+    pub(crate) look: Look,
     /// The name of the card.
-    pub card: String,
+    pub(crate) card: String,
     /// Where the copies are, as it is shown.
-    pub destination: String,
+    pub(crate) destination: String,
     /// So many of so many files were looked at by the deletion under way.
-    pub running: Option<(usize, usize)>,
-    pub stopped: Option<Stopped>,
+    pub(crate) running: Option<(usize, usize)>,
+    pub(crate) stopped: Option<Stopped>,
     /// Something else is under way that deleting waits for.
-    pub busy: bool,
+    pub(crate) busy: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,23 +120,23 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/gate-card.ui")]
-    pub struct GateCard {
+    pub(crate) struct GateCard {
         #[template_child]
-        pub list: TemplateChild<gtk::ListBox>,
+        pub(crate) list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub progress_list: TemplateChild<gtk::ListBox>,
+        pub(crate) progress_list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub progress_label: TemplateChild<gtk::Label>,
+        pub(crate) progress_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub progress_bar: TemplateChild<gtk::ProgressBar>,
+        pub(crate) progress_bar: TemplateChild<gtk::ProgressBar>,
         #[template_child]
-        pub delete_button: TemplateChild<gtk::Button>,
+        pub(crate) delete_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub delete_label: TemplateChild<gtk::Label>,
+        pub(crate) delete_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub cancel_button: TemplateChild<gtk::Button>,
+        pub(crate) cancel_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub caption: TemplateChild<gtk::Label>,
+        pub(crate) caption: TemplateChild<gtk::Label>,
     }
 
     #[glib::object_subclass]
@@ -160,13 +160,13 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct GateCard(ObjectSubclass<imp::GateCard>)
+    pub(crate) struct GateCard(ObjectSubclass<imp::GateCard>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 impl GateCard {
-    pub fn show(&self, facts: &GateFacts) {
+    pub(crate) fn show(&self, facts: &GateFacts) {
         let imp = self.imp();
         // The target first: the action it has meanwhile takes none.
         imp.delete_button.set_action_name(None);
@@ -212,27 +212,27 @@ impl GateCard {
     }
 
     /// Gives the keyboard focus to “Cancel” of a deletion under way.
-    pub fn focus_cancel(&self) {
+    pub(crate) fn focus_cancel(&self) {
         self.imp().cancel_button.grab_focus();
     }
 
     /// Its buttons (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn buttons(&self) -> (gtk::Button, gtk::Button) {
+    pub(crate) fn buttons(&self) -> (gtk::Button, gtk::Button) {
         let imp = self.imp();
         (imp.delete_button.clone(), imp.cancel_button.clone())
     }
 
     /// What the button that deletes says (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn delete_text(&self) -> String {
+    pub(crate) fn delete_text(&self) -> String {
         self.imp().delete_label.text().to_string()
     }
 
     /// The titles and subtitles of its rows, and the line under the button
     /// (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn texts(&self) -> Vec<String> {
+    pub(crate) fn texts(&self) -> Vec<String> {
         let imp = self.imp();
         let mut found = Vec::new();
         let mut child = imp.list.first_child();
@@ -303,7 +303,7 @@ fn deleted_text(look: &Look) -> String {
 }
 
 /// “1 file changed and will stay on the card”.
-pub fn stay_text(stay: usize) -> String {
+pub(super) fn stay_text(stay: usize) -> String {
     // Translators: files on the card that are not as they were imported.
     ngettext(
         "{n} file changed and will stay on the card",
@@ -314,7 +314,7 @@ pub fn stay_text(stay: usize) -> String {
 }
 
 /// “140 files deleted from card LUMIX”.
-pub fn done_text(deleted: usize, card: &str) -> String {
+pub(super) fn done_text(deleted: usize, card: &str) -> String {
     ngettext(
         "{n} file deleted from card {card}",
         "{n} files deleted from card {card}",
@@ -386,7 +386,7 @@ fn unmet_text(unmet: Unmet, card: &str) -> String {
 /// The title and text of the notification of a deletion that ended: `gone`
 /// files were deleted from `card`; why it `stopped`, or the copy that
 /// `changed`.
-pub fn notification(
+pub(super) fn notification(
     gone: usize,
     card: &str,
     stopped: Option<&Stopped>,

@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// A temporary directory removed when dropped.
-pub struct TestDir(PathBuf);
+pub(crate) struct TestDir(PathBuf);
 
 impl TestDir {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let path = std::env::temp_dir().join(format!(
             "harvest-test-{}-{}",
@@ -23,11 +23,11 @@ impl TestDir {
         Self(path)
     }
 
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 
-    pub fn write(&self, rel: &str, data: &[u8]) -> PathBuf {
+    pub(crate) fn write(&self, rel: &str, data: &[u8]) -> PathBuf {
         let path = self.0.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, data).unwrap();
@@ -42,10 +42,10 @@ impl Drop for TestDir {
 }
 
 /// A folder next to those of the tests, removed when dropped.
-pub struct Elsewhere(pub PathBuf);
+pub(crate) struct Elsewhere(pub PathBuf);
 
 impl Elsewhere {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("harvest-elsewhere-{}-{n}", std::process::id());

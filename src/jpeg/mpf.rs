@@ -28,11 +28,11 @@ const LARGE_THUMBNAIL_TYPES: [u32; 2] = [0x01_0001, 0x01_0002];
 const ASPECT_TOLERANCE_DIVISOR: u64 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MpEntry {
-    pub attribute: u32,
-    pub size: u32,
+pub(super) struct MpEntry {
+    pub(crate) attribute: u32,
+    pub(crate) size: u32,
     /// Absolute offset in the file; 0 for the primary image.
-    pub offset: u64,
+    pub(crate) offset: u64,
 }
 
 impl MpEntry {
@@ -43,13 +43,13 @@ impl MpEntry {
 
 /// A validated preview: complete JPEG data and its frame size.
 #[derive(Debug)]
-pub struct Preview {
-    pub data: Vec<u8>,
-    pub size: FrameSize,
+pub(crate) struct Preview {
+    pub(crate) data: Vec<u8>,
+    pub(crate) size: FrameSize,
 }
 
 /// Entries of the MP index, as stored (not validated).
-pub fn entries(mpf: &MpfSegment) -> Vec<MpEntry> {
+pub(super) fn entries(mpf: &MpfSegment) -> Vec<MpEntry> {
     let Some(tiff) = Tiff::parse(&mpf.tiff) else {
         return Vec::new();
     };
@@ -82,7 +82,7 @@ pub fn entries(mpf: &MpfSegment) -> Vec<MpEntry> {
 /// A preview is accepted only if it lies within the file, starts with a JPEG
 /// SOI marker, has a readable frame header, is at least `min_long_edge` pixels
 /// on its longer side and has the same aspect ratio as the photo.
-pub fn find_preview<R: Read + Seek>(
+pub(crate) fn find_preview<R: Read + Seek>(
     r: &mut R,
     file_len: u64,
     info: &JpegInfo,

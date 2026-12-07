@@ -19,7 +19,7 @@ use crate::immich::queue;
 
 /// Why the uploads wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wait {
+pub(crate) enum Wait {
     /// For the end of an import.
     Import,
     /// The system saves power.
@@ -30,7 +30,7 @@ pub enum Wait {
 
 /// What the uploads do now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Status {
+pub(crate) enum Status {
     #[default]
     Idle,
     /// A pass is under way, at this many bytes a second once known.
@@ -49,17 +49,17 @@ pub enum Status {
 
 /// What the group shows of an import.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UploadFacts {
-    pub import: i64,
-    pub uploads: ImportUploads,
-    pub status: Status,
+pub(crate) struct UploadFacts {
+    pub(crate) import: i64,
+    pub(crate) uploads: ImportUploads,
+    pub(crate) status: Status,
     /// Why files on the server are not in their albums.
-    pub album: Option<ImmichError>,
+    pub(crate) album: Option<ImmichError>,
     /// The server of the settings.
-    pub server: Option<String>,
+    pub(crate) server: Option<String>,
     /// On its details in the Log, where an import made before there was a
     /// server can be uploaded.
-    pub in_log: bool,
+    pub(crate) in_log: bool,
 }
 
 /// A button of the row of the state.
@@ -97,38 +97,38 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/upload-group.ui")]
-    pub struct UploadGroup {
+    pub(crate) struct UploadGroup {
         #[template_child]
-        pub progress_row: TemplateChild<adw::PreferencesRow>,
+        pub(crate) progress_row: TemplateChild<adw::PreferencesRow>,
         #[template_child]
-        pub progress_title: TemplateChild<gtk::Label>,
+        pub(crate) progress_title: TemplateChild<gtk::Label>,
         #[template_child]
-        pub progress_subtitle: TemplateChild<gtk::Label>,
+        pub(crate) progress_subtitle: TemplateChild<gtk::Label>,
         #[template_child]
-        pub progress_bar: TemplateChild<gtk::ProgressBar>,
+        pub(crate) progress_bar: TemplateChild<gtk::ProgressBar>,
         #[template_child]
-        pub state_row: TemplateChild<adw::ActionRow>,
+        pub(crate) state_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub upload_button: TemplateChild<gtk::Button>,
+        pub(crate) upload_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub preferences_button: TemplateChild<gtk::Button>,
+        pub(crate) preferences_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub trash_row: TemplateChild<adw::ActionRow>,
+        pub(crate) trash_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub album_row: TemplateChild<adw::ActionRow>,
+        pub(crate) album_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub album_button: TemplateChild<gtk::Button>,
+        pub(crate) album_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub upload_all_row: TemplateChild<adw::ButtonRow>,
+        pub(crate) upload_all_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
-        pub failed_group: TemplateChild<adw::PreferencesGroup>,
+        pub(crate) failed_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub failed_list: TemplateChild<gtk::ListBox>,
+        pub(crate) failed_list: TemplateChild<gtk::ListBox>,
         /// What the list has.
-        pub failed: RefCell<Vec<FailedUpload>>,
+        pub(crate) failed: RefCell<Vec<FailedUpload>>,
         /// The quarter of the import a screen reader heard last.
-        pub told: Cell<u32>,
-        pub import: Cell<i64>,
+        pub(crate) told: Cell<u32>,
+        pub(crate) import: Cell<i64>,
     }
 
     #[glib::object_subclass]
@@ -152,7 +152,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct UploadGroup(ObjectSubclass<imp::UploadGroup>)
+    pub(crate) struct UploadGroup(ObjectSubclass<imp::UploadGroup>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -160,7 +160,7 @@ glib::wrapper! {
 impl UploadGroup {
     /// Shows the uploads of an import; hidden when there is nothing to
     /// tell.
-    pub fn show(&self, facts: &UploadFacts) {
+    pub(crate) fn show(&self, facts: &UploadFacts) {
         let imp = self.imp();
         if imp.import.replace(facts.import) != facts.import {
             imp.told.set(0);
@@ -362,7 +362,7 @@ fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
 
 /// Why the files wait, when the uploads are not under way and something
 /// stands in their way.
-pub fn status_text(status: &Status) -> Option<String> {
+pub(super) fn status_text(status: &Status) -> Option<String> {
     match status {
         Status::Idle | Status::Running { .. } => None,
         Status::Waiting(wait) => Some(wait_text(*wait)),
@@ -377,7 +377,7 @@ pub fn status_text(status: &Status) -> Option<String> {
 
 /// The text of a notification: of an error that stays until something is
 /// changed, unless the window is looked at or it was told (D55).
-pub fn notification(status: &Status, active: bool, told: Option<&Status>) -> Option<String> {
+pub(super) fn notification(status: &Status, active: bool, told: Option<&Status>) -> Option<String> {
     let stays = matches!(status, Status::Blocked(_) | Status::NoKey);
     (stays && !active && told != Some(status))
         .then(|| status_text(status))
@@ -385,7 +385,7 @@ pub fn notification(status: &Status, active: bool, told: Option<&Status>) -> Opt
 }
 
 /// The line over the Log: how far a pass got, or why files wait.
-pub fn line_text(status: &Status, (done, files): (usize, usize)) -> Option<String> {
+pub(super) fn line_text(status: &Status, (done, files): (usize, usize)) -> Option<String> {
     if !matches!(status, Status::Running { .. }) {
         return status_text(status);
     }
@@ -428,7 +428,7 @@ fn joined((title, more): (String, String)) -> String {
 }
 
 /// Why the uploads wait.
-pub fn wait_text(wait: Wait) -> String {
+pub(super) fn wait_text(wait: Wait) -> String {
     match wait {
         Wait::Import => gettext("The upload waits for the end of the import"),
         Wait::Power => gettext("The upload waits while the system saves power"),
@@ -441,7 +441,7 @@ fn count(n: u64) -> u32 {
 }
 
 /// “140 files wait for the upload”.
-pub fn waiting_text(files: u64) -> String {
+pub(super) fn waiting_text(files: u64) -> String {
     ngettext(
         "{n} file waits for the upload",
         "{n} files wait for the upload",

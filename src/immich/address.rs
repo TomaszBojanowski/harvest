@@ -9,10 +9,10 @@ use gtk::glib;
 
 /// The address of a server, without `/api` and a slash at its end.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Address(String);
+pub(crate) struct Address(String);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AddressError {
+pub(crate) enum AddressError {
     Empty,
     /// Not `http://` or `https://` with a host, or with a user, a query or
     /// a fragment.
@@ -22,7 +22,7 @@ pub enum AddressError {
 }
 
 impl Address {
-    pub fn parse(text: &str) -> Result<Self, AddressError> {
+    pub(crate) fn parse(text: &str) -> Result<Self, AddressError> {
         let text = text.trim();
         if text.is_empty() {
             return Err(AddressError::Empty);
@@ -68,21 +68,21 @@ impl Address {
         Ok(Self(address))
     }
 
-    pub fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
 
     /// The host, with its port and path: what a person calls the server.
-    pub fn host(&self) -> &str {
+    pub(crate) fn host(&self) -> &str {
         self.0.split_once("://").map_or("", |(_, host)| host)
     }
 
-    pub fn is_encrypted(&self) -> bool {
+    pub(crate) fn is_encrypted(&self) -> bool {
         self.0.starts_with("https://")
     }
 
     /// The URL of `path` of the API, `/server/ping` for instance.
-    pub fn api(&self, path: &str) -> String {
+    pub(crate) fn api(&self, path: &str) -> String {
         format!("{}/api{path}", self.0)
     }
 }

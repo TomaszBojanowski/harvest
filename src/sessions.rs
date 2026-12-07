@@ -16,27 +16,27 @@ use crate::dates::LocalTime;
 use crate::shots::Shot;
 
 /// The most tiles in a row, as on the mockup.
-pub const MAX_COLUMNS: usize = 6;
+pub(crate) const MAX_COLUMNS: usize = 6;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Session {
+pub(crate) struct Session {
     /// A range of the shots of the source.
-    pub shots: Range<usize>,
+    pub(crate) shots: Range<usize>,
     /// Its shots have a time; only the last session may have none.
-    pub dated: bool,
+    pub(crate) dated: bool,
 }
 
 /// A row of tiles: some shots of one session.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Row {
-    pub session: usize,
+pub(crate) struct Row {
+    pub(crate) session: usize,
     /// A range of the shots of the source.
-    pub shots: Range<usize>,
+    pub(crate) shots: Range<usize>,
 }
 
 /// The sessions of `shots`, which are in the order they were taken, those
 /// without a time last. A break of more than `pause` seconds starts one.
-pub fn sessions(shots: &[Shot], pause: i64) -> Vec<Session> {
+pub(crate) fn sessions(shots: &[Shot], pause: i64) -> Vec<Session> {
     let time = |i: usize| shots[i].main.taken.as_ref().map(|t| clock_seconds(&t.time));
     let mut sessions: Vec<Session> = Vec::new();
     for i in 0..shots.len() {
@@ -58,7 +58,7 @@ pub fn sessions(shots: &[Shot], pause: i64) -> Vec<Session> {
 }
 
 /// The rows of `sessions`, `columns` shots each but the last of a session.
-pub fn rows(sessions: &[Session], columns: usize) -> Vec<Row> {
+pub(crate) fn rows(sessions: &[Session], columns: usize) -> Vec<Row> {
     let columns = columns.max(1);
     let mut rows = Vec::new();
     for (session, s) in sessions.iter().enumerate() {
@@ -76,7 +76,7 @@ pub fn rows(sessions: &[Session], columns: usize) -> Vec<Row> {
 }
 
 /// The row that shows the shot `shot`.
-pub fn row_of(rows: &[Row], shot: usize) -> Option<usize> {
+pub(crate) fn row_of(rows: &[Row], shot: usize) -> Option<usize> {
     let row = rows.partition_point(|r| r.shots.end <= shot);
     rows.get(row)
         .filter(|r| r.shots.contains(&shot))
@@ -85,7 +85,7 @@ pub fn row_of(rows: &[Row], shot: usize) -> Option<usize> {
 
 /// A key that moves the focus between the shots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Move {
+pub(crate) enum Move {
     /// To the shot before or after, across rows and sessions.
     Back,
     Forward,
@@ -98,7 +98,7 @@ pub enum Move {
 }
 
 /// The shot the focus goes to from `shot` with `step`, in `rows`.
-pub fn moved(rows: &[Row], shot: usize, step: Move) -> Option<usize> {
+pub(crate) fn moved(rows: &[Row], shot: usize, step: Move) -> Option<usize> {
     let last = rows.last()?.shots.end.checked_sub(1)?;
     let row = row_of(rows, shot)?;
     let column = shot - rows[row].shots.start;
@@ -118,7 +118,7 @@ pub fn moved(rows: &[Row], shot: usize, step: Move) -> Option<usize> {
 
 /// How many tiles of at least `tile` pixels, their margins included, fit
 /// in `width` pixels: one at least, [`MAX_COLUMNS`] at most.
-pub fn columns(width: i32, tile: i32) -> usize {
+pub(crate) fn columns(width: i32, tile: i32) -> usize {
     let fit = usize::try_from(width / tile.max(1)).unwrap_or(0);
     fit.clamp(1, MAX_COLUMNS)
 }

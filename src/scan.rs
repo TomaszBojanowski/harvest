@@ -25,7 +25,7 @@ use crate::on_disk::{self, OnDisk};
 use crate::{db, metadata, mp4, source_file};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub(crate) enum Kind {
     Photo,
     Raw,
     Video,
@@ -33,7 +33,7 @@ pub enum Kind {
 
 /// Where the time of a file comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DateSource {
+pub(crate) enum DateSource {
     /// EXIF `DateTimeOriginal`, with `SubSecTimeOriginal`.
     Exif,
     /// The `mvhd` box of the video, in UTC, as local time.
@@ -43,43 +43,43 @@ pub enum DateSource {
 }
 
 #[derive(Clone, Debug)]
-pub struct Taken {
-    pub time: LocalTime,
-    pub source: DateSource,
+pub(crate) struct Taken {
+    pub(crate) time: LocalTime,
+    pub(crate) source: DateSource,
 }
 
 #[derive(Clone, Debug)]
-pub struct MediaFile {
-    pub path: PathBuf,
+pub(crate) struct MediaFile {
+    pub(crate) path: PathBuf,
     /// The path from the folder scanned, as people see it.
-    pub name: String,
-    pub kind: Kind,
-    pub size: u64,
+    pub(crate) name: String,
+    pub(crate) kind: Kind,
+    pub(crate) size: u64,
     /// The time it was modified, in nanoseconds since 1970: with the path
     /// and size, the key of its thumbnail.
-    pub mtime_ns: i128,
-    pub taken: Option<Taken>,
+    pub(crate) mtime_ns: i128,
+    pub(crate) taken: Option<Taken>,
     /// The model of the camera, from the EXIF of a photo.
-    pub camera: Option<String>,
+    pub(crate) camera: Option<String>,
     /// Of a video, in seconds.
-    pub duration: Option<f64>,
+    pub(crate) duration: Option<f64>,
     /// The key of its shot (D46).
-    pub key: Option<String>,
+    pub(crate) key: Option<String>,
     /// What the photos on disk say of it.
-    pub on_disk: OnDisk,
+    pub(crate) on_disk: OnDisk,
 }
 
 #[derive(Debug, Default)]
-pub struct Contents {
+pub(crate) struct Contents {
     /// In the order they were taken; files without a time last.
-    pub files: Vec<MediaFile>,
+    pub(crate) files: Vec<MediaFile>,
     /// Files that are neither photos nor videos.
-    pub others: Vec<PathBuf>,
+    pub(crate) others: Vec<PathBuf>,
     /// Folders and files that cannot be read, with the reason.
-    pub unreadable: Vec<(PathBuf, String)>,
+    pub(crate) unreadable: Vec<(PathBuf, String)>,
 }
 
-pub enum Event {
+pub(crate) enum Event {
     /// `done` of the `total` photos and videos found have their time.
     Progress { done: usize, total: usize },
     /// The folder scanned itself cannot be read when it is an error.
@@ -95,7 +95,7 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 /// Scans `root` and the folders in it on a new thread, each file told by
 /// the photos on disk of `database` when there is one (D46). Setting
 /// `stop` ends the scan without a [`Event::Finished`].
-pub fn start(
+pub(crate) fn start(
     root: PathBuf,
     database: Option<PathBuf>,
     stop: Arc<AtomicBool>,
@@ -185,16 +185,16 @@ fn run(root: &Path, database: Option<&Path>, stop: &AtomicBool, tx: &async_chann
 }
 
 /// What a file says of itself in its header.
-pub struct Head {
+pub(crate) struct Head {
     /// EXIF `DateTimeOriginal` of a photo, with `SubSecTimeOriginal`.
-    pub exif: Option<LocalTime>,
-    pub camera: Option<String>,
-    pub movie: Option<mp4::MovieHeader>,
+    pub(crate) exif: Option<LocalTime>,
+    pub(crate) camera: Option<String>,
+    pub(crate) movie: Option<mp4::MovieHeader>,
 }
 
 impl Head {
     /// Reads only the header of the file at `path`, of `kind`.
-    pub fn read(path: &Path, kind: Kind) -> Self {
+    pub(crate) fn read(path: &Path, kind: Kind) -> Self {
         let movie = (kind == Kind::Video).then(|| movie_header(path)).flatten();
         let details = match kind {
             Kind::Photo | Kind::Raw => metadata::photo_details(path),
@@ -208,7 +208,7 @@ impl Head {
     }
 
     /// The key of the shot of a file of `kind` and `size` (D46).
-    pub fn key(&self, kind: Kind, size: u64) -> Option<String> {
+    pub(crate) fn key(&self, kind: Kind, size: u64) -> Option<String> {
         on_disk::key(
             kind,
             size,
@@ -230,7 +230,7 @@ fn by_time(a: &MediaFile, b: &MediaFile) -> std::cmp::Ordering {
 
 /// The kind of a file from its extension, in any case. RAW files are
 /// listed as well: PLAN.md 2 imports the other images on the card too.
-pub fn kind_of(path: &Path) -> Option<Kind> {
+pub(crate) fn kind_of(path: &Path) -> Option<Kind> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     match ext.as_str() {
         "jpg" | "jpeg" | "heic" | "heif" | "hif" | "hsp" | "avif" | "png" | "tif" | "tiff"
@@ -246,25 +246,25 @@ pub fn kind_of(path: &Path) -> Option<Kind> {
 
 /// A photo or video found in a folder.
 #[derive(Debug)]
-pub struct Found {
-    pub path: PathBuf,
-    pub kind: Kind,
-    pub size: u64,
-    pub modified: Option<SystemTime>,
+pub(crate) struct Found {
+    pub(crate) path: PathBuf,
+    pub(crate) kind: Kind,
+    pub(crate) size: u64,
+    pub(crate) modified: Option<SystemTime>,
 }
 
 #[derive(Debug, Default)]
-pub struct Listing {
-    pub media: Vec<Found>,
-    pub others: Vec<PathBuf>,
+pub(crate) struct Listing {
+    pub(crate) media: Vec<Found>,
+    pub(crate) others: Vec<PathBuf>,
     /// Folders and files that cannot be read, with the reason.
-    pub unreadable: Vec<(PathBuf, String)>,
+    pub(crate) unreadable: Vec<(PathBuf, String)>,
 }
 
 /// The files in `root` and the folders in it. Hidden files and folders
 /// (`.fseventsd`, `._P1000001.JPG` from macOS) are left out; links to
 /// files count as the files, links to folders are not followed.
-pub fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
+pub(crate) fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
     let mut listing = Listing::default();
     let entries = source_file::read_dir(root)?;
     let mut folders = vec![(root.to_path_buf(), 0, Some(entries))];
@@ -325,7 +325,7 @@ pub fn list(root: &Path, stop: &AtomicBool) -> io::Result<Listing> {
     Ok(listing)
 }
 
-pub fn time_of(
+pub(crate) fn time_of(
     found: &Found,
     exif: Option<LocalTime>,
     header: Option<&mp4::MovieHeader>,
@@ -362,7 +362,7 @@ fn movie_header(path: &Path) -> Option<mp4::MovieHeader> {
     mp4::movie_header(&mut file).ok()?
 }
 
-pub fn nanos_since_epoch(time: SystemTime) -> i128 {
+pub(crate) fn nanos_since_epoch(time: SystemTime) -> i128 {
     match time.duration_since(UNIX_EPOCH) {
         Ok(d) => d.as_nanos() as i128,
         Err(e) => -(e.duration().as_nanos() as i128),

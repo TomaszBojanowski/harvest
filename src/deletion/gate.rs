@@ -7,26 +7,26 @@ use crate::db::FileState;
 
 /// The issue of a file whose copy was not the one of the import when it was
 /// read once more before its deletion (D57): it closes the gate for good.
-pub const COPY_CHANGED: &str = "copy_changed";
+pub(crate) const COPY_CHANGED: &str = "copy_changed";
 
 /// What the gate needs of a file of the import.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileFacts {
-    pub state: FileState,
-    pub size: u64,
+pub(crate) struct FileFacts {
+    pub(crate) state: FileState,
+    pub(crate) size: u64,
     /// The sum of the card read in this import, which its copy had too.
-    pub sha1: Option<String>,
+    pub(crate) sha1: Option<String>,
     /// Its error or warning.
-    pub issue: Option<String>,
+    pub(crate) issue: Option<String>,
     /// The file on the card was gone or changed (D40).
-    pub source_changed: bool,
+    pub(crate) source_changed: bool,
     /// The copy is a plain file of the size and time of its verification,
     /// not on the card itself.
-    pub copy_in_place: bool,
+    pub(crate) copy_in_place: bool,
     /// What is in its place on the card is not the file of the plan.
-    pub stays: bool,
+    pub(crate) stays: bool,
     /// The server of the settings has it, not in its trash (D54).
-    pub uploaded: bool,
+    pub(crate) uploaded: bool,
 }
 
 impl FileFacts {
@@ -38,7 +38,7 @@ impl FileFacts {
 
 /// The card of the import.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Card {
+pub(crate) enum Card {
     /// Not the one of this UUID and label (D51).
     Away,
     ReadOnly,
@@ -46,18 +46,18 @@ pub enum Card {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Facts {
+pub(crate) struct Facts {
     /// The import came to its end.
-    pub finished: bool,
-    pub files: Vec<FileFacts>,
-    pub card: Card,
+    pub(crate) finished: bool,
+    pub(crate) files: Vec<FileFacts>,
+    pub(crate) card: Card,
     /// “Delete only after the upload”.
-    pub after_upload: bool,
+    pub(crate) after_upload: bool,
 }
 
 /// A condition that is not met, and what it waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unmet {
+pub(crate) enum Unmet {
     /// So many files are not copied yet.
     NotFinished(usize),
     /// So many files were not copied.
@@ -78,7 +78,7 @@ pub enum Unmet {
 
 /// What can be done with the files of an import that are on its card.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Gate {
+pub(crate) enum Gate {
     /// Why not, in the order of the conditions.
     Closed(Vec<Unmet>),
     /// So many files of so many bytes can be deleted; some may have been,
@@ -108,7 +108,7 @@ const CONDITIONS: [Condition; 8] = [
 ];
 
 /// The gate of an import with these facts.
-pub fn gate(facts: &Facts) -> Gate {
+pub(crate) fn gate(facts: &Facts) -> Gate {
     let count = |is: fn(&FileFacts) -> bool| facts.files.iter().filter(|f| is(f)).count();
     let deleted = count(|f| f.state == FileState::DeletedFromCard);
     let stay = count(|f| f.is_left() && f.stays);

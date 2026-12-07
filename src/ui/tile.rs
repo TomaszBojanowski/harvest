@@ -40,11 +40,11 @@ use crate::thumbs::ThumbKey;
 /// 360 px.
 const MIN_WIDTH: i32 = 100;
 const NATURAL_WIDTH: i32 = 150;
-pub const MARGIN: i32 = 6;
+pub(super) const MARGIN: i32 = 6;
 /// The place of the narrowest tile in a row, its margins included.
-pub const MIN_SLOT: i32 = MIN_WIDTH + 2 * MARGIN;
+pub(super) const MIN_SLOT: i32 = MIN_WIDTH + 2 * MARGIN;
 /// The place a tile asks for in a row, its margins included.
-pub const NATURAL_SLOT: i32 = NATURAL_WIDTH + 2 * MARGIN;
+pub(super) const NATURAL_SLOT: i32 = NATURAL_WIDTH + 2 * MARGIN;
 /// The picture of a shot not selected (D20).
 const DIMMED: f64 = 0.5;
 /// Each channel of a pixel to its luminance (Rec. 709), as the filter
@@ -65,7 +65,7 @@ static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 
 /// How many tiles are alive (debug builds, for the tour).
 #[cfg(debug_assertions)]
-pub fn live() -> usize {
+pub(super) fn live() -> usize {
     LIVE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
@@ -83,7 +83,7 @@ fn content_height(width: i32) -> (i32, i32) {
 
 /// The height of a tile in a place `slot` wide (-1: none given), its
 /// margins included, smallest and natural: what GTK measures for it.
-pub fn height_in(slot: i32) -> (i32, i32) {
+pub(super) fn height_in(slot: i32) -> (i32, i32) {
     let width = if slot < 0 {
         -1
     } else {
@@ -97,76 +97,77 @@ pub fn height_in(slot: i32) -> (i32, i32) {
 /// tour): a tile from the pool shows what a new one would.
 #[cfg(debug_assertions)]
 #[derive(Debug, PartialEq, Eq)]
-pub struct TileShown {
-    pub shot: Option<usize>,
-    pub key: Option<ThumbKey>,
-    pub icon: Option<String>,
-    pub time: Option<String>,
-    pub time_tooltip: Option<String>,
-    pub badge: Option<String>,
-    pub tooltip: Option<String>,
-    pub accessible: String,
-    pub selected: bool,
-    pub opacity: String,
+pub(crate) struct TileShown {
+    pub(crate) shot: Option<usize>,
+    pub(crate) key: Option<ThumbKey>,
+    pub(crate) icon: Option<String>,
+    pub(crate) time: Option<String>,
+    pub(crate) time_tooltip: Option<String>,
+    pub(crate) badge: Option<String>,
+    pub(crate) tooltip: Option<String>,
+    pub(crate) accessible: String,
+    pub(crate) selected: bool,
+    pub(crate) opacity: String,
     /// The mark of a shot the photos on disk know.
-    pub marked: bool,
-    pub gray: bool,
+    pub(crate) marked: bool,
+    pub(crate) gray: bool,
 }
 
 /// What a tile shows of its shot.
-pub struct TileContent {
+pub(crate) struct TileContent {
     /// The number of the shot in its source.
-    pub shot: usize,
-    pub key: ThumbKey,
-    pub video: bool,
+    pub(crate) shot: usize,
+    pub(crate) key: ThumbKey,
+    pub(crate) video: bool,
     /// “14:03”.
-    pub time: Option<String>,
+    pub(crate) time: Option<String>,
     /// The time is only when the file was modified (PLAN.md 4.4).
-    pub modified: bool,
+    pub(crate) modified: bool,
     /// “RAW+JPG”, “MP4 · 0:42”.
-    pub badge: Option<String>,
-    pub tooltip: String,
+    pub(crate) badge: Option<String>,
+    pub(crate) tooltip: String,
     /// “P1034126.JPG, 10:08, photo RAW+JPG”, for a screen reader.
-    pub accessible: String,
+    pub(crate) accessible: String,
     /// The photos on disk know the shot: it has a mark (D46).
-    pub marked: bool,
+    pub(crate) marked: bool,
     /// Imported already: gray while it is not selected.
-    pub imported: bool,
+    pub(crate) imported: bool,
 }
 
 mod imp {
     use super::*;
 
-    pub struct Tile {
-        pub overlay: gtk::Overlay,
-        pub picture: gtk::Picture,
-        pub icon: gtk::Image,
-        pub time_box: gtk::Box,
-        pub time: gtk::Label,
-        pub badge_box: gtk::Box,
-        pub badge: gtk::Label,
-        pub check: gtk::CheckButton,
-        pub mark_box: gtk::Box,
-        pub mark: gtk::Image,
-        pub imported: Cell<bool>,
+    pub(crate) struct Tile {
+        pub(crate) overlay: gtk::Overlay,
+        pub(crate) picture: gtk::Picture,
+        pub(crate) icon: gtk::Image,
+        pub(crate) time_box: gtk::Box,
+        pub(crate) time: gtk::Label,
+        pub(crate) badge_box: gtk::Box,
+        pub(crate) badge: gtk::Label,
+        pub(crate) check: gtk::CheckButton,
+        pub(crate) mark_box: gtk::Box,
+        pub(crate) mark: gtk::Image,
+        pub(crate) imported: Cell<bool>,
         /// Drawn in shades of gray.
-        pub gray: Cell<bool>,
-        pub shot: Cell<Option<usize>>,
-        pub key: RefCell<Option<ThumbKey>>,
-        pub has_texture: Cell<bool>,
+        pub(crate) gray: Cell<bool>,
+        pub(crate) shot: Cell<Option<usize>>,
+        pub(crate) key: RefCell<Option<ThumbKey>>,
+        pub(crate) has_texture: Cell<bool>,
         /// The pixel bounds the texture was scaled to cover.
-        pub texture_bounds: Cell<Option<(u32, u32)>>,
+        pub(crate) texture_bounds: Cell<Option<(u32, u32)>>,
         /// The pixel bounds at the last allocation or scale change.
-        pub bounds: Cell<Option<(u32, u32)>>,
-        pub on_bounds_changed: RefCell<Option<BoundsChanged>>,
+        pub(crate) bounds: Cell<Option<(u32, u32)>>,
+        pub(crate) on_bounds_changed: RefCell<Option<BoundsChanged>>,
         /// The surface whose scale the tile follows, and the handler.
-        pub scale_watch: RefCell<Option<(glib::WeakRef<gdk::Surface>, glib::SignalHandlerId)>>,
+        pub(crate) scale_watch:
+            RefCell<Option<(glib::WeakRef<gdk::Surface>, glib::SignalHandlerId)>>,
         /// What it tells a screen reader (debug builds, for the tour).
         #[cfg(debug_assertions)]
-        pub accessible: RefCell<String>,
+        pub(crate) accessible: RefCell<String>,
         /// The shot of the texture shown (debug builds, for the tour).
         #[cfg(debug_assertions)]
-        pub texture_of: RefCell<Option<ThumbKey>>,
+        pub(crate) texture_of: RefCell<Option<ThumbKey>>,
     }
 
     #[cfg(debug_assertions)]
@@ -381,7 +382,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct Tile(ObjectSubclass<imp::Tile>)
+    pub(crate) struct Tile(ObjectSubclass<imp::Tile>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -394,7 +395,7 @@ impl Default for Tile {
 
 impl Tile {
     /// Shows `content`, with its icon until the thumbnail comes.
-    pub fn set_content(&self, content: TileContent) {
+    pub(crate) fn set_content(&self, content: TileContent) {
         let imp = self.imp();
         imp.shot.set(Some(content.shot));
         imp.key.replace(Some(content.key));
@@ -431,7 +432,7 @@ impl Tile {
     }
 
     /// Back to empty, when its row gives the tile back to the pool.
-    pub fn clear(&self) {
+    pub(crate) fn clear(&self) {
         let imp = self.imp();
         imp.shot.set(None);
         imp.key.replace(None);
@@ -443,13 +444,13 @@ impl Tile {
     }
 
     /// The number of the shot shown, in its source.
-    pub fn shot(&self) -> Option<usize> {
+    pub(crate) fn shot(&self) -> Option<usize> {
         self.imp().shot.get()
     }
 
     /// Shows whether the shot is selected: the check box, and the picture
     /// dimmed when it is not.
-    pub fn set_selected(&self, selected: bool) {
+    pub(crate) fn set_selected(&self, selected: bool) {
         let imp = self.imp();
         imp.check.set_active(selected);
         let checked = if selected {
@@ -477,35 +478,35 @@ impl Tile {
     }
 
     #[cfg(debug_assertions)]
-    pub fn is_selected(&self) -> bool {
+    pub(crate) fn is_selected(&self) -> bool {
         self.imp().check.is_active()
     }
 
-    pub fn key(&self) -> Option<ThumbKey> {
+    pub(crate) fn key(&self) -> Option<ThumbKey> {
         self.imp().key.borrow().clone()
     }
 
     /// The tile's size in physical pixels, once allocated.
-    pub fn pixel_bounds(&self) -> Option<(u32, u32)> {
+    pub(crate) fn pixel_bounds(&self) -> Option<(u32, u32)> {
         self.imp().bounds.get()
     }
 
     /// It has a texture made for its present bounds.
-    pub fn texture_fits(&self) -> bool {
+    pub(crate) fn texture_fits(&self) -> bool {
         let imp = self.imp();
         imp.has_texture.get() && imp.texture_bounds.get() == imp.bounds.get()
     }
 
-    pub fn has_texture(&self) -> bool {
+    pub(crate) fn has_texture(&self) -> bool {
         self.imp().has_texture.get()
     }
 
     /// `f` runs when the pixel bounds change while the tile shows a shot.
-    pub fn connect_bounds_changed(&self, f: impl Fn(&Self) + 'static) {
+    pub(crate) fn connect_bounds_changed(&self, f: impl Fn(&Self) + 'static) {
         self.imp().on_bounds_changed.replace(Some(Rc::new(f)));
     }
 
-    pub fn set_texture(&self, texture: &gdk::Texture, bounds: (u32, u32)) {
+    pub(crate) fn set_texture(&self, texture: &gdk::Texture, bounds: (u32, u32)) {
         let imp = self.imp();
         imp.picture.set_paintable(Some(texture));
         imp.icon.set_visible(false);
@@ -517,7 +518,7 @@ impl Tile {
 
     /// What the tile shows, but its picture (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn shown(&self) -> TileShown {
+    pub(crate) fn shown(&self) -> TileShown {
         let imp = self.imp();
         let label = |shown: bool, label: &gtk::Label| shown.then(|| label.label().to_string());
         TileShown {
@@ -539,7 +540,7 @@ impl Tile {
     /// The picture is of the tile's shot, or the icon shows (debug builds,
     /// for the tour).
     #[cfg(debug_assertions)]
-    pub fn picture_fits(&self) -> bool {
+    pub(crate) fn picture_fits(&self) -> bool {
         let imp = self.imp();
         let texture = imp.texture_of.borrow();
         let own = texture.is_none() || *texture == *imp.key.borrow();
@@ -550,7 +551,7 @@ impl Tile {
     }
 
     /// No thumbnail can be made: the icon stays.
-    pub fn set_failed(&self) {
+    pub(crate) fn set_failed(&self) {
         self.imp().icon.set_visible(true);
     }
 

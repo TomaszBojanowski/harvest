@@ -4,10 +4,10 @@
 //! touched and nothing is overwritten; everything is done below an open
 //! folder, which [`Place`] opens only where a build may rename.
 
-pub mod look;
-pub mod plan;
-pub mod replace;
-pub mod run;
+pub(crate) mod look;
+pub(crate) mod plan;
+pub(crate) mod replace;
+pub(crate) mod run;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +24,7 @@ use crate::guard;
 
 /// Why files are not renamed in a folder.
 #[derive(Debug)]
-pub enum CannotOpen {
+pub(crate) enum CannotOpen {
     /// It is the card of a camera, or a folder of one: no file of a card is
     /// changed.
     Card,
@@ -40,7 +40,7 @@ impl From<io::Error> for CannotOpen {
 /// The folder below which files are renamed. Nothing is renamed but through
 /// it.
 #[derive(Debug)]
-pub struct Place {
+pub(crate) struct Place {
     folder: File,
     /// Without links.
     path: PathBuf,
@@ -50,13 +50,13 @@ pub struct Place {
 
 impl Place {
     /// Where it is, without links.
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 
     /// Opens the folder at `path`, which is no link. A build for tests or
     /// for debugging renames only where [`guard`] lets it.
-    pub fn open(path: &Path) -> Result<Self, CannotOpen> {
+    pub(crate) fn open(path: &Path) -> Result<Self, CannotOpen> {
         let folder = File::options()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
@@ -81,7 +81,7 @@ impl Place {
 
     /// The folder at `relative` in it, by no link and on the same file
     /// system.
-    pub fn folder(&self, relative: &Path) -> io::Result<Folder> {
+    pub(crate) fn folder(&self, relative: &Path) -> io::Result<Folder> {
         let astray = || io::Error::from_raw_os_error(libc::ENOTDIR);
         let mut folder = self.folder.try_clone()?;
         for part in relative.components() {
@@ -114,7 +114,7 @@ fn is_card(root: &Path) -> bool {
 }
 
 /// An open folder of a [`Place`].
-pub struct Folder {
+pub(crate) struct Folder {
     folder: File,
     /// How closely its file system keeps a time, in nanoseconds.
     resolution: i64,
@@ -127,7 +127,7 @@ impl Folder {
     }
 
     /// What `name` is, a link as itself; none when there is nothing.
-    pub fn stat(&self, name: &str) -> io::Result<Option<Stat>> {
+    pub(crate) fn stat(&self, name: &str) -> io::Result<Option<Stat>> {
         match at::stat(&self.folder, OsStr::new(name)) {
             Ok(found) => Ok(Some(found)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -143,7 +143,7 @@ impl Folder {
 
     /// Its file system takes `a` and `A` for one name, told from the files
     /// `names` that are there: nothing is written.
-    pub fn ignores_case(&self, names: &[String]) -> io::Result<bool> {
+    pub(crate) fn ignores_case(&self, names: &[String]) -> io::Result<bool> {
         for name in names {
             let other = other_letters(name);
             if other == *name || names.contains(&other) {

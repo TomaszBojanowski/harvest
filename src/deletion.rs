@@ -10,9 +10,9 @@
 //! deleted but through [`Root`], which [`guard`] keeps off real cards while
 //! the app is developed; [`OpenCard`] only looks.
 
-pub mod gate;
+pub(crate) mod gate;
 mod guard;
-pub mod look;
+pub(crate) mod look;
 mod sys;
 #[cfg(test)]
 mod tests;
@@ -34,7 +34,7 @@ use crate::db::{CardFile, CardImport, Database, DbError};
 use crate::import::{same_time, unix_now};
 
 /// The open root of a card, to look at what is there.
-pub struct OpenCard {
+pub(crate) struct OpenCard {
     folder: File,
     path: PathBuf,
     /// The path without links.
@@ -46,10 +46,10 @@ pub struct OpenCard {
 
 /// The root of a card from which files may be deleted. Nothing is deleted
 /// but through it, and it is opened only where [`guard`] lets it.
-pub struct Root(OpenCard);
+pub(crate) struct Root(OpenCard);
 
 impl Root {
-    pub fn open(path: &Path) -> io::Result<Self> {
+    pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let card = OpenCard::open(path)?;
         guard::check(path, &card.folder)?;
         Ok(Self(card))
@@ -65,10 +65,10 @@ impl Deref for Root {
 }
 
 /// A folder of the card, reached from its root.
-pub struct Folder(File);
+pub(crate) struct Folder(File);
 
 impl OpenCard {
-    pub fn open(path: &Path) -> io::Result<Self> {
+    pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let folder = File::options()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
@@ -114,7 +114,7 @@ impl OpenCard {
 }
 
 /// The steps that a test makes fail.
-pub trait Steps {
+pub(crate) trait Steps {
     fn stat(&self, folder: &Folder, name: &OsStr) -> io::Result<Stat> {
         at::stat(&folder.0, name)
     }
@@ -152,23 +152,23 @@ pub trait Steps {
 }
 
 /// The steps as they are.
-pub struct RealSteps;
+pub(crate) struct RealSteps;
 
 impl Steps for RealSteps {}
 
 /// What is deleted.
-pub struct Request<'a> {
-    pub import: i64,
-    pub root: &'a Root,
+pub(crate) struct Request<'a> {
+    pub(crate) import: i64,
+    pub(crate) root: &'a Root,
     /// “Delete only after the upload”.
-    pub after_upload: bool,
+    pub(crate) after_upload: bool,
     /// The address of the Immich server of the settings.
-    pub server: Option<&'a str>,
+    pub(crate) server: Option<&'a str>,
 }
 
 /// Why a deletion stopped before its end.
 #[derive(Debug)]
-pub enum Why {
+pub(crate) enum Why {
     /// It was cancelled.
     Cancelled,
     /// The card is away: the rest can be deleted once it is back.
@@ -189,20 +189,20 @@ pub enum Why {
 
 /// What a deletion did.
 #[derive(Debug, Default)]
-pub struct Outcome {
+pub(crate) struct Outcome {
     /// The files deleted.
-    pub deleted: usize,
+    pub(crate) deleted: usize,
     /// The files that were not on the card any more, with their copies.
-    pub gone: usize,
+    pub(crate) gone: usize,
     /// The files on the card that are not those of the plan: they stay.
-    pub left: Vec<i64>,
+    pub(crate) left: Vec<i64>,
     /// Why not all of them were looked at.
-    pub stopped: Option<Why>,
+    pub(crate) stopped: Option<Why>,
 }
 
 /// Why nothing was deleted.
 #[derive(Debug)]
-pub enum Refused {
+pub(crate) enum Refused {
     Gate(Gate),
     /// The import is from a folder.
     NotACard,
@@ -213,7 +213,7 @@ pub enum Refused {
 
 /// What a deletion tells the window.
 #[derive(Debug)]
-pub enum Event {
+pub(crate) enum Event {
     /// So many of so many files were looked at.
     Progress(usize, usize),
     Over(Result<Outcome, Refused>),
@@ -221,16 +221,16 @@ pub enum Event {
 
 /// What is deleted, on a thread of its own.
 #[derive(Clone, Debug)]
-pub struct Task {
-    pub import: i64,
+pub(crate) struct Task {
+    pub(crate) import: i64,
     /// Where the card is.
-    pub card: PathBuf,
-    pub after_upload: bool,
-    pub server: Option<String>,
+    pub(crate) card: PathBuf,
+    pub(crate) after_upload: bool,
+    pub(crate) server: Option<String>,
 }
 
 /// Starts deleting on a thread of its own, in the database at `database`.
-pub fn start(
+pub(crate) fn start(
     steps: impl Steps + Send + 'static,
     task: Task,
     database: PathBuf,
@@ -267,7 +267,11 @@ impl From<DbError> for Refused {
 
 /// The gate of `import` with its card at `root`, if it is there; none for
 /// an import from a folder (D56).
-pub fn gate_of(import: &CardImport, root: Option<&OpenCard>, after_upload: bool) -> Option<Gate> {
+pub(crate) fn gate_of(
+    import: &CardImport,
+    root: Option<&OpenCard>,
+    after_upload: bool,
+) -> Option<Gate> {
     let card = match root.filter(|root| root.is_there()) {
         None => Card::Away,
         // One that does not say is not written to.
@@ -334,7 +338,7 @@ enum Fate {
 /// Deletes the files of an import from its card, when its gate is open, and
 /// tells after each how many were looked at. It ends with the file under
 /// way once `stop` is set.
-pub fn run(
+pub(crate) fn run(
     database: &Database,
     steps: &impl Steps,
     request: &Request<'_>,
@@ -523,7 +527,7 @@ fn card_error(steps: &impl Steps, root: &OpenCard, e: io::Error) -> Why {
 /// files of `import` that are not on its card any more and have their copies
 /// are written down as deleted, how many. Nothing is deleted. The card of
 /// the import is at `root`.
-pub fn settle(
+pub(crate) fn settle(
     database: &Database,
     steps: &impl Steps,
     import: i64,

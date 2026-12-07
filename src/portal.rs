@@ -23,7 +23,7 @@ const HOST_PATH: &str = "user.document-portal.host-path";
 
 /// `path` as it is on the computer, for a person to read; any path but one
 /// of the portal stays as it is.
-pub fn host_path(path: &Path) -> PathBuf {
+pub(crate) fn host_path(path: &Path) -> PathBuf {
     let mounts = [glib::user_runtime_dir().join("doc"), IN_SANDBOX.into()];
     host_path_under(&mounts, path, attribute)
 }

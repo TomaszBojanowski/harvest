@@ -22,10 +22,10 @@ use std::path::{Path, PathBuf};
 use crate::dates::LocalTime;
 
 /// The default pattern.
-pub const DEFAULT: &str = "{YYYY}/{date}/{name}{ext}";
+pub(crate) const DEFAULT: &str = "{YYYY}/{date}/{name}{ext}";
 
 /// The patterns to choose from, with the name of each for the window.
-pub const PRESETS: [Preset; 3] = [
+pub(crate) const PRESETS: [Preset; 3] = [
     Preset {
         id: "date",
         pattern: DEFAULT,
@@ -45,9 +45,9 @@ pub const PRESETS: [Preset; 3] = [
 const MAX_NAME: usize = 240;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Preset {
-    pub id: &'static str,
-    pub pattern: &'static str,
+pub(crate) struct Preset {
+    pub(crate) id: &'static str,
+    pub(crate) pattern: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -236,7 +236,7 @@ impl Piece {
 
 /// Why a pattern cannot be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PatternError {
+pub(crate) enum PatternError {
     Empty,
     /// `{what}`: no such token.
     UnknownToken(String),
@@ -262,29 +262,29 @@ pub enum PatternError {
 
 /// What the tokens of a pattern stand for, for one file.
 #[derive(Clone, Copy, Debug)]
-pub struct Fields<'a> {
+pub(crate) struct Fields<'a> {
     /// When it was taken. Without it, the date tokens are zeros.
-    pub time: Option<&'a LocalTime>,
-    pub session: &'a str,
-    pub camera: &'a str,
+    pub(crate) time: Option<&'a LocalTime>,
+    pub(crate) session: &'a str,
+    pub(crate) camera: &'a str,
     /// The original name, without the extension.
-    pub name: &'a str,
+    pub(crate) name: &'a str,
     /// The original extension, with its dot: `.JPG`.
-    pub ext: &'a str,
-    pub counter: u64,
+    pub(crate) ext: &'a str,
+    pub(crate) counter: u64,
     /// The least number of digits of `{counter}`.
-    pub digits: usize,
+    pub(crate) digits: usize,
     /// The name of the kind of file: Photos or Videos.
-    pub kind: &'a str,
+    pub(crate) kind: &'a str,
     /// The name of the folder it is in.
-    pub folder: &'a str,
+    pub(crate) folder: &'a str,
     /// The fields of its EXIF that the pattern names, by their keys.
-    pub exif: Option<&'a BTreeMap<String, String>>,
+    pub(crate) exif: Option<&'a BTreeMap<String, String>>,
 }
 
 /// A pattern that can be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pattern {
+pub(crate) struct Pattern {
     /// The parts of the path between the slashes.
     segments: Vec<Vec<Piece>>,
 }
@@ -292,7 +292,7 @@ pub struct Pattern {
 impl Pattern {
     /// The pattern of an import. Its name has the whole `{ext}`, in lower or
     /// upper case at most, so that the files of a pair keep two names.
-    pub fn parse(text: &str) -> Result<Self, PatternError> {
+    pub(crate) fn parse(text: &str) -> Result<Self, PatternError> {
         let pattern = Self::parsed(text, Use::Import)?;
         let has_ext =
             (pattern.segments.last()).is_some_and(|s| s.iter().any(Piece::is_whole_extension));
@@ -323,12 +323,12 @@ impl Pattern {
     }
 
     /// The pattern has `{session}`, so a session needs a name (PLAN.md 4.3).
-    pub fn uses_session(&self) -> bool {
+    pub(crate) fn uses_session(&self) -> bool {
         self.uses(&Token::Session)
     }
 
     /// The pattern has `{counter}`, so an import reserves numbers.
-    pub fn uses_counter(&self) -> bool {
+    pub(crate) fn uses_counter(&self) -> bool {
         self.uses(&Token::Counter)
     }
 
@@ -338,7 +338,7 @@ impl Pattern {
 
     /// The path of a file with `fields`, relative to the destination. A
     /// folder whose tokens are all empty is left out.
-    pub fn render(&self, fields: &Fields<'_>) -> PathBuf {
+    pub(crate) fn render(&self, fields: &Fields<'_>) -> PathBuf {
         let last = self.segments.len() - 1;
         let mut path = PathBuf::new();
         for (i, segment) in self.segments.iter().enumerate() {
@@ -361,7 +361,7 @@ impl Pattern {
 impl Pattern {
     /// The folders of a file in the folder renamed in, as all but the last
     /// part of the pattern give them; empty for a pattern of a name alone.
-    pub fn folders(&self, fields: &Fields<'_>) -> PathBuf {
+    pub(crate) fn folders(&self, fields: &Fields<'_>) -> PathBuf {
         let (_, folders) = self.segments.split_last().unwrap_or((&Vec::new(), &[]));
         let mut path = PathBuf::new();
         for segment in folders {
@@ -376,7 +376,7 @@ impl Pattern {
 
     /// A pattern with any token and modifier. Without `{ext}` at its end it
     /// gets one, so that no extension is lost (D60).
-    pub fn of_renaming(text: &str) -> Result<Self, PatternError> {
+    pub(crate) fn of_renaming(text: &str) -> Result<Self, PatternError> {
         let mut pattern = Self::parsed(text, Use::Renaming)?;
         if let Some(name) = pattern.segments.last_mut()
             && !name.last().is_some_and(Piece::is_whole_extension)
@@ -399,18 +399,18 @@ impl Pattern {
     }
 
     /// A file without a date can have no name of this pattern.
-    pub fn needs_date(&self) -> bool {
+    pub(crate) fn needs_date(&self) -> bool {
         self.fields()
             .any(|field| field.token.is_of_date() && !field.has_default())
     }
 
     /// The name of a file has `{counter}`.
-    pub fn counts(&self) -> bool {
+    pub(crate) fn counts(&self) -> bool {
         self.fields().any(|field| field.token == Token::Counter)
     }
 
     /// The keys of EXIF that the name asks for.
-    pub fn exif_keys(&self) -> Vec<&str> {
+    pub(crate) fn exif_keys(&self) -> Vec<&str> {
         self.fields()
             .filter_map(|field| match &field.token {
                 Token::Exif(key) => Some(key.as_str()),
@@ -421,7 +421,7 @@ impl Pattern {
 
     /// The name of a file without its extension, as it is before it is made
     /// valid.
-    pub fn stem(&self, fields: &Fields<'_>) -> String {
+    pub(crate) fn stem(&self, fields: &Fields<'_>) -> String {
         let name = self.segments.last().map_or(&[][..], Vec::as_slice);
         let (_, stem) = name
             .split_last()
@@ -430,7 +430,7 @@ impl Pattern {
     }
 
     /// The extension of a file with `ext`, as the end of the pattern has it.
-    pub fn extension(&self, ext: &str, fields: &Fields<'_>) -> String {
+    pub(crate) fn extension(&self, ext: &str, fields: &Fields<'_>) -> String {
         let last = self.segments.last().and_then(|name| name.last());
         last.map_or_else(String::new, |piece| {
             piece_text(piece, &Fields { ext, ..*fields })
@@ -441,11 +441,11 @@ impl Pattern {
 /// The name of an album with `{session}`, `{date}` and `{YYYY}` in it
 /// (D52).
 #[derive(Clone, Debug)]
-pub struct AlbumName(Vec<Piece>);
+pub(crate) struct AlbumName(Vec<Piece>);
 
 impl AlbumName {
     /// `None` for a blank text: no album.
-    pub fn parse(text: &str) -> Result<Option<Self>, PatternError> {
+    pub(crate) fn parse(text: &str) -> Result<Option<Self>, PatternError> {
         let pieces = pieces(text.trim(), Use::Album)?;
         for piece in &pieces {
             if let Piece::Field(field) = piece
@@ -460,7 +460,7 @@ impl AlbumName {
     /// The name for a file taken at `time` in a session. Without the name
     /// of the session what is around it goes too, and an album whose name
     /// would be empty is none.
-    pub fn name(&self, time: &LocalTime, session: &str) -> Option<String> {
+    pub(crate) fn name(&self, time: &LocalTime, session: &str) -> Option<String> {
         let fields = Fields {
             time: Some(time),
             session: session.trim(),
@@ -589,7 +589,7 @@ fn file_name(text: &str, fields: &Fields<'_>) -> String {
 }
 
 /// `text` as a name valid on every file system.
-pub fn clean_name(text: &str) -> String {
+pub(crate) fn clean_name(text: &str) -> String {
     let replaced: String = text
         .chars()
         .map(|c| if forbidden_on_fat(c) { '_' } else { c })
@@ -619,7 +619,7 @@ fn fitted(name: &str) -> String {
 /// `P1.JPG` as `P1` and `.JPG`. A dot at the start does not begin an
 /// extension.
 /// A name split before its last dot; a dot at the start begins no extension.
-pub fn split(name: &str) -> (&str, &str) {
+pub(crate) fn split(name: &str) -> (&str, &str) {
     match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
@@ -641,13 +641,13 @@ fn with_suffix(path: &Path, n: usize) -> PathBuf {
 /// same one. Paths differing only by the case of letters count as the same:
 /// FAT and exFAT cannot hold both.
 #[derive(Debug, Default)]
-pub struct Reserved {
+pub(crate) struct Reserved {
     paths: HashSet<String>,
 }
 
 impl Reserved {
     /// Counts `path` as given out.
-    pub fn add(&mut self, path: &Path) {
+    pub(crate) fn add(&mut self, path: &Path) {
         self.paths.insert(path.to_string_lossy().to_lowercase());
     }
 
@@ -655,7 +655,11 @@ impl Reserved {
     /// the first suffix free for all (`-1`, `-2`…), so that a RAW file and
     /// its JPEG keep one name. `blocked` says a path cannot be used for
     /// another reason: a different file is there.
-    pub fn reserve(&mut self, paths: &[PathBuf], blocked: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+    pub(crate) fn reserve(
+        &mut self,
+        paths: &[PathBuf],
+        blocked: impl Fn(&Path) -> bool,
+    ) -> Vec<PathBuf> {
         let key = |path: &Path| path.to_string_lossy().to_lowercase();
         for n in 0.. {
             let candidates: Vec<PathBuf> = paths.iter().map(|p| with_suffix(p, n)).collect();

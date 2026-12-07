@@ -25,11 +25,11 @@ use crate::sources::{self, Source};
 use crate::volumes::{self, Event};
 
 /// A source, its item in the sidebar, and what is known of its files.
-pub struct Entry {
-    pub source: Source,
-    pub item: adw::SidebarItem,
+pub(crate) struct Entry {
+    pub(crate) source: Source,
+    pub(crate) item: adw::SidebarItem,
     /// `None` until the source is first shown.
-    pub scan: Option<Scan>,
+    pub(crate) scan: Option<Scan>,
 }
 
 impl HarvestWindow {
@@ -414,7 +414,7 @@ impl HarvestWindow {
     }
 
     /// Adds a folder to the sources and shows it.
-    pub fn add_folder(&self, path: PathBuf) {
+    pub(crate) fn add_folder(&self, path: PathBuf) {
         let item = self.add_source(Source::folder(path));
         self.imp().view_stack.set_visible_child_name("import");
         self.show_item(Some(&item));

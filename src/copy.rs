@@ -31,14 +31,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha1::{Digest, Sha1};
 
-pub use sys::{file_system_type, time_resolution_ns};
+pub(crate) use sys::{file_system_type, time_resolution_ns};
 
 /// How much is read and written at a time.
-pub const CHUNK: usize = 4 * 1024 * 1024;
+pub(crate) const CHUNK: usize = 4 * 1024 * 1024;
 
 /// What copying asks of the system. The methods are what they say; the
 /// tests override single ones to make them fail.
-pub trait Fs: Sync {
+pub(crate) trait Fs: Sync {
     fn open_source(&self, path: &Path) -> io::Result<File> {
         crate::source_file::open(path)
     }
@@ -120,20 +120,20 @@ pub trait Fs: Sync {
 }
 
 /// The system as it is.
-pub struct RealFs;
+pub(crate) struct RealFs;
 
 impl Fs for RealFs {}
 
 /// The file to copy, as the plan of the import has it.
 #[derive(Clone, Copy, Debug)]
-pub struct Source<'a> {
-    pub path: &'a Path,
-    pub size: u64,
-    pub mtime_ns: i64,
+pub(crate) struct Source<'a> {
+    pub(crate) path: &'a Path,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i64,
 }
 
 #[derive(Debug)]
-pub enum CopyError {
+pub(crate) enum CopyError {
     /// Reading the source failed: the card may be gone.
     Source(io::Error),
     /// The source does not have the size the plan says.
@@ -169,7 +169,7 @@ impl fmt::Display for CopyError {
 
 impl std::error::Error for CopyError {}
 
-pub fn target_error(e: io::Error) -> CopyError {
+pub(crate) fn target_error(e: io::Error) -> CopyError {
     match e.raw_os_error() {
         Some(libc::ENOSPC | libc::EDQUOT) => CopyError::NoSpace,
         _ => CopyError::Target(e),
@@ -177,7 +177,7 @@ pub fn target_error(e: io::Error) -> CopyError {
 }
 
 /// The file system does not have this kind of rename.
-pub fn unsupported(e: &io::Error) -> bool {
+pub(crate) fn unsupported(e: &io::Error) -> bool {
     matches!(
         e.raw_os_error(),
         Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
@@ -193,14 +193,14 @@ fn system_time(ns: i64) -> SystemTime {
     }
 }
 
-pub fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A copy on its way: a `.part` file, open, until it has its name. Dropped
 /// before that, the file goes.
 #[derive(Debug)]
-pub struct Part {
+pub(crate) struct Part {
     file: File,
     path: PathBuf,
     sha1: String,
@@ -219,7 +219,7 @@ impl Drop for Part {
 /// Reads `source` once into a new file at `part_path`, with its SHA-1, and
 /// syncs it. A file already at `part_path` is an error: it is not ours to
 /// overwrite.
-pub fn write_part<F: Fs>(
+pub(crate) fn write_part<F: Fs>(
     fs: &F,
     source: &Source<'_>,
     part_path: &Path,
@@ -283,7 +283,7 @@ fn read_whole<F: Fs>(
 
 /// The SHA-1 of `source`, read once and written nowhere: for a file that
 /// may already be at the destination (D33).
-pub fn sum_source<F: Fs>(
+pub(crate) fn sum_source<F: Fs>(
     fs: &F,
     source: &Source<'_>,
     buffer: &mut [u8],
@@ -309,7 +309,7 @@ pub fn sum_source<F: Fs>(
 
 /// `part` once its copy on disk is known to match, after writing it once
 /// more if it did not.
-pub fn verified<F: Fs>(
+pub(crate) fn verified<F: Fs>(
     fs: &F,
     source: &Source<'_>,
     part: Part,
@@ -331,7 +331,7 @@ pub fn verified<F: Fs>(
 
 impl Part {
     /// The SHA-1 of what was read from the source.
-    pub fn sha1(&self) -> &str {
+    pub(crate) fn sha1(&self) -> &str {
         &self.sha1
     }
 
@@ -345,7 +345,7 @@ impl Part {
     /// `target`, in the order of D39. `Ok(true)` when the file system kept
     /// the time, to its resolution. [`CopyError::TargetExists`] leaves the
     /// `.part`, so that the caller can try another name.
-    pub fn install<F: Fs>(
+    pub(crate) fn install<F: Fs>(
         &mut self,
         fs: &F,
         source: &Source<'_>,
@@ -365,14 +365,19 @@ impl Part {
 }
 
 /// `file` has the time `mtime_ns`, as closely as its file system keeps one.
-pub fn has_time(file: &File, mtime_ns: i64) -> Result<bool, CopyError> {
+pub(crate) fn has_time(file: &File, mtime_ns: i64) -> Result<bool, CopyError> {
     let kept = file.metadata().map_err(CopyError::Target)?.mtime_ns_total();
     Ok((kept - i128::from(mtime_ns)).abs() < i128::from(time_resolution_ns(file)))
 }
 
 /// Gives the open `file` at `from` the name `to`: the rename that never
 /// replaces a file, or a hard link where the file system does not have it.
-pub fn take_name<F: Fs>(fs: &F, file: &File, from: &Path, to: &Path) -> Result<(), CopyError> {
+pub(crate) fn take_name<F: Fs>(
+    fs: &F,
+    file: &File,
+    from: &Path,
+    to: &Path,
+) -> Result<(), CopyError> {
     let renamed = fs.rename_no_replace(from, to);
     match &renamed {
         Ok(()) => return Ok(()),
@@ -410,7 +415,7 @@ impl MtimeNs for fs::Metadata {
 
 /// Reads the start of `path` plainly, its pages dropped first: where the
 /// file system has no reads past the caches.
-pub fn read_start<F: Fs>(fs: &F, path: &Path) -> io::Result<()> {
+pub(crate) fn read_start<F: Fs>(fs: &F, path: &Path) -> io::Result<()> {
     let mut file = fs.open_source(path)?;
     sys::drop_cache(&file);
     let mut buffer = [0_u8; 4096];
@@ -419,12 +424,12 @@ pub fn read_start<F: Fs>(fs: &F, path: &Path) -> io::Result<()> {
 
 /// `fsync` of `folder`, or of its whole file system where a folder cannot
 /// be synced.
-pub fn sync_folder<F: Fs>(fs: &F, folder: &Path) -> io::Result<()> {
+pub(crate) fn sync_folder<F: Fs>(fs: &F, folder: &Path) -> io::Result<()> {
     sync_open_folder(fs, &File::open(folder)?)
 }
 
 /// The same of a folder that is open.
-pub fn sync_open_folder<F: Fs>(fs: &F, folder: &File) -> io::Result<()> {
+pub(crate) fn sync_open_folder<F: Fs>(fs: &F, folder: &File) -> io::Result<()> {
     match fs.sync_folder(folder) {
         Err(e) if unsupported(&e) => fs.sync_file_system(folder),
         other => other,
@@ -433,7 +438,7 @@ pub fn sync_open_folder<F: Fs>(fs: &F, folder: &File) -> io::Result<()> {
 
 /// Makes `folder` and the folders above it, each synced into its parent, so
 /// that a power cut does not lose a folder with verified files in it.
-pub fn make_folder<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
+pub(crate) fn make_folder<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
     let missing: Vec<&Path> = folder
         .ancestors()
         .take_while(|path| !path.as_os_str().is_empty() && !path.exists())
@@ -453,7 +458,7 @@ pub fn make_folder<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
 
 /// The SHA-1 and length of the file at `path`, read past the page cache:
 /// what is really on the disk.
-pub fn sum_on_disk<F: Fs>(
+pub(crate) fn sum_on_disk<F: Fs>(
     fs: &F,
     path: &Path,
     buffer: &mut [u8],
@@ -484,17 +489,20 @@ fn sum_of_open<F: Fs>(fs: &F, file: &File, buffer: &mut [u8]) -> Result<(String,
 
 /// Finds out before an import whether `folder` can refuse to replace a
 /// file (D39), with hidden files of its own that it removes.
-pub fn check_keeps_files<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
+pub(crate) fn check_keeps_files<F: Fs>(fs: &F, folder: &Path) -> Result<(), CopyError> {
     let name =
         |suffix: &str| folder.join(format!(".harvest-probe-{}-{suffix}", std::process::id()));
     keeps_files_with(fs, name)
 }
 
 /// The suffixes of the names of the files [`keeps_files_with`] makes.
-pub const PROBES: [&str; 3] = ["a", "b", "c"];
+pub(crate) const PROBES: [&str; 3] = ["a", "b", "c"];
 
 /// The same with files of the names `name` gives for [`PROBES`].
-pub fn keeps_files_with<F: Fs>(fs: &F, name: impl Fn(&str) -> PathBuf) -> Result<(), CopyError> {
+pub(crate) fn keeps_files_with<F: Fs>(
+    fs: &F,
+    name: impl Fn(&str) -> PathBuf,
+) -> Result<(), CopyError> {
     let [first, second, third] = PROBES.map(name);
     let result = (|| {
         File::create_new(&first).map_err(target_error)?;

@@ -12,7 +12,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, TransactionBehavior, params}
 use super::{Database, DbError, stored};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RenameState {
+pub(crate) enum RenameState {
     /// Under way, or broken off; being undone too.
     Running,
     Done,
@@ -23,7 +23,7 @@ pub enum RenameState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RenamedState {
+pub(crate) enum RenamedState {
     Planned,
     Temp,
     Done,
@@ -35,7 +35,7 @@ pub enum RenamedState {
 
 /// Between which of their names the files of a rename are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
+pub(crate) enum Phase {
     /// The old and the new: no name in between is needed.
     Direct,
     /// The old and the one in between.
@@ -77,35 +77,35 @@ fn read_as<T: Copy, S: Copy + PartialEq<R>, R: rusqlite::types::FromSql>(
 }
 
 #[derive(Clone, Debug)]
-pub struct NewRename<'a> {
-    pub started_at: i64,
+pub(crate) struct NewRename<'a> {
+    pub(crate) started_at: i64,
     /// The folder in which files are renamed, without links.
-    pub root: &'a str,
-    pub pattern: &'a str,
-    pub two_phases: bool,
+    pub(crate) root: &'a str,
+    pub(crate) pattern: &'a str,
+    pub(crate) two_phases: bool,
     /// The first number of the counter that is used, and the one after the
     /// last.
-    pub numbers: Option<(u64, u64)>,
+    pub(crate) numbers: Option<(u64, u64)>,
 }
 
 /// A file of a rename, with whole paths.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileOfRename {
-    pub position: i64,
+pub(crate) struct FileOfRename {
+    pub(crate) position: i64,
     /// The files of one number go together.
-    pub kit: usize,
-    pub old_path: String,
+    pub(crate) kit: usize,
+    pub(crate) old_path: String,
     /// Made when it is written down.
-    pub temp_path: String,
-    pub new_path: String,
-    pub size: u64,
-    pub mtime_ns: i64,
-    pub inode: u64,
-    pub state: RenamedState,
+    pub(crate) temp_path: String,
+    pub(crate) new_path: String,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i64,
+    pub(crate) inode: u64,
+    pub(crate) state: RenamedState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlannedRename {
+pub(crate) enum PlannedRename {
     Written(i64),
     /// Another one is under way there.
     Busy,
@@ -114,28 +114,28 @@ pub enum PlannedRename {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Rename {
-    pub root: String,
-    pub phase: Phase,
-    pub state: RenameState,
+pub(crate) struct Rename {
+    pub(crate) root: String,
+    pub(crate) phase: Phase,
+    pub(crate) state: RenameState,
     /// All of it was done once: it is being undone, or was.
-    pub was_done: bool,
+    pub(crate) was_done: bool,
 }
 
 /// A rename as the Log lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RenameListing {
-    pub id: i64,
-    pub started_at: i64,
-    pub root: String,
-    pub state: RenameState,
-    pub files: u64,
+pub(crate) struct RenameListing {
+    pub(crate) id: i64,
+    pub(crate) started_at: i64,
+    pub(crate) root: String,
+    pub(crate) state: RenameState,
+    pub(crate) files: u64,
     /// Of those, the ones that have their old names again.
-    pub back: u64,
+    pub(crate) back: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BegunUndo {
+pub(crate) enum BegunUndo {
     Begun,
     /// It is not done, or is undone already.
     NotDone,
@@ -161,7 +161,7 @@ fn is_busy(transaction: &Transaction<'_>, root: &str) -> Result<bool, DbError> {
 
 /// The name in between of file `position` of rename `id`, next to it: the
 /// rename gives it, and taking a rename back looks for it.
-pub fn temp_name(id: i64, position: i64) -> String {
+pub(crate) fn temp_name(id: i64, position: i64) -> String {
     format!(".harvest-{id}-{position}")
 }
 
@@ -170,7 +170,7 @@ impl Database {
     /// numbers of the counter it uses (D35), in one transaction. Each file
     /// gets a name in between next to it (tests and the tour).
     #[cfg(any(test, debug_assertions))]
-    pub fn plan_rename(
+    pub(crate) fn plan_rename(
         &mut self,
         rename: &NewRename<'_>,
         files: &[FileOfRename],
@@ -180,7 +180,7 @@ impl Database {
 
     /// The same with the folders that are to be made for the files, by
     /// their whole paths, the outer first.
-    pub fn plan_rename_into(
+    pub(crate) fn plan_rename_into(
         &mut self,
         rename: &NewRename<'_>,
         files: &[FileOfRename],
@@ -243,7 +243,7 @@ impl Database {
         Ok(PlannedRename::Written(id))
     }
 
-    pub fn rename(&self, id: i64) -> Result<Option<Rename>, DbError> {
+    pub(crate) fn rename(&self, id: i64) -> Result<Option<Rename>, DbError> {
         let found = self
             .connection
             .query_row(
@@ -264,7 +264,7 @@ impl Database {
     }
 
     /// The files of a rename, in the order they were to move.
-    pub fn files_of_rename(&self, id: i64) -> Result<Vec<FileOfRename>, DbError> {
+    pub(crate) fn files_of_rename(&self, id: i64) -> Result<Vec<FileOfRename>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT position, kit, old_path, temp_path, new_path, size, mtime_ns, inode, state
              FROM renamed WHERE rename_id = ?1 ORDER BY position",
@@ -287,7 +287,7 @@ impl Database {
 
     /// The folders of a rename by their whole paths: made by it, or
     /// removed by it once empty.
-    pub fn folders_of_rename(&self, id: i64) -> Result<Vec<(String, bool)>, DbError> {
+    pub(crate) fn folders_of_rename(&self, id: i64) -> Result<Vec<(String, bool)>, DbError> {
         let mut query = self
             .connection
             .prepare("SELECT path, made FROM renamed_folders WHERE rename_id = ?1 ORDER BY path")?;
@@ -296,7 +296,7 @@ impl Database {
     }
 
     /// A folder that rename `id` removes now that it is empty.
-    pub fn removing_folder(&self, id: i64, path: &str) -> Result<(), DbError> {
+    pub(crate) fn removing_folder(&self, id: i64, path: &str) -> Result<(), DbError> {
         self.connection.execute(
             "INSERT OR IGNORE INTO renamed_folders (rename_id, path, made) VALUES (?1, ?2, 0)",
             params![id, path],
@@ -305,7 +305,7 @@ impl Database {
     }
 
     /// The renames that are under way, or were when the program ended.
-    pub fn running_renames(&self) -> Result<Vec<i64>, DbError> {
+    pub(crate) fn running_renames(&self) -> Result<Vec<i64>, DbError> {
         let mut query = self
             .connection
             .prepare("SELECT id FROM renames WHERE state = 'running' ORDER BY id")?;
@@ -313,7 +313,7 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    pub fn set_renamed(
+    pub(crate) fn set_renamed(
         &self,
         rename: i64,
         position: i64,
@@ -326,7 +326,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn set_phase(&self, rename: i64, phase: Phase) -> Result<(), DbError> {
+    pub(crate) fn set_phase(&self, rename: i64, phase: Phase) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE renames SET phase = ?2 WHERE id = ?1",
             params![rename, stored_as(&PHASES, phase)],
@@ -338,7 +338,7 @@ impl Database {
     /// disk and the copies of imports go with the files in the same
     /// transaction (D63): to their new paths when it is done, back to their
     /// old ones when it is undone.
-    pub fn finish_rename(
+    pub(crate) fn finish_rename(
         &mut self,
         rename: i64,
         state: RenameState,
@@ -379,7 +379,7 @@ impl Database {
 
     /// A rename that is done is about to be undone, but for the files at the
     /// positions of `stay`.
-    pub fn begin_undo(&mut self, rename: i64, stay: &[i64]) -> Result<BegunUndo, DbError> {
+    pub(crate) fn begin_undo(&mut self, rename: i64, stay: &[i64]) -> Result<BegunUndo, DbError> {
         let Some(found) = self.rename(rename)? else {
             return Ok(BegunUndo::NotDone);
         };
@@ -414,12 +414,12 @@ impl Database {
 
 /// The copies of imports by where they are, with the name of the file on
 /// its card and the session.
-pub type Imported = HashMap<PathBuf, (String, Option<String>)>;
+pub(super) type Imported = HashMap<PathBuf, (String, Option<String>)>;
 
 impl Database {
     /// The renames that were done, the latest first; those that did not get
     /// through left every file as it was.
-    pub fn renames(&self) -> Result<Vec<RenameListing>, DbError> {
+    pub(crate) fn renames(&self) -> Result<Vec<RenameListing>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT r.id, r.started_at, r.root, r.state, count(f.position),
                 coalesce(sum(f.state = 'undone'), 0)
@@ -441,7 +441,7 @@ impl Database {
     }
 
     /// The latest rename that is done and not undone: the one to undo.
-    pub fn last_rename(&self) -> Result<Option<i64>, DbError> {
+    pub(crate) fn last_rename(&self) -> Result<Option<i64>, DbError> {
         Ok(self
             .connection
             .query_row(
@@ -453,7 +453,7 @@ impl Database {
     }
 
     /// The copies that imports verified, by where they are.
-    pub fn imported_files(&self) -> Result<Imported, DbError> {
+    pub(crate) fn imported_files(&self) -> Result<Imported, DbError> {
         let mut query = self.connection.prepare(
             "SELECT i.destination, f.target_path, f.source_path, f.session
              FROM files f JOIN imports i ON i.id = f.import_id

@@ -27,7 +27,7 @@ use crate::sources::Source;
 
 /// The cards inserted.
 #[derive(Default)]
-pub struct AutoImport {
+pub(crate) struct AutoImport {
     /// The card the system started the app for, until it is found.
     opened: RefCell<Option<PathBuf>>,
     /// The cards whose new shots are imported once they are read.
@@ -53,7 +53,7 @@ enum Asks {
 impl HarvestWindow {
     /// The system started the app for the card at `path`, or told it of one:
     /// the window shows it.
-    pub fn open_card(&self, path: &Path) {
+    pub(crate) fn open_card(&self, path: &Path) {
         // A card is listed by its own path; a folder of the portal is read
         // where the sandbox has it.
         let card = portal::host_path(path);

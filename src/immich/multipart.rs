@@ -19,7 +19,7 @@ const MAX_SIDECAR: u64 = 16 << 20;
 
 /// Why the body was not sent whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Broken {
+pub(crate) enum Broken {
     /// The copy is not at its place.
     Missing,
     /// The copy is not the one the import verified.
@@ -33,7 +33,7 @@ pub enum Broken {
 }
 
 /// Reads as the body of a request.
-pub struct Body<'a> {
+pub(super) struct Body<'a> {
     head: io::Cursor<Vec<u8>>,
     file: File,
     left: u64,
@@ -47,7 +47,7 @@ pub struct Body<'a> {
 }
 
 /// What an upload is asked and tells while it goes.
-pub trait Watch {
+pub(crate) trait Watch {
     /// It is to stop.
     fn stops(&self) -> bool;
     /// So many bytes of the file more are on their way.
@@ -58,7 +58,7 @@ impl<'a> Body<'a> {
     /// The body with `fields`, the sidecar of the file at `copy` if it has
     /// one, and the file, of `size` bytes with the sum `sha1`, as the field
     /// `assetData` named `name`.
-    pub fn new(
+    pub(super) fn new(
         fields: &[(&str, &str)],
         name: &str,
         copy: &Path,
@@ -111,16 +111,16 @@ impl<'a> Body<'a> {
     }
 
     /// Its length, known before it is sent.
-    pub fn length(&self) -> u64 {
+    pub(super) fn length(&self) -> u64 {
         self.length
     }
 
-    pub fn content_type(&self) -> String {
+    pub(super) fn content_type(&self) -> String {
         format!("multipart/form-data; boundary={}", boundary(self.sha1))
     }
 
     /// Why it was not sent whole, if that is its own doing.
-    pub fn broken(&self) -> Option<Broken> {
+    pub(super) fn broken(&self) -> Option<Broken> {
         self.broken
     }
 

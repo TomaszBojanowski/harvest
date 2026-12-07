@@ -8,7 +8,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{ExtendedColorType, ImageEncoder};
 
 #[derive(Debug, Clone, Copy)]
-pub enum Order {
+pub(crate) enum Order {
     Little,
     Big,
 }
@@ -29,7 +29,7 @@ impl Order {
     }
 }
 
-pub struct IfdEntry {
+pub(crate) struct IfdEntry {
     tag: u16,
     field_type: u16,
     count: u32,
@@ -44,7 +44,7 @@ enum Value {
 }
 
 impl IfdEntry {
-    pub fn short(tag: u16, value: u16) -> Self {
+    pub(crate) fn short(tag: u16, value: u16) -> Self {
         Self {
             tag,
             field_type: 3,
@@ -53,7 +53,7 @@ impl IfdEntry {
         }
     }
 
-    pub fn long(tag: u16, value: u32) -> Self {
+    pub(crate) fn long(tag: u16, value: u32) -> Self {
         Self {
             tag,
             field_type: 4,
@@ -62,7 +62,7 @@ impl IfdEntry {
         }
     }
 
-    pub fn undefined(tag: u16, bytes: Vec<u8>) -> Self {
+    pub(crate) fn undefined(tag: u16, bytes: Vec<u8>) -> Self {
         Self {
             tag,
             field_type: 7,
@@ -74,7 +74,7 @@ impl IfdEntry {
 
 /// TIFF data with a single IFD0 holding `entries`; values longer than four
 /// bytes go to a data area after the directory.
-pub fn tiff(order: Order, entries: &[IfdEntry]) -> Vec<u8> {
+pub(crate) fn tiff(order: Order, entries: &[IfdEntry]) -> Vec<u8> {
     let mut out = match order {
         Order::Little => b"II*\0".to_vec(),
         Order::Big => b"MM\0*".to_vec(),
@@ -110,18 +110,18 @@ pub fn tiff(order: Order, entries: &[IfdEntry]) -> Vec<u8> {
     out
 }
 
-pub fn tiff_with_orientation(order: Order, value: u16) -> Vec<u8> {
+pub(crate) fn tiff_with_orientation(order: Order, value: u16) -> Vec<u8> {
     tiff(order, &[IfdEntry::short(0x0112, value)])
 }
 
-pub fn exif_payload(tiff: &[u8]) -> Vec<u8> {
+pub(crate) fn exif_payload(tiff: &[u8]) -> Vec<u8> {
     let mut p = b"Exif\0\0".to_vec();
     p.extend_from_slice(tiff);
     p
 }
 
 /// A baseline JPEG with a simple gradient.
-pub fn encode_jpeg(width: u32, height: u32) -> Vec<u8> {
+pub(crate) fn encode_jpeg(width: u32, height: u32) -> Vec<u8> {
     let mut pixels = Vec::with_capacity((width * height * 3) as usize);
     for y in 0..height {
         for x in 0..width {
@@ -136,7 +136,7 @@ pub fn encode_jpeg(width: u32, height: u32) -> Vec<u8> {
 }
 
 /// Inserts segments right after SOI.
-pub fn insert_segments(jpeg: &[u8], segments: &[(u8, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn insert_segments(jpeg: &[u8], segments: &[(u8, Vec<u8>)]) -> Vec<u8> {
     let mut out = jpeg[..2].to_vec();
     for (marker, payload) in segments {
         out.extend_from_slice(&[0xFF, *marker]);
@@ -149,7 +149,7 @@ pub fn insert_segments(jpeg: &[u8], segments: &[(u8, Vec<u8>)]) -> Vec<u8> {
 
 /// `main` with an APP2 MPF index and `preview` appended after it, laid out
 /// like a camera file.
-pub fn with_mpf_preview(main: &[u8], preview: &[u8], order: Order) -> Vec<u8> {
+pub(crate) fn with_mpf_preview(main: &[u8], preview: &[u8], order: Order) -> Vec<u8> {
     let build = |main_size: u32, preview_offset: u32| {
         let mut entries = Vec::new();
         for (attr, size, offset) in [

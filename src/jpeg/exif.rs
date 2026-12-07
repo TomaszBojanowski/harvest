@@ -9,7 +9,7 @@ const TAG_ORIENTATION: u16 = 0x0112;
 
 /// EXIF orientation (1–8) from IFD0 of the TIFF data in an APP1 "Exif"
 /// segment. `None` when missing or invalid.
-pub fn orientation(exif_tiff: &[u8]) -> Option<u8> {
+pub(crate) fn orientation(exif_tiff: &[u8]) -> Option<u8> {
     let tiff = Tiff::parse(exif_tiff)?;
     let value = tiff.first_ifd()?.find(TAG_ORIENTATION)?.first_uint(&tiff)?;
     u8::try_from(value).ok().filter(|v| (1..=8).contains(v))

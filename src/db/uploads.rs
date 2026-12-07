@@ -13,81 +13,81 @@ use super::{Database, DbError};
 
 /// Where the files of an import are uploaded to.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UploadTo {
+pub(crate) struct UploadTo {
     /// The address of the Immich server.
-    pub server: String,
+    pub(crate) server: String,
     /// The name of the album, with its tokens.
-    pub album: Option<String>,
+    pub(crate) album: Option<String>,
 }
 
 /// A file on the server that is not in its album yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ForAlbum {
-    pub file: i64,
+pub(crate) struct ForAlbum {
+    pub(crate) file: i64,
     /// Its name on the server.
-    pub asset: String,
+    pub(crate) asset: String,
     /// The name of the album, with its tokens.
-    pub album: String,
-    pub taken: Option<String>,
-    pub mtime_ns: i64,
-    pub session: Option<String>,
+    pub(crate) album: String,
+    pub(crate) taken: Option<String>,
+    pub(crate) mtime_ns: i64,
+    pub(crate) session: Option<String>,
 }
 
 /// A file that waits for its upload.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Upload {
-    pub file: i64,
+pub(crate) struct Upload {
+    pub(crate) file: i64,
     /// The copy on disk.
-    pub copy: PathBuf,
-    pub size: u64,
+    pub(crate) copy: PathBuf,
+    pub(crate) size: u64,
     /// The sum the import verified.
-    pub sha1: String,
+    pub(crate) sha1: String,
     /// The times in a row it could not go, and the last of them.
-    pub tries: usize,
-    pub tried_at: Option<i64>,
+    pub(crate) tries: usize,
+    pub(crate) tried_at: Option<i64>,
 }
 
 /// What the server has of a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Uploaded<'a> {
+pub(crate) struct Uploaded<'a> {
     /// Its name on the server.
-    pub asset: &'a str,
+    pub(crate) asset: &'a str,
     /// The server had it before.
-    pub already: bool,
+    pub(crate) already: bool,
     /// It is in the trash there, so it does not count as uploaded (D54).
-    pub trashed: bool,
+    pub(crate) trashed: bool,
 }
 
 /// A file that was not uploaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FailedUpload {
+pub(crate) struct FailedUpload {
     /// Relative to the destination.
-    pub target_path: String,
-    pub error: String,
+    pub(crate) target_path: String,
+    pub(crate) error: String,
 }
 
 /// How far the uploads of an import got.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ImportUploads {
+pub(crate) struct ImportUploads {
     /// The server they go to.
-    pub server: Option<String>,
+    pub(crate) server: Option<String>,
     /// The files that are uploaded or to be.
-    pub total: u64,
+    pub(crate) total: u64,
     /// The files the server has: those it had before and those of them in
     /// its trash too.
-    pub done: u64,
-    pub already: u64,
-    pub trashed: u64,
-    pub waiting: u64,
+    pub(crate) done: u64,
+    pub(crate) already: u64,
+    pub(crate) trashed: u64,
+    pub(crate) waiting: u64,
     /// The waiting files that could not go so far.
-    pub tried: u64,
+    pub(crate) tried: u64,
     /// The files the server has that are not in their album.
-    pub to_album: u64,
+    pub(crate) to_album: u64,
     /// The files with a verified copy that are not to be uploaded.
-    pub others: u64,
-    pub bytes: u64,
-    pub bytes_done: u64,
-    pub failed: Vec<FailedUpload>,
+    pub(crate) others: u64,
+    pub(crate) bytes: u64,
+    pub(crate) bytes_done: u64,
+    pub(crate) failed: Vec<FailedUpload>,
 }
 
 /// A file just verified waits for the server its import is to go to, if
@@ -107,7 +107,7 @@ pub(super) fn wait(connection: &Connection, file: i64) -> Result<(), rusqlite::E
 impl Database {
     /// The files that wait for `server`, those that could not go the least
     /// often first, then in the order of their verification.
-    pub fn waiting_uploads(&self, server: &str) -> Result<Vec<Upload>, DbError> {
+    pub(crate) fn waiting_uploads(&self, server: &str) -> Result<Vec<Upload>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT f.id, i.destination, f.target_path, f.size, f.sha1, u.tries, u.tried_at
              FROM uploads u JOIN files f ON f.id = u.file_id
@@ -133,7 +133,7 @@ impl Database {
     /// The file could not go to `server` at `now`, and waits on. As with
     /// [`Self::upload_done`] and [`Self::upload_failed`], one that waits for
     /// another server by now stays as it is.
-    pub fn upload_tried(&self, server: &str, file: i64, now: i64) -> Result<(), DbError> {
+    pub(crate) fn upload_tried(&self, server: &str, file: i64, now: i64) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE uploads SET tries = tries + 1, tried_at = ?3
              WHERE file_id = ?1 AND server = ?2 AND state = 'waiting'",
@@ -144,7 +144,7 @@ impl Database {
 
     /// The files that wait for `server` are tried again as if they never
     /// had been.
-    pub fn forget_upload_tries(&self, server: &str) -> Result<(), DbError> {
+    pub(crate) fn forget_upload_tries(&self, server: &str) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE uploads SET tries = 0, tried_at = NULL
              WHERE server = ?1 AND state = 'waiting'",
@@ -155,7 +155,7 @@ impl Database {
 
     /// `server` has the file. Unless it is in the trash there, its state
     /// says so too.
-    pub fn upload_done(
+    pub(crate) fn upload_done(
         &self,
         server: &str,
         file: i64,
@@ -185,7 +185,12 @@ impl Database {
     }
 
     /// The file cannot be uploaded to `server`, for this reason.
-    pub fn upload_failed(&self, server: &str, file: i64, error: &str) -> Result<(), DbError> {
+    pub(crate) fn upload_failed(
+        &self,
+        server: &str,
+        file: i64,
+        error: &str,
+    ) -> Result<(), DbError> {
         self.connection.execute(
             "UPDATE uploads SET state = 'failed', error = ?3
              WHERE file_id = ?1 AND server = ?2 AND state = 'waiting'",
@@ -195,7 +200,7 @@ impl Database {
     }
 
     /// How far the uploads of `import` got.
-    pub fn uploads_of(&self, import: i64) -> Result<ImportUploads, DbError> {
+    pub(crate) fn uploads_of(&self, import: i64) -> Result<ImportUploads, DbError> {
         let mut uploads = self.connection.query_row(
             "SELECT i.upload_server, count(u.file_id), coalesce(sum(u.state = 'done'), 0),
                 coalesce(sum(u.already), 0), coalesce(sum(u.trashed), 0),
@@ -247,7 +252,7 @@ impl Database {
     /// The verified files of `import` wait to go to `to`, also those deleted
     /// from the card since, whose copies are on disk, and those that failed
     /// or waited for another server too (D55).
-    pub fn queue_import(&self, import: i64, to: &UploadTo) -> Result<(), DbError> {
+    pub(crate) fn queue_import(&self, import: i64, to: &UploadTo) -> Result<(), DbError> {
         let server = &to.server;
         let transaction = self.connection.unchecked_transaction()?;
         transaction.execute(
@@ -275,7 +280,7 @@ impl Database {
     /// Nothing of `import` is uploaded or to be (debug builds, for the
     /// tour).
     #[cfg(debug_assertions)]
-    pub fn forget_uploads(&self, import: i64) -> Result<(), DbError> {
+    pub(crate) fn forget_uploads(&self, import: i64) -> Result<(), DbError> {
         self.connection.execute(
             "DELETE FROM uploads WHERE file_id IN (SELECT id FROM files WHERE import_id = ?1)",
             [import],
@@ -288,7 +293,7 @@ impl Database {
     }
 
     /// The file is one of `import`.
-    pub fn has_file(&self, import: i64, file: i64) -> Result<bool, DbError> {
+    pub(crate) fn has_file(&self, import: i64, file: i64) -> Result<bool, DbError> {
         let found: i64 = self.connection.query_row(
             "SELECT count(*) FROM files WHERE id = ?2 AND import_id = ?1",
             [import, file],
@@ -298,7 +303,7 @@ impl Database {
     }
 
     /// How many files of each import wait for their upload.
-    pub fn waiting_by_import(&self) -> Result<HashMap<i64, u64>, DbError> {
+    pub(crate) fn waiting_by_import(&self) -> Result<HashMap<i64, u64>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT f.import_id, count(*) FROM uploads u JOIN files f ON f.id = u.file_id
              WHERE u.state = 'waiting' GROUP BY f.import_id",
@@ -310,7 +315,7 @@ impl Database {
     }
 
     /// The files on `server` that are not in their album yet.
-    pub fn files_for_albums(&self, server: &str) -> Result<Vec<ForAlbum>, DbError> {
+    pub(crate) fn files_for_albums(&self, server: &str) -> Result<Vec<ForAlbum>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT f.id, u.asset_id, i.upload_album, f.taken, f.mtime_ns, f.session
              FROM uploads u JOIN files f ON f.id = u.file_id
@@ -333,7 +338,7 @@ impl Database {
     }
 
     /// The files are in their album, or have none to go to.
-    pub fn mark_in_album(&self, files: &[i64]) -> Result<(), DbError> {
+    pub(crate) fn mark_in_album(&self, files: &[i64]) -> Result<(), DbError> {
         let transaction = self.connection.unchecked_transaction()?;
         {
             let mut mark =
@@ -348,13 +353,13 @@ impl Database {
 
     /// How many files wait for `server`, or are there and not in their
     /// album.
-    pub fn left_for(&self, server: &str) -> Result<u64, DbError> {
+    pub(crate) fn left_for(&self, server: &str) -> Result<u64, DbError> {
         let waiting = self.waiting_for(server)?;
         Ok(waiting + self.files_for_albums(server)?.len() as u64)
     }
 
     /// How many files wait for `server`.
-    pub fn waiting_for(&self, server: &str) -> Result<u64, DbError> {
+    pub(crate) fn waiting_for(&self, server: &str) -> Result<u64, DbError> {
         let waiting: i64 = self.connection.query_row(
             "SELECT count(*) FROM uploads WHERE server = ?1 AND state = 'waiting'",
             [server],
@@ -366,7 +371,10 @@ impl Database {
     /// The state of the upload of each file of `import` in its order, with
     /// its error (tests and, in debug builds, the tour).
     #[cfg(any(test, debug_assertions))]
-    pub fn upload_states(&self, import: i64) -> Result<Vec<(String, Option<String>)>, DbError> {
+    pub(crate) fn upload_states(
+        &self,
+        import: i64,
+    ) -> Result<Vec<(String, Option<String>)>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT u.state, u.error FROM files f JOIN uploads u ON u.file_id = f.id
              WHERE f.import_id = ?1 ORDER BY f.position",

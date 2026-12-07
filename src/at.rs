@@ -14,16 +14,16 @@ use std::os::unix::ffi::OsStrExt;
 
 /// What a name in a folder stands for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Stat {
-    pub is_file: bool,
-    pub device: u64,
-    pub inode: u64,
-    pub size: u64,
-    pub mtime_ns: i64,
+pub(crate) struct Stat {
+    pub(crate) is_file: bool,
+    pub(crate) device: u64,
+    pub(crate) inode: u64,
+    pub(crate) size: u64,
+    pub(crate) mtime_ns: i64,
 }
 
 /// A name for the system, never a path.
-pub fn c_name(name: &OsStr) -> io::Result<CString> {
+pub(crate) fn c_name(name: &OsStr) -> io::Result<CString> {
     let bytes = name.as_bytes();
     if bytes.is_empty() || bytes.contains(&b'/') || bytes == b"." || bytes == b".." {
         return Err(io::Error::from_raw_os_error(libc::EINVAL));
@@ -32,7 +32,7 @@ pub fn c_name(name: &OsStr) -> io::Result<CString> {
 }
 
 /// The error of the system for a result below 0.
-pub fn checked(result: libc::c_int) -> io::Result<libc::c_int> {
+pub(crate) fn checked(result: libc::c_int) -> io::Result<libc::c_int> {
     if result < 0 {
         Err(io::Error::last_os_error())
     } else {
@@ -41,7 +41,7 @@ pub fn checked(result: libc::c_int) -> io::Result<libc::c_int> {
 }
 
 /// The folder `name` in `folder`; a link to one is not.
-pub fn open_folder(folder: &File, name: &OsStr) -> io::Result<File> {
+pub(crate) fn open_folder(folder: &File, name: &OsStr) -> io::Result<File> {
     let name = c_name(name)?;
     let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
     // SAFETY: an open descriptor, and a string that ends with NUL.
@@ -51,7 +51,7 @@ pub fn open_folder(folder: &File, name: &OsStr) -> io::Result<File> {
 }
 
 /// What `name` in `folder` is, a link as itself.
-pub fn stat(folder: &File, name: &OsStr) -> io::Result<Stat> {
+pub(crate) fn stat(folder: &File, name: &OsStr) -> io::Result<Stat> {
     let name = c_name(name)?;
     let mut stat = MaybeUninit::<libc::stat>::uninit();
     // SAFETY: an open descriptor, a string that ends with NUL, and a buffer

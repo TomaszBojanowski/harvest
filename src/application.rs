@@ -7,7 +7,7 @@ use gtk::{gio, glib};
 use crate::config::{APP_ID, BASE_ID, RESOURCE_BASE_PATH, VERSION, app_name};
 use crate::ui::HarvestWindow;
 
-pub fn run() -> glib::ExitCode {
+pub(crate) fn run() -> glib::ExitCode {
     let app = adw::Application::builder()
         .application_id(APP_ID)
         // The development profile has its own ID, but the resources of the
@@ -137,7 +137,7 @@ pub(crate) mod debug {
     /// `HARVEST_DEBUG_IMPORT_LIMIT=4000000000`: of a source that has been
     /// read, only the first shots up to that many bytes stay selected
     /// (`build-aux/proba-importu.sh`).
-    pub fn import_limit() -> Option<u64> {
+    pub(crate) fn import_limit() -> Option<u64> {
         var("HARVEST_DEBUG_IMPORT_LIMIT")?.parse().ok()
     }
 
@@ -146,7 +146,7 @@ pub(crate) mod debug {
     /// sources, `HARVEST_DEBUG_VIEW=rename` opens that view,
     /// `HARVEST_DEBUG_RENAME=/a` opens that folder on the Rename view,
     /// `HARVEST_DEBUG_TOUR=1` walks through the window (`tests/tour.sh`).
-    pub fn prepare(window: &HarvestWindow) {
+    pub(crate) fn prepare(window: &HarvestWindow) {
         if let Some((w, h)) = var("HARVEST_DEBUG_SIZE").and_then(|s| {
             let (w, h) = s.split_once('x')?;
             Some((w.parse().ok()?, h.parse().ok()?))
@@ -180,7 +180,7 @@ pub(crate) mod debug {
     /// opens the details of that import of the Log, `HARVEST_DEBUG_LOG=list`
     /// the Log. The window is rendered at the scale of its surface, so the
     /// PNG has the pixels of the screen.
-    pub fn screenshot(app: &adw::Application, window: &HarvestWindow) {
+    pub(crate) fn screenshot(app: &adw::Application, window: &HarvestWindow) {
         let Some(path) = var("HARVEST_DEBUG_SCREENSHOT") else {
             return;
         };

@@ -21,30 +21,30 @@ use crate::source_file;
 
 /// What is looked at.
 #[derive(Clone, Debug)]
-pub struct Asked {
-    pub root: PathBuf,
+pub(crate) struct Asked {
+    pub(crate) root: PathBuf,
     /// The folders in it too.
-    pub deep: bool,
+    pub(crate) deep: bool,
     /// Only these files, when they were dropped or opened from Files; the
     /// others of their folders are found all the same.
-    pub only: Option<HashSet<PathBuf>>,
+    pub(crate) only: Option<HashSet<PathBuf>>,
 }
 
 /// What was found.
 #[derive(Debug, Default)]
-pub struct Looked {
+pub(crate) struct Looked {
     /// The root without links.
-    pub root: PathBuf,
-    pub files: Files,
+    pub(crate) root: PathBuf,
+    pub(crate) files: Files,
     /// The photos and videos to be shown, by their places in the files.
-    pub shown: Vec<usize>,
+    pub(crate) shown: Vec<usize>,
     /// Folders and files that cannot be read, with the reason.
-    pub unreadable: Vec<(PathBuf, String)>,
+    pub(crate) unreadable: Vec<(PathBuf, String)>,
 }
 
 impl Looked {
     /// The whole path of a file of [`Looked::files`].
-    pub fn path(&self, file: usize) -> PathBuf {
+    pub(crate) fn path(&self, file: usize) -> PathBuf {
         let found = &self.files.files[file];
         self.root.join(&found.folder).join(&found.name)
     }
@@ -56,7 +56,7 @@ const MAX_DEPTH: usize = 32;
 /// Looks through the folder of `asked`, with the log of imports of
 /// `database` for the names of the files on their cards and their
 /// sessions. `progress` hears of the photos and videos read so far, of all.
-pub fn look(
+pub(crate) fn look(
     asked: &Asked,
     database: Option<&Path>,
     stop: &AtomicBool,
@@ -199,7 +199,7 @@ pub fn look(
 
 /// The fields of EXIF that `keys` name, read from the photos and videos of
 /// `looked` that do not have them yet.
-pub fn read_exif(looked: &mut Looked, keys: &[String], stop: &AtomicBool) {
+pub(crate) fn read_exif(looked: &mut Looked, keys: &[String], stop: &AtomicBool) {
     let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
     for i in 0..looked.files.files.len() {
         if stop.load(Ordering::Relaxed) {

@@ -34,7 +34,7 @@ use crate::sources::{self, Source};
 use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
 
 /// An import shown in the window.
-pub struct Job {
+pub(crate) struct Job {
     /// The folder of its source.
     source: PathBuf,
     label: String,
@@ -104,18 +104,18 @@ pub(super) mod slow {
     use std::time::Duration;
 
     /// Milliseconds to wait at each read of a card.
-    pub static DELAY_MS: AtomicU64 = AtomicU64::new(0);
+    pub(crate) static DELAY_MS: AtomicU64 = AtomicU64::new(0);
     /// The next reads of a card that fail, as many as a test asks for.
-    pub static FAILING: AtomicU64 = AtomicU64::new(0);
+    pub(crate) static FAILING: AtomicU64 = AtomicU64::new(0);
 
-    pub fn fails() -> bool {
+    pub(crate) fn fails() -> bool {
         // One thread reads a card.
         let left = FAILING.load(Ordering::Relaxed);
         FAILING.store(left.saturating_sub(1), Ordering::Relaxed);
         left > 0
     }
 
-    pub fn wait() {
+    pub(crate) fn wait() {
         let delay = DELAY_MS.load(Ordering::Relaxed);
         if delay > 0 {
             std::thread::sleep(Duration::from_millis(delay));
@@ -123,7 +123,7 @@ pub(super) mod slow {
     }
 
     /// `HARVEST_DEBUG_IMPORT_DELAY=25`: the milliseconds of [`DELAY_MS`].
-    pub fn from_env() {
+    pub(crate) fn from_env() {
         if let Some(delay) = std::env::var("HARVEST_DEBUG_IMPORT_DELAY")
             .ok()
             .and_then(|d| d.parse().ok())

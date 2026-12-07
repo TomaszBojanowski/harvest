@@ -16,11 +16,11 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/path-preview.ui")]
-    pub struct PathPreview {
+    pub(crate) struct PathPreview {
         #[template_child]
-        pub preview_label: TemplateChild<gtk::Label>,
+        pub(crate) preview_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub tokens_label: TemplateChild<gtk::Label>,
+        pub(crate) tokens_label: TemplateChild<gtk::Label>,
     }
 
     #[glib::object_subclass]
@@ -51,7 +51,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct PathPreview(ObjectSubclass<imp::PathPreview>)
+    pub(crate) struct PathPreview(ObjectSubclass<imp::PathPreview>)
         @extends adw::PreferencesRow, gtk::ListBoxRow, gtk::Widget,
         @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -77,7 +77,7 @@ impl PathPreview {
     }
 
     /// Shows a path the pattern gives, or what is wrong with the pattern.
-    pub fn show(&self, path: &Result<String, PatternError>) {
+    pub(crate) fn show(&self, path: &Result<String, PatternError>) {
         let markup = match path {
             Ok(path) => preview_markup(path),
             Err(e) => glib::markup_escape_text(&error_text(e)).to_string(),
@@ -87,13 +87,13 @@ impl PathPreview {
 
     /// The text of the row now (debug builds, for the tour).
     #[cfg(debug_assertions)]
-    pub fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         self.imp().preview_label.text().to_string()
     }
 }
 
 /// The saved patterns of `settings`, each with its name before it.
-pub fn saved_patterns(settings: &gio::Settings) -> Vec<(String, String)> {
+pub(super) fn saved_patterns(settings: &gio::Settings) -> Vec<(String, String)> {
     settings
         .value("patterns")
         .get()
@@ -102,7 +102,7 @@ pub fn saved_patterns(settings: &gio::Settings) -> Vec<(String, String)> {
 
 /// The pattern in the field `row`, marked when it cannot work; one that
 /// can is saved in `key`.
-pub fn read_pattern(
+pub(super) fn read_pattern(
     row: &adw::EntryRow,
     settings: &gio::Settings,
     key: &str,
@@ -131,7 +131,7 @@ fn preview_markup(path: &str) -> String {
 }
 
 /// What is wrong with a pattern.
-pub fn error_text(error: &PatternError) -> String {
+pub(super) fn error_text(error: &PatternError) -> String {
     match error {
         PatternError::Empty => gettext("Enter a pattern"),
         PatternError::UnknownToken(name) => {
@@ -166,7 +166,7 @@ pub fn error_text(error: &PatternError) -> String {
 
 /// The dialog of the tokens of a pattern and its modifiers, over `parent`;
 /// with `{exif:Key}` where files are renamed.
-pub fn show_tokens(parent: &impl IsA<gtk::Widget>, with_exif: bool) {
+pub(super) fn show_tokens(parent: &impl IsA<gtk::Widget>, with_exif: bool) {
     let dialog = adw::AlertDialog::new(Some(&gettext("Path Tokens")), None);
     dialog.set_body_use_markup(true);
     dialog.set_body(&tokens_markup(with_exif));
@@ -176,7 +176,7 @@ pub fn show_tokens(parent: &impl IsA<gtk::Widget>, with_exif: bool) {
 
 /// The tokens of a pattern and its modifiers, with what each stands for,
 /// as the body of a dialog; with `{exif:Key}` where files are renamed.
-pub fn tokens_markup(with_exif: bool) -> String {
+pub(super) fn tokens_markup(with_exif: bool) -> String {
     let mut tokens = vec![
         // Translators: what a token of a path pattern stands for.
         ("{YYYY}", gettext("year")),

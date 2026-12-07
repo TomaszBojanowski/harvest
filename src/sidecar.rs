@@ -17,19 +17,19 @@ const SESSION: &str = "{session}";
 
 /// What goes into the sidecars of an import.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Template {
-    pub author: String,
-    pub rights: String,
+pub(crate) struct Template {
+    pub(crate) author: String,
+    pub(crate) rights: String,
     /// Separated by commas.
-    pub keywords: String,
-    pub place: String,
+    pub(crate) keywords: String,
+    pub(crate) place: String,
     /// May have `{session}`.
-    pub description: String,
+    pub(crate) description: String,
 }
 
 impl Template {
     /// Nothing to write.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         [
             &self.author,
             &self.rights,
@@ -43,7 +43,7 @@ impl Template {
 
     /// The template as the database keeps it for a resumed import: a line
     /// for each field, which cannot hold a line break of its own.
-    pub fn stored(&self) -> String {
+    pub(crate) fn stored(&self) -> String {
         [
             &self.author,
             &self.rights,
@@ -55,7 +55,7 @@ impl Template {
         .join("\n")
     }
 
-    pub fn from_stored(text: &str) -> Self {
+    pub(crate) fn from_stored(text: &str) -> Self {
         let mut lines = text.split('\n').map(str::to_owned);
         let mut next = || lines.next().unwrap_or_default();
         Self {
@@ -84,7 +84,7 @@ fn escaped(text: &str) -> String {
 }
 
 /// The packet of a sidecar for a photo of the session `session`.
-pub fn packet(template: &Template, session: &str) -> String {
+pub(crate) fn packet(template: &Template, session: &str) -> String {
     let mut fields = String::new();
     let author = template.author.trim();
     if !author.is_empty() {
@@ -153,7 +153,7 @@ fn sidecar_path(photo: &Path, ext: &str) -> PathBuf {
 ///
 /// `temporary` belongs to this file of this import: one left by a crash is
 /// removed first.
-pub fn write<F: Fs>(
+pub(crate) fn write<F: Fs>(
     fs: &F,
     photo: &Path,
     template: &Template,
@@ -194,7 +194,7 @@ pub fn write<F: Fs>(
 }
 
 /// The sidecar of the copy at `photo`, if it has one.
-pub fn of(photo: &Path) -> Option<PathBuf> {
+pub(crate) fn of(photo: &Path) -> Option<PathBuf> {
     ["xmp", "XMP"]
         .iter()
         .map(|ext| sidecar_path(photo, ext))
@@ -203,7 +203,7 @@ pub fn of(photo: &Path) -> Option<PathBuf> {
 
 /// The empty sidecar next to the copy at `photo`, which a power cut can
 /// leave on FAT and which is not ours to remove.
-pub fn empty_one(photo: &Path) -> Option<PathBuf> {
+pub(crate) fn empty_one(photo: &Path) -> Option<PathBuf> {
     ["xmp", "XMP"]
         .iter()
         .map(|ext| sidecar_path(photo, ext))
@@ -212,7 +212,7 @@ pub fn empty_one(photo: &Path) -> Option<PathBuf> {
 
 /// An error of the sidecar of the copy at `photo` for the log: an empty
 /// sidecar in the way is named, so that it can be removed.
-pub fn issue(error: &CopyError, photo: &Path) -> String {
+pub(crate) fn issue(error: &CopyError, photo: &Path) -> String {
     match (error, empty_one(photo)) {
         (CopyError::TargetExists, Some(empty)) => format!("sidecar_empty: {}", empty.display()),
         _ => format!("sidecar: {error}"),

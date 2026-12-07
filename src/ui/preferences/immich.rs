@@ -18,7 +18,7 @@ use crate::ui::path_preview::error_text;
 
 /// What the row under the key says.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Status {
+pub(super) struct Status {
     /// The page of its prefix: `checking`, `connected` or `failed`.
     page: &'static str,
     title: String,

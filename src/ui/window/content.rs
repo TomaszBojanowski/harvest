@@ -36,7 +36,7 @@ use crate::ui::thumbnails::ThumbnailLoader;
 use crate::ui::tile::TileContent;
 
 /// What is known of the files of a source.
-pub enum Scan {
+pub(crate) enum Scan {
     Running {
         id: u64,
         _stop: Stop,
@@ -55,7 +55,7 @@ pub enum Scan {
 
 /// Stops its scan when dropped: when the source goes away, or once the
 /// scan is done.
-pub struct Stop(Arc<AtomicBool>);
+pub(crate) struct Stop(Arc<AtomicBool>);
 
 impl Drop for Stop {
     fn drop(&mut self) {
@@ -439,7 +439,7 @@ impl HarvestWindow {
 
     /// Scrolls the list to `fraction` of its height (debug builds).
     #[cfg(debug_assertions)]
-    pub fn scroll_files(&self, fraction: f64) {
+    pub(crate) fn scroll_files(&self, fraction: f64) {
         self.leave_start();
         let adjustment = self.imp().list_scroll.vadjustment();
         let range = adjustment.upper() - adjustment.page_size();

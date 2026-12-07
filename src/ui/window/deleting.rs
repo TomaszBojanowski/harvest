@@ -31,7 +31,7 @@ use crate::ui::gate_card::{GateFacts, Stopped, done_text, notification, stay_tex
 
 /// The gates and the deletions of a window.
 #[derive(Default)]
-pub struct Deleting {
+pub(crate) struct Deleting {
     /// The one under way.
     run: RefCell<Option<Run>>,
     /// Why the last deletion of an import stopped.

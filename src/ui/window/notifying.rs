@@ -71,7 +71,7 @@ impl HarvestWindow {
     }
 
     /// Shows the import `import`: its summary, or its details in the Log.
-    pub fn show_import(&self, import: i64) {
+    pub(crate) fn show_import(&self, import: i64) {
         let imp = self.imp();
         self.present();
         if self.summary_import() == Some(import) {

@@ -16,15 +16,15 @@ const SECONDS_1904_TO_1970: u64 = 2_082_844_800;
 const MAX_BOXES: usize = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MovieHeader {
+pub(crate) struct MovieHeader {
     /// Seconds since 1970 (UTC); `None` when the camera wrote no time.
-    pub created: Option<i64>,
+    pub(crate) created: Option<i64>,
     /// In seconds.
-    pub duration: Option<f64>,
+    pub(crate) duration: Option<f64>,
 }
 
 /// The `mvhd` box of the movie in `file`, `None` when there is none.
-pub fn movie_header(file: &mut (impl Read + Seek)) -> io::Result<Option<MovieHeader>> {
+pub(crate) fn movie_header(file: &mut (impl Read + Seek)) -> io::Result<Option<MovieHeader>> {
     let end = file.seek(SeekFrom::End(0))?;
     let Some((moov, moov_end)) = find_box(file, 0, end, b"moov")? else {
         return Ok(None);

@@ -17,27 +17,27 @@ use crate::source_file;
 
 /// What is known of the gate of an import.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Look {
-    pub import: i64,
-    pub gate: Gate,
+pub(crate) struct Look {
+    pub(crate) import: i64,
+    pub(crate) gate: Gate,
     /// All the files of the import, and those deleted from the card.
-    pub files: usize,
-    pub deleted: usize,
+    pub(crate) files: usize,
+    pub(crate) deleted: usize,
     /// The name of a copy that has another sum than that of the import.
-    pub changed: Option<String>,
+    pub(crate) changed: Option<String>,
     /// The RAW files of pairs that stay, as only their JPEGs were imported.
-    pub raw_left: usize,
+    pub(crate) raw_left: usize,
     /// The files to delete that are not on the server of the settings, when
     /// there is one.
-    pub not_uploaded: usize,
+    pub(crate) not_uploaded: usize,
     /// When the files were deleted, all but those that stay.
-    pub deleted_at: Option<i64>,
+    pub(crate) deleted_at: Option<i64>,
 }
 
 /// Looks at `import`, whose card is at `card` when it is in the reader; none
 /// for an import from a folder, which has no gate (D56), and for one
 /// without files.
-pub fn look(
+pub(crate) fn look(
     database: &Database,
     import: i64,
     card: Option<&Path>,

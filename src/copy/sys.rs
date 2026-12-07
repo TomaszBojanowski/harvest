@@ -35,7 +35,7 @@ fn checked(result: libc::c_int) -> io::Result<()> {
 }
 
 /// Moves `from` to `to`, failing with `EEXIST` if `to` exists.
-pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     let (from, to) = (c_path(from)?, c_path(to)?);
     // SAFETY: both paths are valid NUL-terminated strings for the call.
     checked(unsafe {
@@ -50,13 +50,13 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Flushes the whole file system of `file`.
-pub fn syncfs(file: &File) -> io::Result<()> {
+pub(super) fn syncfs(file: &File) -> io::Result<()> {
     // SAFETY: a valid descriptor, borrowed for the call.
     checked(unsafe { libc::syncfs(file.as_raw_fd()) })
 }
 
 /// The kernel will read `file` from start to end.
-pub fn advise_sequential(file: &File) {
+pub(super) fn advise_sequential(file: &File) {
     // SAFETY: a valid descriptor; the advice changes no data.
     unsafe {
         libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_SEQUENTIAL);
@@ -65,7 +65,7 @@ pub fn advise_sequential(file: &File) {
 
 /// Drops the clean pages of `file` from memory, so that the next read comes
 /// from the device.
-pub fn drop_cache(file: &File) {
+pub(super) fn drop_cache(file: &File) {
     // SAFETY: a valid descriptor; the advice changes no data.
     unsafe {
         libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
@@ -77,7 +77,7 @@ const DIRECT: usize = 4096;
 
 /// Reads the start of `path` from the device itself, past every cache
 /// (`O_DIRECT`). `EINVAL` where the file system has no such reads.
-pub fn read_direct(path: &Path) -> io::Result<()> {
+pub(super) fn read_direct(path: &Path) -> io::Result<()> {
     let file = crate::source_file::open_direct(path)?;
     // The memory of a read past the caches is aligned to a block.
     let mut buffer = vec![0_u8; 2 * DIRECT];
@@ -91,7 +91,7 @@ pub fn read_direct(path: &Path) -> io::Result<()> {
 /// The block device `device` is still there with its medium: its folder
 /// in `/sys` is gone when a reader is pulled out, and its size is 0 when a
 /// card is pulled out of a reader. `None` when it cannot be told.
-pub fn block_device_present(device: u64) -> Option<bool> {
+pub(super) fn block_device_present(device: u64) -> Option<bool> {
     let size = format!(
         "/sys/dev/block/{}:{}/size",
         libc::major(device),
@@ -105,7 +105,7 @@ pub fn block_device_present(device: u64) -> Option<bool> {
 }
 
 /// The type of the file system of `file`.
-pub fn file_system_type(file: &File) -> io::Result<i64> {
+pub(crate) fn file_system_type(file: &File) -> io::Result<i64> {
     let mut stat = MaybeUninit::<libc::statfs>::uninit();
     // SAFETY: a valid descriptor and a buffer of the right size.
     checked(unsafe { libc::fstatfs(file.as_raw_fd(), stat.as_mut_ptr()) })?;
@@ -114,7 +114,7 @@ pub fn file_system_type(file: &File) -> io::Result<i64> {
 }
 
 /// The bytes free for a user on the file system of `file`.
-pub fn free_space(file: &File) -> io::Result<u64> {
+pub(super) fn free_space(file: &File) -> io::Result<u64> {
     let mut stat = MaybeUninit::<libc::statvfs>::uninit();
     // SAFETY: a valid descriptor and a buffer of the right size.
     checked(unsafe { libc::fstatvfs(file.as_raw_fd(), stat.as_mut_ptr()) })?;
@@ -126,7 +126,7 @@ pub fn free_space(file: &File) -> io::Result<u64> {
 /// How far a time written to the file system of `file` may be from what
 /// was asked, in nanoseconds: FAT keeps 2 s and exFAT 10 ms. One it does
 /// not know gets the widest.
-pub fn time_resolution_ns(file: &File) -> i64 {
+pub(crate) fn time_resolution_ns(file: &File) -> i64 {
     const FAT: i64 = 2_000_000_000;
     match file_system_type(file) {
         Ok(MSDOS_SUPER_MAGIC) | Err(_) => FAT,

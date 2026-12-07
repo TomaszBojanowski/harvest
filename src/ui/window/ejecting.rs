@@ -37,7 +37,7 @@ const TRY_AGAIN: Duration = Duration::from_millis(300);
 
 /// The cards ejected from a window.
 #[derive(Default)]
-pub struct Ejecting {
+pub(crate) struct Ejecting {
     /// The one that is being ejected.
     card: RefCell<Option<PathBuf>>,
     /// The import whose card goes by itself once its gate is known.

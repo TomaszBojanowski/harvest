@@ -37,7 +37,7 @@ const EDGE: f64 = 56.0;
 const EDGE_SPEED: f64 = 1400.0;
 
 /// A drag across the tiles of a list.
-pub struct Dragging {
+pub(crate) struct Dragging {
     list: Rc<ShotList>,
     /// The pointer, in the coordinates of the list view.
     x: f64,
@@ -307,7 +307,7 @@ impl HarvestWindow {
 
     /// Clears the shots `shots` of the source shown (debug builds).
     #[cfg(debug_assertions)]
-    pub fn clear_shots(&self, shots: &[usize]) {
+    pub(crate) fn clear_shots(&self, shots: &[usize]) {
         let Some(list) = self.shown_list() else {
             return;
         };

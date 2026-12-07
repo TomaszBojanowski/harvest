@@ -8,20 +8,20 @@
 const MAX_ENTRIES: u16 = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ByteOrder {
+pub(super) enum ByteOrder {
     Little,
     Big,
 }
 
 impl ByteOrder {
-    pub fn u16(self, b: [u8; 2]) -> u16 {
+    pub(super) fn u16(self, b: [u8; 2]) -> u16 {
         match self {
             Self::Little => u16::from_le_bytes(b),
             Self::Big => u16::from_be_bytes(b),
         }
     }
 
-    pub fn u32(self, b: [u8; 4]) -> u32 {
+    pub(super) fn u32(self, b: [u8; 4]) -> u32 {
         match self {
             Self::Little => u32::from_le_bytes(b),
             Self::Big => u32::from_be_bytes(b),
@@ -31,13 +31,13 @@ impl ByteOrder {
 
 /// TIFF data starting with the byte-order mark (`II*\0` or `MM\0*`).
 #[derive(Debug, Clone, Copy)]
-pub struct Tiff<'a> {
+pub(super) struct Tiff<'a> {
     data: &'a [u8],
     order: ByteOrder,
 }
 
 impl<'a> Tiff<'a> {
-    pub fn parse(data: &'a [u8]) -> Option<Self> {
+    pub(super) fn parse(data: &'a [u8]) -> Option<Self> {
         let order = match data.get(0..4)? {
             [b'I', b'I', 42, 0] => ByteOrder::Little,
             [b'M', b'M', 0, 42] => ByteOrder::Big,
@@ -46,28 +46,28 @@ impl<'a> Tiff<'a> {
         Some(Self { data, order })
     }
 
-    pub fn order(&self) -> ByteOrder {
+    pub(super) fn order(&self) -> ByteOrder {
         self.order
     }
 
-    pub fn bytes(&self, offset: usize, len: usize) -> Option<&'a [u8]> {
+    pub(super) fn bytes(&self, offset: usize, len: usize) -> Option<&'a [u8]> {
         self.data.get(offset..offset.checked_add(len)?)
     }
 
-    pub fn u16_at(&self, offset: usize) -> Option<u16> {
+    pub(super) fn u16_at(&self, offset: usize) -> Option<u16> {
         Some(self.order.u16(self.bytes(offset, 2)?.try_into().ok()?))
     }
 
-    pub fn u32_at(&self, offset: usize) -> Option<u32> {
+    pub(super) fn u32_at(&self, offset: usize) -> Option<u32> {
         Some(self.order.u32(self.bytes(offset, 4)?.try_into().ok()?))
     }
 
     /// The first directory (IFD0).
-    pub fn first_ifd(&self) -> Option<Ifd<'a>> {
+    pub(super) fn first_ifd(&self) -> Option<Ifd<'a>> {
         self.ifd_at(self.u32_at(4)?)
     }
 
-    pub fn ifd_at(&self, offset: u32) -> Option<Ifd<'a>> {
+    pub(super) fn ifd_at(&self, offset: u32) -> Option<Ifd<'a>> {
         let offset = usize::try_from(offset).ok()?;
         let count = self.u16_at(offset)?;
         if count > MAX_ENTRIES {
@@ -84,14 +84,14 @@ impl<'a> Tiff<'a> {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct Ifd<'a> {
+pub(super) struct Ifd<'a> {
     tiff: Tiff<'a>,
     offset: usize,
     count: u16,
 }
 
 impl<'a> Ifd<'a> {
-    pub fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
+    pub(super) fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
         (0..usize::from(self.count)).filter_map(move |i| {
             let at = self.offset + 2 + i * 12;
             Some(Entry {
@@ -103,24 +103,24 @@ impl<'a> Ifd<'a> {
         })
     }
 
-    pub fn find(&self, tag: u16) -> Option<Entry> {
+    pub(super) fn find(&self, tag: u16) -> Option<Entry> {
         self.entries().find(|e| e.tag == tag)
     }
 }
 
 /// One 12-byte directory entry.
 #[derive(Debug, Clone, Copy)]
-pub struct Entry {
-    pub tag: u16,
-    pub field_type: u16,
-    pub count: u32,
+pub(super) struct Entry {
+    pub(crate) tag: u16,
+    pub(crate) field_type: u16,
+    pub(crate) count: u32,
     /// Position of the 4-byte value field: the value itself when it fits,
     /// otherwise the offset of the value.
     value_at: usize,
 }
 
-pub const TYPE_SHORT: u16 = 3;
-pub const TYPE_LONG: u16 = 4;
+pub(super) const TYPE_SHORT: u16 = 3;
+pub(super) const TYPE_LONG: u16 = 4;
 
 impl Entry {
     fn type_size(&self) -> Option<usize> {
@@ -134,7 +134,7 @@ impl Entry {
     }
 
     /// Raw bytes of the value, wherever they are stored.
-    pub fn data<'a>(&self, tiff: &Tiff<'a>) -> Option<&'a [u8]> {
+    pub(super) fn data<'a>(&self, tiff: &Tiff<'a>) -> Option<&'a [u8]> {
         let len = self
             .type_size()?
             .checked_mul(usize::try_from(self.count).ok()?)?;
@@ -147,7 +147,7 @@ impl Entry {
     }
 
     /// First value of a SHORT or LONG entry.
-    pub fn first_uint(&self, tiff: &Tiff<'_>) -> Option<u32> {
+    pub(super) fn first_uint(&self, tiff: &Tiff<'_>) -> Option<u32> {
         if self.count == 0 {
             return None;
         }

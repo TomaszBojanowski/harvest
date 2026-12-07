@@ -13,7 +13,7 @@ use gtk::{gio, glib};
 
 use crate::sources::Source;
 
-pub enum Event {
+pub(crate) enum Event {
     /// A card that was mounted already, or has just been.
     Added(Source),
     /// A volume was unmounted; it may not have been a card.
@@ -25,7 +25,7 @@ pub enum Event {
 }
 
 /// Watches the volumes while it exists.
-pub struct Watcher {
+pub(crate) struct Watcher {
     monitor: gio::VolumeMonitor,
     handlers: Vec<glib::SignalHandlerId>,
 }
@@ -41,7 +41,7 @@ impl Drop for Watcher {
 impl Watcher {
     /// Reports the cards mounted now, then [`Event::Ready`], then every
     /// change, to `on_event` on the main thread.
-    pub fn start(on_event: impl Fn(Event) + 'static) -> Self {
+    pub(crate) fn start(on_event: impl Fn(Event) + 'static) -> Self {
         let on_event: Rc<dyn Fn(Event)> = Rc::new(on_event);
         let monitor = gio::VolumeMonitor::get();
 

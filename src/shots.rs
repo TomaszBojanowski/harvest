@@ -12,18 +12,18 @@ use crate::on_disk::OnDisk;
 use crate::scan::{Kind, MediaFile};
 
 #[derive(Clone, Debug)]
-pub struct Shot {
+pub(crate) struct Shot {
     /// The file the tile shows: the JPEG of a pair, otherwise the only one.
-    pub main: MediaFile,
+    pub(crate) main: MediaFile,
     /// The RAW file of a pair.
-    pub raw: Option<MediaFile>,
+    pub(crate) raw: Option<MediaFile>,
     /// The RAW file of a pair is not imported (D65); one on its own is.
-    pub leaves_raw: bool,
+    pub(crate) leaves_raw: bool,
 }
 
 /// What the photos on disk say of a shot (D46).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Known {
+pub(crate) enum Known {
     /// None of its files is there.
     New,
     /// Each of its files has its copy: the copy of the file the tile shows.
@@ -37,13 +37,13 @@ pub enum Known {
 
 impl Shot {
     /// Its files that are imported.
-    pub fn files(&self) -> impl Iterator<Item = &MediaFile> {
+    pub(crate) fn files(&self) -> impl Iterator<Item = &MediaFile> {
         let raw = self.raw.as_ref().filter(|_| !self.leaves_raw);
         std::iter::once(&self.main).chain(raw)
     }
 
     /// Its RAW file is not imported, and is not on disk either.
-    pub fn loses_raw(&self) -> bool {
+    pub(crate) fn loses_raw(&self) -> bool {
         self.leaves_raw
             && self
                 .raw
@@ -53,7 +53,7 @@ impl Shot {
 
     /// What the photos on disk say of it; a RAW file that is not imported
     /// is not missing (D65).
-    pub fn known(&self) -> Known {
+    pub(crate) fn known(&self) -> Known {
         let there = |file: &MediaFile| match &file.on_disk {
             OnDisk::There(copy) => Some(copy.clone()),
             _ => None,
@@ -79,7 +79,7 @@ impl Shot {
 
     /// Imported already: each file of it has its copy on disk (D46). A pair
     /// with only its JPEG on disk is not.
-    pub fn imported(&self) -> bool {
+    pub(crate) fn imported(&self) -> bool {
         matches!(self.known(), Known::Imported(_))
     }
 }
@@ -91,7 +91,7 @@ fn pair_key(path: &Path) -> Option<(PathBuf, String)> {
 }
 
 /// The name of a JPEG, which makes a pair with a RAW file.
-pub fn is_jpeg_name(path: &Path) -> bool {
+pub(crate) fn is_jpeg_name(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
@@ -103,7 +103,7 @@ fn is_jpeg(file: &MediaFile) -> bool {
 
 /// `files` as shots, in the order of `files`: a pair where its JPEG is.
 /// Without `import_raw` the RAW files of the pairs are not imported (D65).
-pub fn shots(files: &[MediaFile], import_raw: bool) -> Vec<Shot> {
+pub(crate) fn shots(files: &[MediaFile], import_raw: bool) -> Vec<Shot> {
     let mut raws: HashMap<(PathBuf, String), &MediaFile> = HashMap::new();
     let mut jpegs = HashSet::new();
     for file in files {

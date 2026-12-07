@@ -22,14 +22,14 @@ use crate::rename::run::{self, Done, Failed, Request};
 use crate::rename::{CannotOpen, Place};
 
 /// What a thread tells while it works, and when it is done.
-pub enum Told<T> {
+pub(super) enum Told<T> {
     Progress(usize, usize),
     Done(T),
 }
 
 /// Runs `work` on a thread of its own; its progress and result come in on
 /// the receiver. Nothing comes when it cannot start.
-pub fn spawn<T: Send + 'static>(
+pub(super) fn spawn<T: Send + 'static>(
     name: &str,
     work: impl FnOnce(&dyn Fn(usize, usize)) -> T + Send + 'static,
 ) -> async_channel::Receiver<Told<T>> {
@@ -50,7 +50,7 @@ pub fn spawn<T: Send + 'static>(
 }
 
 /// Looks through a folder.
-pub fn look(
+pub(super) fn look(
     asked: look::Asked,
     database: PathBuf,
     stop: Arc<AtomicBool>,
@@ -62,32 +62,32 @@ pub fn look(
 
 /// What is asked of the names, apart from the files.
 #[derive(Clone, Debug)]
-pub struct Wish {
-    pub naming: Naming,
+pub(super) struct Wish {
+    pub(crate) naming: Naming,
     /// The folders of the pattern too.
-    pub organize: bool,
-    pub counter: Counter,
+    pub(crate) organize: bool,
+    pub(crate) counter: Counter,
     /// The counter goes on from the numbers of the imports.
-    pub continuous: bool,
-    pub replace: Option<Replace>,
+    pub(crate) continuous: bool,
+    pub(crate) replace: Option<Replace>,
     /// The files whose selection was changed, by their places.
-    pub selected: HashMap<usize, bool>,
+    pub(crate) selected: HashMap<usize, bool>,
     /// Only these kinds are renamed.
-    pub kinds: Kinds,
-    pub photos: String,
-    pub videos: String,
+    pub(crate) kinds: Kinds,
+    pub(crate) photos: String,
+    pub(crate) videos: String,
 }
 
 /// The kinds of files that are renamed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kinds {
+pub(crate) enum Kinds {
     Photos,
     Videos,
     All,
 }
 
 impl Kinds {
-    pub fn takes(self, kind: crate::scan::Kind) -> bool {
+    pub(crate) fn takes(self, kind: crate::scan::Kind) -> bool {
         match self {
             Self::Photos => kind != crate::scan::Kind::Video,
             Self::Videos => kind == crate::scan::Kind::Video,
@@ -98,7 +98,7 @@ impl Kinds {
 
 /// The plan for what was found and what is wished, and the files as they
 /// were planned with.
-pub fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan {
+pub(super) fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan {
     let mut looked = looked.lock().unwrap_or_else(PoisonError::into_inner);
     if let Naming::Pattern(pattern) = &wish.naming {
         let keys: Vec<String> = pattern.exif_keys().into_iter().map(str::to_owned).collect();
@@ -128,7 +128,7 @@ pub fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan {
 
 /// The files of `files` that are renamed: those of the kinds wished for, as
 /// they were selected.
-pub fn selected_as_wished(files: &mut plan::Files, wish: &Wish) {
+pub(super) fn selected_as_wished(files: &mut plan::Files, wish: &Wish) {
     for (i, file) in files.files.iter_mut().enumerate() {
         let Some(media) = file.media.as_mut() else {
             continue;
@@ -142,14 +142,14 @@ pub fn selected_as_wished(files: &mut plan::Files, wish: &Wish) {
 
 /// Why files were not renamed.
 #[derive(Debug)]
-pub enum NotRenamed {
+pub(super) enum NotRenamed {
     Open(CannotOpen),
     Database(String),
     Run(Failed),
 }
 
 /// Carries out `plan` in `root`.
-pub fn rename(
+pub(super) fn rename(
     root: PathBuf,
     plan: Arc<Plan>,
     pattern: String,
@@ -198,6 +198,6 @@ impl crate::copy::Fs for Slow {
 impl run::Steps for Slow {}
 
 /// A pattern as the user typed it, for renaming.
-pub fn parsed(text: &str) -> Result<Pattern, crate::pattern::PatternError> {
+pub(super) fn parsed(text: &str) -> Result<Pattern, crate::pattern::PatternError> {
     Pattern::of_renaming(text)
 }

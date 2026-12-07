@@ -14,14 +14,14 @@ use std::path::Path;
 
 /// The state of some shots together, as a check box shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mixed {
+pub(crate) enum Mixed {
     All,
     Some,
     None,
 }
 
 #[derive(Clone, Debug)]
-pub struct Selection {
+pub(crate) struct Selection {
     selected: Vec<bool>,
     drag: Option<Drag>,
     /// The shot toggled last, where a range with Shift starts.
@@ -47,7 +47,7 @@ struct Drag {
 
 impl Selection {
     /// Shots selected as `selected` says.
-    pub fn new(selected: Vec<bool>) -> Self {
+    pub(crate) fn new(selected: Vec<bool>) -> Self {
         Self {
             selected,
             drag: None,
@@ -58,14 +58,14 @@ impl Selection {
 
     /// `n` shots, all selected.
     #[cfg(test)]
-    pub fn all(n: usize) -> Self {
+    pub(crate) fn all(n: usize) -> Self {
         Self::new(vec![true; n])
     }
 
     /// The shots of `shots`, each a path and whether it is selected at
     /// first, after a refresh: as they were in `old`, of `old_paths`; a new
     /// shot as it is at first.
-    pub fn carried<'a>(
+    pub(crate) fn carried<'a>(
         shots: impl Iterator<Item = (&'a Path, bool)>,
         old_paths: impl Iterator<Item = &'a Path>,
         old: &Self,
@@ -85,7 +85,7 @@ impl Selection {
     /// first, recognized again after the photos on disk were looked
     /// through (D46): as they are at first while nothing was changed in
     /// `old`, of `old_paths`; otherwise as they were.
-    pub fn again<'a>(
+    pub(crate) fn again<'a>(
         shots: impl Iterator<Item = (&'a Path, bool)>,
         old_paths: impl Iterator<Item = &'a Path>,
         old: &Self,
@@ -99,26 +99,26 @@ impl Selection {
 
     /// Changed since the shots were shown.
     #[cfg(test)]
-    pub fn changed(&self) -> bool {
+    pub(crate) fn changed(&self) -> bool {
         self.changed
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.selected.len()
     }
 
-    pub fn is_selected(&self, shot: usize) -> bool {
+    pub(crate) fn is_selected(&self, shot: usize) -> bool {
         self.selected.get(shot).copied().unwrap_or(false)
     }
 
     /// How many shots are selected.
     #[cfg(test)]
-    pub fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         self.selected.iter().filter(|s| **s).count()
     }
 
     /// Toggles `shot`, where a range with Shift starts then.
-    pub fn toggle(&mut self, shot: usize) {
+    pub(crate) fn toggle(&mut self, shot: usize) {
         if let Some(s) = self.selected.get_mut(shot) {
             *s = !*s;
             self.anchor = Some(shot);
@@ -128,7 +128,7 @@ impl Selection {
 
     /// Shift with a click or Space: the shots from the anchor to `shot`
     /// get the state of the anchor. Without an anchor, `shot` toggles.
-    pub fn extend_to(&mut self, shot: usize) {
+    pub(crate) fn extend_to(&mut self, shot: usize) {
         if shot >= self.len() {
             return;
         }
@@ -143,27 +143,27 @@ impl Selection {
 
     /// Gives `shot` the state `state`, without the user: it does not count
     /// as a change.
-    pub fn set(&mut self, shot: usize, state: bool) {
+    pub(crate) fn set(&mut self, shot: usize, state: bool) {
         if let Some(s) = self.selected.get_mut(shot) {
             *s = state;
         }
     }
 
     /// Gives each shot its state of `states`.
-    pub fn set_each(&mut self, states: impl Iterator<Item = bool>) {
+    pub(crate) fn set_each(&mut self, states: impl Iterator<Item = bool>) {
         for (selected, state) in self.selected.iter_mut().zip(states) {
             *selected = state;
         }
         self.changed = true;
     }
 
-    pub fn set_all(&mut self, state: bool) {
+    pub(crate) fn set_all(&mut self, state: bool) {
         self.selected.fill(state);
         self.changed = true;
     }
 
     /// The state of the shots of `range` together.
-    pub fn state_of(&self, range: Range<usize>) -> Mixed {
+    pub(crate) fn state_of(&self, range: Range<usize>) -> Mixed {
         let shots = &self.selected[range.start.min(self.len())..range.end.min(self.len())];
         match (shots.iter().any(|s| *s), shots.iter().all(|s| *s)) {
             (true, true) => Mixed::All,
@@ -174,7 +174,7 @@ impl Selection {
 
     /// The check box of a session: when all its shots are selected, none
     /// are then; otherwise all are.
-    pub fn toggle_range(&mut self, range: Range<usize>) {
+    pub(crate) fn toggle_range(&mut self, range: Range<usize>) {
         let state = self.state_of(range.clone()) != Mixed::All;
         let end = range.end.min(self.len());
         self.selected[range.start.min(end)..end].fill(state);
@@ -182,7 +182,7 @@ impl Selection {
     }
 
     /// A press on `shot`: it toggles, and a drag may follow.
-    pub fn begin_drag(&mut self, shot: usize) {
+    pub(crate) fn begin_drag(&mut self, shot: usize) {
         if shot >= self.len() {
             return;
         }
@@ -203,7 +203,7 @@ impl Selection {
     /// The pointer is over `shot`: the range from the first shot to it
     /// gets the state of the first, the other shots their state from
     /// before the drag. False when nothing changed.
-    pub fn drag_to(&mut self, shot: usize) -> bool {
+    pub(crate) fn drag_to(&mut self, shot: usize) -> bool {
         let Some(drag) = self.drag.as_mut() else {
             return false;
         };
@@ -222,13 +222,13 @@ impl Selection {
         true
     }
 
-    pub fn end_drag(&mut self) {
+    pub(crate) fn end_drag(&mut self) {
         self.drag = None;
     }
 
     /// Esc during a drag: the shots go back to their state from before it,
     /// the first one too.
-    pub fn cancel_drag(&mut self) {
+    pub(crate) fn cancel_drag(&mut self) {
         if let Some(drag) = self.drag.take() {
             self.selected = drag.before;
             self.changed = drag.changed_before;
@@ -236,7 +236,7 @@ impl Selection {
     }
 
     #[cfg(test)]
-    pub fn dragging(&self) -> bool {
+    pub(crate) fn dragging(&self) -> bool {
         self.drag.is_some()
     }
 }

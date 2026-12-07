@@ -28,7 +28,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gio, glib};
 
-pub use journal::day_and_time;
+pub(super) use journal::day_and_time;
 
 use crate::config;
 
@@ -44,148 +44,148 @@ mod imp {
 
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(resource = "/me/bojanowski/Harvest/ui/window.ui")]
-    pub struct HarvestWindow {
+    pub(crate) struct HarvestWindow {
         #[template_child]
-        pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+        pub(crate) toast_overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
-        pub window_title: TemplateChild<adw::WindowTitle>,
+        pub(crate) window_title: TemplateChild<adw::WindowTitle>,
         #[template_child]
-        pub sidebar_button: TemplateChild<gtk::ToggleButton>,
+        pub(crate) sidebar_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
-        pub view_stack: TemplateChild<adw::ViewStack>,
+        pub(crate) view_stack: TemplateChild<adw::ViewStack>,
         #[template_child]
-        pub split_view: TemplateChild<adw::OverlaySplitView>,
+        pub(crate) split_view: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
-        pub sidebar: TemplateChild<adw::Sidebar>,
+        pub(crate) sidebar: TemplateChild<adw::Sidebar>,
         #[template_child]
-        pub cards_section: TemplateChild<adw::SidebarSection>,
+        pub(crate) cards_section: TemplateChild<adw::SidebarSection>,
         #[template_child]
-        pub choose_folder_item: TemplateChild<adw::SidebarItem>,
+        pub(crate) choose_folder_item: TemplateChild<adw::SidebarItem>,
         #[template_child]
-        pub folders_section: TemplateChild<adw::SidebarSection>,
+        pub(crate) folders_section: TemplateChild<adw::SidebarSection>,
         #[template_child]
-        pub destination_item: TemplateChild<adw::SidebarItem>,
+        pub(crate) destination_item: TemplateChild<adw::SidebarItem>,
         #[template_child]
-        pub source_stack: TemplateChild<gtk::Stack>,
+        pub(crate) source_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub scanning_page: TemplateChild<adw::StatusPage>,
+        pub(crate) scanning_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub auto_banner: TemplateChild<adw::Banner>,
+        pub(crate) auto_banner: TemplateChild<adw::Banner>,
         #[template_child]
-        pub list_scroll: TemplateChild<gtk::ScrolledWindow>,
+        pub(crate) list_scroll: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
-        pub shot_list: TemplateChild<gtk::ListView>,
+        pub(crate) shot_list: TemplateChild<gtk::ListView>,
         #[template_child]
-        pub scan_note: TemplateChild<gtk::Label>,
+        pub(crate) scan_note: TemplateChild<gtk::Label>,
         #[template_child]
-        pub nothing_page: TemplateChild<adw::StatusPage>,
+        pub(crate) nothing_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub selection_bar: TemplateChild<gtk::ActionBar>,
+        pub(crate) selection_bar: TemplateChild<gtk::ActionBar>,
         #[template_child]
-        pub selection_label: TemplateChild<gtk::Label>,
+        pub(crate) selection_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub failed_page: TemplateChild<adw::StatusPage>,
+        pub(crate) failed_page: TemplateChild<adw::StatusPage>,
         #[template_child]
-        pub import_sheet: TemplateChild<adw::BottomSheet>,
+        pub(crate) import_sheet: TemplateChild<adw::BottomSheet>,
         #[template_child]
-        pub import_split: TemplateChild<adw::OverlaySplitView>,
+        pub(crate) import_split: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
-        pub import_button: TemplateChild<gtk::Button>,
+        pub(crate) import_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub selection_menu_button: TemplateChild<gtk::MenuButton>,
+        pub(crate) selection_menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
-        pub progress_page: TemplateChild<ImportProgress>,
+        pub(crate) progress_page: TemplateChild<ImportProgress>,
         #[template_child]
-        pub summary_page: TemplateChild<ImportSummary>,
+        pub(crate) summary_page: TemplateChild<ImportSummary>,
         #[template_child]
-        pub journal_view: TemplateChild<adw::NavigationView>,
+        pub(crate) journal_view: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub browsing_line: TemplateChild<gtk::Box>,
+        pub(crate) browsing_line: TemplateChild<gtk::Box>,
         #[template_child]
-        pub browsing_label: TemplateChild<gtk::Label>,
+        pub(crate) browsing_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub upload_line: TemplateChild<gtk::Box>,
+        pub(crate) upload_line: TemplateChild<gtk::Box>,
         #[template_child]
-        pub upload_spinner: TemplateChild<adw::Spinner>,
+        pub(crate) upload_spinner: TemplateChild<adw::Spinner>,
         #[template_child]
-        pub upload_label: TemplateChild<gtk::Label>,
+        pub(crate) upload_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub journal_stack: TemplateChild<gtk::Stack>,
+        pub(crate) journal_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub journal_list: TemplateChild<gtk::ListView>,
+        pub(crate) journal_list: TemplateChild<gtk::ListView>,
         #[template_child]
-        pub journal_summary: TemplateChild<ImportSummary>,
+        pub(crate) journal_summary: TemplateChild<ImportSummary>,
         #[template_child]
-        pub journal_back: TemplateChild<gtk::Button>,
+        pub(crate) journal_back: TemplateChild<gtk::Button>,
         #[template_child]
-        pub rename_page: TemplateChild<crate::ui::rename_page::RenamePage>,
+        pub(crate) rename_page: TemplateChild<crate::ui::rename_page::RenamePage>,
         #[template_child]
-        pub undo_rename_button: TemplateChild<gtk::Button>,
+        pub(crate) undo_rename_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub renamed_title: TemplateChild<gtk::Label>,
+        pub(crate) renamed_title: TemplateChild<gtk::Label>,
         #[template_child]
-        pub renamed_subtitle: TemplateChild<gtk::Label>,
+        pub(crate) renamed_subtitle: TemplateChild<gtk::Label>,
         #[template_child]
-        pub renamed_list: TemplateChild<gtk::ListBox>,
+        pub(crate) renamed_list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub renamed_more: TemplateChild<gtk::Label>,
+        pub(crate) renamed_more: TemplateChild<gtk::Label>,
         #[template_child]
-        pub renamed_undo: TemplateChild<gtk::Button>,
+        pub(crate) renamed_undo: TemplateChild<gtk::Button>,
         /// The rename whose details the Log shows.
-        pub journal_rename: RefCell<Option<crate::db::RenameListing>>,
+        pub(crate) journal_rename: RefCell<Option<crate::db::RenameListing>>,
         /// Files are renamed, or a rename is undone.
-        pub renaming: Cell<bool>,
+        pub(crate) renaming: Cell<bool>,
         /// The renames the Log lists.
-        pub journal_renames: RefCell<Vec<crate::db::RenameListing>>,
-        pub import_panel: OnceCell<ImportPanel>,
+        pub(crate) journal_renames: RefCell<Vec<crate::db::RenameListing>>,
+        pub(crate) import_panel: OnceCell<ImportPanel>,
         /// The import shown in the window.
-        pub job: RefCell<Option<job::Job>>,
+        pub(crate) job: RefCell<Option<job::Job>>,
         /// Unfinished imports answered with “Not Now” in this session.
-        pub resume_later: RefCell<std::collections::HashSet<i64>>,
+        pub(crate) resume_later: RefCell<std::collections::HashSet<i64>>,
         /// The database, for what the window reads: open at first use.
-        pub database: RefCell<Option<crate::db::Database>>,
-        pub settings: OnceCell<gio::Settings>,
+        pub(crate) database: RefCell<Option<crate::db::Database>>,
+        pub(crate) settings: OnceCell<gio::Settings>,
         /// The sources in the order of the sidebar: cards, then folders.
-        pub sources: RefCell<Vec<sidebar::Entry>>,
+        pub(crate) sources: RefCell<Vec<sidebar::Entry>>,
         /// The item of the source shown.
-        pub current: RefCell<Option<adw::SidebarItem>>,
+        pub(crate) current: RefCell<Option<adw::SidebarItem>>,
         /// The item whose context menu is open.
-        pub menu_item: RefCell<Option<adw::SidebarItem>>,
+        pub(crate) menu_item: RefCell<Option<adw::SidebarItem>>,
         /// The cards mounted at start have been found.
-        pub ready: Cell<bool>,
+        pub(crate) ready: Cell<bool>,
         /// The list of shots stays at its start, until the user scrolls it
         /// or a shot is brought into view, and again once it is back there.
-        pub at_start: Cell<bool>,
+        pub(crate) at_start: Cell<bool>,
         /// A button or a finger is down on the list of shots.
-        pub list_held: Cell<bool>,
+        pub(crate) list_held: Cell<bool>,
         /// The number of the next scan, to tell their events apart.
-        pub next_scan: Cell<u64>,
-        pub thumbnails: OnceCell<ThumbnailLoader>,
+        pub(crate) next_scan: Cell<u64>,
+        pub(crate) thumbnails: OnceCell<ThumbnailLoader>,
         /// The free space on the disk of the destination folder, once read.
-        pub destination_free: Cell<Option<u64>>,
+        pub(crate) destination_free: Cell<Option<u64>>,
         /// A drag of the mouse across the tiles.
-        pub dragging: RefCell<Option<selecting::Dragging>>,
-        pub watcher: RefCell<Option<volumes::Watcher>>,
+        pub(crate) dragging: RefCell<Option<selecting::Dragging>>,
+        pub(crate) watcher: RefCell<Option<volumes::Watcher>>,
         /// The photos on disk being looked through (D49).
-        pub browsing: RefCell<Option<browsing::Browsing>>,
+        pub(crate) browsing: RefCell<Option<browsing::Browsing>>,
         /// The photos on disk were looked through during an import: the
         /// sources are recognized again after it.
-        pub recognize_later: Cell<bool>,
+        pub(crate) recognize_later: Cell<bool>,
         /// How many photos on disk of about how many were looked through,
         /// while they are.
-        pub browsing_progress: Cell<Option<(usize, usize)>>,
+        pub(crate) browsing_progress: Cell<Option<(usize, usize)>>,
         /// The files uploaded to the Immich server.
-        pub uploading: uploading::Uploading,
+        pub(crate) uploading: uploading::Uploading,
         /// The gates and the deletions from the cards.
-        pub deleting: deleting::Deleting,
+        pub(crate) deleting: deleting::Deleting,
         /// The cards inserted, and what is imported from them by itself.
-        pub auto_import: auto_import::AutoImport,
+        pub(crate) auto_import: auto_import::AutoImport,
         /// The cards being ejected.
-        pub ejecting: ejecting::Ejecting,
+        pub(crate) ejecting: ejecting::Ejecting,
         /// The rows the Log lists.
-        pub journal_rows: RefCell<Vec<journal::JournalRow>>,
+        pub(crate) journal_rows: RefCell<Vec<journal::JournalRow>>,
         /// The import whose details the Log shows.
-        pub journal_shown: RefCell<Option<crate::db::ImportListing>>,
+        pub(crate) journal_shown: RefCell<Option<crate::db::ImportListing>>,
     }
 
     #[glib::object_subclass]
@@ -401,21 +401,21 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct HarvestWindow(ObjectSubclass<imp::HarvestWindow>)
+    pub(crate) struct HarvestWindow(ObjectSubclass<imp::HarvestWindow>)
         @extends adw::ApplicationWindow, gtk::ApplicationWindow, gtk::Window, gtk::Widget,
         @implements gio::ActionGroup, gio::ActionMap, gtk::Accessible, gtk::Buildable,
             gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
 impl HarvestWindow {
-    pub fn new(app: &adw::Application) -> Self {
+    pub(crate) fn new(app: &adw::Application) -> Self {
         glib::Object::builder().property("application", app).build()
     }
 
     /// Opens a view: `import`, `rename` or `log`, or `log-details` for the
     /// details of the latest import (debug builds).
     #[cfg(debug_assertions)]
-    pub fn show_view(&self, name: &str) {
+    pub(crate) fn show_view(&self, name: &str) {
         let stack = &self.imp().view_stack;
         if name == "log-details" {
             stack.set_visible_child_name("log");

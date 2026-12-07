@@ -183,7 +183,7 @@ impl HarvestWindow {
     /// Shows `root` on the Rename view, with only `only` of its files when
     /// some were opened or dropped (the tour and `HARVEST_DEBUG_RENAME`).
     #[cfg(debug_assertions)]
-    pub fn open_for_renaming(
+    pub(crate) fn open_for_renaming(
         &self,
         root: PathBuf,
         only: Option<std::collections::HashSet<PathBuf>>,
@@ -196,7 +196,7 @@ impl HarvestWindow {
 
     /// The widget of the Rename view (debug builds act on it).
     #[cfg(debug_assertions)]
-    pub fn rename_page(&self) -> gtk::Widget {
+    pub(crate) fn rename_page(&self) -> gtk::Widget {
         self.imp().rename_page.clone().upcast()
     }
 
@@ -285,7 +285,7 @@ impl HarvestWindow {
     /// What the app was opened with: a folder under the destination of the
     /// imports, or a file, is renamed; any other folder, a card or not, is
     /// imported from (D63).
-    pub fn open_paths(&self, paths: &[PathBuf]) {
+    pub(crate) fn open_paths(&self, paths: &[PathBuf]) {
         let destination = self.destination();
         let (rest, imported): (Vec<PathBuf>, Vec<PathBuf>) = paths
             .iter()

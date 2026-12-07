@@ -27,7 +27,7 @@ use crate::ui::upload_group::waiting_text;
 
 /// A row of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JournalRow {
+pub(crate) struct JournalRow {
     import: ImportListing,
     /// It stopped and its source is there: it can be finished.
     finish: bool,
@@ -235,7 +235,7 @@ impl HarvestWindow {
     }
 
     /// Shows the details of the import at `position` of the list.
-    pub fn open_import_at(&self, position: u32) {
+    pub(crate) fn open_import_at(&self, position: u32) {
         let imp = self.imp();
         let entry = imp
             .journal_list
@@ -580,7 +580,7 @@ fn title_text(import: &ImportListing) -> String {
 }
 
 /// “November 25, 14:02”: the local time of `unix` seconds.
-pub fn day_and_time(unix: i64) -> String {
+pub(crate) fn day_and_time(unix: i64) -> String {
     local_time(unix).map_or_else(String::new, |(date, time)| {
         // Translators: the day of an import in the Log, in the codes of
         // g_date_time_format(): in Polish “%-d %B”.

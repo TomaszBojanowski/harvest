@@ -24,7 +24,7 @@ const MAX_SEGMENTS: usize = 64;
 /// Opens `path` for reading only, asking the kernel not to read ahead: the
 /// read-ahead of a whole window per file is most of the time on a card.
 #[allow(unsafe_code, reason = "posix_fadvise has no safe wrapper in std")]
-pub fn open(path: &Path) -> io::Result<File> {
+pub(crate) fn open(path: &Path) -> io::Result<File> {
     let file = crate::source_file::open(path)?;
     // SAFETY: a valid descriptor; the advice changes no data.
     unsafe {
@@ -36,7 +36,7 @@ pub fn open(path: &Path) -> io::Result<File> {
 /// Drops the file at `path` from the page cache: looking through the photos
 /// on disk reads the headers of many files once, and what is in use stays.
 #[allow(unsafe_code, reason = "posix_fadvise has no safe wrapper in std")]
-pub fn forget(path: &Path) {
+pub(crate) fn forget(path: &Path) {
     if let Ok(file) = crate::source_file::open(path) {
         // SAFETY: a valid descriptor; the advice changes no data.
         unsafe {
@@ -49,7 +49,7 @@ pub fn forget(path: &Path) {
 /// as a JPEG of their own. `None` when there is no JPEG there, or no EXIF
 /// was found in it: Exiv2 then reads the whole file, in case its segments
 /// are laid out in a way this misses.
-pub fn jpeg_segments(file: &File, start: u64, end: u64) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn jpeg_segments(file: &File, start: u64, end: u64) -> io::Result<Option<Vec<u8>>> {
     let head = read_at(file, start, HEAD.min(end.saturating_sub(start) as usize))?;
     if !head.starts_with(&[0xFF, 0xD8]) {
         return Ok(None);
@@ -99,7 +99,7 @@ pub fn jpeg_segments(file: &File, start: u64, end: u64) -> io::Result<Option<Vec
 
 /// Where the JPEG inside a Panasonic RW2 is: tag 0x002E (`JpgFromRaw`) of
 /// its first IFD, a little-endian TIFF with the magic number 0x55.
-pub fn rw2_jpeg(file: &File) -> io::Result<Option<(u64, u64)>> {
+pub(crate) fn rw2_jpeg(file: &File) -> io::Result<Option<(u64, u64)>> {
     let header = read_at(file, 0, 8)?;
     if !header.starts_with(b"IIU\0") || header.len() < 8 {
         return Ok(None);

@@ -12,7 +12,7 @@ use crate::thumbs::ThumbKey;
 
 /// How a note looks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Level {
+pub(crate) enum Level {
     /// It changes nothing.
     #[default]
     Quiet,
@@ -24,7 +24,7 @@ pub enum Level {
 
 impl Level {
     /// The style class of a note of this level.
-    pub fn class(self) -> &'static str {
+    pub(crate) fn class(self) -> &'static str {
         match self {
             Self::Quiet => "dimmed",
             Self::Warning => "warning",
@@ -35,26 +35,26 @@ impl Level {
 
 /// What a row shows.
 #[derive(Clone, Debug, Default)]
-pub struct RowData {
+pub(crate) struct RowData {
     /// The main file, by its place among the files that were looked at.
-    pub file: usize,
-    pub kind: Option<Kind>,
-    pub thumb: Option<ThumbKey>,
+    pub(crate) file: usize,
+    pub(crate) kind: Option<Kind>,
+    pub(crate) thumb: Option<ThumbKey>,
     /// Its name now, with its folder in the folder renamed in.
-    pub old: String,
+    pub(crate) old: String,
     /// Its new name; none when it gets none.
-    pub new: Option<String>,
+    pub(crate) new: Option<String>,
     /// When it was taken, for people; a date of the file with `~`.
-    pub date: String,
+    pub(crate) date: String,
     /// For sorting by date.
-    pub sort_date: String,
+    pub(crate) sort_date: String,
     /// What is told of it, the most serious first.
-    pub notes: Vec<(String, Level)>,
-    pub selected: bool,
+    pub(crate) notes: Vec<(String, Level)>,
+    pub(crate) selected: bool,
 }
 
 impl RowData {
-    pub fn level(&self) -> Level {
+    pub(crate) fn level(&self) -> Level {
         self.notes
             .iter()
             .map(|(_, level)| *level)
@@ -63,7 +63,7 @@ impl RowData {
     }
 
     /// The notes in one line.
-    pub fn notes_text(&self) -> String {
+    pub(crate) fn notes_text(&self) -> String {
         let texts: Vec<&str> = self.notes.iter().map(|(text, _)| text.as_str()).collect();
         texts.join(" · ")
     }
@@ -73,8 +73,8 @@ mod imp {
     use super::*;
 
     #[derive(Default)]
-    pub struct RenameRow {
-        pub data: RefCell<RowData>,
+    pub(crate) struct RenameRow {
+        pub(crate) data: RefCell<RowData>,
     }
 
     #[glib::object_subclass]
@@ -87,25 +87,25 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct RenameRow(ObjectSubclass<imp::RenameRow>);
+    pub(crate) struct RenameRow(ObjectSubclass<imp::RenameRow>);
 }
 
 impl RenameRow {
-    pub fn new(data: RowData) -> Self {
+    pub(crate) fn new(data: RowData) -> Self {
         let row: Self = glib::Object::new();
         row.imp().data.replace(data);
         row
     }
 
-    pub fn data(&self) -> std::cell::Ref<'_, RowData> {
+    pub(crate) fn data(&self) -> std::cell::Ref<'_, RowData> {
         self.imp().data.borrow()
     }
 
-    pub fn set_data(&self, data: RowData) {
+    pub(crate) fn set_data(&self, data: RowData) {
         self.imp().data.replace(data);
     }
 
-    pub fn update(&self, change: impl FnOnce(&mut RowData)) {
+    pub(crate) fn update(&self, change: impl FnOnce(&mut RowData)) {
         change(&mut self.imp().data.borrow_mut());
     }
 }
