@@ -1893,6 +1893,19 @@ fn ending_an_import_leaves_its_copies_and_says_what_was_not_copied() {
     assert!(!outcome.is_clean());
     assert_eq!(outcome.pending, 0);
     assert_eq!(outcome.errors, comparison.left);
+    // Told as left, and not tried again from the Log (D51).
+    let left: Vec<FileRecord> = (db.files(unfinished.id).unwrap().into_iter())
+        .filter(|f| f.state == FileState::Error)
+        .collect();
+    assert!(
+        left.iter()
+            .all(|f| f.error.as_deref() == Some(ISSUE_ABANDONED)),
+        "{left:?}"
+    );
+    assert!(!left.iter().any(failed));
+    let listed = db.imports().unwrap();
+    let listed = listed.iter().find(|i| i.id == unfinished.id).unwrap();
+    assert_eq!(listed.to_try_again, 0);
     assert_eq!(tree(&request.destination), copies);
     assert_eq!(db.next_number().unwrap(), counter);
     assert_eq!(

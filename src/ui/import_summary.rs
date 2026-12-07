@@ -16,7 +16,7 @@ use super::preview::Preview;
 use super::upload_group::{UploadFacts, UploadGroup};
 use crate::db::{FileRecord, FileState, file_name};
 use crate::deletion::gate::{COPY_CHANGED, Gate};
-use crate::import::Outcome;
+use crate::import::{ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_TIME, Outcome};
 use crate::portal;
 use crate::ui::window::day_and_time;
 
@@ -736,8 +736,8 @@ fn group_of(state: FileState, issue: &str) -> Group {
         return Group::Warnings;
     }
     match issue {
-        "empty" => Group::Skipped,
-        "source_changed" | "abandoned" => Group::Abandoned,
+        ISSUE_EMPTY => Group::Skipped,
+        ISSUE_CHANGED | ISSUE_ABANDONED => Group::Abandoned,
         _ => Group::Errors,
     }
 }
@@ -756,7 +756,7 @@ fn problems(
 ) -> Vec<Problem> {
     let abandoned = files
         .iter()
-        .filter(|f| !each_abandoned && f.error.as_deref() == Some("abandoned"))
+        .filter(|f| !each_abandoned && f.error.as_deref() == Some(ISSUE_ABANDONED))
         .count();
     let mut found: Vec<Problem> = files
         .iter()
@@ -766,7 +766,7 @@ fn problems(
             }
             _ => f.error.is_some(),
         })
-        .filter(|f| each_abandoned || f.error.as_deref() != Some("abandoned"))
+        .filter(|f| each_abandoned || f.error.as_deref() != Some(ISSUE_ABANDONED))
         .map(|f| {
             let issue = f.error.as_deref().unwrap_or("");
             let (text, detail) = issue_text(issue, card);
@@ -783,7 +783,7 @@ fn problems(
         found.push(Problem {
             group: Group::Abandoned,
             name: ngettext("{n} file", "{n} files", count).replace("{n}", &abandoned.to_string()),
-            text: issue_text("abandoned", card).0,
+            text: issue_text(ISSUE_ABANDONED, card).0,
             detail: None,
         });
     }
@@ -855,12 +855,12 @@ pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
         }
         ("target", _) => gettext("The copy could not be written"),
         // Translators: of a file on a card, usually a sign of a damaged card.
-        ("empty", true) => gettext("The file has 0 bytes on the card"),
-        ("empty", false) => gettext("The file has 0 bytes"),
-        ("source_changed", true) => gettext("The file on the card is gone or changed"),
-        ("source_changed", false) => gettext("The file is gone or changed"),
+        (ISSUE_EMPTY, true) => gettext("The file has 0 bytes on the card"),
+        (ISSUE_EMPTY, false) => gettext("The file has 0 bytes"),
+        (ISSUE_CHANGED, true) => gettext("The file on the card is gone or changed"),
+        (ISSUE_CHANGED, false) => gettext("The file is gone or changed"),
         // Translators: of a file left when an import was ended.
-        ("abandoned", _) => gettext("Not copied, as the import was ended"),
+        (ISSUE_ABANDONED, _) => gettext("Not copied, as the import was ended"),
         ("no_space", _) => gettext("The disk ran out of space"),
         ("mismatch", true) => gettext("The copy differed from the card twice"),
         ("mismatch", false) => gettext("The copy differed from the original twice"),
@@ -868,7 +868,7 @@ pub fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
         ("cannot_keep_files", _) => {
             gettext("The destination cannot keep files from being overwritten")
         }
-        ("time_not_kept", _) => gettext("The disk did not keep the time of the file"),
+        (ISSUE_TIME, _) => gettext("The disk did not keep the time of the file"),
         (COPY_CHANGED, _) => gettext("The copy changed since the import"),
         _ => return (issue.to_owned(), None),
     };

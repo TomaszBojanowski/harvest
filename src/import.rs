@@ -47,11 +47,13 @@ const READ_ERRORS_IN_A_ROW: usize = 3;
 /// How often the window hears of the bytes read.
 const REPORT_EVERY: Duration = Duration::from_millis(100);
 
-/// What the log says of a file with a problem.
-const ISSUE_EMPTY: &str = "empty";
-const ISSUE_TIME: &str = "time_not_kept";
-const ISSUE_CHANGED: &str = "source_changed";
-const ISSUE_ABANDONED: &str = "abandoned";
+/// What the log says of a file with a problem; the summary reads it. The
+/// list of imports in the Log tries again the files that failed for any
+/// other reason (D51), in SQL of its own (`Database::imports`).
+pub const ISSUE_EMPTY: &str = "empty";
+pub const ISSUE_TIME: &str = "time_not_kept";
+pub const ISSUE_CHANGED: &str = "source_changed";
+pub const ISSUE_ABANDONED: &str = "abandoned";
 
 /// A file the card did not give, to try again (D43); the error follows.
 const ISSUE_READ: &str = "source: ";
