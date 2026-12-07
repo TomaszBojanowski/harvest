@@ -270,15 +270,9 @@ impl HarvestWindow {
             .borrow()
             .as_ref()
             .map(|r| PathBuf::from(&r.root));
-        let Some(folder) = root.filter(|folder| folder.is_dir()) else {
-            return;
-        };
-        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
-        launcher.launch(Some(self), gio::Cancellable::NONE, |result| {
-            if let Err(e) = result {
-                glib::g_message!("harvest", "cannot open the folder: {e}");
-            }
-        });
+        if let Some(folder) = root {
+            self.open_folder(&folder);
+        }
     }
 
     /// What the app was opened with: a folder under the destination of the

@@ -426,16 +426,19 @@ impl HarvestWindow {
         } else {
             self.job_destination()
         };
-        let Some(folder) = destination else {
-            return;
-        };
+        if let Some(folder) = destination {
+            self.open_folder(&folder);
+        }
+    }
+
+    /// “Open in Files”: `folder` in the file manager, or a toast that it is
+    /// not there any more.
+    pub(super) fn open_folder(&self, folder: &Path) {
         if !folder.is_dir() {
-            let path = sources::display_path(&folder, &glib::home_dir());
-            // Translators: the folder the copies of an import went to.
-            self.toast(&gettext("Folder {path} is not there").replace("{path}", &path));
+            self.toast(&folder_gone_text(folder));
             return;
         }
-        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(folder)));
         launcher.launch(Some(self), gio::Cancellable::NONE, |result| {
             if let Err(e) = result {
                 glib::g_message!("harvest", "cannot open the folder: {e}");
@@ -961,6 +964,14 @@ fn row_factory() -> gtk::SignalListItemFactory {
         }
     });
     factory
+}
+
+/// The toast of “Open in Files” when its folder is not there.
+pub(super) fn folder_gone_text(folder: &Path) -> String {
+    let path = sources::display_path(folder, &glib::home_dir());
+    // Translators: the folder of “Open in Files”: the copies of an import
+    // went there, or its files were renamed there.
+    gettext("Folder {path} is not there").replace("{path}", &path)
 }
 
 #[cfg(test)]

@@ -997,6 +997,24 @@ impl Tour {
         }
     }
 
+    /// “Open in Files” on the details of a rename whose folder is gone: a
+    /// toast says so.
+    async fn open_gone_folder(&self, folder: &Path) {
+        let aside = folder.with_extension("aside");
+        let moved = fs::rename(folder, &aside).is_ok();
+        self.imp().toast_overlay.dismiss_all();
+        WidgetExt::activate_action(&self.window, "win.open-renamed", None).ok();
+        let told = super::super::journal::folder_gone_text(folder);
+        let said = until(2_000, || self.toast_texts().contains(&told)).await;
+        let texts = self.toast_texts();
+        let back = fs::rename(&aside, folder).is_ok();
+        self.check(
+            moved && said && back,
+            &format!("Open in Files on a rename whose folder is gone says so: {texts:?}"),
+        );
+        self.imp().toast_overlay.dismiss_all();
+    }
+
     /// The rename in the Log: its row opens its details, whose “Undo Rename”
     /// undoes it; then it is told as undone.
     async fn rename_in_log(&self, folder: &Path, before: &BTreeMap<String, (String, SystemTime)>) {
@@ -1031,6 +1049,7 @@ impl Tour {
             &format!("a row opens the details of the rename with its 5 files: {files}"),
         );
         self.survey("the details of a rename", &self.current_targets());
+        self.open_gone_folder(folder).await;
         imp.renamed_undo.activate();
         let back = until(10_000, || sums(folder) == *before).await;
         self.check(back, "Undo Rename of its details undoes it");
