@@ -19,7 +19,10 @@ account.
 
 Website: <https://harvest.bojanowski.me>
 
-![Photos on a card, with already imported ones marked](website/screenshots/0.1.0/card.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/screenshots/0.1.0/card-dark.webp">
+  <img src="website/screenshots/0.1.0/card.webp" alt="Photos on a card, with already imported ones marked">
+</picture>
 
 ## Install
 
