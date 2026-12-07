@@ -787,11 +787,7 @@ impl RenamePage {
             digits: number(&imp.digits_row) as usize,
             grow: self.preset() == Preset::SlideShow,
         };
-        let kinds = match imp.kinds.active_name().as_deref() {
-            Some("photos") => Kinds::Photos,
-            Some("videos") => Kinds::Videos,
-            _ => Kinds::All,
-        };
+        let kinds = self.kinds();
         Ok(Wish {
             naming,
             organize: imp.folders_row.is_active(),
@@ -855,13 +851,9 @@ impl RenamePage {
             async move {
                 let made = {
                     let looked = looked.clone();
-                    gio::spawn_blocking(move || {
-                        let plan = work::plan(&looked, &wish, &database);
-                        (plan, wish)
-                    })
-                    .await
+                    gio::spawn_blocking(move || work::plan(&looked, &wish, &database)).await
                 };
-                let Ok((plan, wish)) = made else {
+                let Ok(plan) = made else {
                     return;
                 };
                 {
@@ -871,13 +863,13 @@ impl RenamePage {
                     }
                     state.shown = planned;
                 }
-                page.show_plan(Arc::new(plan), &wish, &looked);
+                page.show_plan(Arc::new(plan), &looked);
             }
         ));
     }
 
     /// The rows, the example and the bar of a plan.
-    fn show_plan(&self, plan: Arc<Plan>, wish: &Wish, looked: &Mutex<Looked>) {
+    fn show_plan(&self, plan: Arc<Plan>, looked: &Mutex<Looked>) {
         let imp = self.imp();
         let looked = looked
             .lock()
@@ -893,7 +885,7 @@ impl RenamePage {
             if !shown.contains(&main) {
                 continue;
             }
-            let data = row_data(&looked, kit, wish);
+            let data = row_data(&looked, kit);
             if example.is_none() && kit.selected && kit.problem.is_none() {
                 example = data.new.clone();
             }
@@ -1540,7 +1532,7 @@ fn label_factory(
 }
 
 /// What a row of `kit` shows.
-fn row_data(looked: &Looked, kit: &Kit, wish: &Wish) -> RowData {
+fn row_data(looked: &Looked, kit: &Kit) -> RowData {
     let files = &looked.files.files;
     let main = &files[kit.files[0]];
     let media = main.media.as_ref();
@@ -1613,9 +1605,8 @@ fn row_data(looked: &Looked, kit: &Kit, wish: &Wish) -> RowData {
         sort_date: taken.map(|t| t.time.iso()).unwrap_or_default(),
         date,
         notes,
-        selected: media.is_some_and(|m| m.selected)
-            && media.is_some_and(|m| wish.kinds.takes(m.kind))
-            && wish.selected.get(&kit.files[0]).copied().unwrap_or(true),
+        // As the user wished: a kit shown was selected when looked at.
+        selected: kit.selected,
     }
 }
 
