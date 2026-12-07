@@ -237,7 +237,9 @@ pub(crate) fn start(
     stop: Arc<AtomicBool>,
 ) -> async_channel::Receiver<Event> {
     let (sender, receiver) = async_channel::unbounded();
-    std::thread::spawn(move || {
+    // As std::thread::spawn, with a name.
+    let thread = std::thread::Builder::new().name("deletion".into());
+    let spawned = thread.spawn(move || {
         // The window may be gone: it ends with the file under way, as
         // `stop` is set by then.
         let tell = |event| drop(sender.send_blocking(event));
@@ -256,6 +258,7 @@ pub(crate) fn start(
             });
         tell(Event::Over(result));
     });
+    spawned.expect("failed to spawn thread");
     receiver
 }
 

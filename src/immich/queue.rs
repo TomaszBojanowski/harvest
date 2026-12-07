@@ -495,7 +495,9 @@ pub(crate) fn start(
     stop: Arc<AtomicBool>,
 ) -> async_channel::Receiver<Event> {
     let (sender, receiver) = async_channel::unbounded();
-    std::thread::spawn(move || {
+    // As std::thread::spawn, with a name.
+    let thread = std::thread::Builder::new().name("uploads".into());
+    let spawned = thread.spawn(move || {
         let client = Client::new(server.clone(), key);
         // The window may be gone.
         let tell = |event| drop(sender.send_blocking(event));
@@ -504,6 +506,7 @@ pub(crate) fn start(
             .and_then(|db| run(&db, &client, &server, &reporter, crate::import::unix_now()));
         tell(Event::Over(pass));
     });
+    spawned.expect("failed to spawn thread");
     receiver
 }
 
