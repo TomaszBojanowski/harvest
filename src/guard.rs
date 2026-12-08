@@ -49,7 +49,7 @@ fn is_under(base: &Path, root: &Path, folder: &File) -> io::Result<bool> {
 }
 
 /// The file system of `folder` is on a loop device or a FUSE mount whose
-/// image, a file, is in `base`.
+/// image is in `base`.
 fn is_image_under(base: &Path, folder: &File) -> io::Result<bool> {
     let device = folder.metadata()?.dev();
     let backing = format!(
@@ -67,11 +67,18 @@ fn is_image_under(base: &Path, folder: &File) -> io::Result<bool> {
             image
         }
     };
+    Ok(is_image_in(base, &image))
+}
+
+/// `image` is a file in `base` by its real path. A path that is not
+/// absolute names no image: FUSE mounts such as the document portal's
+/// have a mere word as their source.
+fn is_image_in(base: &Path, image: &Path) -> bool {
     let real = |path: &Path| path.canonicalize().ok();
-    Ok(match (real(&image), real(base)) {
-        (Some(image), Some(base)) => image.is_file() && image.starts_with(base),
+    match (real(image), real(base)) {
+        (Some(real), Some(base)) => image.is_absolute() && real.is_file() && real.starts_with(base),
         _ => false,
-    })
+    }
 }
 
 /// What `mountinfo` (as `/proc/self/mountinfo` has it) names as the source
@@ -219,6 +226,84 @@ mod tests {
             fuse_image(mounts, device(8, 17)),
             Some(PathBuf::from("/dev/sdb2"))
         );
+    }
+
+    #[test]
+    fn an_image_is_a_file_in_the_folder_by_its_real_path() {
+        let dir = TestDir::new();
+        dir.write("cache/card.img", b"image");
+        dir.write("cache/folder/card.img", b"image");
+        dir.write("outside/card.img", b"image");
+        let cache = dir.path().join("cache");
+        assert!(is_image_in(&cache, &cache.join("card.img")));
+        assert!(is_image_in(&cache, &cache.join("folder/card.img")));
+        assert!(!is_image_in(&cache, &dir.path().join("outside/card.img")));
+        assert!(!is_image_in(&cache, &cache.join("../outside/card.img")));
+        assert!(!is_image_in(&cache, &cache.join("folder")));
+        assert!(!is_image_in(&cache, &cache.join("missing.img")));
+        assert!(!is_image_in(&cache, Path::new("/dev/null")));
+        // A link in the folder to an image outside it.
+        let link = cache.join("link.img");
+        std::os::unix::fs::symlink(dir.path().join("outside/card.img"), &link).unwrap();
+        assert!(!is_image_in(&cache, &link));
+    }
+
+    /// A path that is not absolute would be taken from the folder the app
+    /// runs in.
+    #[test]
+    fn a_word_is_no_image() {
+        let here = std::env::current_dir().unwrap();
+        let file = fs::read_dir(&here)
+            .unwrap()
+            .flatten()
+            .find(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+            .expect("a file where the tests run")
+            .file_name();
+        assert!(!is_image_in(&here, Path::new(&file)));
+    }
+
+    /// A card, through the kernel or through FUSE, and the other FUSE mounts
+    /// of a desktop name no image in the cache.
+    #[test]
+    fn no_card_is_an_image_in_the_cache() {
+        let dir = TestDir::new();
+        let cache = dir.path().join("cache");
+        fs::create_dir(&cache).unwrap();
+        let mounts = format!(
+            "\
+901 900 8:17 / /run/media/ala/LUMIX rw - vfat /dev/sdb1 rw
+902 900 8:18 / /run/media/ala/CARD rw - exfat /dev/sdb2 rw
+903 900 8:19 / /run/media/ala/FUSEBLK rw - fuseblk /dev/sdb3 rw
+904 900 0:91 / /run/media/ala/FUSE rw - fuse.exfat /dev/sdb4 rw
+905 900 0:92 / /run/user/1000/doc rw - fuse.portal portal rw
+906 900 0:93 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw
+907 900 0:94 / /run/media/ala/IMAGE rw - fuse.fuse2fs {} rw
+",
+            cache.join("card.img").display()
+        );
+        let device = |major, minor| libc::makedev(major, minor);
+        for device in [
+            device(8, 17),
+            device(8, 18),
+            device(8, 19),
+            device(0, 91),
+            device(0, 92),
+            device(0, 93),
+        ] {
+            let image = fuse_image(&mounts, device);
+            assert!(
+                image
+                    .as_deref()
+                    .is_none_or(|image| !is_image_in(&cache, image)),
+                "{image:?}"
+            );
+        }
+        // The image as it is mounted for the film of the website, once it is
+        // there.
+        let image = fuse_image(&mounts, device(0, 94)).unwrap();
+        assert!(!is_image_in(&cache, &image));
+        dir.write("cache/card.img", b"image");
+        assert!(is_image_in(&cache, &image));
     }
 
     #[test]
