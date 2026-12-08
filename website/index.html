@@ -283,6 +283,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest reads cards in a card reader and folders you choose. Cameras and phones connected by a USB cable (PTP, MTP, iPhone) are not supported yet.</li>
 <li>Harvest never writes to a photo: no rotation, no conversion and no metadata in the file. The metadata template goes into an XMP sidecar.</li>
 <li>When renaming, the date a photo was taken comes from the photo itself (its EXIF data, or the header of a video), or else from the time the file was last modified. Dates in XMP sidecars are not used.</li>
+<li>In 0.1.1: renaming does not take along the gThumb comments in the <code>.comments</code> folder: they keep the old names, and after the rename is undone they match the photos again.</li>
 <li>The Flatpak keeps a database of its own, so its Log starts empty and does not know the imports made by another installation.</li>
 <li>In the Flatpak, a folder chosen through the portal gets new access times on its subfolders, though not on its files.</li>
 <li>The Flatpak trusts only the certificates of its runtime: an Immich server with a certificate from a private certificate authority, added to the system, is not trusted.</li>
