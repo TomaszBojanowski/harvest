@@ -19,7 +19,7 @@ import re
 import subprocess
 import sys
 
-WITHOUT = ["*.md", "*.png", "*.webp", "*.webm", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE",
+WITHOUT = ["*.md", "*.png", "*.webp", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE",
            "website/CNAME", "website/immich-logo.svg"]
 LICENCES = [
     ("data/*.metainfo.xml.in", "CC0-1.0"),

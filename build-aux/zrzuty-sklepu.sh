@@ -38,8 +38,8 @@
 # rename and log. The screenshots of the website come from them by
 # build-aux/zrzuty-strony.sh.
 #
-# With MOVIE=1 it films one run instead (below, by "MOVIE=1"), with the days
-# 2 and 4 imported first unless IMPORTED_DAYS says otherwise: the film
+# With MOVIE=1 it records one run instead (below, by "MOVIE=1"), with the
+# days 2 and 4 imported first unless IMPORTED_DAYS says otherwise: the run
 # starts at the top of the list, with a day of new photos above one
 # imported already.
 #
@@ -268,9 +268,9 @@ umount "/run/media/$user/LUMIX"
 exit $status
 INSIDE
 
-# The pointer of the X server rests in the middle of its screen: for a film
-# the screen is larger, so that it rests outside the window and no button
-# looks pointed at.
+# The pointer of the X server rests in the middle of its screen: for a
+# recorded run the screen is larger, so that it rests outside the window and
+# no button looks pointed at.
 screen=1920x1200
 [ -z "${MOVIE:-}" ] || screen=3840x2400
 Xvfb -displayfd 3 -screen 0 "${screen}x24" -nolisten tcp 3> "$work/display" 2> /dev/null &
@@ -352,10 +352,10 @@ again() {
     keys true
 }
 again
-# MOVIE=1: instead of the screenshots, one run filmed by the app itself
+# MOVIE=1: instead of the screenshots, one run recorded by the app itself
 # (HARVEST_DEBUG_FILM, src/application.rs: each frame it paints, with the
 # time of the frame) into OUT/filmSUFFIX and OUT/filmSUFFIX.times, from
-# which build-aux/animacja-strony.sh makes the film of the website. The
+# which build-aux/kadry-strony.sh takes the frames of the website. The
 # card is in from the start; two seconds on each stage, so that a visitor
 # can read the window: the photos of the card, the import panel, the
 # import (slowed down to about four seconds), the summary while the

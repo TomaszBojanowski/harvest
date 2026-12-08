@@ -298,8 +298,8 @@ mod tests {
                 "{image:?}"
             );
         }
-        // The image as it is mounted for the film of the website, once it is
-        // there.
+        // The image as it is mounted for the frames of the website, once it
+        // is there.
         let image = fuse_image(&mounts, device(0, 94)).unwrap();
         assert!(!is_image_in(&cache, &image));
         dir.write("cache/card.img", b"image");

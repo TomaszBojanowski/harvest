@@ -334,8 +334,8 @@ pub(crate) mod debug {
     /// premultiplied, row by row), and the time of the frame on the clock
     /// of the frames, in microseconds, and its width and height to
     /// `/path/film.times`, a line each. Nothing is written while nothing
-    /// changes. `build-aux/animacja-strony.sh` makes a film of it at a
-    /// steady rate.
+    /// changes. `build-aux/kadry-strony.sh` takes the frames of the steps
+    /// of the website from it.
     pub(crate) fn film(window: &HarvestWindow) {
         use std::io::Write;
         let Some(path) = var("HARVEST_DEBUG_FILM") else {
