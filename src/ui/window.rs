@@ -158,6 +158,9 @@ mod imp {
         pub(crate) at_start: Cell<bool>,
         /// A button or a finger is down on the list of shots.
         pub(crate) list_held: Cell<bool>,
+        /// Tab or Shift+Tab is being handled: the focus it brings to the
+        /// list of shots goes on to the tile that takes it, into view.
+        pub(crate) tabbing: Cell<bool>,
         /// The number of the next scan, to tell their events apart.
         pub(crate) next_scan: Cell<u64>,
         pub(crate) thumbnails: OnceCell<ThumbnailLoader>,

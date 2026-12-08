@@ -2488,9 +2488,33 @@ impl Tour {
             |(focus, kept)| *focus == Some(0) && *kept,
         )
         .await;
-        self.window.focus_shot(0);
-        let back = until(WAIT, || self.window.focused_shot() == Some(0)).await;
-        self.check(back, "the focus comes back to it, at the top of the list");
+        // The focus that comes to the list by itself, as GTK moves it now and
+        // then by way of the window when the row of the tile with it leaves
+        // the screen: the list stays where it is.
+        let adjustment = self.imp().list_scroll.vadjustment();
+        let value = adjustment.value();
+        let list_view = self.imp().shot_list.upcast_ref::<gtk::Widget>().clone();
+        GtkWindowExt::set_focus(&self.window, None::<&gtk::Widget>);
+        GtkWindowExt::set_focus(&self.window, Some(&list_view));
+        next_frame(&self.window).await;
+        next_frame(&self.window).await;
+        self.check(
+            adjustment.value() == value && RootExt::focus(&self.window) == Some(list_view.clone()),
+            &format!(
+                "the focus that comes to the list by itself leaves it where it is: {value} then {}",
+                adjustment.value()
+            ),
+        );
+        // Tab brings it back to the tile with it, into view.
+        GtkWindowExt::set_focus(&self.window, None::<&gtk::Widget>);
+        self.window.tab_pressed();
+        GtkWindowExt::set_focus(&self.window, Some(&list_view));
+        self.expect(
+            "Tab brings the focus back to its tile, at the top of the list",
+            || (self.window.focused_shot(), self.tile_point(0).is_some()),
+            |(focus, shown)| *focus == Some(0) && *shown,
+        )
+        .await;
         self.drag_through(n).await;
         let adjustment = self.imp().list_scroll.vadjustment();
         adjustment.set_value(adjustment.lower());

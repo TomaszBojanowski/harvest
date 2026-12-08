@@ -10,7 +10,10 @@
 //!
 //! One tile at a time takes the focus: the tile of the shot the keys or
 //! the mouse reached last. Tab leaves the list from it and comes back to
-//! it; when the rows are made again, the focus stays on its shot.
+//! it, into view; when the rows are made again, the focus stays on its
+//! shot. When the row of that tile leaves the screen, GTK moves the focus
+//! to the list, now and then by way of the window: the list stays where
+//! it is then.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -52,14 +55,45 @@ impl HarvestWindow {
             #[weak(rename_to = window)]
             self,
             move |_| {
+                let by_tab = window.imp().tabbing.get();
                 glib::idle_add_local_once(glib::clone!(
                     #[weak]
                     window,
-                    move || window.focus_into_list()
+                    move || window.focus_into_list(by_tab)
                 ));
             }
         ));
         list.add_controller(focus);
+
+        let tab = gtk::EventControllerKey::new();
+        tab.set_propagation_phase(gtk::PropagationPhase::Capture);
+        tab.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if matches!(
+                    key,
+                    gdk::Key::Tab | gdk::Key::ISO_Left_Tab | gdk::Key::KP_Tab
+                ) {
+                    window.tab_pressed();
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        self.add_controller(tab);
+    }
+
+    /// Tab or Shift+Tab: until the key is handled, the focus that comes to
+    /// the list goes on to the tile that takes it, into view.
+    pub(super) fn tab_pressed(&self) {
+        self.imp().tabbing.set(true);
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move || window.imp().tabbing.set(false)
+        ));
     }
 
     /// A key pressed on the list; true when it acts.
@@ -187,8 +221,11 @@ impl HarvestWindow {
     }
 
     /// The focus came to the list itself, not to a tile: on to the shot
-    /// with the focus before, or to the first one on screen.
-    fn focus_into_list(&self) {
+    /// with the focus before, or to the first one on screen. Brought by
+    /// Tab, the list scrolls to it; otherwise it was GTK, as the row of
+    /// that tile left the screen, and the focus goes back to the tile only
+    /// while it is on screen.
+    fn focus_into_list(&self, by_tab: bool) {
         let imp = self.imp();
         let on_list =
             RootExt::focus(self).is_some_and(|f| f == *imp.shot_list.upcast_ref::<gtk::Widget>());
@@ -202,7 +239,11 @@ impl HarvestWindow {
             .focus()
             .or_else(|| self.top_visible_shot())
             .unwrap_or(0);
-        self.focus_shot(shot);
+        if by_tab {
+            self.focus_shot(shot);
+        } else {
+            self.grab_tile(shot);
+        }
     }
 
     /// As many rows as the list shows at once.
