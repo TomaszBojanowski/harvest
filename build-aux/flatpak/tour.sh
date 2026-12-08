@@ -7,6 +7,9 @@
 # tests/fake_portal.py and the Immich server of tests/fake_immich.py, and
 # a home of its own. It uses the installation of FLATPAK_USER_DIR with the
 # runtimes of FLATPAK_SYSTEM_DIR, as they are; nothing is installed.
+# As in tests/tour.sh, /run/mount gets an empty file system of its own, so
+# a card put in or taken out of the computer does not reach the app, and
+# the time zone is Europe/Warsaw, whatever that of the computer.
 #
 # Usage: FLATPAK_USER_DIR=… FLATPAK_SYSTEM_DIR=… build-aux/flatpak/tour.sh WORK
 # WORK is made anew; the log is in WORK/log.
@@ -52,6 +55,7 @@ RUN
 cat > "$WORK/hidden.sh" << 'HIDDEN'
 mount -t tmpfs tmpfs /run/media
 if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
+if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
 mkdir -p "/run/media/$3/LUMIX"
 mount -t ramfs LUMIX "/run/media/$3/LUMIX"
 cp -R "$4/DCIM" "/run/media/$3/LUMIX/"
@@ -69,6 +73,7 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$WORK/displa
     dbus-run-session --config-file="$WORK/bus.conf" -- sh "$WORK/in-bus.sh" \
     flatpak run --user --filesystem="$repo/tests/fixtures:ro" --filesystem="$WORK/portal:ro" \
     --env=GSK_RENDERER=cairo --env=GTK_A11Y=none --env=FIXTURES="$repo/tests/fixtures" \
+    --env=TZ=Europe/Warsaw \
     --env=HARVEST_DEBUG_SIZE=1210x810 --env=HARVEST_DEBUG_TOUR=1 \
     --env=HARVEST_DEBUG_FOLDERS="$repo/tests/fixtures/karta" --env=HARVEST_TOUR_CARD=LUMIX \
     --env=HARVEST_TOUR_PORTAL="$WORK/portal" \
