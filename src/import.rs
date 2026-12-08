@@ -44,6 +44,12 @@ const QUEUE: usize = 2;
 /// stop an import instead of failing more files (D43).
 const READ_ERRORS_IN_A_ROW: usize = 3;
 
+/// Errors of writing to the destination of the same kind, one file after
+/// another, that stop an import instead of failing more files: the
+/// destination refuses them all, and finishing copies them once it takes
+/// them again. A file system mounted read-only stops it at the first.
+const WRITE_ERRORS_IN_A_ROW: usize = 3;
+
 /// How often the window hears of the bytes read.
 const REPORT_EVERY: Duration = Duration::from_millis(100);
 
@@ -990,6 +996,10 @@ fn second_stage<F: Fs>(
     let report = placing.meter.report;
     // The files that failed to be read since the last one read.
     let mut read_errors: Vec<i64> = Vec::new();
+    // The files whose copies failed to be written, one after another, for
+    // the same reason.
+    let mut write_errors: Vec<i64> = Vec::new();
+    let mut write_error = None;
     for (index, result) in receiver {
         if halt.load(Ordering::Relaxed) {
             // The `.part` goes with it; the file stays pending.
@@ -1015,6 +1025,14 @@ fn second_stage<F: Fs>(
             read_errors.clear();
             placing.known = Some(placing.items[index].source.clone());
         }
+        let refused = match &settled {
+            Err(CopyError::Target(e)) => Some(e.raw_os_error()),
+            _ => None,
+        };
+        if refused.is_none() || refused != write_error {
+            write_errors.clear();
+        }
+        write_error = refused;
         match settled {
             Ok((placed, sha1)) => {
                 let target = placed.target.to_string_lossy().into_owned();
@@ -1090,6 +1108,26 @@ fn second_stage<F: Fs>(
             }
             Err(error @ CopyError::NoSpace) => {
                 halt.store(true, Ordering::Relaxed);
+                failed(&error)?;
+            }
+            Err(CopyError::Target(e))
+                if e.raw_os_error() == Some(libc::EROFS)
+                    || write_errors.len() + 1 >= WRITE_ERRORS_IN_A_ROW =>
+            {
+                let target = placing.destination.join(&record.target_path);
+                glib::g_message!(
+                    "harvest",
+                    "{}: cannot write the copy: {e}; the destination refuses the copies, the import stops",
+                    target.display()
+                );
+                // They failed as it went: finishing copies them.
+                for file in write_errors.drain(..) {
+                    database.reopen(file)?;
+                }
+                halt.store(true, Ordering::Relaxed);
+            }
+            Err(error @ CopyError::Target(_)) => {
+                write_errors.push(record.id);
                 failed(&error)?;
             }
             Err(error) => failed(&error)?,

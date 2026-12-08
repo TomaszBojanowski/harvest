@@ -1994,6 +1994,101 @@ fn a_card_with_other_files_finishes_those_unchanged_and_closes_the_gate() {
     assert_eq!(after[7].state, FileState::Error);
 }
 
+/// A destination that refuses each write: with `errno`, or, with `None`,
+/// in turn with EACCES and EIO.
+struct Refuses {
+    errno: Option<i32>,
+    writes: AtomicUsize,
+}
+
+impl Refuses {
+    fn with(errno: Option<i32>) -> Self {
+        Self {
+            errno,
+            writes: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Fs for Refuses {
+    fn write_part(&self, _: &mut File, _: &[u8]) -> io::Result<()> {
+        let n = self.writes.fetch_add(1, Ordering::Relaxed);
+        let alternate = if n.is_multiple_of(2) {
+            libc::EACCES
+        } else {
+            libc::EIO
+        };
+        Err(errno(self.errno.unwrap_or(alternate)))
+    }
+}
+
+/// The files of `card` imported through `fs` into `out`, then finished
+/// with a destination that takes them.
+fn refused_then_finished(dir: &TestDir, card: &Card, fs: &Refuses) -> (Outcome, Outcome) {
+    let destination = dir.path().join("out");
+    let request = request(card, &destination, "{name}{ext}");
+    let mut db = database(dir);
+    let (id, first) = import(fs, &mut db, &request, &AtomicBool::new(false));
+    let then = match db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+    {
+        Some(unfinished) => {
+            assert_eq!(unfinished.id, id);
+            let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+            assert!(comparison.changed.is_empty(), "{comparison:?}");
+            go_on(&db, &comparison, &card.root, Resume::Finish)
+        }
+        None => outcome_of(&db, id, &destination).unwrap(),
+    };
+    (first, then)
+}
+
+#[test]
+fn three_files_the_destination_refuses_alike_stop_the_import_and_wait() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let (first, then) = refused_then_finished(&dir, &card, &Refuses::with(Some(libc::EACCES)));
+    assert!(first.interrupted, "{first:?}");
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (0, 0, 8),
+        "{first:?}"
+    );
+    assert!(then.is_clean(), "{then:?}");
+    assert_eq!(then.verified, 8);
+}
+
+#[test]
+fn a_destination_read_only_stops_the_import_at_once() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let refuses = Refuses::with(Some(libc::EROFS));
+    let (first, then) = refused_then_finished(&dir, &card, &refuses);
+    assert!(first.interrupted, "{first:?}");
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (0, 0, 8),
+        "{first:?}"
+    );
+    // The first and those read meanwhile, no more.
+    assert!(refuses.writes.load(Ordering::Relaxed) <= 1 + QUEUE + 1);
+    assert!(then.is_clean(), "{then:?}");
+}
+
+#[test]
+fn errors_of_writing_that_differ_fail_their_files_alone() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let (first, _) = refused_then_finished(&dir, &card, &Refuses::with(None));
+    assert!(!first.interrupted, "{first:?}");
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (0, 8, 0),
+        "{first:?}"
+    );
+}
+
 /// Takes the card away while the copy of the first file is read back: the
 /// file was read whole, and the card is gone for the next.
 #[derive(Default)]
