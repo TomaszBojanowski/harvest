@@ -6,11 +6,12 @@
 # update. After a whole pass (the scan, every thumbnail with the video and
 # a RAW through Exiv2, the import) the image must be the same, byte for
 # byte; the same is first checked for mounting and unmounting alone, and
-# last for an import with the card pulled out half way and put back.
+# last for an import with the card pulled out half way and put back, on
+# FAT32 and then on exFAT, the file system of cards over 32 GB.
 #
-# Usage: build-aux/karta-nietknieta.sh. Needs udisksctl, mkfs.vfat and
-# python3. The mount, the loop device and the image are removed at the end,
-# also after a failure.
+# Usage: build-aux/karta-nietknieta.sh. Needs udisksctl, mkfs.vfat,
+# mkfs.exfat and python3. The mount, the loop device and the image are
+# removed at the end, also after a failure.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -22,14 +23,20 @@ work=$(mktemp -d -p "$base" nietknieta.XXXXXX)
 image=$work/karta.img
 loop=
 
-cleanup() {
+# Lets go of the loop device of the image, unmounted first.
+let_go() {
     if [ -n "$loop" ]; then
         if findmnt -n -S "$loop" > /dev/null 2>&1; then
             timeout 15 udisksctl unmount --no-user-interaction -b "$loop" > /dev/null 2>&1 || true
         fi
         timeout 15 udisksctl loop-delete --no-user-interaction -b "$loop" > /dev/null 2>&1 ||
             echo "the loop device stays: sudo losetup -d $loop"
+        loop=
     fi
+}
+
+cleanup() {
+    let_go
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -90,21 +97,54 @@ open(sys.argv[2], "wb").write(data + model + date + jpeg)
 PY
 }
 
-truncate -s 64M "$image"
-mkfs.vfat -F 32 -n HARVESTTEST "$image" > /dev/null
-loop=$(timeout 15 udisksctl loop-setup --no-user-interaction -f "$image" |
-    sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
-[ -n "$loop" ] || {
-    echo "no loop device"
-    exit 1
+# A new image of the test card on the file system FS (vfat or exfat), its
+# loop device in $loop, unmounted, and a copy of it in before.img.
+new_card() {
+    let_go
+    rm -f "$image"
+    truncate -s 64M "$image"
+    case $1 in
+        vfat) mkfs.vfat -F 32 -n HARVESTTEST "$image" > /dev/null ;;
+        exfat) mkfs.exfat -L HARVESTTEST "$image" > /dev/null ;;
+    esac
+    loop=$(timeout 15 udisksctl loop-setup --no-user-interaction -f "$image" |
+        sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
+    [ -n "$loop" ] || {
+        echo "no loop device"
+        exit 1
+    }
+    mount_card
+    mkdir -p "$folder/DCIM"
+    cp -r tests/fixtures/karta/DCIM/100TEST "$folder/DCIM/"
+    make_dng "$folder/DCIM/100TEST/P1000005.DNG"
+    find "$folder/DCIM" -type f -exec touch -a -d 2026-01-01 {} +
+    unmount_card
+    cp "$image" "$work/before.img"
 }
-mount_card
-mkdir -p "$folder/DCIM"
-cp -r tests/fixtures/karta/DCIM/100TEST "$folder/DCIM/"
-make_dng "$folder/DCIM/100TEST/P1000005.DNG"
-find "$folder/DCIM" -type f -exec touch -a -d 2026-01-01 {} +
-unmount_card
-cp "$image" "$work/before.img"
+
+# The card pulled out in the middle of an import and put back: the import
+# finishes, and the card is still the same.
+pull_out() {
+    mount_card
+    rm -rf "$work/pull"
+    mkdir "$work/pull"
+    if ! HARVEST_CARD=$folder HARVEST_CARD_WORK=$work/pull HARVEST_CARD_DEVICE=$loop \
+        cargo test --quiet "$pulled" -- --ignored --exact --nocapture > "$work/log" 2>&1; then
+        tail -20 "$work/log"
+        echo "$1: the import of a card pulled out failed"
+        exit 1
+    fi
+    sed -n "s/.*PULLED /$1: the card pulled out /p" "$work/log"
+    unmount_card
+    if cmp -s "$image" "$work/before.img"; then
+        echo "$1: after pulling it out and finishing the import, the image is the same"
+    else
+        echo "$1: pulling it out CHANGED $(cmp -l "$image" "$work/before.img" | wc -l) bytes of the image"
+        exit 1
+    fi
+}
+
+new_card vfat
 
 mount_card
 unmount_card
@@ -132,21 +172,6 @@ else
     exit 1
 fi
 
-# The card pulled out in the middle of an import and put back: the import
-# finishes, and the card is still the same.
-mount_card
-mkdir "$work/pull"
-if ! HARVEST_CARD=$folder HARVEST_CARD_WORK=$work/pull HARVEST_CARD_DEVICE=$loop \
-    cargo test --quiet "$pulled" -- --ignored --exact --nocapture > "$work/log" 2>&1; then
-    tail -20 "$work/log"
-    echo "the import of a card pulled out failed"
-    exit 1
-fi
-sed -n 's/.*PULLED /the card pulled out /p' "$work/log"
-unmount_card
-if cmp -s "$image" "$work/before.img"; then
-    echo "after pulling it out and finishing the import, the image is the same"
-else
-    echo "pulling it out CHANGED $(cmp -l "$image" "$work/before.img" | wc -l) bytes of the image"
-    exit 1
-fi
+pull_out FAT32
+new_card exfat
+pull_out exFAT
