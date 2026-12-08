@@ -265,6 +265,31 @@ h1 {
     border-radius: 999px;
 }
 
+/* On a phone the text under the title is smaller and the two buttons
+   share a row, so that the top of the film shows under them. */
+@media (max-width: 40rem) {
+    .lead {
+        font-size: 1.0625rem;
+    }
+
+    .lead-note {
+        font-size: 0.9375rem;
+    }
+
+    .actions {
+        gap: 0.5rem;
+        margin-top: 1.5rem;
+    }
+
+    .button {
+        padding-inline: 18px;
+    }
+
+    .install {
+        padding-inline: 24px;
+    }
+}
+
 .hint {
     margin: 22px 0 8px;
     color: var(--muted);
