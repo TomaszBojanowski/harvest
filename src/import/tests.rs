@@ -1938,6 +1938,52 @@ fn a_card_with_other_files_finishes_those_unchanged_and_closes_the_gate() {
     assert_eq!(after[7].state, FileState::Error);
 }
 
+/// Takes the card away, its folder and all, at the first read of a file.
+struct PulledInComparison {
+    root: PathBuf,
+    pulled: AtomicBool,
+}
+
+impl Fs for PulledInComparison {
+    fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
+        if !self.pulled.swap(true, Ordering::Relaxed) {
+            fs::remove_dir_all(&self.root)?;
+            return Err(errno(libc::EIO));
+        }
+        source.read(buffer)
+    }
+}
+
+#[test]
+fn a_card_pulled_out_while_an_import_is_compared_changes_nothing() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (_, unfinished) = stopped_import(&dir, &mut db, &card);
+    // A file whose `.part` was written, which the comparison reads again.
+    let records = db.files(unfinished.id).unwrap();
+    let pending = records
+        .iter()
+        .position(|r| r.state == FileState::Pending)
+        .unwrap();
+    let sum = copy::hex(&Sha1::digest(fs::read(&card.files[pending].path).unwrap()));
+    db.mark_copied(records[pending].id, &sum).unwrap();
+    let before = db.files(unfinished.id).unwrap();
+    let pulling = PulledInComparison {
+        root: card.root.clone(),
+        pulled: AtomicBool::new(false),
+    };
+    let compared = compare_with_source(&pulling, &db, &unfinished, &card.root);
+    assert!(
+        matches!(compared, Err(CompareError::Absent)),
+        "{compared:?}"
+    );
+    // Asked to try again with the card gone: the same.
+    let again = compare_to_try_again(&RealFs, &db, &unfinished, &card.root);
+    assert!(matches!(again, Err(CompareError::Absent)), "{again:?}");
+    assert_eq!(db.files(unfinished.id).unwrap(), before);
+}
+
 #[test]
 fn ending_an_import_leaves_its_copies_and_says_what_was_not_copied() {
     let dir = TestDir::new();

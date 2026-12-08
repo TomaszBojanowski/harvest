@@ -27,7 +27,8 @@ use super::shot_list::ShotList;
 use crate::copy::{Fs, RealFs};
 use crate::db::{self, Database, Unfinished};
 use crate::import::{
-    self, Comparison, Event, Outcome, Refused, Request, Resume, ShotRequest, SourceFacts,
+    self, CompareError, Comparison, Event, Outcome, Refused, Request, Resume, ShotRequest,
+    SourceFacts,
 };
 use crate::pattern::PatternError;
 use crate::sources::{self, Source};
@@ -565,7 +566,9 @@ impl HarvestWindow {
 
     /// Compares the plan with the source on another thread, then asks. An
     /// import the user asked to finish goes on at once if nothing changed,
-    /// one to try again in any case: what changed is left out (D51).
+    /// one to try again in any case: what changed is left out (D51). With
+    /// the card gone meanwhile nothing is noted, and the user asked for it
+    /// is told to insert it (D72).
     pub(super) fn compare_and_go_on(&self, unfinished: Unfinished, source: Source, asked: Asked) {
         let root = source.path.clone();
         let window = self.downgrade();
@@ -590,7 +593,15 @@ impl HarvestWindow {
                     window.go_on(comparison, &source, Resume::Finish);
                 }
                 Ok(Ok(comparison)) => window.ask_about_resume(comparison, source),
-                Ok(Err(e)) => glib::g_warning!("harvest", "cannot compare the import: {e}"),
+                Ok(Err(CompareError::Absent)) => {
+                    if asked != Asked::No {
+                        let try_again = asked == Asked::ToTryAgain;
+                        window.toast(&absent_text(source.is_card(), &source.name, try_again));
+                    }
+                }
+                Ok(Err(CompareError::Database(e))) => {
+                    glib::g_warning!("harvest", "cannot compare the import: {e}");
+                }
                 Err(_) => glib::g_warning!("harvest", "the comparison of the import stopped"),
             }
         });

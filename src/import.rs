@@ -1347,6 +1347,21 @@ pub(crate) struct Comparison {
     pub(crate) try_again: bool,
 }
 
+/// Why an import was not compared with its source.
+#[derive(Debug)]
+pub(crate) enum CompareError {
+    /// The card, or the folder, is not there: a file missing for that is
+    /// no changed file, and nothing is noted (D72).
+    Absent,
+    Database(DbError),
+}
+
+impl From<DbError> for CompareError {
+    fn from(error: DbError) -> Self {
+        Self::Database(error)
+    }
+}
+
 /// Compares each file of the plan with the card: its path, size and time.
 /// A file whose `.part` was written is read again and compared with the
 /// sum noted then.
@@ -1355,7 +1370,7 @@ pub(crate) fn compare_with_source<F: Fs>(
     database: &Database,
     unfinished: &Unfinished,
     root: &Path,
-) -> Result<Comparison, DbError> {
+) -> Result<Comparison, CompareError> {
     compare(fs, database, unfinished, root, false)
 }
 
@@ -1366,20 +1381,29 @@ pub(crate) fn compare_to_try_again<F: Fs>(
     database: &Database,
     import: &Unfinished,
     root: &Path,
-) -> Result<Comparison, DbError> {
+) -> Result<Comparison, CompareError> {
     compare(fs, database, import, root, true)
 }
 
+/// A file missing or different is changed only while the card is there,
+/// asked as after a read error of an import (D43); the card or the folder
+/// gone is [`CompareError::Absent`].
 fn compare<F: Fs>(
     fs: &F,
     database: &Database,
     unfinished: &Unfinished,
     root: &Path,
     try_again: bool,
-) -> Result<Comparison, DbError> {
+) -> Result<Comparison, CompareError> {
+    let probe = Probe::of(fs, root);
+    if probe.device.is_none() {
+        return Err(CompareError::Absent);
+    }
     let records = database.files(unfinished.id)?;
     let mut buffer = vec![0; copy::CHUNK];
     let mut changed = Vec::new();
+    // A file found as planned, to ask the card through.
+    let mut known = None;
     let mut left = 0;
     for record in &records {
         let again = to_try_again(record) || (try_again && failed(record));
@@ -1399,9 +1423,17 @@ fn compare<F: Fs>(
         }
         if !same {
             changed.push(record.id);
-        } else if again || matches!(record.state, FileState::Pending | FileState::Copied) {
+            continue;
+        }
+        if known.is_none() {
+            known = Some(path);
+        }
+        if again || matches!(record.state, FileState::Pending | FileState::Copied) {
             left += 1;
         }
+    }
+    if !changed.is_empty() && check_card(fs, &probe, known.as_deref()) == Card::Gone {
+        return Err(CompareError::Absent);
     }
     Ok(Comparison {
         import: unfinished.id,
