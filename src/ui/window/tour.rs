@@ -928,7 +928,82 @@ impl Tour {
             |s| *s == all,
         )
         .await;
+        self.drag_beyond_the_tiles().await;
         self.bar().await;
+    }
+
+    /// Where a drag reaches off the tiles (D30), in a list shorter than the
+    /// window, without a frame in between: past the bottom edge the last
+    /// shot, past the top edge at the start of the list the first, over
+    /// the header of the second session the last shot before it. Shift and
+    /// a press give the range from the shot toggled last, and a move after
+    /// it is no drag. From all selected to all selected.
+    async fn drag_beyond_the_tiles(&self) {
+        let all = "x".repeat(SHOTS);
+        self.activate("win.select-all");
+        self.expect("all shots are selected", || self.selected(), |s| *s == all)
+            .await;
+        let list = &self.imp().shot_list;
+        let header = || {
+            let header = session_header(list.upcast_ref(), 1)?;
+            let middle = gtk::graphene::Point::new(
+                header.width() as f32 / 2.0,
+                header.height() as f32 / 2.0,
+            );
+            let point = header.compute_point(&**list, &middle)?;
+            Some((f64::from(point.x()), f64::from(point.y())))
+        };
+        let points = || {
+            (
+                self.tile_point(0),
+                self.tile_point(2),
+                self.tile_point(SHOTS - 1),
+                header(),
+            )
+        };
+        self.expect(
+            "the tiles and the header of the second session are on screen",
+            points,
+            |(a, c, d, h)| a.is_some() && c.is_some() && d.is_some() && h.is_some(),
+        )
+        .await;
+        let (Some(a), Some(c), Some(d), Some(h)) = points() else {
+            return;
+        };
+        let height = f64::from(list.height());
+        let mut seen = Vec::new();
+        self.window.drag_begin(a.0, a.1);
+        self.window.drag_to(a.0, height + 40.0);
+        seen.push(self.selected());
+        self.window.drag_end();
+        self.window.drag_begin(d.0, d.1);
+        self.window.drag_to(d.0, -40.0);
+        seen.push(self.selected());
+        self.window.drag_end();
+        self.window.drag_begin(a.0, a.1);
+        self.window.drag_to(h.0, h.1);
+        seen.push(self.selected());
+        self.window.drag_end();
+        self.check(
+            seen == ["....", "xxxx", "...x"],
+            &format!(
+                "a drag past the bottom edge reaches the last shot, past the top \
+                 edge the first, over a header the last before it: {seen:?}"
+            ),
+        );
+        self.activate("win.select-all");
+        self.click_tile(0).await;
+        let extended = self.window.extend_at(c.0, c.1);
+        self.window.drag_to(a.0, height + 40.0);
+        self.expect(
+            "Shift and a press give the range from the shot toggled last, a move \
+             after it nothing more",
+            || (extended, self.selected()),
+            |(e, s)| *e && s == "...x",
+        )
+        .await;
+        self.window.drag_end();
+        self.activate("win.select-all");
     }
 
     /// The bar: shown with the shots, it counts the selected files as the
@@ -2366,7 +2441,7 @@ impl Tour {
         self.window.focus_shot(0);
         let back = until(WAIT, || self.window.focused_shot() == Some(0)).await;
         self.check(back, "the focus comes back to it, at the top of the list");
-        self.drag_through(n, &cleared).await;
+        self.drag_through(n).await;
         let adjustment = self.imp().list_scroll.vadjustment();
         adjustment.set_value(adjustment.lower());
         self.expect(
@@ -2627,9 +2702,9 @@ impl Tour {
     }
 
     /// A drag from the first tile past the bottom edge: the list scrolls to
-    /// its end, and the shots from the first to the one under the pointer
-    /// at the end get the state of the first; the others keep theirs.
-    async fn drag_through(&self, n: usize, cleared: &[usize]) {
+    /// its end, and all the shots get the state of the first, the last too,
+    /// without a move of the pointer once it is past the edge.
+    async fn drag_through(&self, n: usize) {
         let adjustment = self.imp().list_scroll.vadjustment();
         adjustment.set_value(0.0);
         self.expect(
@@ -2648,38 +2723,120 @@ impl Tour {
             adjustment.value() >= adjustment.upper() - adjustment.page_size() - 1.0
         })
         .await;
-        // The pointer stays past the bottom edge until the rows at the end are
-        // laid out under it and the drag reaches the last.
+        // The first was cleared: the range is selected.
         let reached = || {
-            self.window.drag_to(x, below);
-            self.window.shown_list().and_then(|list| {
+            self.window.shown_list().map(|list| {
                 let selection = list.selection();
-                let last = (0..n).take_while(|s| selection.is_selected(*s)).last()?;
-                Some(last + list.columns() >= n)
+                (0..n).take_while(|s| selection.is_selected(*s)).count()
             })
         };
-        self.expect("the drag reaches the last row", reached, |r| {
-            *r == Some(true)
-        })
+        self.expect(
+            "a drag past the bottom edge scrolls to the end and selects all on the way",
+            || (end, reached()),
+            |(end, r)| *end && *r == Some(n),
+        )
         .await;
-        let list = self.window.shown_list();
         self.window.drag_end();
-        let Some(list) = list else {
-            self.check(false, "the list is shown at the end of the drag");
+        self.wheel_during_a_drag().await;
+        // A press gives its tile the focus: back to the first.
+        self.window.focus_shot(0);
+    }
+
+    /// The wheel during a drag, the list at its end, all selected: up by a
+    /// row, then, a page from the end, down by two, so that the row of the
+    /// tile pressed leaves the screen.
+    async fn wheel_during_a_drag(&self) {
+        self.wheel_turn(false).await;
+        let adjustment = self.imp().list_scroll.vadjustment();
+        let page = adjustment.upper() - adjustment.page_size() * 2.0;
+        adjustment.set_value(page.max(0.0));
+        next_frame(&self.window).await;
+        next_frame(&self.window).await;
+        self.wheel_turn(true).await;
+    }
+
+    /// One turn of the wheel during a drag: the list moves under the
+    /// pointer, which stays, by as much as from the tile pressed to one in
+    /// its column, the next one up or the second one down; the range
+    /// follows to that tile once the rows are laid out, and the shot past
+    /// it keeps its state. The drag is cancelled after it.
+    async fn wheel_turn(&self, down: bool) {
+        let list = &self.imp().shot_list;
+        let adjustment = self.imp().list_scroll.vadjustment();
+        let middle = |t: &Tile| {
+            let bounds = t.compute_bounds(&**list)?;
+            Some((t.shot()?, bounds.center()))
+        };
+        let tiles: Vec<_> = self.ordered_tiles().iter().filter_map(middle).collect();
+        let height = list.height() as f32;
+        let column = |c: &gtk::graphene::Point| {
+            tiles
+                .iter()
+                .filter(|(_, a)| (a.x() - c.x()).abs() < 1.0)
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        let pair = if down {
+            // The first tile whose middle is on screen, and the second one
+            // under it.
+            tiles
+                .iter()
+                .find(|(_, c)| c.y() > 0.0)
+                .and_then(|(shot, c)| {
+                    let under = column(c)
+                        .into_iter()
+                        .filter(|(_, u)| u.y() > c.y())
+                        .nth(1)?;
+                    Some((*shot, *c, under))
+                })
+        } else {
+            // A tile in the lower half, and the nearest one above it.
+            let lower = tiles
+                .iter()
+                .rfind(|(_, c)| c.y() > height / 2.0 && c.y() < height * 0.8);
+            lower.and_then(|(shot, c)| {
+                let above = column(c)
+                    .into_iter()
+                    .rfind(|(_, a)| a.y() < c.y() && a.y() > 0.0)?;
+                Some((*shot, *c, above))
+            })
+        };
+        let Some((shot, point, (to, at))) = pair else {
+            self.check(
+                false,
+                &format!("a tile and another in its column on screen: {tiles:?}"),
+            );
             return;
         };
-        let selection = list.selection();
-        // The first was cleared: the range is selected.
-        let last = (0..n).take_while(|s| selection.is_selected(*s)).last();
-        let rest_kept = last.is_some_and(|last| {
-            (last + 1..n).all(|s| selection.is_selected(s) != cleared.contains(&s))
-        });
-        self.check(
-            end && last.is_some_and(|l| l + list.columns() >= n) && rest_kept,
-            &format!(
-                "a drag past the bottom edge scrolls to the end and selects all on the way: up to {last:?} of {n}"
-            ),
-        );
+        self.window
+            .drag_begin(f64::from(point.x()), f64::from(point.y()));
+        adjustment.set_value(adjustment.value() + f64::from(at.y() - point.y()));
+        let (first, last) = (shot.min(to), shot.max(to));
+        let past = if down {
+            to.checked_add(1)
+        } else {
+            to.checked_sub(1)
+        };
+        let reached = || {
+            self.window.shown_list().map(|l| {
+                let selection = l.selection();
+                let state = selection.is_selected(shot);
+                let range = (first..=last).all(|s| selection.is_selected(s) == state);
+                let n = l.shots().len();
+                (
+                    range,
+                    past.filter(|s| *s < n)
+                        .map(|s| selection.is_selected(s) != state),
+                )
+            })
+        };
+        self.expect(
+            &format!("the wheel during a drag: the range follows from {shot} to {to}"),
+            reached,
+            |r| matches!(r, Some((true, None | Some(true)))),
+        )
+        .await;
+        self.window.drag_cancel();
     }
 
     /// The clickable elements of the window, each with what it is; fails

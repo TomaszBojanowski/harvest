@@ -15,6 +15,7 @@
 //! once it has its size.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::ops::Range;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -22,6 +23,7 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 
 use super::content::tile_content;
+use super::selecting::Spot;
 use super::shot_list::RowItem;
 use crate::ui::thumbnails::ThumbnailLoader;
 use crate::ui::tile::{self, Tile};
@@ -165,7 +167,7 @@ impl TileRow {
     }
 
     /// How many tiles fit in the row: its places, filled or not.
-    fn columns(&self) -> usize {
+    pub(super) fn columns(&self) -> usize {
         self.imp()
             .item
             .borrow()
@@ -241,9 +243,8 @@ impl TileRow {
         }
     }
 
-    /// The shots of the row (debug builds, for the tour).
-    #[cfg(debug_assertions)]
-    pub(super) fn shots(&self) -> Option<std::ops::Range<usize>> {
+    /// The shots of the row, while it shows some.
+    pub(super) fn shots(&self) -> Option<Range<usize>> {
         let item = self.imp().item.borrow();
         let data = item.as_ref()?.borrow::<RowItem>();
         (data.columns > 0).then(|| data.row.shots.clone())
@@ -313,6 +314,49 @@ fn slots(width: i32, columns: usize, rtl: bool) -> Vec<(i32, i32)> {
         .collect()
 }
 
+/// Where the point `x`, `y` of a row `width` wide and `height` high, with
+/// `columns` places for its shots `shots`, is among them: on the tile of a
+/// place, that shot; beside a tile, in its margins, between it and the
+/// shot before or after it, as the side is; above or below the tiles,
+/// before the first shot of the row or after its last; in an empty place,
+/// after the last. A point beside the row is as at its edge.
+pub(super) fn spot_in_row(
+    (x, y): (f64, f64),
+    (width, height): (i32, i32),
+    columns: usize,
+    rtl: bool,
+    shots: Range<usize>,
+) -> Spot {
+    let margin = f64::from(tile::MARGIN);
+    if y < margin {
+        return Spot::Before(shots.start);
+    }
+    if y >= f64::from(height) - margin {
+        return Spot::Before(shots.end);
+    }
+    let x = x.clamp(0.0, f64::from(width.max(1)) - 1.0);
+    let place = slots(width, columns, rtl)
+        .into_iter()
+        .enumerate()
+        .find(|(_, (left, w))| x >= f64::from(*left) && x < f64::from(left + w));
+    let Some((place, (left, w))) = place else {
+        return Spot::Before(shots.end);
+    };
+    let shot = shots.start + place;
+    // On the side of the shots before it: the left in a left-to-right
+    // language.
+    let before = if x < f64::from(left) + margin {
+        !rtl
+    } else if x >= f64::from(left + w) - margin {
+        rtl
+    } else if shot < shots.end {
+        return Spot::On(shot);
+    } else {
+        return Spot::Before(shots.end);
+    };
+    Spot::Before(if before { shot } else { shot + 1 }.min(shots.end))
+}
+
 /// A row of a list view: a `TileRow` with tiles from `pool`.
 pub(super) fn row_factory(pool: &Rc<TilePool>) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
@@ -349,7 +393,7 @@ pub(super) fn row_factory(pool: &Rc<TilePool>) -> gtk::SignalListItemFactory {
 
 #[cfg(test)]
 mod tests {
-    use super::{slots, widest_slot};
+    use super::{Spot, slots, spot_in_row, widest_slot};
 
     #[test]
     fn the_places_of_a_row_share_its_width_as_a_homogeneous_box() {
@@ -373,5 +417,56 @@ mod tests {
         assert_eq!(rtl[0], (583, 117));
         assert_eq!(rtl[5], (0, 116));
         assert!(slots(700, 0, false).is_empty());
+    }
+
+    #[test]
+    fn a_point_in_a_row_is_on_a_tile_or_between_two_shots() {
+        // 700 px for 6 places of 117 and 116 px, 150 high, shots 12 to 16:
+        // the sixth place is empty. The margins of a tile are 6 px.
+        let at = |x: f64, y: f64| spot_in_row((x, y), (700, 150), 6, false, 12..17);
+        assert_eq!(at(58.0, 75.0), Spot::On(12));
+        assert_eq!(at(130.0, 75.0), Spot::On(13));
+        assert_eq!(at(500.0, 140.0), Spot::On(16));
+        // Between two tiles: the side of each.
+        assert_eq!(at(113.0, 75.0), Spot::Before(13));
+        assert_eq!(at(120.0, 75.0), Spot::Before(13));
+        // The margin before the first tile, and beside the row.
+        assert_eq!(at(3.0, 75.0), Spot::Before(12));
+        assert_eq!(at(-40.0, 75.0), Spot::Before(12));
+        // Above and below the tiles.
+        assert_eq!(at(130.0, 2.0), Spot::Before(12));
+        assert_eq!(at(130.0, 147.0), Spot::Before(17));
+        // The empty place, its margins and past it.
+        assert_eq!(at(640.0, 75.0), Spot::Before(17));
+        assert_eq!(at(586.0, 75.0), Spot::Before(17));
+        assert_eq!(at(900.0, 75.0), Spot::Before(17));
+    }
+
+    #[test]
+    fn a_point_in_a_row_follows_the_order_of_the_language() {
+        // Right to left: the first place at the right edge.
+        let at = |x: f64| spot_in_row((x, 75.0), (700, 150), 6, true, 12..17);
+        assert_eq!(at(640.0), Spot::On(12));
+        assert_eq!(at(60.0), Spot::Before(17));
+        // The margin left of the first tile is after it, right of the
+        // second before it.
+        assert_eq!(at(586.0), Spot::Before(13));
+        assert_eq!(at(579.0), Spot::Before(13));
+        assert_eq!(at(698.0), Spot::Before(12));
+        assert_eq!(at(-40.0), Spot::Before(17));
+    }
+
+    #[test]
+    fn a_row_of_one_place_is_one_shot() {
+        let at = |x: f64, y: f64| spot_in_row((x, y), (348, 400), 1, false, 7..8);
+        assert_eq!(at(170.0, 200.0), Spot::On(7));
+        assert_eq!(at(2.0, 200.0), Spot::Before(7));
+        assert_eq!(at(346.0, 200.0), Spot::Before(8));
+        assert_eq!(at(170.0, 398.0), Spot::Before(8));
+        // A row without places: after its shots.
+        assert_eq!(
+            spot_in_row((10.0, 75.0), (700, 150), 0, false, 3..3),
+            Spot::Before(3)
+        );
     }
 }

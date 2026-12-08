@@ -8,6 +8,14 @@
 //! and the range grows with it; the mouse wheel scrolls during a drag too.
 //! Esc cancels a drag.
 //!
+//! The range reaches where the pointer is among the rows on screen, not
+//! the tile it last passed: over a gap, a header or an empty place, the
+//! last shot before it on the way from the first. A point past an edge is
+//! as on the edge, so past the bottom edge of the list at its end, in its
+//! margin, the range reaches the last shot, and past the top edge at its
+//! start the first. When the list moves, the range follows once the list
+//! view has laid out its rows where they are now.
+//!
 //! Shift and a press give the shots from the one toggled last to the tile
 //! pressed its state.
 //!
@@ -18,6 +26,7 @@
 //! Only the tiles and headers in the list view show the state: the rows
 //! off screen have no tiles, and get theirs from the data when shown.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -25,8 +34,10 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
 
 use super::HarvestWindow;
+use super::rows::{self, TileRow};
 use super::shot_list::ShotList;
 use crate::selection::Mixed;
+use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::Tile;
 
 /// The band at the top and bottom edges of the list where a drag scrolls
@@ -46,6 +57,26 @@ pub(crate) struct Dragging {
     tick: Option<gtk::TickCallbackId>,
     /// The time of the last frame that scrolled, in microseconds.
     frame: Option<i64>,
+    /// The range follows the pointer after the next frame.
+    following: bool,
+}
+
+/// Where a point of the list is in the order of the shots: on the tile of
+/// a shot, or between two, `Before(n)` the shot `n` and after `n - 1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Spot {
+    On(usize),
+    Before(usize),
+}
+
+/// A row of the list on screen, from its top to its bottom in the list
+/// view: its shots, and where the point looked for is in it.
+#[derive(Clone, Debug)]
+struct Line {
+    top: f64,
+    bottom: f64,
+    shots: Range<usize>,
+    spot: Spot,
 }
 
 impl HarvestWindow {
@@ -134,7 +165,7 @@ impl HarvestWindow {
             .connect_value_changed(glib::clone!(
                 #[weak(rename_to = window)]
                 self,
-                move |_| window.follow_pointer()
+                move |_| window.follow_after_layout()
             ));
     }
 
@@ -156,6 +187,7 @@ impl HarvestWindow {
             y,
             tick: None,
             frame: None,
+            following: false,
         }));
         self.show_selection();
         true
@@ -214,8 +246,7 @@ impl HarvestWindow {
         true
     }
 
-    /// The range reaches the tile under the pointer; over a gap, a header
-    /// or an empty place it stays as it is.
+    /// The range reaches where the pointer is among the shots.
     fn follow_pointer(&self) {
         let (list, x, y) = {
             let dragging = self.imp().dragging.borrow();
@@ -224,12 +255,90 @@ impl HarvestWindow {
             };
             (drag.list.clone(), drag.x, drag.y)
         };
-        let Some(shot) = self.shot_at(x, y) else {
+        let Some(spot) = self.spot_at(x, y) else {
             return;
         };
-        if list.selection_mut().drag_to(shot) {
+        let changed = match spot {
+            Spot::On(shot) => list.selection_mut().drag_to(shot),
+            Spot::Before(next) => list.selection_mut().drag_between(next),
+        };
+        if changed {
             self.show_selection();
         }
+    }
+
+    /// The list moved during a drag: the range follows the pointer once
+    /// the list view has laid out its rows where they are now, after the
+    /// next frame.
+    fn follow_after_layout(&self) {
+        {
+            let mut dragging = self.imp().dragging.borrow_mut();
+            let Some(drag) = dragging.as_mut().filter(|d| !d.following) else {
+                return;
+            };
+            drag.following = true;
+        }
+        let window = self.downgrade();
+        after_next_frame(&*self.imp().shot_list, move || {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            if let Some(drag) = window.imp().dragging.borrow_mut().as_mut() {
+                drag.following = false;
+            }
+            window.follow_pointer();
+        });
+    }
+
+    /// Where the pointer of a drag at `x`, `y` of the list view is among
+    /// the shots: a point past the top or bottom edge as on it.
+    fn spot_at(&self, x: f64, y: f64) -> Option<Spot> {
+        let height = f64::from(self.imp().shot_list.height());
+        if height < 1.0 {
+            return None;
+        }
+        let y = y.clamp(0.0, height - 1.0);
+        spot(&self.lines(x, y), y)
+    }
+
+    /// The rows of the list view on screen, each with where the point `x`,
+    /// `y` of the list view is in it.
+    fn lines(&self, x: f64, y: f64) -> Vec<Line> {
+        let view = &self.imp().shot_list;
+        let rtl = view.direction() == gtk::TextDirection::Rtl;
+        let point = gtk::graphene::Point::new(x as f32, y as f32);
+        let mut lines = Vec::new();
+        let mut child = view.first_child();
+        while let Some(widget) = child {
+            child = widget.next_sibling();
+            let Some(bounds) = widget
+                .compute_bounds(&**view)
+                .filter(|_| widget.is_mapped())
+            else {
+                continue;
+            };
+            let Some(row) = widget.first_child().and_downcast::<TileRow>() else {
+                continue;
+            };
+            let (Some(shots), Some(at)) = (row.shots(), view.compute_point(&row, &point)) else {
+                continue;
+            };
+            let spot = rows::spot_in_row(
+                (f64::from(at.x()), f64::from(at.y())),
+                (row.width(), row.height()),
+                row.columns(),
+                rtl,
+                shots.clone(),
+            );
+            let top = f64::from(bounds.y());
+            lines.push(Line {
+                top,
+                bottom: top + f64::from(bounds.height()),
+                shots,
+                spot,
+            });
+        }
+        lines
     }
 
     /// Scrolls the list frame by frame while the pointer of a drag is at
@@ -284,8 +393,7 @@ impl HarvestWindow {
         adjustment.set_value(value);
     }
 
-    /// The shot of the tile at `x`, `y` of the list view; a point past an
-    /// edge counts as on it.
+    /// The shot of the tile at `x`, `y` of the list view, for a press.
     fn shot_at(&self, x: f64, y: f64) -> Option<usize> {
         let list = &self.imp().shot_list;
         let width = f64::from(list.width());
@@ -392,6 +500,24 @@ impl HarvestWindow {
     }
 }
 
+/// Where the point at `y` of the list view is among the rows `lines`: in
+/// a row, where it says; between two, in a header or a gap, before the
+/// shots of the row under it; under the last, after its shots.
+fn spot(lines: &[Line], y: f64) -> Option<Spot> {
+    if let Some(line) = lines.iter().find(|l| l.top <= y && y < l.bottom) {
+        return Some(line.spot);
+    }
+    let under = lines
+        .iter()
+        .filter(|l| l.top > y)
+        .min_by(|a, b| a.top.total_cmp(&b.top));
+    if let Some(next) = under {
+        return Some(Spot::Before(next.shots.start));
+    }
+    let last = lines.iter().max_by(|a, b| a.bottom.total_cmp(&b.bottom))?;
+    Some(Spot::Before(last.shots.end))
+}
+
 /// The check box of a session as its shots are: checked, mixed or not.
 pub(super) fn show_mixed(check: &gtk::CheckButton, state: Mixed) {
     check.set_inconsistent(state == Mixed::Some);
@@ -431,7 +557,49 @@ pub(super) fn unselect_text(text: &gtk::Widget) {
 
 #[cfg(test)]
 mod tests {
-    use super::edge_speed;
+    use super::{Line, Spot, edge_speed, spot};
+
+    /// A row of 150 px with `shots`, at `top`, the point on `spot` in it.
+    fn row(top: f64, shots: std::ops::Range<usize>, spot: Spot) -> Line {
+        Line {
+            top,
+            bottom: top + 150.0,
+            shots,
+            spot,
+        }
+    }
+
+    #[test]
+    fn a_point_in_the_list_is_where_it_is_among_its_rows() {
+        // A session ending with shots 920 to 925 and 926 to 931, the last
+        // of the list, and 40 px of the list under it.
+        let end = [
+            row(300.0, 920..926, Spot::On(923)),
+            row(450.0, 926..932, Spot::On(929)),
+        ];
+        assert_eq!(spot(&end, 320.0), Some(Spot::On(923)));
+        assert_eq!(spot(&end, 500.0), Some(Spot::On(929)));
+        // Under the last row: after the last shot.
+        assert_eq!(spot(&end, 630.0), Some(Spot::Before(932)));
+        // Above the first row on screen: before its shots.
+        assert_eq!(spot(&end, 100.0), Some(Spot::Before(920)));
+        // A header of 70 px between two sessions, the rows in any order.
+        let middle = [
+            row(290.0, 13..19, Spot::On(15)),
+            row(-80.0, 7..10, Spot::On(8)),
+            row(70.0, 10..13, Spot::On(11)),
+        ];
+        assert_eq!(spot(&middle, 300.0), Some(Spot::On(15)));
+        assert_eq!(spot(&middle, 0.0), Some(Spot::On(8)));
+        assert_eq!(spot(&middle, 219.9), Some(Spot::On(11)));
+        assert_eq!(spot(&middle, 70.0), Some(Spot::On(11)));
+        assert_eq!(spot(&middle, 220.0), Some(Spot::Before(13)));
+        assert_eq!(spot(&middle, 289.9), Some(Spot::Before(13)));
+        assert_eq!(spot(&middle, 460.0), Some(Spot::Before(19)));
+        assert_eq!(spot(&middle, -100.0), Some(Spot::Before(7)));
+        // Nothing on screen: nowhere.
+        assert_eq!(spot(&[], 10.0), None);
+    }
 
     #[test]
     fn a_drag_scrolls_faster_closer_to_an_edge() {

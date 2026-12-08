@@ -222,6 +222,17 @@ impl Selection {
         true
     }
 
+    /// The pointer is between the shots `before - 1` and `before`, over a
+    /// gap, a header or an empty place: the range reaches the last shot
+    /// before it on the way from the first shot. False when nothing
+    /// changed.
+    pub(crate) fn drag_between(&mut self, before: usize) -> bool {
+        let Some(start) = self.drag.as_ref().map(|d| d.start) else {
+            return false;
+        };
+        self.drag_to(if before > start { before - 1 } else { before })
+    }
+
     pub(crate) fn end_drag(&mut self) {
         self.drag = None;
     }
@@ -314,6 +325,48 @@ mod tests {
         // Past the first shot the range turns round.
         s.drag_to(0);
         assert_eq!(shown(&s), "xxx.x.x.");
+    }
+
+    #[test]
+    fn between_two_shots_the_range_reaches_the_last_on_the_way() {
+        // Forwards: up to the shot before the place.
+        let mut s = with("xxxxxxxx");
+        s.begin_drag(2);
+        s.drag_between(6);
+        assert_eq!(shown(&s), "xx....xx");
+        // Past the last shot: all of them.
+        s.drag_between(8);
+        assert_eq!(shown(&s), "xx......");
+        // Backwards: down to the shot after the place.
+        s.drag_between(1);
+        assert_eq!(shown(&s), "x..xxxxx");
+        // Before the first shot: all of them.
+        s.drag_between(0);
+        assert_eq!(shown(&s), "...xxxxx");
+        // Right before or after the first shot: only it.
+        s.drag_between(2);
+        assert_eq!(shown(&s), "xx.xxxxx");
+        s.drag_between(3);
+        assert_eq!(shown(&s), "xx.xxxxx");
+        // Without a drag nothing changes.
+        s.end_drag();
+        assert!(!s.drag_between(8));
+        assert_eq!(shown(&s), "xx.xxxxx");
+    }
+
+    #[test]
+    fn a_drag_gives_shots_imported_already_the_state_of_its_first_too() {
+        // Shots imported already are cleared at first (D46): a range from
+        // a cleared shot selects them, one from a selected shot leaves
+        // them cleared (D30, D48).
+        let mut s = with("x..x..xx");
+        s.begin_drag(0);
+        s.drag_to(7);
+        assert_eq!(shown(&s), "........");
+        let mut s = with("x..x..x.");
+        s.begin_drag(7);
+        s.drag_to(1);
+        assert_eq!(shown(&s), "xxxxxxxx");
     }
 
     #[test]
