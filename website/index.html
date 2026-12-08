@@ -51,39 +51,24 @@
 </div>
 </header>
 
-<section class="shots" aria-label="Screenshots">
-<figure class="shot main-shot film">
-<video autoplay loop muted playsinline preload="metadata" width="1400" height="930" aria-label="Harvest at work: the card LUMIX with its new photos selected, the import panel, the import with its progress, the summary uploading to Immich, the deletion offered once the copies are checked, the question before it, and the photos deleted from the card."><source src="animation/harvest.webm" type="video/webm; codecs=vp9" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)"><source src="animation/harvest-dark.webm" type="video/webm; codecs=vp9" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)"></video>
-<picture class="film-still">
-<source srcset="animation/harvest-still-dark.webp" media="(prefers-color-scheme: dark)">
-<img src="animation/harvest-still.webp" width="1400" height="929" alt="Harvest at work: the card LUMIX with its new photos selected, the import panel, the import with its progress, the summary uploading to Immich, the deletion offered once the copies are checked, the question before it, and the photos deleted from the card.">
-</picture>
-<figcaption>A card’s new photos imported, uploaded to Immich and deleted from the card</figcaption>
-</figure>
-</section>
-
 <div class="wrap">
-<nav class="toc" aria-label="Contents">
-<ul>
-<li><a href="#story">From card to server</a></li>
-<li><a href="#immich">Upload to Immich</a></li>
-<li><a href="#more">What else</a></li>
-<li><a href="#install">Install</a></li>
-<li><a href="#limits">Known limits</a></li>
-<li><a href="#untried">Not yet tried</a></li>
-</ul>
-</nav>
 <main id="main">
-<section id="story" aria-labelledby="story-title">
-<h2 id="story-title">From card to server</h2>
-<ol class="steps steps-framed">
-<li class="step" aria-labelledby="step-1">
-<div class="step-text">
-<h3 id="step-1">What is new on the card</h3>
-<p>Insert the card: Harvest shows its photos and videos by day and selects the new ones.</p>
-<p class="guards">Photos already imported are marked and not selected, also after Harvest has renamed them.</p>
-</div>
-<figure class="shot wide">
+<section id="story" class="browser" aria-labelledby="story-title">
+<h2 id="story-title" class="visually-hidden">From card to server</h2>
+<fieldset class="pick">
+<legend class="visually-hidden">Steps</legend>
+<input type="radio" name="step" id="pick-1" checked>
+<label id="step-1" for="pick-1"><span class="number">1</span> <span class="name">What is new on the card</span></label>
+<input type="radio" name="step" id="pick-2">
+<label id="step-2" for="pick-2"><span class="number">2</span> <span class="name">Copied and checked</span></label>
+<input type="radio" name="step" id="pick-3">
+<label id="step-3" for="pick-3"><span class="number">3</span> <span class="name">Uploaded to Immich</span></label>
+<input type="radio" name="step" id="pick-4">
+<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Card freed</span></label>
+</fieldset>
+<div class="panels">
+<div class="panel panel-1">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="animation/harvest-still-dark.webp" media="(prefers-color-scheme: dark)">
@@ -103,14 +88,14 @@
 <p id="zoom-caption-card">Photos on a card, with already imported ones marked</p>
 </dialog>
 </figure>
-</li>
-<li class="step" aria-labelledby="step-2">
 <div class="step-text">
-<h3 id="step-2">Copied and checked</h3>
-<p>Each file is copied in a single read of the card, which also takes its SHA‑1 sum; the copy is synced to the disk, read back from the disk and must have the same sum.</p>
-<p class="guards">A copy that differs by a single byte never counts as one: the file is copied once more, and if it differs again, the import reports it. A card pulled out halfway leaves no half-written file under a photo’s name.</p>
+<h3 id="step-title-1">What is new on the card</h3>
+<p>Insert the card: Harvest shows its photos and videos by day and selects the new ones.</p>
+<p class="guards">Photos already imported are marked and not selected, also after Harvest has renamed them.</p>
 </div>
-<figure class="shot wide">
+</div>
+<div class="panel panel-2">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="animation/import-dark.webp" media="(prefers-color-scheme: dark)">
@@ -130,14 +115,14 @@
 <p id="zoom-caption-import">Each file copied, read back from the disk and compared</p>
 </dialog>
 </figure>
-</li>
-<li class="step" aria-labelledby="step-3">
 <div class="step-text">
-<h3 id="step-3">Uploaded to Immich</h3>
-<p>The checked copies can go to your own Immich server, into an album if you name one: right after the import or later from the Log.</p>
-<p class="guards">Files the server already has are not uploaded again, so no duplicates pile up there.</p>
+<h3 id="step-title-2">Copied and checked</h3>
+<p>Each file is copied in a single read of the card, which also takes its SHA‑1 sum; the copy is synced to the disk, read back from the disk and must have the same sum.</p>
+<p class="guards">A copy that differs by a single byte never counts as one: the file is copied once more, and if it differs again, the import reports it. A card pulled out halfway leaves no half-written file under a photo’s name.</p>
 </div>
-<figure class="shot wide">
+</div>
+<div class="panel panel-3">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="animation/upload-dark.webp" media="(prefers-color-scheme: dark)">
@@ -157,14 +142,14 @@
 <p id="zoom-caption-uploading">Every copy is verified, then uploaded to Immich</p>
 </dialog>
 </figure>
-</li>
-<li class="step" aria-labelledby="step-4">
 <div class="step-text">
-<h3 id="step-4">Card freed</h3>
-<p>Deleting from the card is offered only when every file has a checked copy in its place and, if you choose, is on the server. The card is then ejected with one click, or by itself if you turn that on.</p>
-<p class="guards">It never deletes on its own, and before each file goes its copy is read once more: one that no longer matches stops the deletion.</p>
+<h3 id="step-title-3">Uploaded to Immich</h3>
+<p>The checked copies can go to your own Immich server, into an album if you name one: right after the import or later from the Log.</p>
+<p class="guards">Files the server already has are not uploaded again, so no duplicates pile up there.</p>
 </div>
-<figure class="shot wide">
+</div>
+<div class="panel panel-4">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="animation/free-space-dark.webp" media="(prefers-color-scheme: dark)">
@@ -184,9 +169,25 @@
 <p id="zoom-caption-free-space">Space on the card is freed only when nothing can be lost</p>
 </dialog>
 </figure>
-</li>
-</ol>
+<div class="step-text">
+<h3 id="step-title-4">Card freed</h3>
+<p>Deleting from the card is offered only when every file has a checked copy in its place and, if you choose, is on the server. The card is then ejected with one click, or by itself if you turn that on.</p>
+<p class="guards">It never deletes on its own, and before each file goes its copy is read once more: one that no longer matches stops the deletion.</p>
+</div>
+</div>
+</div>
 </section>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#story">From card to server</a></li>
+<li><a href="#immich">Upload to Immich</a></li>
+<li><a href="#more">What else</a></li>
+<li><a href="#install">Install</a></li>
+<li><a href="#limits">Known limits</a></li>
+<li><a href="#untried">Not yet tried</a></li>
+</ul>
+</nav>
 
 <section id="immich" aria-labelledby="immich-title">
 <h2 id="immich-title"><a class="mark" href="https://immich.app"><img src="immich-logo.svg" alt="Immich" width="24" height="24"></a> Upload to Immich</h2>

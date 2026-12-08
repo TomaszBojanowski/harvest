@@ -37,7 +37,7 @@ Kdenlive slideshow in the order the photos were taken.
 The comments that gThumb keeps in `.comments` go with the photos when they
 are renamed.
 
-Website, with a film of Harvest at work: <https://harvest.bojanowski.me>
+Website, with the steps from the card to the server: <https://harvest.bojanowski.me>
 
 ## <a href="https://immich.app"><img src="website/immich-logo.svg" alt="Immich" height="24"></a> Upload to Immich
 

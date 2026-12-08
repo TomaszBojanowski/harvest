@@ -117,6 +117,8 @@ a:hover {
 
 :root {
     --overlap: clamp(64px, 14vw, 160px);
+    /* The row of the switches of the steps, on the band above it. */
+    --pick: 4.25rem;
 }
 
 .hero {
@@ -125,7 +127,7 @@ a:hover {
     overflow-x: clip;
     isolation: isolate;
     background: var(--hero-bg);
-    padding-bottom: calc(var(--overlap) + 40px);
+    padding-bottom: calc(var(--overlap) + 40px + var(--pick));
 }
 
 /* As wide as the screenshots, so that the commands fit on one line. */
@@ -266,10 +268,10 @@ h1 {
 }
 
 /* On a phone the icon and the text under the title are smaller and the
-   two buttons share a row, so that the top of the film shows under them. */
+   two buttons share a row, so that the steps show under them. */
 @media (max-width: 40rem) {
     .hero {
-        padding-bottom: calc(var(--overlap) + 24px);
+        padding-bottom: calc(var(--overlap) + 24px + var(--pick));
     }
 
     .icon,
@@ -339,24 +341,9 @@ h1 {
     margin-top: 10px;
 }
 
-/* Screenshots under the header: one large and the others two by two,
-   each the window with rounded corners and a soft shadow, wider than the
-   text column. */
-.shots {
-    max-width: calc(56.5rem + 2.5rem);
-    margin: 0 auto;
-    padding: 0 1.25rem;
-}
-
 .shot {
     margin: 0;
     text-align: center;
-}
-
-/* The large one reaches up over the lower edge of the band. */
-.main-shot {
-    position: relative;
-    margin-top: calc(-1 * var(--overlap));
 }
 
 /* Each picture is the window alone, with transparent rounded corners and
@@ -624,85 +611,6 @@ footer p {
     height: 24px;
 }
 
-/* The film of a run of the app, rounded and shaded as the screenshots.
-   The browser loads the film of the scheme in use alone, by the media of
-   its sources, and none for a visitor who wants no motion, who sees its
-   frame that stands still: neither film stands in for the other, and a
-   browser that does not know the media takes the first, the light one.
-   Its poster, of the scheme and the language in use, is its background,
-   so that it shows until the film plays and wherever it does not, without
-   a script. */
-.shot video {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: 12px;
-    filter: drop-shadow(0 8px 18px var(--shot-shadow));
-}
-
-.film video {
-    background: url("animation/harvest-still.webp") center / 100% 100% no-repeat;
-}
-
-.film video:lang(pl) {
-    background-image: url("animation/harvest-still-pl.webp");
-}
-
-.film .film-still {
-    display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-    .film video {
-        background-image: url("animation/harvest-still-dark.webp");
-    }
-
-    .film video:lang(pl) {
-        background-image: url("animation/harvest-still-dark-pl.webp");
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .film video {
-        display: none;
-    }
-
-    .film .film-still {
-        display: block;
-    }
-}
-
-/* A step from the card to the server: what it does, and under it what
-   that keeps from happening. */
-.steps {
-    list-style: none;
-    padding: 0;
-    margin: 1.5rem 0 0;
-    counter-reset: step;
-}
-
-.step {
-    counter-increment: step;
-}
-
-.step h3 {
-    margin-top: 0;
-}
-
-.step h3::before {
-    content: counter(step);
-    display: inline-grid;
-    place-items: center;
-    width: 1.7rem;
-    height: 1.7rem;
-    margin-right: 0.55rem;
-    border-radius: 999px;
-    background: var(--accent-bg);
-    color: #ffffff;
-    font-size: 0.9rem;
-    vertical-align: 0.1em;
-}
-
 .guards,
 .independent {
     color: var(--muted);
@@ -712,7 +620,199 @@ footer p {
     font-size: 0.9rem;
 }
 
-/* Variant A: each step with its frame of the film under it. */
-.steps-framed .step {
-    margin: 0 0 3rem;
+/* Hidden from the eye, still read by a screen reader. */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* The steps from the card to the server, one at a time, without a
+   script: four switches, a group of radio buttons that the arrow keys
+   move through, sit on the band at the top; under them the screenshot of
+   the step chosen reaches over its lower edge, and its text follows. The
+   panel of the switch checked shows (:has). The others keep their text
+   laid out but hidden, so that the steps are as high whichever is shown
+   and the page does not move, and their screenshots are not drawn, so
+   that they load (loading=lazy) only once chosen. Without styles, and on
+   paper, the four steps follow one another. */
+.browser {
+    margin-top: calc(-1 * var(--overlap) - var(--pick));
+    margin-inline: calc((100% - min(100vw, 56.5rem + 2.5rem)) / 2);
+    padding: 0 1.25rem;
+}
+
+/* Positioned, so that it is drawn over the band, which isolates its glow,
+   as the screenshot is by its shadow. */
+.pick {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    border: 0;
+}
+
+/* The radio buttons themselves: out of sight, still in the order of Tab
+   and read as such; their labels are the switches. */
+.pick input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+}
+
+.pick label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.35rem 1rem 0.35rem 0.4rem;
+    border-radius: 999px;
+    background: var(--command-bg);
+    box-shadow: inset 0 0 0 1px var(--command-border);
+    color: var(--text);
+    font-size: 0.95rem;
+    line-height: 1.25;
+    cursor: pointer;
+}
+
+.pick label:hover {
+    background: var(--card);
+}
+
+.pick .number {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 999px;
+    background: var(--button);
+    font-weight: 600;
+}
+
+.pick input:checked + label {
+    background: var(--accent-bg);
+    box-shadow: none;
+    color: #ffffff;
+}
+
+.pick input:checked + label .number {
+    background: rgb(255 255 255 / 0.22);
+}
+
+.pick input:focus-visible + label {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+}
+
+.panel {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: 1 / -1;
+    grid-column: 1;
+    visibility: hidden;
+    opacity: 0;
+}
+
+.panel .shot {
+    grid-row: 1;
+    display: none;
+    width: 100%;
+}
+
+.browser:has(#pick-1:checked) .panel-1,
+.browser:has(#pick-2:checked) .panel-2,
+.browser:has(#pick-3:checked) .panel-3,
+.browser:has(#pick-4:checked) .panel-4 {
+    visibility: visible;
+    opacity: 1;
+}
+
+.browser:has(#pick-1:checked) .panel-1 .shot,
+.browser:has(#pick-2:checked) .panel-2 .shot,
+.browser:has(#pick-3:checked) .panel-3 .shot,
+.browser:has(#pick-4:checked) .panel-4 .shot {
+    display: block;
+}
+
+.panel .step-text {
+    grid-row: 2;
+    max-width: 46rem;
+    width: 100%;
+    margin: 1.5rem auto 0;
+    padding: 0 0 0.5rem;
+}
+
+.panel .step-text h3 {
+    margin-top: 0;
+}
+
+/* A short fade from one step to the next, not for a visitor who wants
+   no motion. */
+@media (prefers-reduced-motion: no-preference) {
+    .panel {
+        transition: opacity 180ms ease-out, visibility 180ms;
+    }
+}
+
+/* On a phone the switches are their numbers, the names still read by a
+   screen reader; the name of the step chosen is the title under its
+   screenshot. */
+@media (max-width: 40rem) {
+    :root {
+        --pick: 3.75rem;
+    }
+
+    .pick label {
+        padding: 0;
+        width: 44px;
+        justify-content: center;
+    }
+
+    .pick .number {
+        background: none;
+    }
+
+    .pick .name {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+@media print {
+    .pick {
+        display: none;
+    }
+
+    .panels {
+        display: block;
+    }
+
+    .panel,
+    .panel .shot {
+        display: block;
+        visibility: visible;
+        opacity: 1;
+    }
 }

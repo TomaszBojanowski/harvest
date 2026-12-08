@@ -51,39 +51,24 @@
 </div>
 </header>
 
-<section class="shots" aria-label="Zrzuty ekranu">
-<figure class="shot main-shot film">
-<video autoplay loop muted playsinline preload="metadata" width="1400" height="930" aria-label="Harvest w działaniu: karta LUMIX z zaznaczonymi nowymi zdjęciami, panel importu, import z postępem, podsumowanie z wysyłką do Immicha, usuwanie dostępne po sprawdzeniu kopii, pytanie przed nim i zdjęcia usunięte z karty."><source src="../animation/harvest-pl.webm" type="video/webm; codecs=vp9" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)"><source src="../animation/harvest-dark-pl.webm" type="video/webm; codecs=vp9" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)"></video>
-<picture class="film-still">
-<source srcset="../animation/harvest-still-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../animation/harvest-still-pl.webp" width="1400" height="929" alt="Harvest w działaniu: karta LUMIX z zaznaczonymi nowymi zdjęciami, panel importu, import z postępem, podsumowanie z wysyłką do Immicha, usuwanie dostępne po sprawdzeniu kopii, pytanie przed nim i zdjęcia usunięte z karty.">
-</picture>
-<figcaption>Nowe zdjęcia z karty zaimportowane, wysłane do Immicha i usunięte z karty</figcaption>
-</figure>
-</section>
-
 <div class="wrap">
-<nav class="toc" aria-label="Spis treści">
-<ul>
-<li><a href="#story">Od karty do serwera</a></li>
-<li><a href="#immich">Wysyłka do Immicha</a></li>
-<li><a href="#more">Co jeszcze</a></li>
-<li><a href="#install">Instalacja</a></li>
-<li><a href="#limits">Znane ograniczenia</a></li>
-<li><a href="#untried">Jeszcze niesprawdzone</a></li>
-</ul>
-</nav>
 <main id="main">
-<section id="story" aria-labelledby="story-title">
-<h2 id="story-title">Od karty do serwera</h2>
-<ol class="steps steps-framed">
-<li class="step" aria-labelledby="step-1">
-<div class="step-text">
-<h3 id="step-1">Co nowego na karcie</h3>
-<p>Po włożeniu karty Harvest pokazuje jej zdjęcia i filmy według dni i zaznacza nowe.</p>
-<p class="guards">Zdjęcia zaimportowane wcześniej są oznaczone i niezaznaczone, także gdy Harvest zmienił im nazwy.</p>
-</div>
-<figure class="shot wide">
+<section id="story" class="browser" aria-labelledby="story-title">
+<h2 id="story-title" class="visually-hidden">Od karty do serwera</h2>
+<fieldset class="pick">
+<legend class="visually-hidden">Kroki</legend>
+<input type="radio" name="step" id="pick-1" checked>
+<label id="step-1" for="pick-1"><span class="number">1</span> <span class="name">Co nowego na karcie</span></label>
+<input type="radio" name="step" id="pick-2">
+<label id="step-2" for="pick-2"><span class="number">2</span> <span class="name">Skopiowane i sprawdzone</span></label>
+<input type="radio" name="step" id="pick-3">
+<label id="step-3" for="pick-3"><span class="number">3</span> <span class="name">Wysłane do Immicha</span></label>
+<input type="radio" name="step" id="pick-4">
+<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Karta zwolniona</span></label>
+</fieldset>
+<div class="panels">
+<div class="panel panel-1">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="../animation/harvest-still-dark-pl.webp" media="(prefers-color-scheme: dark)">
@@ -103,14 +88,14 @@
 <p id="zoom-caption-card">Zdjęcia na karcie, zaimportowane wcześniej oznaczone</p>
 </dialog>
 </figure>
-</li>
-<li class="step" aria-labelledby="step-2">
 <div class="step-text">
-<h3 id="step-2">Skopiowane i sprawdzone</h3>
-<p>Każdy plik jest kopiowany jednym odczytem karty, który daje też jego sumę SHA‑1; kopia jest utrwalana na dysku, czytana z dysku jeszcze raz i musi mieć tę samą sumę.</p>
-<p class="guards">Kopia różna choćby o jeden bajt nie liczy się jako kopia: plik jest kopiowany jeszcze raz, a gdy znów się różni, import to zgłasza. Karta wyjęta w połowie nie zostawia niedokończonego pliku pod nazwą zdjęcia.</p>
+<h3 id="step-title-1">Co nowego na karcie</h3>
+<p>Po włożeniu karty Harvest pokazuje jej zdjęcia i filmy według dni i zaznacza nowe.</p>
+<p class="guards">Zdjęcia zaimportowane wcześniej są oznaczone i niezaznaczone, także gdy Harvest zmienił im nazwy.</p>
 </div>
-<figure class="shot wide">
+</div>
+<div class="panel panel-2">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="../animation/import-dark-pl.webp" media="(prefers-color-scheme: dark)">
@@ -130,14 +115,14 @@
 <p id="zoom-caption-import">Każdy plik skopiowany, przeczytany z dysku i porównany</p>
 </dialog>
 </figure>
-</li>
-<li class="step" aria-labelledby="step-3">
 <div class="step-text">
-<h3 id="step-3">Wysłane do Immicha</h3>
-<p>Sprawdzone kopie mogą trafić na własny serwer Immich, do albumu, jeśli go podasz: zaraz po imporcie albo później z Dziennika.</p>
-<p class="guards">Plików, które serwer już ma, Harvest nie wysyła drugi raz, więc nie przybywa tam duplikatów.</p>
+<h3 id="step-title-2">Skopiowane i sprawdzone</h3>
+<p>Każdy plik jest kopiowany jednym odczytem karty, który daje też jego sumę SHA‑1; kopia jest utrwalana na dysku, czytana z dysku jeszcze raz i musi mieć tę samą sumę.</p>
+<p class="guards">Kopia różna choćby o jeden bajt nie liczy się jako kopia: plik jest kopiowany jeszcze raz, a gdy znów się różni, import to zgłasza. Karta wyjęta w połowie nie zostawia niedokończonego pliku pod nazwą zdjęcia.</p>
 </div>
-<figure class="shot wide">
+</div>
+<div class="panel panel-3">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="../animation/upload-dark-pl.webp" media="(prefers-color-scheme: dark)">
@@ -157,14 +142,14 @@
 <p id="zoom-caption-uploading">Każda kopia jest sprawdzana, potem wysyłana do Immicha</p>
 </dialog>
 </figure>
-</li>
-<li class="step" aria-labelledby="step-4">
 <div class="step-text">
-<h3 id="step-4">Karta zwolniona</h3>
-<p>Usuwanie z karty jest dostępne dopiero, gdy każdy plik ma sprawdzoną kopię na swoim miejscu i, jeśli tak ustawisz, jest już na serwerze. Kartę wysuwa potem jedno kliknięcie albo, jeśli to włączysz, sam Harvest.</p>
-<p class="guards">Nigdy nie usuwa sam, a przed usunięciem każdego pliku jeszcze raz czyta jego kopię: niezgodna zatrzymuje usuwanie.</p>
+<h3 id="step-title-3">Wysłane do Immicha</h3>
+<p>Sprawdzone kopie mogą trafić na własny serwer Immich, do albumu, jeśli go podasz: zaraz po imporcie albo później z Dziennika.</p>
+<p class="guards">Plików, które serwer już ma, Harvest nie wysyła drugi raz, więc nie przybywa tam duplikatów.</p>
 </div>
-<figure class="shot wide">
+</div>
+<div class="panel panel-4">
+<figure class="shot">
 <div class="zoomable">
 <picture>
 <source srcset="../animation/free-space-dark-pl.webp" media="(prefers-color-scheme: dark)">
@@ -184,9 +169,25 @@
 <p id="zoom-caption-free-space">Miejsce na karcie jest zwalniane dopiero wtedy, gdy nic nie może zginąć</p>
 </dialog>
 </figure>
-</li>
-</ol>
+<div class="step-text">
+<h3 id="step-title-4">Karta zwolniona</h3>
+<p>Usuwanie z karty jest dostępne dopiero, gdy każdy plik ma sprawdzoną kopię na swoim miejscu i, jeśli tak ustawisz, jest już na serwerze. Kartę wysuwa potem jedno kliknięcie albo, jeśli to włączysz, sam Harvest.</p>
+<p class="guards">Nigdy nie usuwa sam, a przed usunięciem każdego pliku jeszcze raz czyta jego kopię: niezgodna zatrzymuje usuwanie.</p>
+</div>
+</div>
+</div>
 </section>
+
+<nav class="toc" aria-label="Spis treści">
+<ul>
+<li><a href="#story">Od karty do serwera</a></li>
+<li><a href="#immich">Wysyłka do Immicha</a></li>
+<li><a href="#more">Co jeszcze</a></li>
+<li><a href="#install">Instalacja</a></li>
+<li><a href="#limits">Znane ograniczenia</a></li>
+<li><a href="#untried">Jeszcze niesprawdzone</a></li>
+</ul>
+</nav>
 
 <section id="immich" aria-labelledby="immich-title">
 <h2 id="immich-title"><a class="mark" href="https://immich.app"><img src="../immich-logo.svg" alt="Immich" width="24" height="24"></a> Wysyłka do Immicha</h2>
