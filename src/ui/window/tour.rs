@@ -291,15 +291,16 @@ impl HarvestWindow {
         let Some(app) = self.application() else {
             return;
         };
+        let card = var("HARVEST_TOUR_CARD");
         let tour = Tour {
             // The app stays while the window closes at the end of the tour.
             _hold: app.hold(),
             window: self.clone(),
-            card: var("HARVEST_TOUR_CARD"),
+            trace: FocusTrace::start(self, card.as_deref().map(card_path)),
+            card,
             folder,
             failed: Cell::new(0),
             choosers: Cell::new(0),
-            trace: FocusTrace::start(self),
         };
         glib::spawn_future_local(async move {
             match mode.as_str() {
@@ -329,19 +330,31 @@ struct Tour {
     trace: FocusTrace,
 }
 
+/// Where the test card named `card` is mounted.
+fn card_path(card: &str) -> std::path::PathBuf {
+    std::path::Path::new("/run/media")
+        .join(glib::user_name())
+        .join(card)
+}
+
 /// What happened to the focus lately, written out when a check of the
 /// focus fails: who had it, the mounts the volume monitor told of, and the
-/// pages of the Log, each with the milliseconds since the tour began.
+/// pages of the Log, each with the milliseconds since the tour began. What
+/// the volume monitor tells is written out at once too, and the test card
+/// taken away by the system, which no one does in the tour, is kept for a
+/// check.
 struct FocusTrace {
     started: std::time::Instant,
     lines: std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<String>>>,
+    /// The test card taken away by the system: when, and how.
+    lost: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
 }
 
 impl FocusTrace {
     /// The lines kept.
     const LINES: usize = 60;
 
-    fn start(window: &HarvestWindow) -> Self {
+    fn start(window: &HarvestWindow, card: Option<std::path::PathBuf>) -> Self {
         let started = std::time::Instant::now();
         let lines = std::rc::Rc::new(std::cell::RefCell::new(std::collections::VecDeque::new()));
         let note = {
@@ -395,14 +408,51 @@ impl FocusTrace {
             let told = note.clone();
             page.connect_hidden(move |_| told(format!("{tag} hidden")));
         }
+        // What the volume monitor tells: in the trace, and at once.
+        let volume = move |text: String| {
+            eprintln!(
+                "harvest: tour: volume: {} ms {text}",
+                started.elapsed().as_millis()
+            );
+            note(text);
+        };
+        let lost = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let monitor = gio::VolumeMonitor::get();
         let mount = |mount: &gio::Mount| format!("{} {:?}", mount.name(), mount.root().path());
-        let told = note.clone();
+        let told = volume.clone();
         monitor.connect_mount_added(move |_, m| told(format!("mount added: {}", mount(m))));
-        let told = note.clone();
-        monitor.connect_mount_removed(move |_, m| told(format!("mount removed: {}", mount(m))));
-        monitor.connect_mount_changed(move |_, m| note(format!("mount changed: {}", mount(m))));
-        Self { started, lines }
+        let told = volume.clone();
+        let taken = lost.clone();
+        monitor.connect_mount_removed(move |_, m| {
+            let text = format!("mount removed: {}", mount(m));
+            if card.is_some() && m.root().path() == card {
+                taken
+                    .borrow_mut()
+                    .push(format!("{} ms {text}", started.elapsed().as_millis()));
+            }
+            told(text);
+        });
+        let told = volume.clone();
+        monitor.connect_mount_changed(move |_, m| told(format!("mount changed: {}", mount(m))));
+        let told = volume.clone();
+        monitor.connect_volume_added(move |_, v| told(format!("volume added: {}", v.name())));
+        let told = volume.clone();
+        monitor.connect_volume_removed(move |_, v| told(format!("volume removed: {}", v.name())));
+        let told = volume.clone();
+        monitor.connect_drive_connected(move |_, d| told(format!("drive connected: {}", d.name())));
+        monitor.connect_drive_disconnected(move |_, d| {
+            volume(format!("drive disconnected: {}", d.name()));
+        });
+        Self {
+            started,
+            lines,
+            lost,
+        }
+    }
+
+    /// The last line of the trace.
+    fn last(&self) -> Option<String> {
+        self.lines.borrow().back().cloned()
     }
 
     fn print(&self) {
@@ -2569,6 +2619,24 @@ impl Tour {
         self.window.leave_start();
         adjustment.set_value(if down { 0.0 } else { top });
         next_frame(&self.window).await;
+        // The values the list goes through after each step, with the focus
+        // then, for a jump.
+        let values = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let changed = adjustment.connect_value_changed(glib::clone!(
+            #[strong]
+            values,
+            #[weak(rename_to = window)]
+            self.window,
+            move |a| {
+                values.borrow_mut().push(format!(
+                    "{:.1} of {:.0}, page {:.0}, focus {}",
+                    a.value(),
+                    a.upper(),
+                    a.page_size(),
+                    focus_place(&window)
+                ));
+            }
+        ));
         loop {
             let before = adjustment.value();
             let target = (before + adjustment.page_size() * if down { 0.4 } else { -0.4 })
@@ -2578,6 +2646,7 @@ impl Tour {
                 break;
             }
             let middle = self.middle_row((before - target) as f32);
+            values.borrow_mut().clear();
             self.window.leave_start();
             adjustment.set_value(target);
             next_frame(&self.window).await;
@@ -2597,13 +2666,26 @@ impl Tour {
                 let moved = self.row_top(&shots).map(|after| after - y);
                 let expected = (before - target) as f32;
                 if moved.is_none_or(|m| (m - expected).abs() > 0.5) && seen.jumps.len() < 5 {
-                    seen.jumps.push(format!(
-                        "at {before:.0}: row {shots:?} moved {moved:?}, not {expected:.0}"
-                    ));
+                    let jump = format!(
+                        "at {before:.0} to {target:.0}: row {shots:?} moved {moved:?}, not \
+                         {expected:.0}; now {:.1} of {:.0}, page {:.0}; values since the step \
+                         {:?}; focus {} on shot {:?}; before it in the trace {:?}",
+                        adjustment.value(),
+                        adjustment.upper(),
+                        adjustment.page_size(),
+                        values.borrow(),
+                        focus_place(&self.window),
+                        self.window.focused_shot(),
+                        self.trace.last()
+                    );
+                    eprintln!("harvest: tour: scroll jump: {jump}");
+                    self.trace.print();
+                    seen.jumps.push(jump);
                 }
             }
             self.look_at_rows(seen);
         }
+        adjustment.disconnect(changed);
     }
 
     /// A row on screen that stays on it when the list moves by `shift`, the
@@ -3989,11 +4071,7 @@ impl Tour {
     /// card, when the run has one (`tests/tour.sh` hides the others).
     async fn sees_only_the_test_card(&self, when: &str) {
         let monitor = gio::VolumeMonitor::get();
-        let card = self.card.as_ref().map(|card| {
-            std::path::Path::new("/run/media")
-                .join(glib::user_name())
-                .join(card)
-        });
+        let card = self.card.as_deref().map(card_path);
         // What the monitor lists counts once it lists the test card.
         if card.is_some() {
             let mounts = || -> Vec<Option<std::path::PathBuf>> {
@@ -4025,6 +4103,14 @@ impl Tour {
         self.check(
             others.is_empty(),
             &format!("{when} the app sees no volume of the computer: {others:?}"),
+        );
+        let lost = self.trace.lost.borrow().clone();
+        if !lost.is_empty() {
+            self.trace.print();
+        }
+        self.check(
+            lost.is_empty(),
+            &format!("{when} the system has not taken the test card away: {lost:?}"),
         );
     }
 
