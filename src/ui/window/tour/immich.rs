@@ -90,15 +90,28 @@ impl Tour {
         );
 
         self.press(&inner.disconnect_row);
-        let gone = until(2_000, || !inner.disconnect_group.is_visible()).await;
-        pause(SETTLE).await;
-        self.check(
-            gone && settings.string("immich-server").is_empty()
-                && inner.server_row.text().is_empty()
-                && inner.key_row.text().is_empty()
-                && !inner.connection_row.is_visible(),
+        self.expect(
             "\"Disconnect\" forgets the server",
-        );
+            || {
+                (
+                    inner.disconnect_group.is_visible(),
+                    settings.string("immich-server").to_string(),
+                    inner.server_row.text().to_string(),
+                    inner.key_row.text().to_string(),
+                    inner.connection_row.is_visible(),
+                )
+            },
+            |(group, setting, server, key, connection)| {
+                !group && setting.is_empty() && server.is_empty() && key.is_empty() && !connection
+            },
+        )
+        .await;
+        // The key goes out of the keyring in the background.
+        let address = Address::parse(&server).ok();
+        if let Some(address) = &address {
+            let gone = out_of_keyring(address).await;
+            self.check(gone, "the key of the server is out of the keyring");
+        }
         inner.server_row.set_text(&server);
         self.connection(dialog, "failed", "the server without its key")
             .await;
@@ -106,8 +119,28 @@ impl Tour {
             inner.key_row.text().is_empty(),
             "\"Disconnect\" takes the key out of the keyring",
         );
+        // Without a key a second Disconnect takes nothing out of the keyring
+        // that shows: a key put there first shows when it is done, so that it
+        // does not take a key stored later.
+        let mark = ApiKey::new("mark-key");
+        if let (Some(address), Some(mark)) = (&address, &mark) {
+            let stored = keyring::store(address, mark).await;
+            self.check(stored.is_ok(), "a key is put in the keyring");
+        }
         self.press(&inner.disconnect_row);
-        pause(SETTLE).await;
+        self.expect(
+            "\"Disconnect\" forgets the server again",
+            || settings.string("immich-server").to_string(),
+            String::is_empty,
+        )
+        .await;
+        if let Some(address) = &address {
+            let gone = out_of_keyring(address).await;
+            self.check(
+                gone,
+                "\"Disconnect\" takes the key out of the keyring again",
+            );
+        }
     }
 
     /// The name of the album: one that cannot work is told and not saved,
@@ -188,19 +221,17 @@ impl Tour {
         let settings = self.window.settings();
         let inner = panel.imp();
         self.activate("win.import");
-        until(2_000, || self.window.import_is_open()).await;
-        pause(SETTLE).await;
+        until(WAIT, || self.window.import_is_open()).await;
         let without = inner.upload_row.get_visible();
-        self.survey(
-            "the panel without a server",
-            &self.import_targets(&[Target::RecentName]),
-        );
+        self.survey("the panel without a server", || {
+            self.import_targets(&[Target::RecentName])
+        })
+        .await;
         self.set_server(server, "good-key").await;
-        pause(SETTLE).await;
-        self.survey(
-            "the panel with a server",
-            &self.import_targets(&[Target::UploadSwitch, Target::RecentName]),
-        );
+        self.survey("the panel with a server", || {
+            self.import_targets(&[Target::UploadSwitch, Target::RecentName])
+        })
+        .await;
         let host = inner.upload_row.subtitle().unwrap_or_default();
         self.check(
             !without && inner.upload_row.get_visible() && server.ends_with(host.as_str()),
@@ -212,15 +243,16 @@ impl Tour {
         inner.upload_row.set_active(false);
         let changed = !panel.uploads() && settings.boolean("immich-auto");
         self.window.close_import();
-        pause(SETTLE).await;
+        until(WAIT, || !self.window.import_is_open()).await;
         self.activate("win.import");
-        until(2_000, || self.window.import_is_open()).await;
+        let open = until(WAIT, || self.window.import_is_open()).await;
         self.check(
-            off && auto && on && changed && panel.uploads(),
+            open && off && auto && on && changed && panel.uploads(),
             &format!("the switch is as the preferences say at first: {off} {on} {changed}"),
         );
         self.window.close_import();
-        pause(SETTLE).await;
+        let closed = until(WAIT, || !self.window.import_is_open()).await;
+        self.check(closed, "the panel closes");
     }
 
     /// An import whose files are to be uploaded: they wait while it runs
@@ -235,8 +267,9 @@ impl Tour {
         let uploads = || self.uploads();
         self.activate("win.select-all");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
+        hold();
         self.start_import("date").await;
-        let queued = until(10_000, || !uploads().is_empty()).await;
+        let queued = let_until(|| !uploads().is_empty()).await;
         // As when the network comes back meanwhile.
         self.window.upload_again();
         pause(300).await;
@@ -247,9 +280,10 @@ impl Tour {
                 && during.iter().all(|state| state == "waiting"),
             &format!("during an import its files wait for their upload: {during:?}"),
         );
+        go_on();
         slow::DELAY_MS.store(0, Ordering::Relaxed);
-        until(15_000, || self.page() == "summary").await;
-        let done = until(15_000, || uploads() == ["done"; 5]).await;
+        until(WAIT, || self.page() == "summary").await;
+        let done = until(WAIT, || uploads() == ["done"; 5]).await;
         self.check(
             done,
             &format!("after the import its files are uploaded: {:?}", uploads()),
@@ -260,16 +294,15 @@ impl Tour {
             "the files of the import say so",
         );
         let summary = self.imp().summary_page.get();
-        let told = until(2_000, || {
+        let told = until(WAIT, || {
             summary.imp().upload_group.imp().state_row.is_mapped()
                 && upload_texts(&summary).0.contains('5')
         })
         .await;
-        pause(SETTLE).await;
-        self.survey(
-            "the summary of an uploaded import",
-            &self.import_targets(&[]),
-        );
+        self.survey("the summary of an uploaded import", || {
+            self.import_targets(&[])
+        })
+        .await;
         self.check(
             told && upload_targets(&summary).is_empty(),
             &format!("the summary tells the upload: {:?}", upload_texts(&summary)),
@@ -296,16 +329,15 @@ impl Tour {
         // Nothing listens there.
         self.set_server("http://127.0.0.1:1", "good-key").await;
         self.start_import("date").await;
-        until(15_000, || self.page() == "summary").await;
-        let waits = until(5_000, || {
+        until(WAIT, || self.page() == "summary").await;
+        let waits = until(WAIT, || {
             upload_targets(&summary) == [Target::UploadNow] && !upload_texts(&summary).1.is_empty()
         })
         .await;
-        pause(SETTLE).await;
-        self.survey(
-            "the summary with a silent server",
-            &self.import_targets(&[Target::UploadNow]),
-        );
+        self.survey("the summary with a silent server", || {
+            self.import_targets(&[Target::UploadNow])
+        })
+        .await;
         self.check(
             waits && self.uploads() == ["waiting"; 5],
             &format!(
@@ -316,7 +348,7 @@ impl Tour {
         self.set_server(server, "wrong-key").await;
         let button = &summary.imp().upload_group.imp().upload_button;
         button.activate();
-        let refused = until(5_000, || {
+        let refused = until(WAIT, || {
             upload_targets(&summary) == [Target::UploadPreferences]
         })
         .await;
@@ -327,18 +359,17 @@ impl Tour {
             !told,
             &format!("nothing is told while notifications are off: {told}"),
         );
-        pause(SETTLE).await;
-        self.survey(
-            "the summary with a wrong key",
-            &self.import_targets(&[Target::UploadPreferences]),
-        );
+        self.survey("the summary with a wrong key", || {
+            self.import_targets(&[Target::UploadPreferences])
+        })
+        .await;
         self.check(
             refused,
             &format!("a key that is not accepted: {:?}", upload_texts(&summary)),
         );
         let preferences = &summary.imp().upload_group.imp().preferences_button;
         preferences.activate();
-        let opened = until(2_000, || self.window.open_preferences().is_some()).await;
+        let opened = until(WAIT, || self.window.open_preferences().is_some()).await;
         let dialog = self.window.open_preferences();
         let page = dialog.as_ref().and_then(|d| d.visible_page_name());
         self.check(
@@ -348,15 +379,15 @@ impl Tour {
         self.set_server(server, "good-key").await;
         if let Some(dialog) = dialog {
             dialog.close();
-            until(2_000, || self.window.visible_dialog().is_none()).await;
+            until(WAIT, || self.window.visible_dialog().is_none()).await;
         }
         // The preferences closed: the key may be another one now.
-        let done = until(10_000, || self.uploads() == ["done"; 5]).await;
+        let done = until(WAIT, || self.uploads() == ["done"; 5]).await;
         self.check(
             done,
             &format!("with the right key the files go: {:?}", self.uploads()),
         );
-        let quiet = until(2_000, || {
+        let quiet = until(WAIT, || {
             self.imp().uploading.notified.borrow().is_none() && !self.imp().upload_line.is_visible()
         })
         .await;
@@ -374,26 +405,26 @@ impl Tour {
         self.activate("win.select-all");
         self.set_server("http://127.0.0.1:1", "good-key").await;
         self.start_import("date").await;
-        until(15_000, || self.page() == "summary").await;
+        until(WAIT, || self.page() == "summary").await;
         self.leave_summary().await;
         self.window.show_view("log");
         let list = imp.journal_list.upcast_ref::<gtk::Widget>();
         let wait = crate::ui::upload_group::waiting_text(5);
-        let row = until(5_000, || {
+        let row = until(WAIT, || {
             find_all::<gtk::Label>(list)
                 .iter()
                 .any(|l| l.label() == wait.as_str() && l.is_mapped())
         })
         .await;
-        let line = until(5_000, || imp.upload_line.is_mapped()).await;
+        let line = until(WAIT, || imp.upload_line.is_mapped()).await;
         // Counted again while the list is shown, and scrolled to.
         let (one, kept) = self.one_goes(list).await;
         self.check(
             one && kept,
             &format!("a file that goes is counted in its row, in its place: {one} {kept}"),
         );
-        pause(SETTLE).await;
-        self.survey("the Log with files that wait", &self.current_targets(&[]));
+        self.survey("the Log with files that wait", || self.current_targets(&[]))
+            .await;
         self.check(
             row && line && !imp.upload_spinner.is_visible(),
             &format!(
@@ -415,10 +446,10 @@ impl Tour {
         let whole = std::fs::read(&copy).unwrap_or_default();
         let changed = std::fs::write(&copy, b"changed").is_ok();
         self.open_latest().await;
-        self.survey(
-            "the details of an import that waits",
-            &self.current_targets(&[Target::UploadNow]),
-        );
+        self.survey("the details of an import that waits", || {
+            self.current_targets(&[Target::UploadNow])
+        })
+        .await;
         let offers = upload_targets(&details) == [Target::UploadNow];
         // A server that has none of the files.
         let empty = format!("{server}/{}", std::process::id());
@@ -426,27 +457,38 @@ impl Tour {
         self.upload_stops_unseen(&empty, &button).await;
         self.set_server(&empty, "good-key").await;
         button.activate();
-        let failed = until(10_000, || {
+        let failed = until(WAIT, || {
             self.uploads().iter().filter(|s| *s == "failed").count() == 1
                 && self.uploads().iter().filter(|s| *s == "done").count() == 4
                 && upload_targets(&details) == [Target::UploadNow]
         })
         .await;
-        pause(SETTLE).await;
         let group = details.imp().upload_group.imp();
-        let rows = group.failed_list.observe_children().n_items();
-        self.survey(
-            "the details with a file not uploaded",
-            &self.current_targets(&[Target::UploadNow]),
-        );
-        self.check(
-            changed && offers && failed && rows == 1 && group.failed_group.is_mapped(),
-            &format!("a copy that changed is listed as not uploaded: {rows}"),
-        );
+        self.expect(
+            "a copy that changed is listed as not uploaded",
+            || {
+                let rows = group.failed_list.observe_children().n_items();
+                (
+                    changed,
+                    offers,
+                    failed,
+                    rows,
+                    group.failed_group.is_mapped(),
+                )
+            },
+            |(changed, offers, failed, rows, shown)| {
+                *changed && *offers && *failed && *rows == 1 && *shown
+            },
+        )
+        .await;
+        self.survey("the details with a file not uploaded", || {
+            self.current_targets(&[Target::UploadNow])
+        })
+        .await;
         let again = std::fs::write(&copy, &whole).is_ok();
         group.upload_button.activate();
-        let done = until(10_000, || self.uploads() == ["done"; 5]).await;
-        let gone = until(2_000, || !group.failed_group.is_mapped()).await;
+        let done = until(WAIT, || self.uploads() == ["done"; 5]).await;
+        let gone = until(WAIT, || !group.failed_group.is_mapped()).await;
         self.check(
             again && done && gone,
             &format!("put back, it goes on \"Try Again\": {:?}", self.uploads()),
@@ -457,24 +499,24 @@ impl Tour {
         self.window.show_view("import");
         self.activate("win.select-all");
         self.activate("win.import");
-        until(2_000, || self.window.import_is_open()).await;
+        until(WAIT, || self.window.import_is_open()).await;
         self.window
             .import_panel()
             .imp()
             .upload_row
             .set_active(false);
         self.start_import("date").await;
-        until(15_000, || self.page() == "summary").await;
+        until(WAIT, || self.page() == "summary").await;
         let silent = !self.imp().summary_page.imp().upload_group.get_visible();
         self.leave_summary().await;
         self.open_latest().await;
-        self.survey(
-            "the details of an older import",
-            &self.current_targets(&[Target::UploadAll]),
-        );
+        self.survey("the details of an older import", || {
+            self.current_targets(&[Target::UploadAll])
+        })
+        .await;
         let offered = upload_targets(&details) == [Target::UploadAll] && self.uploads().is_empty();
         let pressed = group.upload_all_row.activate();
-        let sent = until(10_000, || self.uploads() == ["done"; 5]).await;
+        let sent = until(WAIT, || self.uploads() == ["done"; 5]).await;
         self.check(
             silent && offered && pressed && sent,
             &format!(
@@ -484,12 +526,19 @@ impl Tour {
         );
         self.album_in_log(server).await;
         self.back_to_the_list().await;
-        let waits = find_all::<gtk::Label>(list)
-            .iter()
-            .any(|l| l.label() == wait.as_str() && l.is_mapped());
-        self.check(!waits, "under the row nothing waits any more");
+        // Once the rows are there to say it.
+        let said = || -> Vec<String> {
+            find_all::<gtk::Label>(list)
+                .iter()
+                .filter(|l| l.is_mapped())
+                .map(|l| l.label().to_string())
+                .collect()
+        };
+        self.expect("under the row nothing waits any more", said, |said| {
+            !said.is_empty() && !said.contains(&wait)
+        })
+        .await;
         self.window.show_view("import");
-        pause(SETTLE).await;
     }
 
     /// An import queued while the files of another go is uploaded after it.
@@ -500,14 +549,14 @@ impl Tour {
         self.set_server(&slow, "good-key").await;
         self.activate("win.select-all");
         self.start_import("date").await;
-        until(15_000, || self.page() == "summary").await;
+        until(WAIT, || self.page() == "summary").await;
         let import = self.latest();
-        let some = until(5_000, || self.went(import).0 > 0).await;
+        let some = until(WAIT, || self.went(import).0 > 0).await;
         let (went, all) = self.went(import);
         // Its files are on another server; here nothing is known of them.
         let queued = self.window.with_database(|db| db.forget_uploads(older));
         self.window.upload_now(older);
-        let done = until(15_000, || {
+        let done = until(WAIT, || {
             [import, older].iter().all(|i| self.upload_is_whole(*i))
         })
         .await;
@@ -533,17 +582,19 @@ impl Tour {
             uploading.pretended.set(Some(wait));
             self.activate("win.select-all");
             self.start_import("date").await;
-            until(15_000, || self.page() == "summary").await;
-            let told = until(3_000, || upload_texts(&summary).1 == wait_text(wait)).await;
-            pause(SETTLE).await;
-            self.survey("the summary of a paused upload", &self.import_targets(&[]));
+            until(WAIT, || self.page() == "summary").await;
+            let told = until(WAIT, || upload_texts(&summary).1 == wait_text(wait)).await;
+            self.survey("the summary of a paused upload", || {
+                self.import_targets(&[])
+            })
+            .await;
             self.check(
                 told && self.uploads() == ["waiting"; 5] && upload_targets(&summary).is_empty(),
                 &format!("the upload waits: {:?}", upload_texts(&summary)),
             );
             uploading.pretended.set(None);
             self.window.upload_again();
-            let done = until(10_000, || self.uploads() == ["done"; 5]).await;
+            let done = until(WAIT, || self.uploads() == ["done"; 5]).await;
             self.check(done, &format!("then it goes on: {:?}", self.uploads()));
             self.leave_summary().await;
         }
@@ -561,36 +612,37 @@ impl Tour {
         self.set_server(server, "plain-key").await;
         self.activate("win.select-all");
         self.start_import("date").await;
-        until(15_000, || self.page() == "summary").await;
+        until(WAIT, || self.page() == "summary").await;
         let summary = self.imp().summary_page.get();
-        let refused = until(10_000, || upload_targets(&summary) == [Target::AlbumAgain]).await;
-        pause(SETTLE).await;
-        self.survey(
-            "the summary without its album",
-            &self.import_targets(&[Target::AlbumAgain]),
-        );
+        let refused = until(WAIT, || upload_targets(&summary) == [Target::AlbumAgain]).await;
+        self.survey("the summary without its album", || {
+            self.import_targets(&[Target::AlbumAgain])
+        })
+        .await;
         let left = || {
             self.window
                 .with_database(|db| db.uploads_of(db.latest_import().ok().flatten()?).ok())
                 .flatten()
                 .map(|uploads| (uploads.done, uploads.to_album))
         };
-        self.check(
-            refused && left() == Some((5, 5)),
-            &format!(
-                "a key that cannot fill an album uploads all the same: {:?}",
-                summary.imp().upload_group.imp().album_row.subtitle()
-            ),
-        );
+        let album = &summary.imp().upload_group.imp().album_row;
+        self.expect(
+            "a key that cannot fill an album uploads all the same",
+            || (refused, left(), album.subtitle()),
+            |(refused, left, _)| *refused && *left == Some((5, 5)),
+        )
+        .await;
         self.leave_summary().await;
-        self.set_server(server, "good-key").await;
+        // Before a key that can fill the album, which takes up what was not
+        // added by itself.
         self.open_latest().await;
-        self.survey(
-            "the details without their album",
-            &self.current_targets(&[Target::AlbumAgain]),
-        );
+        self.survey("the details without their album", || {
+            self.current_targets(&[Target::AlbumAgain])
+        })
+        .await;
+        self.set_server(server, "good-key").await;
         group.album_button.activate();
-        let added = until(10_000, || {
+        let added = until(WAIT, || {
             left() == Some((5, 0)) && !group.album_row.is_visible()
         })
         .await;
@@ -617,7 +669,7 @@ impl Tour {
         });
         self.window.show_uploads();
         let four = crate::ui::upload_group::waiting_text(4);
-        let counted = until(2_000, || {
+        let counted = until(WAIT, || {
             find_all::<gtk::Label>(list)
                 .iter()
                 .any(|l| l.label() == four.as_str() && l.is_mapped())
@@ -638,18 +690,17 @@ impl Tour {
         self.check(notify(true), "what ends unseen is told");
         let other = gtk::Window::new();
         other.present();
-        let away = until(2_000, || !self.window.is_active()).await;
+        let away = until(WAIT, || !self.window.is_active()).await;
         button.activate();
-        let told = until(5_000, || uploading.notified.borrow().is_some()).await;
+        let told = until(WAIT, || uploading.notified.borrow().is_some()).await;
         self.check(
             away && told,
             &format!("an error that stays is told when another window is active: {away} {told}"),
         );
         other.destroy();
         self.window.present();
-        let back = until(2_000, || self.window.is_active()).await;
+        let back = until(WAIT, || self.window.is_active()).await;
         self.check(back && notify(false), "the window is active again");
-        until(2_000, || button.is_mapped()).await;
     }
 
     /// Uploads under load: in each round the card is imported and uploaded,
@@ -658,7 +709,7 @@ impl Tour {
     /// “Upload Now” pressed at random. No file goes during the import; in
     /// the end the server has every copy, in its album, and none failed.
     pub(super) async fn stress_upload(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
+        let mapped = until(WAIT, || self.window.is_mapped()).await;
         let shown = until(60_000, || self.page() == "files").await;
         self.check(mapped && shown, "the large card is shown");
         let (Some(server), Some(root), Some(folder)) = (
@@ -685,14 +736,14 @@ impl Tour {
                 .stress_import_to(&base.join(format!("first-{n}")))
                 .await;
             let shown = until(60_000, || self.page() == "summary").await;
-            let some = until(30_000, || self.went(first).0 > 0).await;
+            let some = until(WAIT, || self.went(first).0 > 0).await;
             let (went, all) = self.went(first);
             self.check(
                 shown && some && went < all,
                 &format!("the upload {n} is under way: {went} of {all}"),
             );
             self.activate("win.close-summary");
-            until(5_000, || self.page() == "files").await;
+            until(WAIT, || self.page() == "files").await;
 
             let longer = media_under(&folder).into_keys();
             let longer = longer
@@ -732,7 +783,7 @@ impl Tour {
             );
             let _ = told.recv().await;
             self.activate("win.close-summary");
-            let back = until(5_000, || self.page() == "files").await;
+            let back = until(WAIT, || self.page() == "files").await;
             self.check(back, &format!("round {n}: back to the shots"));
             eprintln!("harvest: tour: stress: {} uploads done", n + 1);
         }
@@ -748,7 +799,7 @@ impl Tour {
         slow::DELAY_MS.store(5, Ordering::Relaxed);
         self.activate("win.select-all");
         self.activate("win.start-import");
-        let started = until(10_000, || self.latest() > before).await;
+        let started = until(WAIT, || self.latest() > before).await;
         self.check(set.is_ok() && started, "an import starts");
         self.latest()
     }
@@ -842,7 +893,7 @@ impl Tour {
         let inner = dialog.imp();
         inner.connection_row.set_visible(false);
         self.press(&inner.check_row);
-        let told = until(10_000, || {
+        let told = until(WAIT, || {
             let page = inner.connection_stack.visible_child_name();
             inner.connection_row.is_visible()
                 && inner.check_row.is_sensitive()
@@ -870,4 +921,15 @@ fn upload_texts(summary: &ImportSummary) -> (String, String) {
     }
     let subtitle = row.subtitle().unwrap_or_default();
     (row.title().to_string(), subtitle.to_string())
+}
+
+/// Waits up to WAIT ms for the keyring to have no key for `address`.
+async fn out_of_keyring(address: &Address) -> bool {
+    for _ in 0..WAIT / 50 {
+        if matches!(keyring::load(address).await, Ok(None)) {
+            return true;
+        }
+        pause(50).await;
+    }
+    false
 }

@@ -108,6 +108,9 @@ pub(super) mod slow {
     pub(crate) static DELAY_MS: AtomicU64 = AtomicU64::new(0);
     /// The next reads of a card that fail, as many as a test asks for.
     pub(crate) static FAILING: AtomicU64 = AtomicU64::new(0);
+    /// The reads of a card that may go before the next one waits for a test
+    /// to let it, which holds an import under way; any number at `u64::MAX`.
+    pub(crate) static LEFT: AtomicU64 = AtomicU64::new(u64::MAX);
 
     pub(crate) fn fails() -> bool {
         // One thread reads a card.
@@ -117,6 +120,19 @@ pub(super) mod slow {
     }
 
     pub(crate) fn wait() {
+        loop {
+            match LEFT.load(Ordering::Relaxed) {
+                u64::MAX => break,
+                0 => std::thread::sleep(Duration::from_millis(10)),
+                left => {
+                    let taken =
+                        LEFT.compare_exchange(left, left - 1, Ordering::Relaxed, Ordering::Relaxed);
+                    if taken.is_ok() {
+                        break;
+                    }
+                }
+            }
+        }
         let delay = DELAY_MS.load(Ordering::Relaxed);
         if delay > 0 {
             std::thread::sleep(Duration::from_millis(delay));

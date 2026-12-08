@@ -43,7 +43,7 @@ impl Tour {
     async fn refused(&self, card: &Source, what: &str, before: &str) -> String {
         let imports = self.imports();
         self.insert_again(card).await;
-        let told = until(10_000, || {
+        let told = until(WAIT, || {
             self.page() == "files" && self.banner().is_some_and(|b| b != before)
         })
         .await;
@@ -66,10 +66,7 @@ impl Tour {
         // Without the setting it is only shown.
         let imports = self.imports();
         self.insert_again(&card).await;
-        let shown = until(10_000, || {
-            self.title() == card.name && self.page() == "files"
-        })
-        .await;
+        let shown = until(WAIT, || self.title() == card.name && self.page() == "files").await;
         pause(500).await;
         self.check(
             shown && self.imports() == imports && self.banner().is_none(),
@@ -106,7 +103,7 @@ impl Tour {
         };
         let away = self.title();
         app.open(&[gio::File::for_path(root)], "");
-        let shown = until(5_000, || {
+        let shown = until(WAIT, || {
             self.window.shown_source_path().as_deref() == Some(root) && self.page() == "files"
         })
         .await;
@@ -121,8 +118,14 @@ impl Tour {
         let imports = self.imports();
         let files = std::fs::read_dir(card.path.join("DCIM/100TEST")).map_or(0, Iterator::count);
         slow::DELAY_MS.store(400, Ordering::Relaxed);
+        // Held until the system has told of the card meanwhile.
+        hold();
         self.insert_again(card).await;
-        until(10_000, || self.window.import_is_running()).await;
+        let running = until(WAIT, || self.window.import_is_running()).await;
+        self.check(
+            running,
+            "a card that is inserted is imported from by itself",
+        );
         // The system tells of the card too, meanwhile and later.
         let app = self.window.application();
         let tell = || {
@@ -131,9 +134,9 @@ impl Tour {
             }
         };
         tell();
-        pause(SETTLE).await;
+        go_on();
         slow::DELAY_MS.store(0, Ordering::Relaxed);
-        let done = until(15_000, || {
+        let done = until(WAIT, || {
             self.page() == "summary" && self.imports() == imports + 1
         })
         .await;
@@ -170,7 +173,7 @@ impl Tour {
         let show = || app.activate_action("show-import", Some(&import.to_variant()));
         self.window.show_view("log");
         show();
-        let summary = until(2_000, || {
+        let summary = until(WAIT, || {
             imp.view_stack.visible_child_name().as_deref() == Some("import")
                 && self.page() == "summary"
         })
@@ -178,16 +181,14 @@ impl Tour {
         self.check(summary, "a notification shows the summary of its import");
         self.leave_summary().await;
         show();
-        let details = until(2_000, || {
+        let details = until(WAIT, || {
             imp.view_stack.visible_child_name().as_deref() == Some("log")
                 && imp.journal_shown.borrow().as_ref().map(|i| i.id) == Some(import)
         })
         .await;
         self.check(details, "or its details in the Log");
-        pause(SETTLE).await;
         self.back_to_the_list().await;
         self.window.show_view("import");
-        pause(SETTLE).await;
     }
 
     /// While another import runs the card waits for a click.
@@ -196,22 +197,26 @@ impl Tour {
             return;
         };
         row.activate();
-        until(10_000, || self.title() == folder && self.page() == "files").await;
+        let shown = until(WAIT, || self.title() == folder && self.page() == "files").await;
+        self.check(shown, &format!("{folder} in the sidebar shows its files"));
         self.activate("win.select-all");
         slow::DELAY_MS.store(400, Ordering::Relaxed);
+        // Held while the card comes and is refused.
+        hold();
         self.start_import("counter").await;
         let banner = self.refused(card, "during another import", before).await;
         self.check(
             self.window.import_is_running() && !banner.is_empty(),
             "the other import goes on",
         );
+        go_on();
         slow::DELAY_MS.store(0, Ordering::Relaxed);
-        until(20_000, || !self.window.import_is_running()).await;
+        until(WAIT, || !self.window.import_is_running()).await;
         let Some(row) = self.in_sidebar(&Target::Source(folder.to_owned())).await else {
             return;
         };
         row.activate();
-        until(5_000, || self.page() == "summary").await;
+        until(WAIT, || self.page() == "summary").await;
         self.leave_summary().await;
     }
 
@@ -221,23 +226,22 @@ impl Tour {
         let settings = self.window.settings().clone();
         let other = gtk::Window::new();
         other.present();
-        let away = until(2_000, || !self.window.is_active()).await;
+        let away = until(WAIT, || !self.window.is_active()).await;
         for notify in [false, true] {
             // tests/tour.sh counts what is told.
             let set = settings.set_boolean("notify", notify);
             self.activate("win.select-all");
             self.start_import("date").await;
-            let done = until(10_000, || self.page() == "summary").await;
-            pause(SETTLE).await;
+            let done = until(WAIT, || self.page() == "summary").await;
             self.check(
-                away && set.is_ok() && done,
+                away && !self.window.is_active() && set.is_ok() && done,
                 &format!("an import ends when another window is active: {notify}"),
             );
             self.leave_summary().await;
         }
         other.destroy();
         self.window.present();
-        let back = until(2_000, || self.window.is_active()).await;
+        let back = until(WAIT, || self.window.is_active()).await;
         let quiet = settings.set_boolean("notify", false);
         self.check(back && quiet.is_ok(), "the window is active again");
         // The summary was left with nobody at the window.

@@ -90,6 +90,9 @@ const RAW_BADGE: &str = "RAW+JPG";
 const VIDEO_BADGE: &str = "MP4 · ";
 /// How long a change of the window takes to show: its layout and drawing.
 const SETTLE: u64 = 150;
+/// The longest wait for what the tour is about to check to show, in
+/// milliseconds: room for a slow computer, such as a busy runner of CI.
+const WAIT: u64 = 30_000;
 /// How much later than the rows the headers show in the test of the
 /// header of the first session, in milliseconds.
 const HEADER_DELAY: u32 = 1_000;
@@ -436,8 +439,13 @@ fn focus_place(window: &HarvestWindow) -> String {
 impl Tour {
     async fn run(&self) {
         self.window_shown().await;
-        self.sees_only_the_test_card("at the start");
-        pause(SETTLE).await;
+        self.sees_only_the_test_card("at the start").await;
+        self.expect(
+            "the window has its width",
+            || self.window.width(),
+            |w| *w > 0,
+        )
+        .await;
         let narrow = self.window.imp().split_view.is_collapsed();
         eprintln!(
             "harvest: tour: {} px wide, {}",
@@ -485,6 +493,40 @@ impl Tour {
         }
     }
 
+    /// Checks `what` once `done` holds for what `seen` reads off the window,
+    /// which may take frames or the end of work in the background: asks every
+    /// 50 ms for up to WAIT ms. When it never holds, the check fails with what
+    /// was seen last.
+    async fn expect<T: std::fmt::Debug>(
+        &self,
+        what: &str,
+        seen: impl Fn() -> T,
+        done: impl Fn(&T) -> bool,
+    ) -> bool {
+        let last = std::cell::RefCell::new(None);
+        let ok = until(WAIT, || {
+            let now = seen();
+            let ok = done(&now);
+            last.replace(Some(now));
+            ok
+        })
+        .await;
+        let last = last
+            .into_inner()
+            .map(|l| format!("{l:?}"))
+            .unwrap_or_default();
+        if ok {
+            self.check(true, &format!("{what}: {last}"));
+        } else {
+            let seconds = WAIT / 1_000;
+            self.check(
+                false,
+                &format!("{what}: not within {seconds} s; seen: {last}"),
+            );
+        }
+        ok
+    }
+
     fn imp(&self) -> &super::imp::HarvestWindow {
         self.window.imp()
     }
@@ -496,15 +538,25 @@ impl Tour {
     /// The title of the window is shown whole, not cut by an ellipsis.
     /// The window is on screen, which every mode of the tour waits for.
     async fn window_shown(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
+        let mapped = until(WAIT, || self.window.is_mapped()).await;
         self.check(mapped, "the window is shown");
     }
 
-    fn title_is_whole(&self) -> bool {
-        find_all::<gtk::Label>(self.imp().window_title.upcast_ref())
-            .iter()
-            .filter(|l| !l.label().is_empty())
-            .all(|l| !l.layout().is_ellipsized())
+    /// Checks that the title of the window shows whole, once its labels are
+    /// drawn with it: not cut by an ellipsis.
+    async fn title_is_whole(&self) -> bool {
+        let labels = || -> Vec<(String, bool)> {
+            find_all::<gtk::Label>(self.imp().window_title.upcast_ref())
+                .iter()
+                .filter(|l| !l.label().is_empty() && l.width() > 0)
+                .map(|l| (l.label().to_string(), l.layout().is_ellipsized()))
+                .collect()
+        };
+        let title = self.title();
+        self.expect("the title of the window is whole", labels, |l| {
+            l.iter().any(|(t, _)| *t == title) && l.iter().all(|(_, cut)| !cut)
+        })
+        .await
     }
 
     fn page(&self) -> String {
@@ -519,7 +571,7 @@ impl Tour {
     /// found, or the card, or the empty state.
     async fn start(&self) {
         let expected = self.folder.clone().or_else(|| self.card.clone());
-        let ok = until(10_000, || match &expected {
+        let ok = until(WAIT, || match &expected {
             Some(name) => self.title() == *name && self.page() == "files",
             None => self.page() == "empty",
         })
@@ -532,7 +584,7 @@ impl Tour {
             ),
         );
         if let Some(card) = &self.card {
-            let listed = until(10_000, || self.sidebar_titles().contains(card)).await;
+            let listed = until(WAIT, || self.sidebar_titles().contains(card)).await;
             self.check(listed, &format!("the card {card} is in the sidebar"));
         }
     }
@@ -543,30 +595,36 @@ impl Tour {
     /// file.
     async fn files(&self) {
         let list = self.imp().shot_list.upcast_ref::<gtk::Widget>();
-        let headers = find_all::<adw::WrapBox>(list);
-        let titles: Vec<Vec<String>> = headers.iter().map(|h| texts(h.upcast_ref())).collect();
-        self.check(
-            headers.len() == SESSIONS,
-            &format!("{SESSIONS} session headers: {titles:?}"),
-        );
+        let titles = || -> Vec<Vec<String>> {
+            find_all::<adw::WrapBox>(list)
+                .iter()
+                .map(|h| texts(h.upcast_ref()))
+                .collect()
+        };
+        self.expect(&format!("{SESSIONS} session headers"), titles, |t| {
+            t.len() == SESSIONS && t.iter().all(|t| !t.is_empty())
+        })
+        .await;
         let tiles = || find_all::<Tile>(list);
-        let shown = until(10_000, || tiles().len() == SHOTS).await;
+        let shown = until(WAIT, || tiles().len() == SHOTS).await;
         self.check(shown, &format!("{SHOTS} tiles: {}", tiles().len()));
-        let loaded = until(10_000, || tiles().iter().all(Tile::has_texture)).await;
+        let loaded = until(WAIT, || tiles().iter().all(Tile::has_texture)).await;
         self.check(loaded, "every tile has its thumbnail");
-        let texts: Vec<String> = tiles().iter().flat_map(|t| texts(t.upcast_ref())).collect();
-        self.check(
-            texts.iter().any(|t| t == RAW_BADGE),
-            &format!("a tile says {RAW_BADGE}: {texts:?}"),
-        );
-        self.check(
-            texts.iter().any(|t| t.starts_with(VIDEO_BADGE)),
-            &format!("a tile says {VIDEO_BADGE}…"),
-        );
-        self.check(
-            texts.iter().filter(|t| t.starts_with('~')).count() == 1,
-            "one tile has the time of its file (~)",
-        );
+        // The labels of a tile count once it is drawn.
+        let labels =
+            || -> Vec<String> { tiles().iter().flat_map(|t| texts(t.upcast_ref())).collect() };
+        self.expect(&format!("a tile says {RAW_BADGE}"), labels, |l| {
+            l.iter().any(|t| t == RAW_BADGE)
+        })
+        .await;
+        self.expect(&format!("a tile says {VIDEO_BADGE}…"), labels, |l| {
+            l.iter().any(|t| t.starts_with(VIDEO_BADGE))
+        })
+        .await;
+        self.expect("one tile has the time of its file (~)", labels, |l| {
+            l.iter().filter(|t| t.starts_with('~')).count() == 1
+        })
+        .await;
     }
 
     /// Photos of the source copied to the pictures folder are found when the
@@ -620,15 +678,12 @@ impl Tour {
             return;
         };
         let _ = pass().recv().await;
-        let found = until(5_000, || imported() == with(&[first], 'i', '.')).await;
-        self.check(
-            found && self.selected() == with(&[first], '.', 'x'),
-            &format!(
-                "found on disk, a shot is imported and cleared: {} {}",
-                imported(),
-                self.selected()
-            ),
-        );
+        self.expect(
+            "found on disk, a shot is imported and cleared",
+            || (imported(), self.selected()),
+            |(i, s)| *i == with(&[first], 'i', '.') && *s == with(&[first], '.', 'x'),
+        )
+        .await;
 
         // A change of the selection elsewhere: the second shot stays selected
         // once it is found on disk.
@@ -636,33 +691,41 @@ impl Tour {
             return;
         };
         self.click_tile(other).await;
-        let changed = self.selected();
+        let changed: String = with(&[first], '.', 'x')
+            .chars()
+            .enumerate()
+            .map(|(i, c)| match (i == other, c) {
+                (true, 'x') => '.',
+                (true, _) => 'x',
+                (false, c) => c,
+            })
+            .collect();
+        self.expect(
+            "a click on a tile toggles it",
+            || self.selected(),
+            |s| *s == changed,
+        )
+        .await;
         let Ok(second_copy) = copy(second) else {
             self.check(false, "a second photo is copied to the pictures folder");
             return;
         };
         let _ = pass().recv().await;
-        let found = until(5_000, || imported() == with(&[first, second], 'i', '.')).await;
-        self.check(
-            found && self.selected() == changed,
-            &format!(
-                "after a change of the selection a shot found on disk is only marked: {} {}",
-                imported(),
-                self.selected()
-            ),
-        );
+        self.expect(
+            "after a change of the selection a shot found on disk is only marked",
+            || (imported(), self.selected()),
+            |(i, s)| *i == with(&[first, second], 'i', '.') && *s == changed,
+        )
+        .await;
 
         let removed = std::fs::remove_file(&first_copy).and(std::fs::remove_file(&second_copy));
         let _ = pass().recv().await;
-        let gone = until(5_000, || imported() == ".".repeat(SHOTS)).await;
-        self.check(
-            removed.is_ok() && gone && self.selected() == changed,
-            &format!(
-                "copies gone from the disk take the marks with them: {} {}",
-                imported(),
-                self.selected()
-            ),
-        );
+        self.expect(
+            "copies gone from the disk take the marks with them",
+            || (removed.is_ok(), imported(), self.selected()),
+            |(r, i, s)| *r && *i == ".".repeat(SHOTS) && *s == changed,
+        )
+        .await;
 
         // Ended during an import, it is applied after it: here of the first
         // shot alone, with the second found on disk meanwhile.
@@ -673,6 +736,7 @@ impl Tour {
             return;
         };
         slow::DELAY_MS.store(150, Ordering::Relaxed);
+        hold();
         self.start_import("date").await;
         let found = std::fs::metadata(&second_copy).is_ok_and(|meta| {
             self.window
@@ -690,28 +754,27 @@ impl Tour {
         self.window.recognize_again();
         pause(100).await;
         let waits = self.window.import_is_running() && imported() == ".".repeat(SHOTS);
+        go_on();
         slow::DELAY_MS.store(0, Ordering::Relaxed);
-        until(15_000, || self.page() == "summary").await;
+        until(WAIT, || self.page() == "summary").await;
         self.leave_summary().await;
-        let applied = until(5_000, || imported() == with(&[first, second], 'i', '.')).await;
-        self.check(
-            found && waits && applied && self.selected() == ".".repeat(SHOTS),
-            &format!(
-                "recognizing that ended during an import is applied after it: {waits} {} {}",
-                imported(),
-                self.selected()
-            ),
-        );
+        self.expect(
+            "recognizing that ended during an import is applied after it",
+            || (found, waits, imported(), self.selected()),
+            |(f, w, i, s)| {
+                *f && *w && *i == with(&[first, second], 'i', '.') && *s == ".".repeat(SHOTS)
+            },
+        )
+        .await;
         let copied = self.latest_files();
         for file in &copied {
             let _ = std::fs::remove_file(self.window.destination().join(&file.target_path));
         }
         let _ = std::fs::remove_file(&second_copy);
         let _ = pass().recv().await;
-        let gone = until(5_000, || imported() == ".".repeat(SHOTS)).await;
+        let gone = until(WAIT, || imported() == ".".repeat(SHOTS)).await;
         self.check(gone, "the copies of that import are gone again");
         self.activate("win.select-all");
-        pause(SETTLE).await;
     }
 
     /// The tiles on screen, in the order of their shots.
@@ -724,23 +787,29 @@ impl Tour {
     /// The middle of the `n`-th tile on screen, in the coordinates of the
     /// list view.
     fn tile_point(&self, n: usize) -> Option<(f64, f64)> {
-        let tile = self.ordered_tiles().into_iter().nth(n)?;
+        let tile = self
+            .ordered_tiles()
+            .into_iter()
+            .nth(n)
+            .filter(|t| t.width() > 0 && t.height() > 0)?;
         let middle =
             gtk::graphene::Point::new(tile.width() as f32 / 2.0, tile.height() as f32 / 2.0);
         let point = tile.compute_point(&*self.imp().shot_list, &middle)?;
         Some((f64::from(point.x()), f64::from(point.y())))
     }
 
-    /// A click on the `n`-th tile on screen: a press and a release.
+    /// A click on the `n`-th tile on screen, once it is there: a press and
+    /// a release.
     async fn click_tile(&self, n: usize) {
+        let what = format!("tile {n} is on screen");
+        self.expect(&what, || self.tile_point(n), Option::is_some)
+            .await;
         let Some((x, y)) = self.tile_point(n) else {
-            self.check(false, &format!("tile {n} is on screen"));
             return;
         };
         let pressed = self.window.drag_begin(x, y);
         self.window.drag_end();
         self.check(pressed, &format!("tile {n} takes a click"));
-        pause(SETTLE).await;
     }
 
     /// Which of the tiles on screen are selected, as `x` and `.`.
@@ -782,65 +851,83 @@ impl Tour {
     /// has three shots, in one row.
     async fn selection(&self) {
         let all = "x".repeat(SHOTS);
-        self.check(
-            self.selected() == all,
-            &format!("all shots are selected at first: {}", self.selected()),
-        );
+        let none = ".".repeat(SHOTS);
+        self.expect(
+            "all shots are selected at first",
+            || self.selected(),
+            |s| *s == all,
+        )
+        .await;
         self.click_tile(0).await;
-        let first = self.selected();
-        self.check(
-            first.starts_with(".xx") && self.first_session() == '-',
-            &format!("a click clears the first tile and its session is mixed: {first}"),
-        );
+        self.expect(
+            "a click clears the first tile and its session is mixed",
+            || (self.selected(), self.first_session()),
+            |(s, f)| s.starts_with(".xx") && *f == '-',
+        )
+        .await;
         self.click_tile(0).await;
-        self.check(self.selected() == all, "a second click selects it again");
+        self.expect(
+            "a second click selects it again",
+            || self.selected(),
+            |s| *s == all,
+        )
+        .await;
 
-        let points: Vec<(f64, f64)> = (0..3).filter_map(|n| self.tile_point(n)).collect();
-        if let [a, b, c] = points[..] {
+        let points = || -> Vec<(f64, f64)> { (0..3).filter_map(|n| self.tile_point(n)).collect() };
+        self.expect("three tiles are on screen", points, |p| p.len() == 3)
+            .await;
+        if let [a, b, c] = points()[..] {
             self.window.drag_begin(a.0, a.1);
             self.window.drag_to(b.0, b.1);
             self.window.drag_to(c.0, c.1);
             self.window.drag_end();
-            pause(SETTLE).await;
-            let dragged = self.selected();
-            self.check(
-                dragged.starts_with("...") && self.first_session() == '.',
-                &format!("a drag across three tiles clears them: {dragged}"),
-            );
+            self.expect(
+                "a drag across three tiles clears them",
+                || (self.selected(), self.first_session()),
+                |(s, f)| s.starts_with("...") && *f == '.',
+            )
+            .await;
             self.window.drag_begin(a.0, a.1);
             self.window.drag_to(c.0, c.1);
             let during = self.selected();
             let cancelled = self.window.drag_cancel();
-            pause(SETTLE).await;
-            let after = self.selected();
-            self.check(
-                during.starts_with("xxx") && cancelled && after.starts_with("..."),
-                &format!("Esc cancels a drag: {during} then {after}"),
-            );
-        } else {
-            self.check(false, "three tiles are on screen");
+            self.expect(
+                "Esc cancels a drag",
+                || (during.clone(), cancelled, self.selected()),
+                |(d, c, a)| d.starts_with("xxx") && *c && a.starts_with("..."),
+            )
+            .await;
         }
 
-        match self.session_checks().first() {
-            Some(check) => {
-                check.activate();
-                pause(SETTLE).await;
-                self.check(
-                    self.selected() == all && self.first_session() == 'x',
-                    "the check box of a session selects its shots",
-                );
-            }
-            None => self.check(false, "a session has a check box"),
+        self.expect(
+            "a session has a check box",
+            || self.session_checks().len(),
+            |n| *n > 0,
+        )
+        .await;
+        if let Some(check) = self.session_checks().first() {
+            check.activate();
+            self.expect(
+                "the check box of a session selects its shots",
+                || (self.selected(), self.first_session()),
+                |(s, f)| *s == all && *f == 'x',
+            )
+            .await;
         }
         self.activate("win.select-none");
-        pause(SETTLE).await;
-        self.check(
-            self.selected() == ".".repeat(SHOTS),
+        self.expect(
             "Ctrl+Shift+A clears all shots",
-        );
+            || self.selected(),
+            |s| *s == none,
+        )
+        .await;
         self.activate("win.select-all");
-        pause(SETTLE).await;
-        self.check(self.selected() == all, "Ctrl+A selects all shots");
+        self.expect(
+            "Ctrl+A selects all shots",
+            || self.selected(),
+            |s| *s == all,
+        )
+        .await;
         self.bar().await;
     }
 
@@ -848,11 +935,15 @@ impl Tour {
     /// selection changes; its buttons select all and none.
     async fn bar(&self) {
         let imp = self.imp();
-        self.check(
-            imp.selection_bar.is_visible(),
+        self.expect(
             "the bar shows with the shots",
-        );
-        let found = self.survey("the Import view with the bar", &self.import_targets(&[]));
+            || imp.selection_bar.is_visible(),
+            |shown| *shown,
+        )
+        .await;
+        let found = self
+            .survey("the Import view with the bar", || self.import_targets(&[]))
+            .await;
         let button = |target: Target| {
             found
                 .iter()
@@ -860,10 +951,12 @@ impl Tour {
                 .map(|(_, w)| w.clone())
         };
         let matches = || Some(self.window.bar_label()) == self.window.expected_bar_label();
-        self.check(
-            matches(),
-            &format!("the bar counts the files: {}", self.window.bar_label()),
-        );
+        self.expect(
+            "the bar counts the files",
+            || (self.window.bar_label(), self.window.expected_bar_label()),
+            |(label, expected)| Some(label) == expected.as_ref(),
+        )
+        .await;
         // A narrow window has one menu with the two actions, a wide one two
         // buttons with labels that do not wrap.
         let menu = button(Target::SelectionMenu)
@@ -928,7 +1021,7 @@ impl Tour {
             None => self.activate(action),
         };
         run(Target::SelectNone, "win.select-none");
-        let cleared = until(2_000, || self.selected() == ".".repeat(SHOTS)).await;
+        let cleared = until(WAIT, || self.selected() == ".".repeat(SHOTS)).await;
         self.check(
             cleared && matches(),
             &format!(
@@ -937,7 +1030,7 @@ impl Tour {
             ),
         );
         run(Target::SelectAll, "win.select-all");
-        let selected = until(2_000, || self.selected() == "x".repeat(SHOTS)).await;
+        let selected = until(WAIT, || self.selected() == "x".repeat(SHOTS)).await;
         self.check(
             selected && matches(),
             &format!(
@@ -981,7 +1074,9 @@ impl Tour {
     /// close buttons close it; it stays open across the width where it moves
     /// from the side to the bottom.
     async fn import_panel(&self) {
-        let found = self.survey("the Import view", &self.import_targets(&[]));
+        let found = self
+            .survey("the Import view", || self.import_targets(&[]))
+            .await;
         let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::Import) else {
             return;
         };
@@ -1000,23 +1095,21 @@ impl Tour {
         );
         button.activate();
         self.check(
-            until(2_000, || self.window.import_is_open()).await,
+            until(WAIT, || self.window.import_is_open()).await,
             "the button of the bar opens the import panel",
         );
-        pause(SETTLE).await;
         let panel = self.window.import_panel();
         if narrow {
-            let inside = RootExt::focus(&self.window).is_some_and(|f| f.is_ancestor(panel));
-            self.check(
-                inside,
-                &format!(
-                    "in a narrow window the import panel takes the focus, so Escape closes \
-                     it: {:?}",
-                    RootExt::focus(&self.window).map(|f| f.type_().name())
-                ),
-            );
+            self.expect(
+                "in a narrow window the import panel takes the focus, so Escape closes it",
+                || RootExt::focus(&self.window).map(|f| (f.type_().name(), f.is_ancestor(panel))),
+                |f| f.is_some_and(|(_, inside)| inside),
+            )
+            .await;
         }
-        let found = self.survey("the import panel", &self.import_targets(&[]));
+        let found = self
+            .survey("the import panel", || self.import_targets(&[]))
+            .await;
         let inner = panel.imp();
         let title = inner.title.title();
         self.check(
@@ -1112,12 +1205,12 @@ impl Tour {
         for closer in &closers {
             closer.activate();
             self.check(
-                until(2_000, || !self.window.import_is_open()).await,
+                until(WAIT, || !self.window.import_is_open()).await,
                 "the button closes the panel",
             );
             self.activate("win.import");
             self.check(
-                until(2_000, || self.window.import_is_open()).await,
+                until(WAIT, || self.window.import_is_open()).await,
                 "Ctrl+I opens the panel",
             );
         }
@@ -1130,22 +1223,33 @@ impl Tour {
         }
         self.activate("win.close-import");
         self.check(
-            until(2_000, || !self.window.import_is_open()).await,
+            until(WAIT, || !self.window.import_is_open()).await,
             "the panel is closed again",
         );
-        pause(SETTLE).await;
     }
 
     /// Opens the panel and starts an import with the preset `preset`.
     async fn start_import(&self, preset: &str) {
         self.activate("win.import");
-        until(2_000, || self.window.import_is_open()).await;
-        pause(SETTLE).await;
         let panel = self.window.import_panel();
+        // A button takes an activation only once it is on screen.
+        let start = &panel.imp().start_button;
+        self.expect(
+            "the import panel opens, ready to start",
+            || {
+                (
+                    self.window.import_is_open(),
+                    start.is_mapped(),
+                    start.is_sensitive(),
+                )
+            },
+            |(open, shown, ready)| *open && *shown && *ready,
+        )
+        .await;
         panel.imp().presets.set_active_name(Some(preset));
         panel.imp().start_button.activate();
         // Without a delay it may be over before the next look.
-        let shown = until(5_000, || {
+        let shown = until(WAIT, || {
             matches!(self.page().as_str(), "progress" | "summary")
         })
         .await;
@@ -1161,13 +1265,17 @@ impl Tour {
 
     /// Waits for the summary and leaves it for the shots.
     async fn leave_summary(&self) {
-        let shown = until(15_000, || self.page() == "summary").await;
+        let shown = until(WAIT, || self.page() == "summary").await;
         self.check(shown, "the import ends with its summary");
         let done = self.imp().summary_page.done_button();
         done.activate();
-        let back = until(2_000, || self.page() == "files").await;
-        self.check(back, "\"Done\" goes back to the shots");
-        pause(SETTLE).await;
+        let list = &self.imp().shot_list;
+        self.expect(
+            "\"Done\" goes back to the shots",
+            || (self.page(), list.is_mapped()),
+            |(page, shown)| page == "files" && *shown,
+        )
+        .await;
     }
 
     /// After an import its shots are imported already and cleared, at once,
@@ -1183,43 +1291,55 @@ impl Tour {
                 .map(Tile::shown)
                 .collect::<Vec<_>>()
         };
-        let marked = until(5_000, || {
-            let shown = tiles();
-            shown.len() == SHOTS && shown.iter().all(|t| t.marked && t.gray)
-        })
-        .await;
-        let heard = tiles().iter().all(|t| {
+        let heard = |t: &tile::TileShown| {
             let hint = t.tooltip.as_deref().and_then(|t| t.lines().last());
             hint.is_some_and(|h| t.accessible.ends_with(&format!(", {h}")))
-        });
-        self.check(
-            marked && heard,
-            &format!(
-                "the tiles of the import have the mark, are gray and say the hint: {:?}",
+        };
+        self.expect(
+            "the tiles of the import have the mark, are gray and say the hint",
+            || {
                 tiles()
                     .iter()
-                    .map(|t| (t.marked, t.gray, t.accessible.clone()))
+                    .map(|t| (t.marked, t.gray, heard(t), t.accessible.clone()))
                     .collect::<Vec<_>>()
-            ),
-        );
-        let headers = find_all::<adw::WrapBox>(list);
-        let said = headers.iter().all(|h| {
-            find_all::<gtk::Label>(h.upcast_ref())
+            },
+            |t| {
+                t.len() == SHOTS
+                    && t.iter()
+                        .all(|(marked, gray, heard, _)| *marked && *gray && *heard)
+            },
+        )
+        .await;
+        let said = || -> Vec<bool> {
+            find_all::<adw::WrapBox>(list)
                 .iter()
-                .any(|l| l.has_css_class("success"))
-        });
-        self.check(
-            !headers.is_empty() && said,
+                .map(|h| {
+                    find_all::<gtk::Label>(h.upcast_ref())
+                        .iter()
+                        .any(|l| l.has_css_class("success"))
+                })
+                .collect()
+        };
+        self.expect(
             "the header of each session says it was imported already",
-        );
+            said,
+            |s| s.len() == SESSIONS && s.iter().all(|said| *said),
+        )
+        .await;
         self.activate("win.select-all");
-        let colored = until(2_000, || tiles().iter().all(|t| t.marked && !t.gray)).await;
-        self.check(
-            colored,
+        self.expect(
             "selected, a tile imported already has its colors and the mark",
-        );
+            || {
+                tiles()
+                    .iter()
+                    .map(|t| (t.marked, t.gray))
+                    .collect::<Vec<_>>()
+            },
+            |t| t.len() == SHOTS && t.iter().all(|(marked, gray)| *marked && !gray),
+        )
+        .await;
         self.activate("win.select-new");
-        let only_new = until(2_000, || {
+        let only_new = until(WAIT, || {
             self.selected() == ".".repeat(SHOTS) && tiles().iter().all(|t| t.gray)
         })
         .await;
@@ -1322,12 +1442,12 @@ impl Tour {
     /// The name of a session comes back on a button that fills a field.
     async fn recent_names(&self) {
         self.activate("win.import");
-        until(2_000, || self.window.import_is_open()).await;
-        pause(SETTLE).await;
-        let found = self.survey(
-            "the panel with recent names",
-            &self.import_targets(&[Target::RecentName]),
-        );
+        until(WAIT, || self.window.import_is_open()).await;
+        let found = self
+            .survey("the panel with recent names", || {
+                self.import_targets(&[Target::RecentName])
+            })
+            .await;
         let panel = self.window.import_panel();
         let rows = panel.imp().session_rows.borrow().clone();
         for row in &rows {
@@ -1336,7 +1456,7 @@ impl Tour {
         match found.iter().find(|(t, _)| *t == Target::RecentName) {
             Some((_, button)) => {
                 button.activate();
-                let filled = until(2_000, || {
+                let filled = until(WAIT, || {
                     rows.first().is_some_and(|r| r.entry.text() == "Hel")
                 })
                 .await;
@@ -1351,8 +1471,12 @@ impl Tour {
             row.entry.set_text("");
         }
         self.activate("win.close-import");
-        until(2_000, || !self.window.import_is_open()).await;
-        pause(SETTLE).await;
+        self.expect(
+            "the panel closes",
+            || self.window.import_is_open(),
+            |open| !*open,
+        )
+        .await;
     }
 
     /// The title of the screen of progress keeps its words as the files go,
@@ -1408,10 +1532,7 @@ impl Tour {
     /// window is whole, and the destination one part with its whole path.
     async fn photos_of_the_import(&self) {
         let cache = crate::ui::thumbnails::cache_root();
-        let all = until(5_000, || {
-            self.imp().summary_page.photos_and_numbers().0 == 5
-        })
-        .await;
+        let all = until(WAIT, || self.imp().summary_page.photos_and_numbers().0 == 5).await;
         let (photos, _) = self.imp().summary_page.photos_and_numbers();
         self.check(
             all,
@@ -1437,17 +1558,22 @@ impl Tour {
             cached,
             "the thumbnails made from the copies are in the cache for the grid",
         );
-        self.check(
-            self.title_is_whole(),
-            &format!("the title of the window is whole: {}", self.title()),
-        );
-        let destination = self.imp().summary_page.destination_part();
-        self.check(
-            destination.as_ref().is_some_and(|(full, one_line)| {
-                *one_line && std::path::Path::new(full) == self.window.destination()
-            }),
-            &format!("the destination is one part, the whole path in its tooltip: {destination:?}"),
-        );
+        self.title_is_whole().await;
+        // Its lines are counted once the line under the headline is laid out.
+        let summary = self.imp().summary_page.get();
+        let part = || (summary.imp().details.width(), summary.destination_part());
+        let destination = self.window.destination();
+        self.expect(
+            "the destination is one part, the whole path in its tooltip",
+            part,
+            |(width, part)| {
+                *width > 0
+                    && part.as_ref().is_some_and(|(full, one_line)| {
+                        *one_line && std::path::Path::new(full) == destination
+                    })
+            },
+        )
+        .await;
         let latest = self
             .window
             .with_database(|db| db.latest_import().ok().flatten())
@@ -1494,7 +1620,7 @@ impl Tour {
             let some: Vec<FileRecord> = copied.iter().cycle().take(count).cloned().collect();
             summary.show_photos_of(&some, root, destination);
             let shown = count.min(5);
-            until(2_000, || {
+            until(WAIT, || {
                 let laid = summary.photo_sizes();
                 laid.len() == shown && laid.iter().all(|&(w, h)| w > 0 && h > 0)
             })
@@ -1525,29 +1651,42 @@ impl Tour {
     /// focus follows it there and back (D45).
     async fn check_progress_layout(&self) {
         let page = self.imp().progress_page.get();
-        self.check(
-            !page.stop_is_in_bar(),
+        // Where “Cancel” goes is made with the layout of the page.
+        self.expect(
             "\"Cancel\" is in the column of the screen of progress",
-        );
+            || (page.is_mapped(), page.height(), page.stop_is_in_bar()),
+            |(mapped, height, in_bar)| *mapped && *height > 0 && !in_bar,
+        )
+        .await;
         let button = page.stop_button();
-        let on_screen = button
-            .compute_bounds(&page)
-            .is_some_and(|b| b.y() >= 0.0 && b.y() + b.height() <= page.height() as f32);
-        self.check(on_screen, "\"Cancel\" is on the screen without scrolling");
-        self.check(
-            self.title_is_whole(),
-            &format!("the title of the window is whole: {}", self.title()),
-        );
+        let bounds = || {
+            button
+                .compute_bounds(&page)
+                .map(|b| (b.y(), b.y() + b.height(), page.height() as f32))
+        };
+        self.expect(
+            "\"Cancel\" is on the screen without scrolling",
+            bounds,
+            |b| {
+                b.is_some_and(|(top, bottom, height)| {
+                    top >= 0.0 && bottom <= height && bottom > top
+                })
+            },
+        )
+        .await;
+        self.title_is_whole().await;
         let preview = page.preview();
-        let ratio = preview
-            .compute_bounds(&page)
-            .map(|b| b.width() / b.height())
-            .unwrap_or(0.0);
-        self.check(
-            (ratio - 1.5).abs() < 0.02,
-            &format!("the photo being copied is in 3:2: {ratio:.3}"),
-        );
-        let shown = until(5_000, || preview.has_picture()).await;
+        let ratio = || {
+            preview
+                .compute_bounds(&page)
+                .map(|b| b.width() / b.height())
+                .unwrap_or(0.0)
+        };
+        self.expect("the photo being copied is in 3:2", ratio, |r| {
+            (r - 1.5).abs() < 0.02
+        })
+        .await;
+        let shown = until(WAIT, || preview.has_picture()).await;
         self.check(
             shown,
             "the photo of a file copied shows, with no thumbnail made before",
@@ -1555,13 +1694,13 @@ impl Tour {
 
         page.focus_stop();
         page.set_stop_in_bar(true);
-        let moved = until(2_000, || page.stop_button().has_focus()).await;
+        let moved = until(WAIT, || page.stop_button().has_focus()).await;
         self.check(
             moved && page.stop_is_in_bar(),
             "the focus follows \"Cancel\" into the bar of a low window",
         );
         page.set_stop_in_bar(false);
-        let back = until(2_000, || page.stop_button().has_focus()).await;
+        let back = until(WAIT, || page.stop_button().has_focus()).await;
         self.check(back, "the focus comes back with \"Cancel\"");
     }
 
@@ -1575,11 +1714,11 @@ impl Tour {
         let missing = self.window.destination().join("not/there/yet");
         let set = settings.set_string("destination-folder", &missing.to_string_lossy());
         self.check(set.is_ok(), "a destination that is not there is set");
-        let read = until(5_000, || self.imp().destination_item.subtitle().is_some()).await;
+        let read = until(WAIT, || self.imp().destination_item.subtitle().is_some()).await;
         self.check(read, "the free space of a destination to be made is read");
         let back = settings.set_string("destination-folder", &chosen);
         self.check(back.is_ok(), "the destination is set back");
-        let again = until(5_000, || self.imp().destination_item.subtitle().is_some()).await;
+        let again = until(WAIT, || self.imp().destination_item.subtitle().is_some()).await;
         self.check(again, "the free space of the destination is read again");
 
         // The first import has a session name and a template of metadata.
@@ -1591,13 +1730,20 @@ impl Tour {
         self.template_of_the_preferences().await;
         self.forget_thumbnails();
         slow::DELAY_MS.store(150, Ordering::Relaxed);
+        // The import is held under way while the tour looks at it: its reads
+        // go one at a time until a file is copied, then none until the tour
+        // lets them go on.
+        hold();
         self.start_import("date").await;
-        self.survey("the screen of progress", &self.import_targets(&[]));
-        pause(SETTLE).await;
+        let progress = self.imp().progress_page.get();
+        let copied = let_until(|| progress.verified() >= 1).await;
+        self.check(copied, "a file is copied, and the import waits");
+        self.survey("the screen of progress", || self.import_targets(&[]))
+            .await;
         self.check_progress_layout().await;
 
         self.window.close();
-        let asked = until(2_000, || {
+        let asked = until(WAIT, || {
             self.window
                 .visible_dialog()
                 .is_some_and(|d| d.is::<adw::AlertDialog>())
@@ -1609,22 +1755,28 @@ impl Tour {
         );
         if let Some(dialog) = self.window.visible_dialog() {
             dialog.close();
-            until(2_000, || self.window.visible_dialog().is_none()).await;
+            until(WAIT, || self.window.visible_dialog().is_none()).await;
         }
         self.check(
             self.window.import_is_running(),
             "the import goes on after \"Keep Importing\"",
         );
+        go_on();
 
-        let finished = until(15_000, || self.page() == "summary").await;
+        let finished = until(WAIT, || self.page() == "summary").await;
         self.check(finished, "the import ends with the summary");
-        pause(SETTLE).await;
         let done = self.imp().summary_page.done_button();
-        self.check(
-            RootExt::focus(&self.window).is_some_and(|f| f == done || f.is_ancestor(&done)),
+        self.expect(
             "the summary takes the keyboard focus",
-        );
-        self.survey("the summary", &self.import_targets(&[]));
+            || {
+                RootExt::focus(&self.window)
+                    .map(|f| (f.type_().name(), f == done || f.is_ancestor(&done)))
+            },
+            |f| f.is_some_and(|(_, on)| on),
+        )
+        .await;
+        self.survey("the summary", || self.import_targets(&[]))
+            .await;
         self.photos_of_the_import().await;
         let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(
@@ -1647,7 +1799,7 @@ impl Tour {
 
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.start_import("date").await;
-        let ended = until(10_000, || self.page() == "summary").await;
+        let ended = until(WAIT, || self.page() == "summary").await;
         let again = self.imp().summary_page.headline();
         let on_disk = self.latest_files().iter().filter(|f| f.duplicate).count();
         self.check(
@@ -1678,11 +1830,14 @@ impl Tour {
     async fn stopped_import(&self) {
         self.activate("win.select-all");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
+        hold();
         self.start_import("counter").await;
-        let first = until(10_000, || self.imp().progress_page.verified() >= 1).await;
+        let progress = self.imp().progress_page.get();
+        let first = let_until(|| progress.verified() >= 1).await;
         self.check(first, "the screen of progress counts a verified file");
         self.imp().progress_page.stop_button().activate();
-        let stopped = until(10_000, || self.page() == "summary").await;
+        go_on();
+        let stopped = until(WAIT, || self.page() == "summary").await;
         next_frame(&self.window).await;
         let text = self.imp().summary_page.headline();
         let left = self
@@ -1707,10 +1862,7 @@ impl Tour {
             text.starts_with(&self.title()),
             &format!("the window says what the summary says: {}", self.title()),
         );
-        self.check(
-            self.title_is_whole(),
-            &format!("the title of the window is whole: {}", self.title()),
-        );
+        self.title_is_whole().await;
         let (_, numbers) = self.imp().summary_page.photos_and_numbers();
         self.check(
             numbers.is_none(),
@@ -1721,18 +1873,17 @@ impl Tour {
             note.as_deref().is_some_and(|n| !n.is_empty()),
             &format!("the summary of a stopped import says how it goes on: {note:?}"),
         );
-        self.survey(
-            "the summary of a stopped import",
-            &self.import_targets(&[Target::ResumeImport]),
-        );
+        self.survey("the summary of a stopped import", || {
+            self.import_targets(&[Target::ResumeImport])
+        })
+        .await;
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.imp().summary_page.resume_button().activate();
-        let resumed = until(10_000, || {
+        let resumed = until(WAIT, || {
             self.page() == "summary" && !self.imp().summary_page.resume_button().is_visible()
         })
         .await;
         self.check(resumed, "\"Finish the Import\" copies the files left");
-        pause(SETTLE).await;
         self.check_copies(5);
         self.leave_summary().await;
     }
@@ -1757,10 +1908,14 @@ impl Tour {
     async fn stop_an_import(&self) {
         self.activate("win.select-all");
         slow::DELAY_MS.store(150, Ordering::Relaxed);
+        hold();
         self.start_import("counter").await;
-        until(10_000, || self.imp().progress_page.verified() >= 1).await;
+        let progress = self.imp().progress_page.get();
+        let first = let_until(|| progress.verified() >= 1).await;
+        self.check(first, "a file is copied before the import is stopped");
         self.imp().progress_page.stop_button().activate();
-        until(10_000, || self.page() == "summary").await;
+        go_on();
+        until(WAIT, || self.page() == "summary").await;
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.leave_summary().await;
     }
@@ -1768,11 +1923,13 @@ impl Tour {
     async fn back_to_the_list(&self) {
         let view = &self.imp().journal_view;
         self.activate("win.journal-back");
-        until(2_000, || {
-            view.visible_page_tag().as_deref() == Some("imports")
-        })
+        let list = &self.imp().journal_list;
+        self.expect(
+            "the Log shows its list of imports",
+            || (view.visible_page_tag(), list.is_mapped()),
+            |(tag, shown)| tag.as_deref() == Some("imports") && *shown,
+        )
         .await;
-        pause(SETTLE).await;
     }
 
     /// Opens the details of the latest import in the Log, and waits for
@@ -1786,11 +1943,13 @@ impl Tour {
         let _ = imp
             .journal_list
             .activate_action("list.activate-item", Some(&0u32.to_variant()));
-        until(2_000, || {
-            imp.journal_view.visible_page_tag().as_deref() == Some("details")
-        })
+        let details = &imp.journal_summary;
+        self.expect(
+            "the Log shows the details of the latest import",
+            || (imp.journal_view.visible_page_tag(), details.is_mapped()),
+            |(tag, shown)| tag.as_deref() == Some("details") && *shown,
+        )
         .await;
-        pause(SETTLE).await;
     }
 
     /// Going on with imports from the Log (D51): “Finish” of the older of
@@ -1803,18 +1962,18 @@ impl Tour {
         self.stop_an_import().await;
         self.stop_an_import().await;
         self.window.show_view("log");
-        let two = until(2_000, || self.finish_buttons().len() == 2).await;
+        let two = until(WAIT, || self.finish_buttons().len() == 2).await;
         self.check(two, "both stopped imports can be finished in the Log");
-        pause(SETTLE).await;
-        self.survey(
-            "the Log with stopped imports",
-            &self.current_targets(&[Target::JournalFinish]),
-        );
+        self.survey("the Log with stopped imports", || {
+            self.current_targets(&[Target::JournalFinish])
+        })
+        .await;
         slow::DELAY_MS.store(400, Ordering::Relaxed);
+        hold();
         if let Some(older) = self.finish_buttons().get(1) {
             older.activate();
         }
-        let there = until(5_000, || {
+        let there = until(WAIT, || {
             self.window.import_is_running()
                 && imp.view_stack.visible_child_name().as_deref() == Some("import")
                 && self.page() == "progress"
@@ -1836,8 +1995,9 @@ impl Tour {
                 buttons.len()
             ),
         );
+        go_on();
         slow::DELAY_MS.store(0, Ordering::Relaxed);
-        until(15_000, || !self.window.import_is_running()).await;
+        until(WAIT, || !self.window.import_is_running()).await;
         let states = self.import_states();
         self.check(
             states.starts_with(&[Interrupted, Finished]),
@@ -1850,17 +2010,17 @@ impl Tour {
         self.leave_summary().await;
 
         self.open_latest().await;
-        self.survey(
-            "the details of a stopped import",
-            &self.current_targets(&[Target::JournalGoOn]),
-        );
+        self.survey("the details of a stopped import", || {
+            self.current_targets(&[Target::JournalGoOn])
+        })
+        .await;
         let button = imp.journal_summary.resume_button();
         self.check(
             button.is_visible() && button.is_sensitive(),
             "a stopped import can be finished on its details",
         );
         button.activate();
-        let finished = until(15_000, || {
+        let finished = until(WAIT, || {
             self.page() == "summary" && self.import_states().first() == Some(&Finished)
         })
         .await;
@@ -1877,24 +2037,24 @@ impl Tour {
         self.activate("win.select-all");
         slow::FAILING.store(1, Ordering::Relaxed);
         self.start_import("date").await;
-        until(10_000, || self.page() == "summary").await;
+        until(WAIT, || self.page() == "summary").await;
         slow::FAILING.store(1, Ordering::Relaxed);
         imp.summary_page.resume_button().activate();
-        until(10_000, || {
+        until(WAIT, || {
             self.page() == "summary" && !imp.summary_page.resume_button().is_visible()
         })
         .await;
         self.leave_summary().await;
         self.open_latest().await;
-        self.survey(
-            "the details of an import with an error",
-            &self.current_targets(&[Target::JournalGoOn]),
-        );
+        self.survey("the details of an import with an error", || {
+            self.current_targets(&[Target::JournalGoOn])
+        })
+        .await;
         let button = imp.journal_summary.resume_button();
         let label = button.label().unwrap_or_default();
         let offered = button.is_visible() && label.contains('1');
         button.activate();
-        let copied = until(15_000, || {
+        let copied = until(WAIT, || {
             self.page() == "summary"
                 && self
                     .window
@@ -1915,7 +2075,6 @@ impl Tour {
         self.window.show_view("log");
         self.back_to_the_list().await;
         self.window.show_view("import");
-        pause(SETTLE).await;
     }
 
     /// The question about a card with other files: what it offers, and
@@ -1942,7 +2101,7 @@ impl Tour {
             try_again: false,
         };
         self.window.ask_about_resume(comparison, source);
-        let shown = until(2_000, || self.window.visible_dialog().is_some()).await;
+        let shown = until(WAIT, || self.window.visible_dialog().is_some()).await;
         let dialog = self
             .window
             .visible_dialog()
@@ -1958,7 +2117,7 @@ impl Tour {
         );
         if let Some(dialog) = dialog {
             dialog.close();
-            until(2_000, || self.window.visible_dialog().is_none()).await;
+            until(WAIT, || self.window.visible_dialog().is_none()).await;
         }
         self.check(
             !self.window.import_is_running() && self.page() == "files",
@@ -1974,27 +2133,35 @@ impl Tour {
         let (width, height) = self.window.default_size();
         let collapsed = imp.split_view.is_collapsed();
         let other = if collapsed { 1200 } else { 800 };
+        let panel = || {
+            let shown = self.window.import_panel().is_mapped();
+            (
+                imp.split_view.is_collapsed(),
+                self.window.import_is_open(),
+                shown,
+            )
+        };
         self.window.set_default_size(other, height);
-        let moved = until(3_000, || imp.split_view.is_collapsed() != collapsed).await;
-        pause(SETTLE).await;
-        self.check(
-            moved && self.window.import_is_open(),
+        self.expect(
             &format!("the panel stays open at {other} px"),
-        );
+            panel,
+            |(c, open, shown)| *c != collapsed && *open && *shown,
+        )
+        .await;
         self.window.set_default_size(width, height);
-        let back = until(3_000, || imp.split_view.is_collapsed() == collapsed).await;
-        pause(SETTLE).await;
-        self.check(
-            back && self.window.import_is_open(),
+        self.expect(
             &format!("the panel stays open back at {width} px"),
-        );
+            panel,
+            |(c, open, shown)| *c == collapsed && *open && *shown,
+        )
+        .await;
     }
 
     /// The link of a preview shows the list of tokens.
     async fn tokens_of(&self, link: &gtk::Label) {
         let before = self.window.visible_dialog();
         let _: bool = link.emit_by_name("activate-link", &[&"tokens"]);
-        let shown = until(2_000, || {
+        let shown = until(WAIT, || {
             self.window
                 .visible_dialog()
                 .is_some_and(|d| d.is::<adw::AlertDialog>())
@@ -2003,7 +2170,7 @@ impl Tour {
         self.check(shown, "the link shows the list of tokens");
         if let Some(dialog) = self.window.visible_dialog() {
             dialog.close();
-            let closed = until(2_000, || self.window.visible_dialog() == before).await;
+            let closed = until(WAIT, || self.window.visible_dialog() == before).await;
             self.check(closed, "the list of tokens closes");
         }
     }
@@ -2027,78 +2194,93 @@ impl Tour {
     async fn keyboard(&self) {
         use gtk::gdk::{Key, ModifierType};
         let none = ModifierType::empty();
-        self.check(
+        let roles = || -> Vec<bool> {
             self.ordered_tiles()
                 .iter()
-                .all(|t| t.accessible_role() == gtk::AccessibleRole::Checkbox),
-            "a tile is a check box to a screen reader",
-        );
-        let spoken: Vec<String> = self
-            .ordered_tiles()
-            .first()
-            .map(|t| spoken_inside(t.upcast_ref()))
-            .unwrap_or_default();
-        self.check(
-            spoken.is_empty(),
-            &format!("a screen reader gets nothing from inside a tile: {spoken:?}"),
-        );
+                .map(|t| t.accessible_role() == gtk::AccessibleRole::Checkbox)
+                .collect()
+        };
+        self.expect("a tile is a check box to a screen reader", roles, |r| {
+            !r.is_empty() && r.iter().all(|checkbox| *checkbox)
+        })
+        .await;
+        let spoken = || {
+            self.ordered_tiles()
+                .first()
+                .map(|t| spoken_inside(t.upcast_ref()))
+        };
+        self.expect(
+            "a screen reader gets nothing from inside a tile",
+            spoken,
+            |s| s.as_ref().is_some_and(Vec::is_empty),
+        )
+        .await;
+        let focus_on = |n: usize| move || (self.window.focused_shot(), self.shot_of_tile(n));
+        let same = |(f, t): &(Option<usize>, Option<usize>)| f.is_some() && f == t;
         self.click_tile(0).await;
-        self.check(
-            self.window.focused_shot() == self.shot_of_tile(0),
-            "a click gives the tile the focus",
-        );
+        self.expect("a click gives the tile the focus", focus_on(0), same)
+            .await;
         self.key(Key::Right, none);
-        pause(SETTLE).await;
-        self.check(
-            self.window.focused_shot() == self.shot_of_tile(1),
-            "Right moves the focus to the next tile",
-        );
+        self.expect("Right moves the focus to the next tile", focus_on(1), same)
+            .await;
         // The click before cleared tile 0: select it again with all.
         self.activate("win.select-all");
         self.key(Key::space, none);
         self.key(Key::Right, none);
-        pause(SETTLE).await;
+        self.expect(
+            "Right moves the focus on to the third tile",
+            focus_on(2),
+            same,
+        )
+        .await;
         self.key(Key::space, ModifierType::SHIFT_MASK);
-        pause(SETTLE).await;
-        let ranged = self.selected();
-        self.check(
-            ranged.starts_with("x..") && self.first_session() == '-',
-            &format!("Space clears a tile, Shift+Space the next one too: {ranged}"),
-        );
+        self.expect(
+            "Space clears a tile, Shift+Space the next one too",
+            || (self.selected(), self.first_session()),
+            |(s, f)| s.starts_with("x..") && *f == '-',
+        )
+        .await;
         self.key(Key::space, ModifierType::CONTROL_MASK);
-        pause(SETTLE).await;
-        self.check(
-            self.first_session() == 'x',
+        self.expect(
             "Ctrl+Space selects the session of the tile",
-        );
+            || self.first_session(),
+            |f| *f == 'x',
+        )
+        .await;
         self.key(Key::End, none);
-        pause(SETTLE).await;
-        let last = self.ordered_tiles().last().and_then(Tile::shot);
-        self.check(
-            self.window.focused_shot() == last,
+        self.expect(
             "End moves the focus to the last tile",
-        );
+            || {
+                let last = self.ordered_tiles().last().and_then(Tile::shot);
+                (self.window.focused_shot(), last)
+            },
+            same,
+        )
+        .await;
         self.key(Key::Home, none);
-        pause(SETTLE).await;
-        self.check(
-            self.window.focused_shot() == self.shot_of_tile(0),
-            "Home moves the focus to the first tile",
-        );
+        self.expect("Home moves the focus to the first tile", focus_on(0), same)
+            .await;
         let list = self.imp().shot_list.clone();
         self.key(Key::Tab, none);
-        let outside = RootExt::focus(&self.window)
-            .is_some_and(|f| !f.is_ancestor(&list) && f != *list.upcast_ref::<gtk::Widget>());
-        let landed = RootExt::focus(&self.window).map(|f| describe(&f));
-        self.check(outside, &format!("Tab leaves the list: {landed:?}"));
+        self.expect(
+            "Tab leaves the list",
+            || {
+                RootExt::focus(&self.window).map(|f| {
+                    let outside = !f.is_ancestor(&list) && f != *list.upcast_ref::<gtk::Widget>();
+                    (describe(&f), outside)
+                })
+            },
+            |f| f.as_ref().is_some_and(|(_, outside)| *outside),
+        )
+        .await;
         self.window.child_focus(gtk::DirectionType::TabBackward);
-        pause(SETTLE).await;
-        let back = RootExt::focus(&self.window).map(|f| describe(&f));
-        self.check(
-            self.window.focused_shot() == self.shot_of_tile(0),
-            &format!("Shift+Tab comes back to the tile with the focus: {back:?}"),
-        );
+        self.expect(
+            "Shift+Tab comes back to the tile with the focus",
+            focus_on(0),
+            same,
+        )
+        .await;
         self.activate("win.select-all");
-        pause(SETTLE).await;
     }
 
     /// The large card: rows get tiles from the pool as the list shows them
@@ -2114,7 +2296,7 @@ impl Tour {
             self.check(false, "the large card is shown");
             return;
         };
-        let shown = until(10_000, || !self.ordered_tiles().is_empty()).await;
+        let shown = until(WAIT, || !self.ordered_tiles().is_empty()).await;
         self.check(shown, "the large card shows tiles");
         self.first_header().await;
         // Every third shot cleared: tiles from the pool change their state.
@@ -2122,7 +2304,14 @@ impl Tour {
         let cleared: Vec<usize> = (0..n).step_by(3).collect();
         self.window.clear_shots(&cleared);
         self.window.focus_shot(0);
-        pause(SETTLE).await;
+        // The list scrolls to it in the layout of the next frame.
+        next_frame(&self.window).await;
+        self.expect(
+            "the first tile has the focus",
+            || self.window.focused_shot(),
+            |f| *f == Some(0),
+        )
+        .await;
         let mut seen = Seen::default();
         let mut live = Vec::new();
         for down in [true, false, true] {
@@ -2162,21 +2351,30 @@ impl Tour {
         // GTK moves the keyboard focus to the list when the row of the tile
         // with it goes off screen; the tile stays, for the focus to come
         // back to it.
-        let kept = bound_tiles(self.imp().shot_list.upcast_ref())
-            .iter()
-            .any(|t| t.shot() == Some(0) && !t.is_mapped() && t.is_focusable());
-        self.check(
-            list.focus() == Some(0) && kept,
+        let kept = || {
+            let kept = bound_tiles(self.imp().shot_list.upcast_ref())
+                .iter()
+                .any(|t| t.shot() == Some(0) && !t.is_mapped() && t.is_focusable());
+            (list.focus(), kept)
+        };
+        self.expect(
             "the tile with the focus stays while its row is off screen",
-        );
+            kept,
+            |(focus, kept)| *focus == Some(0) && *kept,
+        )
+        .await;
         self.window.focus_shot(0);
-        let back = until(2_000, || self.window.focused_shot() == Some(0)).await;
+        let back = until(WAIT, || self.window.focused_shot() == Some(0)).await;
         self.check(back, "the focus comes back to it, at the top of the list");
         self.drag_through(n, &cleared).await;
         let adjustment = self.imp().list_scroll.vadjustment();
         adjustment.set_value(adjustment.lower());
-        next_frame(&self.window).await;
-        pause(SETTLE).await;
+        self.expect(
+            "the list is back at its start",
+            || (adjustment.value(), self.tile_point(0).is_some()),
+            |(value, first)| *value == adjustment.lower() && *first,
+        )
+        .await;
     }
 
     /// The list is at its start, and the header of the first session is
@@ -2222,6 +2420,14 @@ impl Tour {
         // The size asked for, with the shadow of the window: its width
         // without the shadow would make it narrower each time.
         let (width, height) = self.window.default_size();
+        // The rows are made for the width of the list in an idle after its
+        // layout (update_columns): their number of tiles is read after that.
+        next_frame(&self.window).await;
+        let (sender, receiver) = async_channel::bounded(1);
+        glib::idle_add_local_once(move || {
+            let _ = sender.try_send(());
+        });
+        let _ = receiver.recv().await;
         let columns = list.columns();
         // Another number of tiles a row: wider in a narrow window, narrow
         // from a wide one.
@@ -2232,13 +2438,9 @@ impl Tour {
         };
         for (w, again) in [(other, false), (width, true)] {
             self.window.set_default_size(w, height);
-            let made = until(5_000, || (list.columns() == columns) == again).await;
-            next_frame(&self.window).await;
-            pause(SETTLE).await;
-            self.check(
-                made,
-                &format!("{w} px wide, the rows have {} tiles", list.columns()),
-            );
+            let what = format!("{w} px wide, the rows have their number of tiles");
+            self.expect(&what, || list.columns(), |c| (*c == columns) == again)
+                .await;
             self.at_start(&format!("after the rows are made again, {w} px wide{how}"))
                 .await;
         }
@@ -2250,35 +2452,38 @@ impl Tour {
     async fn at_start(&self, when: &str) {
         let imp = self.imp();
         let header = || session_header(imp.shot_list.upcast_ref(), 0);
-        until(5_000, || header().is_some()).await;
-        next_frame(&self.window).await;
-        pause(SETTLE).await;
         let adjustment = imp.list_scroll.vadjustment();
-        let page = imp.shot_list.height() as f32;
-        let bounds = header()
-            .and_then(|h| h.compute_bounds(&*imp.shot_list))
-            .map(|b| (b.y(), b.y() + b.height()));
-        self.check(
-            adjustment.value() <= adjustment.lower()
-                && bounds.is_some_and(|(top, bottom)| top >= 0.0 && bottom <= page),
+        let look = || {
+            let page = imp.shot_list.height() as f32;
+            let bounds = header()
+                .and_then(|h| h.compute_bounds(&*imp.shot_list))
+                .map(|b| (b.y(), b.y() + b.height()));
+            (adjustment.value(), adjustment.lower(), bounds, page)
+        };
+        self.expect(
             &format!(
                 "the list is at its start and the header of the first session whole on \
-                 screen {when}: {} of {}, header {bounds:?} of {page}",
-                adjustment.value(),
-                adjustment.lower()
+                 screen {when}"
             ),
-        );
+            look,
+            |(value, lower, bounds, page)| {
+                value <= lower && bounds.is_some_and(|(top, bottom)| top >= 0.0 && bottom <= *page)
+            },
+        )
+        .await;
         // The box of the header, inside its padding.
-        let gap = header()
-            .and_then(|h| h.first_child())
-            .and_then(|b| b.compute_bounds(&*imp.shot_list))
-            .map(|b| b.y());
-        self.check(
-            gap.is_some_and(|gap| gap <= FIRST_GAP),
-            &format!(
-                "at most {FIRST_GAP} px above the header of the first session {when}: {gap:?}"
-            ),
-        );
+        let gap = || {
+            header()
+                .and_then(|h| h.first_child())
+                .and_then(|b| b.compute_bounds(&*imp.shot_list))
+                .map(|b| b.y())
+        };
+        self.expect(
+            &format!("at most {FIRST_GAP} px above the header of the first session {when}"),
+            gap,
+            |gap| gap.is_some_and(|gap| gap <= FIRST_GAP),
+        )
+        .await;
     }
 
     /// Scrolls the list from one end to the other, 0.4 of a page a frame,
@@ -2301,6 +2506,17 @@ impl Tour {
             self.window.leave_start();
             adjustment.set_value(target);
             next_frame(&self.window).await;
+            // A frame drawn before the list is laid out for the value has no
+            // row where it was: up to three more for that layout.
+            for _ in 0..3 {
+                let missing = middle
+                    .as_ref()
+                    .is_some_and(|(shots, _)| self.row_top(shots).is_none());
+                if !missing || adjustment.value() != target {
+                    break;
+                }
+                next_frame(&self.window).await;
+            }
             seen.frames += 1;
             if let Some((shots, y)) = middle {
                 let moved = self.row_top(&shots).map(|after| after - y);
@@ -2416,10 +2632,13 @@ impl Tour {
     async fn drag_through(&self, n: usize, cleared: &[usize]) {
         let adjustment = self.imp().list_scroll.vadjustment();
         adjustment.set_value(0.0);
-        next_frame(&self.window).await;
-        pause(SETTLE).await;
+        self.expect(
+            "the first tile is on screen",
+            || (adjustment.value(), self.tile_point(0)),
+            |(value, point)| *value == 0.0 && point.is_some(),
+        )
+        .await;
         let Some((x, y)) = self.tile_point(0) else {
-            self.check(false, "the first tile is on screen");
             return;
         };
         let below = f64::from(self.imp().shot_list.height()) + 60.0;
@@ -2429,8 +2648,20 @@ impl Tour {
             adjustment.value() >= adjustment.upper() - adjustment.page_size() - 1.0
         })
         .await;
-        pause(SETTLE).await;
-        self.window.drag_to(x, below);
+        // The pointer stays past the bottom edge until the rows at the end are
+        // laid out under it and the drag reaches the last.
+        let reached = || {
+            self.window.drag_to(x, below);
+            self.window.shown_list().and_then(|list| {
+                let selection = list.selection();
+                let last = (0..n).take_while(|s| selection.is_selected(*s)).last()?;
+                Some(last + list.columns() >= n)
+            })
+        };
+        self.expect("the drag reaches the last row", reached, |r| {
+            *r == Some(true)
+        })
+        .await;
         let list = self.window.shown_list();
         self.window.drag_end();
         let Some(list) = list else {
@@ -2458,37 +2689,66 @@ impl Tour {
     /// states show, which the scenario names where it surveys. None is read
     /// from whether the widget it names is shown, or a missing button would
     /// be missing from what is expected too.
-    fn survey(&self, place: &str, expected: &[Target]) -> Vec<(Target, gtk::Widget)> {
+    async fn survey(
+        &self,
+        place: &str,
+        expected: impl Fn() -> Vec<Target>,
+    ) -> Vec<(Target, gtk::Widget)> {
         self.survey_in(self.window.upcast_ref(), place, expected)
+            .await
     }
 
-    /// The same for what can be clicked in `root`.
-    fn survey_in(
+    /// The same for what can be clicked in `root`. What can be clicked
+    /// changes with the frames after a change of the window, and what is
+    /// expected with the state of the window: both are read again each time,
+    /// for up to WAIT ms until they agree, and a failure says when they never
+    /// did.
+    async fn survey_in(
         &self,
         root: &gtk::Widget,
         place: &str,
-        expected: &[Target],
+        expected: impl Fn() -> Vec<Target>,
     ) -> Vec<(Target, gtk::Widget)> {
+        let as_expected = || {
+            let expected = expected();
+            let targets: Option<Vec<Target>> = clickables(root)
+                .iter()
+                .map(|widget| self.clickable_target(widget))
+                .collect();
+            targets.is_some_and(|targets| {
+                expected.iter().all(|t| targets.contains(t))
+                    && targets.iter().all(|t| expected.contains(t))
+            })
+        };
+        let late = if until(WAIT, as_expected).await {
+            String::new()
+        } else {
+            format!(", not within {} s", WAIT / 1_000)
+        };
+        // What is expected then, from the state of the window.
+        let expected = expected();
         let mut found = Vec::new();
         for widget in clickables(root) {
             match self.clickable_target(&widget) {
                 Some(target) => found.push((target, widget)),
                 None => self.check(
                     false,
-                    &format!("{place}: no expectation for {}", describe(&widget)),
+                    &format!("{place}: no expectation for {}{late}", describe(&widget)),
                 ),
             }
         }
         let targets: Vec<&Target> = found.iter().map(|(t, _)| t).collect();
-        for target in expected {
-            self.check(
-                targets.contains(&target),
-                &format!("{place}: {target:?} can be clicked"),
-            );
+        for target in &expected {
+            let shown = targets.contains(&target);
+            let when = if shown { "" } else { late.as_str() };
+            self.check(shown, &format!("{place}: {target:?} can be clicked{when}"));
         }
         for target in &targets {
             if !expected.contains(target) {
-                self.check(false, &format!("{place}: {target:?} is not expected here"));
+                self.check(
+                    false,
+                    &format!("{place}: {target:?} is not expected here{late}"),
+                );
             }
         }
         found
@@ -2502,15 +2762,6 @@ impl Tour {
         } else {
             self.target(widget)
         }
-    }
-
-    /// Every one of `targets` can be clicked in `root` now.
-    fn can_click_all(&self, root: &gtk::Widget, targets: &[Target]) -> bool {
-        let found: Vec<Target> = clickables(root)
-            .iter()
-            .filter_map(|widget| self.clickable_target(widget))
-            .collect();
-        targets.iter().all(|target| found.contains(target))
     }
 
     fn target(&self, widget: &gtk::Widget) -> Option<Target> {
@@ -2756,18 +3007,17 @@ impl Tour {
         let imp = self.imp();
         if imp.split_view.is_collapsed() && !imp.split_view.shows_sidebar() {
             let place = "the Import view, sidebar hidden";
-            let found = self.survey(place, &self.import_targets(&[]));
+            let found = self.survey(place, || self.import_targets(&[])).await;
             let button = found
                 .into_iter()
                 .find(|(t, _)| *t == Target::ShowSidebar)?
                 .1;
             button.activate();
-            let shown = until(2_000, || imp.split_view.shows_sidebar()).await;
+            let shown = until(WAIT, || imp.split_view.shows_sidebar()).await;
             self.check(shown, "the sidebar button shows the sidebar");
-            pause(SETTLE).await;
         }
         let place = "the Import view";
-        let found = self.survey(place, &self.import_targets(&[]));
+        let found = self.survey(place, || self.import_targets(&[])).await;
         let widget = found.into_iter().find(|(t, _)| t == target).map(|(_, w)| w);
         if widget.is_none() {
             self.check(false, &format!("{target:?} is in the sidebar"));
@@ -2783,7 +3033,7 @@ impl Tour {
                 continue;
             };
             row.activate();
-            let shown = until(10_000, || self.title() == name && self.page() == "files").await;
+            let shown = until(WAIT, || self.title() == name && self.page() == "files").await;
             self.check(shown, &format!("{name} in the sidebar shows its files"));
             if shown {
                 self.files().await;
@@ -2838,7 +3088,7 @@ impl Tour {
                 let mut asked = said.lines().filter_map(|l| l.strip_prefix("OpenFile: "));
                 asked.nth(nth).map(str::to_owned)
             };
-            until(5_000, || asked().is_some()).await;
+            until(WAIT, || asked().is_some()).await;
             self.check(
                 asked().as_deref() == Some(title),
                 &format!(
@@ -2857,7 +3107,7 @@ impl Tour {
                 .filter_map(|i| toplevels.item(i).and_downcast::<gtk::Window>())
                 .find(|w| w != main && w.is_visible())
         };
-        let opened = until(5_000, || other().is_some()).await;
+        let opened = until(WAIT, || other().is_some()).await;
         let dialog = other();
         let seen = dialog
             .as_ref()
@@ -2872,13 +3122,13 @@ impl Tour {
             // GTK 4.24 crashes when a chooser closes while the bar of the
             // path of its folder is still being made (GTK#8534): it is
             // closed once made.
-            let made = until(5_000, || path_made(&dialog)).await;
+            let made = until(WAIT, || path_made(&dialog)).await;
             self.check(
                 made,
                 &format!("the chooser of {what} shows the path of its folder"),
             );
             dialog.close();
-            let closed = until(2_000, || other().is_none()).await;
+            let closed = until(WAIT, || other().is_none()).await;
             self.check(closed, &format!("the chooser of {what} closes"));
         }
     }
@@ -2902,7 +3152,7 @@ impl Tour {
         let gone = self.remove_from_list(&folder).await;
         self.check(gone, &format!("\"Remove from List\" removes {folder}"));
         if let Some(card) = &self.card {
-            let shown = until(10_000, || self.title() == *card && self.page() == "files").await;
+            let shown = until(WAIT, || self.title() == *card && self.page() == "files").await;
             self.check(shown, &format!("{card} is shown after {folder} is removed"));
             if shown {
                 self.files().await;
@@ -2929,7 +3179,7 @@ impl Tour {
             self.check(false, &format!("\"Remove from List\" can be clicked: {e}"));
             return false;
         }
-        until(2_000, || !self.sidebar_titles().iter().any(|t| t == folder)).await
+        until(WAIT, || !self.sidebar_titles().iter().any(|t| t == folder)).await
     }
 
     /// The test of load: `STRESS_REMOVALS` folders of
@@ -2957,7 +3207,7 @@ impl Tour {
                 continue;
             };
             self.window.add_folder(path.clone());
-            let shown = until(10_000, || self.title() == name && self.page() == "files").await;
+            let shown = until(WAIT, || self.title() == name && self.page() == "files").await;
             if !shown {
                 self.check(false, &format!("{name} is shown"));
                 break;
@@ -3003,7 +3253,7 @@ impl Tour {
                 }
             }
             self.activate("win.resume-import");
-            let going = until(10_000, || {
+            let going = until(WAIT, || {
                 self.window.import_is_running()
                     || self.latest_state() == Some(ImportState::Finished)
             })
@@ -3070,17 +3320,18 @@ impl Tour {
             // The import before cleared the shots.
             self.activate("win.select-all");
             self.activate("win.start-import");
-            let started = until(10_000, || self.window.import_is_running()).await;
+            let started = until(WAIT, || self.window.import_is_running()).await;
             self.check(started, &format!("import {n} starts"));
             let done = self.stop_and_resume(&mut random).await;
             self.check(done, &format!("import {n} gets to its end"));
-            pause(SETTLE).await;
+            let summary = until(WAIT, || self.page() == "summary").await;
+            self.check(summary, &format!("import {n} ends with its summary"));
             self.check(
                 self.all_copies_right(&root, &destination),
                 &format!("import {n}: every copy is right and nothing is left"),
             );
             self.activate("win.close-summary");
-            let back = until(5_000, || self.page() == "files").await;
+            let back = until(WAIT, || self.page() == "files").await;
             self.check(back, &format!("import {n}: back to the shots"));
             eprintln!("harvest: tour: stress: {} imports done", n + 1);
         }
@@ -3126,10 +3377,10 @@ impl Tour {
             );
             let told = self.window.look_through_again(vec![folder.clone()]);
             let progress = || self.window.imp().browsing_progress.get();
-            let reading = until(10_000, || progress().is_some_and(|(done, _)| done > 0)).await;
+            let reading = until(WAIT, || progress().is_some_and(|(done, _)| done > 0)).await;
             self.check(reading, &format!("pass {n} reads the files"));
             self.activate("win.start-import");
-            let started = until(10_000, || self.window.import_is_running()).await;
+            let started = until(WAIT, || self.window.import_is_running()).await;
             self.check(
                 started && progress().is_some(),
                 &format!("import {n} starts during the pass"),
@@ -3162,7 +3413,7 @@ impl Tour {
                 &format!("import {n}: every copy is right and nothing is left"),
             );
             self.activate("win.close-summary");
-            let back = until(5_000, || self.page() == "files").await;
+            let back = until(WAIT, || self.page() == "files").await;
             self.check(back, &format!("import {n}: back to the shots"));
 
             let quiet = self.window.look_through_again(vec![folder.clone()]);
@@ -3171,7 +3422,7 @@ impl Tour {
                 self.disk_is_as_the_files_are(&[&folder, &base]),
                 &format!("after a quiet pass {n} the photos on disk are the files"),
             );
-            let recognized = until(10_000, || {
+            let recognized = until(WAIT, || {
                 self.window
                     .shown_list()
                     .is_some_and(|l| l.shots().iter().all(crate::shots::Shot::imported))
@@ -3230,7 +3481,7 @@ impl Tour {
     /// shown again, the others open their dialogs.
     async fn menu(&self) {
         let place = "the Import view";
-        let found = self.survey(place, &self.import_targets(&[]));
+        let found = self.survey(place, || self.import_targets(&[])).await;
         let Some(button) = found
             .into_iter()
             .find(|(t, _)| *t == Target::MainMenu)
@@ -3281,14 +3532,15 @@ impl Tour {
         }
         if self.folder.is_some() {
             let read = self.page() == "scanning";
-            let done = until(10_000, || self.page() == "files").await;
+            let done = until(WAIT, || self.page() == "files").await;
             self.check(read && done, "\"Refresh\" reads the folder again");
             self.files().await;
-            let kept = self
-                .ordered_tiles()
-                .first()
-                .is_some_and(|t| !t.is_selected());
-            self.check(kept, "the first shot stays cleared after \"Refresh\"");
+            self.expect(
+                "the first shot stays cleared after \"Refresh\"",
+                || self.ordered_tiles().first().map(|t| t.is_selected()),
+                |selected| *selected == Some(false),
+            )
+            .await;
             self.activate("win.select-all");
         } else {
             pause(200).await;
@@ -3304,7 +3556,7 @@ impl Tour {
             self.check(false, &format!("{action}: {e}"));
             return;
         }
-        let opened = until(2_000, || self.window.visible_dialog().is_some()).await;
+        let opened = until(WAIT, || self.window.visible_dialog().is_some()).await;
         let dialog = self.window.visible_dialog();
         let right = match action {
             "app.about" => dialog.as_ref().is_some_and(|d| d.is::<adw::AboutDialog>()),
@@ -3326,7 +3578,7 @@ impl Tour {
                     .map(|l| l.label().to_string())
                     .collect()
             };
-            let listed = until(2_000, || {
+            let listed = until(WAIT, || {
                 titles()
                     .iter()
                     .any(|t| t == "Undo the Last Rename" || t == "Cofnięcie ostatniej zmiany nazw")
@@ -3342,14 +3594,20 @@ impl Tour {
         }
         if let Some(dialog) = dialog {
             dialog.close();
-            let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
-            self.check(closed, &format!("the dialog of {action} closes"));
+            self.expect(
+                &format!("the dialog of {action} closes"),
+                || (self.window.visible_dialog().is_some(), dialog.is_mapped()),
+                |(open, shown)| !open && !shown,
+            )
+            .await;
         }
     }
 
     /// The button of the empty state opens a folder chooser.
     async fn empty(&self) {
-        let found = self.survey("the empty state", &self.import_targets(&[]));
+        let found = self
+            .survey("the empty state", || self.import_targets(&[]))
+            .await;
         let Some(button) = found
             .into_iter()
             .find(|(t, _)| *t == Target::EmptyChooseFolder)
@@ -3371,7 +3629,7 @@ impl Tour {
         for title in order {
             let import = Some(title) == titles.first();
             let place = "before the views";
-            let found = self.survey(place, &self.current_targets(&[]));
+            let found = self.survey(place, || self.current_targets(&[])).await;
             let Some(button) = found
                 .into_iter()
                 .find(|(t, _)| *t == Target::View(title.clone()))
@@ -3381,7 +3639,7 @@ impl Tour {
             };
             button.activate();
             let stack = &self.imp().view_stack;
-            let shown = until(2_000, || {
+            let shown = until(WAIT, || {
                 stack
                     .visible_child()
                     .map(|c| stack.page(&c).title().as_deref() == Some(title.as_str()))
@@ -3389,13 +3647,16 @@ impl Tour {
             })
             .await;
             self.check(shown, &format!("the view switcher shows {title}"));
-            pause(SETTLE).await;
-            let bar = self.imp().selection_bar.is_visible();
-            let with_shots = import && self.page() == "files";
-            self.check(
-                bar == with_shots,
-                &format!("the bar shows on {title} only with shots: {bar}"),
-            );
+            let bar = || {
+                let with_shots = import && self.page() == "files";
+                (self.imp().selection_bar.is_visible(), with_shots)
+            };
+            self.expect(
+                &format!("the bar shows on {title} only with shots"),
+                bar,
+                |(bar, with_shots)| bar == with_shots,
+            )
+            .await;
             if import {
                 let expected = self.card.clone().or_else(|| self.listed_folder());
                 if let Some(name) = expected {
@@ -3410,7 +3671,8 @@ impl Tour {
                     &format!("{title} has the title of the application"),
                 );
             }
-            self.survey(&format!("the {title} view"), &self.current_targets(&[]));
+            self.survey(&format!("the {title} view"), || self.current_targets(&[]))
+                .await;
             if stack.visible_child_name().as_deref() == Some("log") {
                 self.journal().await;
             }
@@ -3491,7 +3753,7 @@ impl Tour {
             &format!("the Log lists the {imports} imports: {rows:?}"),
         );
         let list = imp.journal_list.upcast_ref::<gtk::Widget>();
-        let months = until(2_000, || {
+        let months = until(WAIT, || {
             find_all::<gtk::Label>(list)
                 .iter()
                 .any(|l| l.has_css_class("heading") && !l.label().is_empty())
@@ -3502,38 +3764,45 @@ impl Tour {
         let _ = imp
             .journal_list
             .activate_action("list.activate-item", Some(&first_import.to_variant()));
-        let opened = until(2_000, || {
-            imp.journal_view.visible_page_tag().as_deref() == Some("details")
-        })
-        .await;
-        pause(SETTLE).await;
+        let details = &imp.journal_summary;
+        let opened = self
+            .expect(
+                "the Log shows the details of the import",
+                || (imp.journal_view.visible_page_tag(), details.is_mapped()),
+                |(tag, shown)| tag.as_deref() == Some("details") && *shown,
+            )
+            .await;
         let (row, shown) = self.window.journal_row_and_shown(first_import);
         let headline = imp.journal_summary.headline();
+        let whole = self.title_is_whole().await;
         self.check(
             opened
                 && row.is_some()
                 && shown == row
                 && imp.journal_back.is_visible()
-                && self.title_is_whole()
+                && whole
                 && !headline.is_empty(),
             &format!(
                 "a row opens the details of its import: {} — {headline}",
                 self.title()
             ),
         );
-        self.survey("the details of an import", &self.current_targets(&[]));
-        let focus = RootExt::focus(&self.window);
-        let focused = self.focus_on_log_page("details");
+        self.survey("the details of an import", || self.current_targets(&[]))
+            .await;
+        let focused = self
+            .expect(
+                "the details have the focus, so Escape and Alt+\u{2190} go back",
+                || {
+                    let focus = RootExt::focus(&self.window).map(|f| f.type_().name());
+                    let on = self.focus_on_log_page("details");
+                    (imp.journal_view.is_pop_on_escape(), on, focus)
+                },
+                |(escape, on, _)| *escape && *on,
+            )
+            .await;
         if !focused {
             self.trace.print();
         }
-        self.check(
-            imp.journal_view.is_pop_on_escape() && focused,
-            &format!(
-                "the details have the focus, so Escape and Alt+\u{2190} go back: {:?}",
-                focus.map(|f| f.type_().name())
-            ),
-        );
         let listing = imp.journal_shown.borrow().clone();
         if let Some(listing) = listing {
             let summary = imp.journal_summary.get();
@@ -3547,7 +3816,7 @@ impl Tour {
             .await;
         }
         self.activate("win.journal-back");
-        let back = until(2_000, || {
+        let back = until(WAIT, || {
             imp.journal_view.visible_page_tag().as_deref() == Some("imports")
         })
         .await;
@@ -3561,13 +3830,23 @@ impl Tour {
 
     /// The app sees no volume, drive or mount of the computer: only the test
     /// card, when the run has one (`tests/tour.sh` hides the others).
-    fn sees_only_the_test_card(&self, when: &str) {
+    async fn sees_only_the_test_card(&self, when: &str) {
         let monitor = gio::VolumeMonitor::get();
         let card = self.card.as_ref().map(|card| {
             std::path::Path::new("/run/media")
                 .join(glib::user_name())
                 .join(card)
         });
+        // What the monitor lists counts once it lists the test card.
+        if card.is_some() {
+            let mounts = || -> Vec<Option<std::path::PathBuf>> {
+                monitor.mounts().iter().map(|m| m.root().path()).collect()
+            };
+            self.expect(&format!("{when} the app sees the test card"), mounts, |m| {
+                m.contains(&card)
+            })
+            .await;
+        }
         let others: Vec<String> = monitor
             .mounts()
             .iter()
@@ -3643,34 +3922,37 @@ impl Tour {
             let _ = imp
                 .journal_list
                 .activate_action("list.activate-item", Some(&position.to_variant()));
-            let opened = until(2_000, || {
-                imp.journal_view.visible_page_tag().as_deref() == Some(tag)
-            })
-            .await;
-            pause(SETTLE).await;
-            let focused = self.focus_on_log_page(tag);
+            let focused = self
+                .expect(
+                    &format!("{place} take the focus from {from}"),
+                    || {
+                        let focus = RootExt::focus(&self.window).map(|f| f.type_().name());
+                        let shown = imp.journal_view.visible_page_tag();
+                        (shown, self.focus_on_log_page(tag), focus)
+                    },
+                    |(shown, on, _)| shown.as_deref() == Some(tag) && *on,
+                )
+                .await;
             if !focused {
                 self.trace.print();
             }
-            self.check(
-                opened && focused,
-                &format!(
-                    "{place} take the focus from {from}: {:?}",
-                    RootExt::focus(&self.window).map(|f| f.type_().name())
-                ),
-            );
             self.window.journal_back();
-            until(2_000, || {
-                imp.journal_view.visible_page_tag().as_deref() == Some("imports")
-            })
+            let list = &imp.journal_list;
+            self.expect(
+                "the Log shows its list of imports",
+                || (imp.journal_view.visible_page_tag(), list.is_mapped()),
+                |(shown, mapped)| shown.as_deref() == Some("imports") && *mapped,
+            )
             .await;
         }
     }
 
     /// The close button closes the window, which ends the tour.
     async fn close(&self) {
-        self.sees_only_the_test_card("at the end");
-        let found = self.survey("the last view", &self.current_targets(&[]));
+        self.sees_only_the_test_card("at the end").await;
+        let found = self
+            .survey("the last view", || self.current_targets(&[]))
+            .await;
         let Some(button) = found
             .into_iter()
             .find(|(t, _)| *t == Target::Close)
@@ -3680,7 +3962,7 @@ impl Tour {
             return;
         };
         button.activate();
-        let closed = until(2_000, || !self.window.is_visible()).await;
+        let closed = until(WAIT, || !self.window.is_visible()).await;
         self.check(closed, "the close button closes the window");
         self.finish();
     }
@@ -3837,6 +4119,28 @@ fn path_shown(root: &gtk::Widget, folder: &gio::File) -> bool {
         child = widget.next_sibling();
     }
     false
+}
+
+/// Holds an import or a deletion under way at its next read of a file
+/// (`slow::LEFT`), so that it is still there while the tour looks at it.
+fn hold() {
+    slow::LEFT.store(0, Ordering::Relaxed);
+}
+
+/// Lets an import or a deletion held go on.
+fn go_on() {
+    slow::LEFT.store(u64::MAX, Ordering::Relaxed);
+}
+
+/// Lets the reads held go one at a time until `done`, and holds again.
+async fn let_until(done: impl Fn() -> bool) -> bool {
+    let reached = until(WAIT, || {
+        let _ = slow::LEFT.compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed);
+        done()
+    })
+    .await;
+    hold();
+    reached
 }
 
 /// Asks `done` every 50 ms for up to `milliseconds`.

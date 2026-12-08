@@ -43,22 +43,30 @@ impl Tour {
     async fn delete(&self, answer: &str) -> bool {
         let (delete, _) = self.imp().summary_page.gate_card().buttons();
         delete.activate();
-        if !until(2_000, || self.question().is_some()).await {
+        if !until(WAIT, || self.question().is_some()).await {
             self.check(false, "the files are asked for before they are deleted");
             return false;
         }
-        pause(SETTLE).await;
         let Some(dialog) = self.question() else {
             return false;
         };
         let label = dialog.response_label(answer);
-        let button = find_all::<gtk::Button>(dialog.upcast_ref())
-            .into_iter()
-            .find(|b| b.label().as_deref() == Some(label.as_str()));
+        let find = || {
+            find_all::<gtk::Button>(dialog.upcast_ref())
+                .into_iter()
+                .find(|b| b.label().as_deref() == Some(label.as_str()))
+        };
+        self.expect(
+            &format!("the question offers {label:?}"),
+            || find().is_some(),
+            |found| *found,
+        )
+        .await;
+        let button = find();
         if let Some(button) = &button {
             button.activate();
         }
-        until(2_000, || self.question().is_none()).await && button.is_some()
+        until(WAIT, || self.question().is_none()).await && button.is_some()
     }
 
     /// What the toast on screen says, with its buttons.
@@ -83,7 +91,7 @@ impl Tour {
             return;
         };
         row.activate();
-        until(10_000, || self.title() == card && self.page() == "files").await;
+        until(WAIT, || self.title() == card && self.page() == "files").await;
         let Some(root) = self.window.shown_source_path() else {
             self.check(false, "the card is shown");
             return;
@@ -113,7 +121,7 @@ impl Tour {
         self.deleted_but_one(&root, &other).await;
         kept.put_back();
         self.window.card_changed(&root);
-        let again = until(10_000, || {
+        let again = until(WAIT, || {
             self.page() == "files"
                 && self
                     .window
@@ -125,7 +133,7 @@ impl Tour {
         self.done_ejects(&root).await;
         if let Some(row) = self.in_sidebar(&Target::Source(folder.clone())).await {
             row.activate();
-            until(10_000, || self.title() == folder && self.page() == "files").await;
+            until(WAIT, || self.title() == folder && self.page() == "files").await;
         }
     }
 
@@ -142,7 +150,7 @@ impl Tour {
             } else {
                 self.activate("win.eject");
             }
-            let refused = until(10_000, || self.question().is_some()).await;
+            let refused = until(WAIT, || self.question().is_some()).await;
             let heading = self.question().and_then(|d| d.heading());
             self.check(
                 refused && heading.as_ref().is_some_and(|h| h.contains("LUMIX")),
@@ -150,9 +158,9 @@ impl Tour {
             );
             if let Some(dialog) = self.question() {
                 dialog.close();
-                until(2_000, || self.question().is_none()).await;
+                until(WAIT, || self.question().is_none()).await;
             }
-            let back = until(5_000, || {
+            let back = until(WAIT, || {
                 self.page() == "files"
                     && !self.window.is_ejecting(root)
                     && self
@@ -164,7 +172,6 @@ impl Tour {
             self.check(back, "a card that stays is shown as it was");
             if self.imp().split_view.is_collapsed() {
                 self.imp().split_view.set_show_sidebar(false);
-                pause(SETTLE).await;
             }
         }
     }
@@ -183,14 +190,15 @@ impl Tour {
                 Ok(())
             };
             let shots = SHOTS + usize::from(wrong);
-            until(10_000, || self.shows_shots(shots)).await;
+            until(WAIT, || self.shows_shots(shots)).await;
             let settings = self.window.settings();
             let asked = settings.set_boolean("eject-after-import", set);
             self.imp().toast_overlay.dismiss_all();
-            pause(2 * SETTLE).await;
+            self.expect("the toasts are gone", || self.toast_texts(), Vec::is_empty)
+                .await;
             self.activate("win.select-all");
             self.start_import("date").await;
-            let gate = until(10_000, || {
+            let gate = until(WAIT, || {
                 self.page() == "summary" && delete.is_mapped() && delete.is_sensitive() != wrong
             })
             .await;
@@ -200,9 +208,9 @@ impl Tour {
             }
             let before = self.toast_texts();
             self.imp().summary_page.done_button().activate();
-            until(2_000, || self.page() == "files").await;
+            until(WAIT, || self.page() == "files").await;
             let told = if set && !wrong {
-                until(10_000, || !self.toast_texts().is_empty()).await
+                until(WAIT, || !self.toast_texts().is_empty()).await
             } else {
                 pause(1_500).await;
                 self.toast_texts().is_empty()
@@ -217,7 +225,7 @@ impl Tour {
             if wrong {
                 let gone = std::fs::remove_file(&empty);
                 self.window.card_changed(root);
-                let back = until(10_000, || self.shows_shots(SHOTS)).await;
+                let back = until(WAIT, || self.shows_shots(SHOTS)).await;
                 self.check(gone.is_ok() && back, "the empty file is gone");
             }
         }
@@ -227,7 +235,8 @@ impl Tour {
             .set_boolean("eject-after-import", false);
         self.check(back.is_ok(), "the setting is put back");
         self.imp().toast_overlay.dismiss_all();
-        pause(2 * SETTLE).await;
+        self.expect("the toasts are gone", || self.toast_texts(), Vec::is_empty)
+            .await;
     }
 
     fn shows_shots(&self, shots: usize) -> bool {
@@ -243,42 +252,49 @@ impl Tour {
         self.activate("win.select-all");
         slow::FAILING.store(1, Ordering::Relaxed);
         self.start_import("counter").await;
-        until(10_000, || self.page() == "summary").await;
-        let closed = until(5_000, || delete.is_mapped()).await;
-        let texts = summary.gate_card().texts();
-        self.check(
-            closed
-                && !delete.is_sensitive()
-                && delete
-                    .tooltip_text()
-                    .is_some_and(|t| texts.contains(&t.to_string())),
-            &format!("an import with an error has its gate closed: {texts:?}"),
-        );
-        self.survey(
-            "the summary with the gate closed",
-            &self.import_targets(&[
+        until(WAIT, || self.page() == "summary").await;
+        let gate = || {
+            let texts = summary.gate_card().texts();
+            let told = delete
+                .tooltip_text()
+                .is_some_and(|t| texts.contains(&t.to_string()));
+            (delete.is_mapped(), delete.is_sensitive(), told, texts)
+        };
+        self.expect(
+            "an import with an error has its gate closed",
+            gate,
+            |(mapped, sensitive, told, _)| *mapped && !sensitive && *told,
+        )
+        .await;
+        self.survey("the summary with the gate closed", || {
+            self.import_targets(&[
                 Target::DeleteFromCard,
                 Target::EjectCard,
                 Target::ResumeImport,
-            ]),
-        );
+            ])
+        })
+        .await;
         slow::FAILING.store(0, Ordering::Relaxed);
         summary.resume_button().activate();
-        let open = until(10_000, || delete.is_mapped() && delete.is_sensitive()).await;
-        pause(SETTLE).await;
-        let texts = summary.gate_card().texts();
-        self.check(
-            open && texts.len() == 3 && texts[1].contains('5'),
-            &format!("finished, it has its gate open in one row: {texts:?}"),
-        );
+        self.expect(
+            "finished, it has its gate open in one row",
+            || {
+                (
+                    delete.is_mapped() && delete.is_sensitive(),
+                    summary.gate_card().texts(),
+                )
+            },
+            |(open, texts)| *open && texts.len() == 3 && texts[1].contains('5'),
+        )
+        .await;
         self.check(
             summary.gate_card().delete_text().contains('5'),
             "the button says how many files",
         );
-        self.survey(
-            "the summary with the gate open",
-            &self.import_targets(&[Target::DeleteFromCard, Target::EjectCard]),
-        );
+        self.survey("the summary with the gate open", || {
+            self.import_targets(&[Target::DeleteFromCard, Target::EjectCard])
+        })
+        .await;
     }
 
     /// With the sidebar of a window of 1200 px the gate is under the buttons,
@@ -301,35 +317,53 @@ impl Tour {
             }
             if !narrow {
                 imp.split_view.set_show_sidebar(sidebar);
-                pause(3 * SETTLE).await;
             }
-            let at: Vec<_> = buttons
-                .iter()
-                .filter_map(|b| place(b.upcast_ref()))
-                .collect();
-            let gate = place(summary.gate_card.upcast_ref());
-            let (Some(gate), [first, second, third]) = (gate, &at[..]) else {
-                self.check(false, "the buttons and the gate are on screen");
-                return;
+            // The gate and the buttons find their places with the layout.
+            let look = || {
+                let at: Vec<_> = buttons
+                    .iter()
+                    .filter_map(|b| place(b.upcast_ref()))
+                    .collect();
+                let gate = place(summary.gate_card.upcast_ref());
+                let parts = find_all::<gtk::Label>(summary.details.upcast_ref());
+                let last = parts
+                    .last()
+                    .map(|l| l.label().to_string())
+                    .unwrap_or_default();
+                match (gate, &at[..]) {
+                    (Some(gate), [first, second, third]) => Some((
+                        first.y() == second.y() && second.y() == third.y(),
+                        gate.y() >= third.y() + third.height(),
+                        gate.x() >= third.x() + third.width() && gate.y() < first.y(),
+                        last,
+                    )),
+                    _ => None,
+                }
             };
-            let line = first.y() == second.y() && second.y() == third.y();
-            let below = gate.y() >= third.y() + third.height();
-            let beside = gate.x() >= third.x() + third.width() && gate.y() < first.y();
-            let parts = find_all::<gtk::Label>(summary.details.upcast_ref());
-            let last = parts.last().map(|l| l.label()).unwrap_or_default();
-            self.check(
-                (line || narrow)
-                    && if narrow || sidebar { below } else { beside }
-                    && last.contains(" · "),
+            self.expect(
                 &format!(
-                    "the gate with the sidebar {sidebar}, narrow {narrow}: below {below}, \
-                     beside {beside}, the buttons in a line {line}, {last}"
+                    "the gate with the sidebar {sidebar}, narrow {narrow}: below, beside, the \
+                     buttons in a line, the details"
                 ),
-            );
+                look,
+                |look| {
+                    look.as_ref().is_some_and(|(line, below, beside, last)| {
+                        (*line || narrow)
+                            && if narrow || sidebar { *below } else { *beside }
+                            && last.contains(" · ")
+                    })
+                },
+            )
+            .await;
         }
         if !narrow {
             imp.split_view.set_show_sidebar(true);
-            pause(3 * SETTLE).await;
+            self.expect(
+                "the sidebar is back",
+                || (imp.split_view.shows_sidebar(), imp.sidebar.is_mapped()),
+                |(shows, mapped)| *shows && *mapped,
+            )
+            .await;
         }
     }
 
@@ -341,16 +375,21 @@ impl Tour {
         let settings = self.window.settings().clone();
         for (asked, can) in [(true, false), (false, true)] {
             let set = settings.set_boolean("delete-after-upload", asked);
-            let follows = until(5_000, || delete.is_sensitive() == can).await;
-            let texts = self.imp().summary_page.gate_card().texts();
-            self.check(
-                set.is_ok() && follows && texts.iter().any(|t| t.contains('5')),
-                &format!("deleting only after the upload, {asked}: {texts:?}"),
-            );
+            self.check(set.is_ok(), "the setting is changed");
+            self.expect(
+                &format!("deleting only after the upload, {asked}"),
+                || {
+                    (
+                        delete.is_sensitive(),
+                        self.imp().summary_page.gate_card().texts(),
+                    )
+                },
+                |(sensitive, texts)| *sensitive == can && texts.iter().any(|t| t.contains('5')),
+            )
+            .await;
         }
         delete.activate();
-        until(2_000, || self.question().is_some()).await;
-        pause(SETTLE).await;
+        until(WAIT, || self.question().is_some()).await;
         let Some(dialog) = self.question() else {
             self.check(false, "the files are asked for before they are deleted");
             return;
@@ -368,16 +407,17 @@ impl Tour {
             ),
         );
         let cancel = dialog.response_label("cancel");
-        let focused = RootExt::focus(&self.window)
-            .and_downcast::<gtk::Button>()
-            .and_then(|b| b.label());
-        self.check(
-            focused.as_deref() == Some(cancel.as_str()),
-            &format!("“Cancel” has the keyboard focus: {focused:?}"),
-        );
+        let focused = || {
+            RootExt::focus(&self.window)
+                .and_downcast::<gtk::Button>()
+                .and_then(|b| b.label())
+        };
+        self.expect("“Cancel” has the keyboard focus", focused, |f| {
+            f.as_deref() == Some(cancel.as_str())
+        })
+        .await;
         dialog.close();
-        until(2_000, || self.question().is_none()).await;
-        pause(SETTLE).await;
+        until(WAIT, || self.question().is_none()).await;
         self.check(
             !self.window.deletion_is_running() && self.left(root).len() == 5,
             "Escape deletes nothing",
@@ -395,26 +435,29 @@ impl Tour {
         let summary = &self.imp().summary_page;
         let (delete, cancel) = summary.gate_card().buttons();
         slow::DELAY_MS.store(500, Ordering::Relaxed);
+        // Held before its first file, until the tour has looked at it.
+        hold();
         let answered = self.delete("delete").await;
-        let running = until(2_000, || {
+        let running = until(WAIT, || {
             self.window.deletion_is_running() && cancel.is_mapped() && !delete.is_mapped()
         })
         .await;
         self.check(answered && running, "the files are being deleted");
-        pause(SETTLE).await;
-        self.check(
-            RootExt::focus(&self.window).is_some_and(|f| f == cancel),
+        self.expect(
             "\"Cancel\" has the keyboard focus while files are deleted",
-        );
+            || RootExt::focus(&self.window).map(|f| (f.type_().name(), f == cancel)),
+            |f| f.is_some_and(|(_, on)| on),
+        )
+        .await;
         self.check(
             !summary.done_button().is_sensitive(),
             "\"Done\" waits for the end of the deletion",
         );
-        self.survey(
-            "the summary while files are deleted",
-            &self.import_targets(&[Target::StopDeleting, Target::EjectCard]),
-        );
-        let one = until(5_000, || {
+        self.survey("the summary while files are deleted", || {
+            self.import_targets(&[Target::StopDeleting, Target::EjectCard])
+        })
+        .await;
+        let one = let_until(|| {
             summary
                 .gate_card()
                 .texts()
@@ -430,10 +473,11 @@ impl Tour {
             ),
         );
         cancel.activate();
-        let stopped = until(5_000, || !self.window.deletion_is_running()).await;
+        go_on();
+        let stopped = until(WAIT, || !self.window.deletion_is_running()).await;
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         let left = self.left(root).len();
-        let offered = until(5_000, || delete.is_mapped() && delete.is_sensitive()).await;
+        let offered = until(WAIT, || delete.is_mapped() && delete.is_sensitive()).await;
         let texts = summary.gate_card().texts();
         self.check(
             stopped && left > 1 && left < 5,
@@ -482,7 +526,7 @@ impl Tour {
                     root.join(&f.source_path) == path && f.state == FileState::DeletedFromCard
                 })
             };
-        let settled = until(5_000, || {
+        let settled = until(WAIT, || {
             let open = self.window.with_database(|db| db.deletions_broken_off());
             deleted(gone) && matches!(open, Some(Ok(open)) if open.is_empty())
         })
@@ -496,7 +540,7 @@ impl Tour {
             .window
             .with_database(|db| db.deletion_starts(import, 1));
         self.window.volume_event(volumes::Event::Ready);
-        let settled = until(5_000, || {
+        let settled = until(WAIT, || {
             let open = self.window.with_database(|db| db.deletions_broken_off());
             matches!(open, Some(Ok(open)) if open.is_empty())
         })
@@ -505,7 +549,6 @@ impl Tour {
             matches!(begun, Some(Ok(()))) && settled,
             "a deletion broken off is settled at the start",
         );
-        pause(SETTLE).await;
     }
 
     /// The rest is deleted but a file that changed on the card; the copies
@@ -522,7 +565,7 @@ impl Tour {
         let file = std::fs::File::options().write(true).open(changed);
         let moved = file.and_then(|f| f.set_modified(SystemTime::now() - Duration::from_secs(61)));
         self.window.show_gates();
-        let told = until(5_000, || summary.gate_card().texts().len() == 6).await;
+        let told = until(WAIT, || summary.gate_card().texts().len() == 6).await;
         self.check(
             moved.is_ok() && told,
             &format!(
@@ -540,7 +583,7 @@ impl Tour {
             "the card does not go by itself after part of a deletion",
         );
         let answered = self.delete("delete").await;
-        let over = until(10_000, || {
+        let over = until(WAIT, || {
             !self.window.deletion_is_running() && !delete.is_mapped() && !cancel.is_mapped()
         })
         .await;
@@ -548,28 +591,44 @@ impl Tour {
             answered && over && self.left(root) == [changed.clone()],
             &format!("the rest is deleted: {:?}", self.left(root)),
         );
-        let texts = summary.gate_card().texts();
-        self.check(
-            texts.len() == 3 && texts[0].contains('4') && texts[1].contains('1'),
-            &format!("the summary says what was deleted and what stays: {texts:?}"),
-        );
+        self.expect(
+            "the summary says what was deleted and what stays",
+            || summary.gate_card().texts(),
+            |texts| texts.len() == 3 && texts[0].contains('4') && texts[1].contains('1'),
+        )
+        .await;
         // The toast says it too, for a while.
+        self.expect(
+            "a toast says what was deleted",
+            || self.toast_texts(),
+            // Its own, with the number of files, not the later one of the
+            // card that stays.
+            |t| {
+                t.iter()
+                    .any(|t| t.contains("LUMIX") && t.chars().any(|c| c.is_ascii_digit()))
+            },
+        )
+        .await;
         let toast = self.toast_texts();
-        self.check(
-            toast.iter().any(|t| t.contains("LUMIX")),
-            &format!("a toast says what was deleted: {toast:?}"),
-        );
         // Then the card is ejected by itself, which no one may in the tour.
-        let close = find_all::<gtk::Button>(self.imp().toast_overlay.upcast_ref())
-            .into_iter()
-            .find(|b| {
-                std::iter::successors(b.parent(), gtk::Widget::parent)
-                    .any(|w| w.type_().name() == "AdwToastWidget")
-            });
-        if let Some(close) = close {
+        let close = || {
+            find_all::<gtk::Button>(self.imp().toast_overlay.upcast_ref())
+                .into_iter()
+                .find(|b| {
+                    std::iter::successors(b.parent(), gtk::Widget::parent)
+                        .any(|w| w.type_().name() == "AdwToastWidget")
+                })
+        };
+        self.expect(
+            "the toast can be closed",
+            || close().is_some(),
+            |found| *found,
+        )
+        .await;
+        if let Some(close) = close() {
             close.emit_clicked();
         }
-        let told = until(10_000, || {
+        let told = until(WAIT, || {
             let now = self.toast_texts();
             !now.is_empty() && now != toast && !self.window.is_ejecting(root)
         })
@@ -584,11 +643,12 @@ impl Tour {
             .set_boolean("eject-after-import", false);
         self.check(back.is_ok(), "the setting is put back");
         self.imp().toast_overlay.dismiss_all();
-        pause(2 * SETTLE).await;
-        self.survey(
-            "the summary after a deletion",
-            &self.import_targets(&[Target::EjectCard]),
-        );
+        self.expect("the toasts are gone", || self.toast_texts(), Vec::is_empty)
+            .await;
+        self.survey("the summary after a deletion", || {
+            self.import_targets(&[Target::EjectCard])
+        })
+        .await;
         self.check(
             other.exists(),
             "what is not of the import stays on the card",
@@ -601,12 +661,17 @@ impl Tour {
         });
         self.check(whole == Some(Some(true)), "every copy stays");
         let done = summary.done_button();
-        self.check(
-            RootExt::focus(&self.window).is_some_and(|f| f == done || f.is_ancestor(&done)),
+        self.expect(
             "the keyboard focus goes on to \"Done\"",
-        );
+            || {
+                RootExt::focus(&self.window)
+                    .map(|f| (f.type_().name(), f == done || f.is_ancestor(&done)))
+            },
+            |f| f.is_some_and(|(_, on)| on),
+        )
+        .await;
         done.activate();
-        let read = until(10_000, || {
+        let read = until(WAIT, || {
             self.page() == "files"
                 && self
                     .window
@@ -615,25 +680,30 @@ impl Tour {
         })
         .await;
         self.check(read, "the card is read again after the deletion");
-        // It is to be ejected with “Done” too.
-        pause(1_500).await;
+        // It is to be ejected with “Done” too, which no one may in the tour.
+        self.expect(
+            "\"Done\" ejects the card too, and a toast says it stays",
+            || self.toast_texts(),
+            |t| !t.is_empty(),
+        )
+        .await;
         self.imp().toast_overlay.dismiss_all();
-        pause(2 * SETTLE).await;
+        self.expect("the toasts are gone", || self.toast_texts(), Vec::is_empty)
+            .await;
 
         self.open_latest().await;
-        let said = until(5_000, || imp.journal_summary.deleted_texts().len() == 2).await;
+        let said = until(WAIT, || imp.journal_summary.deleted_texts().len() == 2).await;
         let texts = imp.journal_summary.deleted_texts();
         self.check(
             said && texts[1].contains('1') && !imp.journal_summary.gate_card().is_visible(),
             &format!("the Log says when the files were deleted: {texts:?}"),
         );
-        self.survey(
-            "the details of a deleted import",
-            &self.current_targets(&[]),
-        );
+        self.survey("the details of a deleted import", || {
+            self.current_targets(&[])
+        })
+        .await;
         self.back_to_the_list().await;
         self.window.show_view("import");
-        pause(SETTLE).await;
     }
 }
 
@@ -646,7 +716,7 @@ impl Tour {
     /// copy is as the file was, and the server has each. The files are put
     /// back from `HARVEST_TOUR_ORIGINALS`.
     pub(super) async fn stress_delete(&self) {
-        let mapped = until(10_000, || self.window.is_mapped()).await;
+        let mapped = until(WAIT, || self.window.is_mapped()).await;
         let shown = until(60_000, || self.page() == "files").await;
         self.check(mapped && shown, "the card is shown");
         let (Some(server), Some(root), Some(folder), Some(originals)) = (
@@ -714,7 +784,7 @@ impl Tour {
             self.activate("win.close-summary");
             let back = put_back(&originals, &root);
             self.window.card_changed(&root);
-            let read = until(30_000, || {
+            let read = until(WAIT, || {
                 let shown = self.window.shown_list();
                 self.page() == "files" && shown.is_some_and(|l| l.shots().len() > 100)
             })
@@ -738,7 +808,7 @@ impl Tour {
         // Some seconds for all of them.
         slow::DELAY_MS.store(15, Ordering::Relaxed);
         for stops in 0..STRESS_STOPS {
-            if !until(30_000, || delete.is_mapped() && delete.is_sensitive()).await {
+            if !until(WAIT, || delete.is_mapped() && delete.is_sensitive()).await {
                 return None;
             }
             match random.below(4) {
@@ -760,7 +830,7 @@ impl Tour {
             if !until(60_000, || !self.window.deletion_is_running()).await {
                 return None;
             }
-            let over = until(30_000, || {
+            let over = until(WAIT, || {
                 !cancel.is_mapped() && (!delete.is_mapped() || delete.is_sensitive())
             })
             .await;

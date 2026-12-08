@@ -16,7 +16,7 @@ impl Tour {
             Some(&"general".to_variant()),
         );
         self.check(action.is_ok(), "the action of the preferences is there");
-        let opened = until(2_000, || self.window.open_preferences().is_some()).await;
+        let opened = until(WAIT, || self.window.open_preferences().is_some()).await;
         self.check(opened, "win.preferences opens the preferences");
         let Some(dialog) = self.window.open_preferences() else {
             return;
@@ -55,7 +55,7 @@ impl Tour {
         self.page_of(&dialog, "card", &card).await;
         self.card_page(&dialog).await;
         dialog.close();
-        let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
+        let closed = until(WAIT, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close");
     }
 
@@ -65,26 +65,48 @@ impl Tour {
         let settings = self.window.settings();
         let row = &dialog.imp().after_upload_row;
         let server = settings.string("immich-server");
+        let what = "“Delete Only After the Upload” needs a server";
         let without = settings.set_string("immich-server", "");
-        pause(SETTLE).await;
-        let off = row.is_sensitive();
+        let off = self
+            .expect(
+                &format!("{what}: off without one"),
+                || row.is_sensitive(),
+                |on| !*on,
+            )
+            .await;
         let on = settings.set_boolean("delete-after-upload", true);
-        pause(SETTLE).await;
-        let can_be_turned_off = row.is_sensitive() && row.is_active();
+        let can_be_turned_off = self
+            .expect(
+                &format!("{what}: set, it can be turned off"),
+                || (row.is_sensitive(), row.is_active()),
+                |(sensitive, active)| *sensitive && *active,
+            )
+            .await;
         row.set_active(false);
-        pause(SETTLE).await;
-        let off_again = row.is_sensitive() || settings.boolean("delete-after-upload");
+        let off_again = self
+            .expect(
+                &format!("{what}: turned off, it is off"),
+                || (row.is_sensitive(), settings.boolean("delete-after-upload")),
+                |(sensitive, set)| !sensitive && !set,
+            )
+            .await;
         let with = settings.set_string("immich-server", "https://photos.example.org");
-        pause(SETTLE).await;
+        let with_one = self
+            .expect(
+                &format!("{what}: on with one"),
+                || row.is_sensitive(),
+                |on| *on,
+            )
+            .await;
         self.check(
             without.is_ok()
                 && on.is_ok()
                 && with.is_ok()
-                && !off
+                && off
                 && can_be_turned_off
-                && !off_again
-                && row.is_sensitive(),
-            "“Delete Only After the Upload” needs a server",
+                && off_again
+                && with_one,
+            what,
         );
         let back = settings.set_string("immich-server", &server);
         self.check(back.is_ok(), "the server is put back");
@@ -95,9 +117,10 @@ impl Tour {
     /// switches of both are one.
     pub(super) async fn template_of_the_preferences(&self) {
         self.activate("win.import");
-        until(2_000, || self.window.import_is_open()).await;
-        pause(SETTLE).await;
-        let found = self.survey("the import panel", &self.import_targets(&[]));
+        until(WAIT, || self.window.import_is_open()).await;
+        let found = self
+            .survey("the import panel", || self.import_targets(&[]))
+            .await;
         let button = found
             .into_iter()
             .find(|(t, _)| *t == Target::EditTemplate)
@@ -105,7 +128,7 @@ impl Tour {
         if let Some(button) = button {
             button.activate();
         }
-        let opened = until(2_000, || self.window.open_preferences().is_some()).await;
+        let opened = until(WAIT, || self.window.open_preferences().is_some()).await;
         let dialog = self.window.open_preferences();
         let page = dialog.as_ref().and_then(|d| d.visible_page_name());
         self.check(
@@ -126,17 +149,17 @@ impl Tour {
             "the template of the preferences is that of the import panel",
         );
         dialog.close();
-        let closed = until(2_000, || self.window.visible_dialog().is_none()).await;
+        let closed = until(WAIT, || self.window.visible_dialog().is_none()).await;
         self.check(closed, "the preferences close over the import panel");
         self.window.close_import();
-        pause(SETTLE).await;
+        let closed = until(WAIT, || !self.window.import_is_open()).await;
+        self.check(closed, "the import panel closes");
     }
 
     /// Shows the page `name` of `dialog`, where `expected` can be clicked,
     /// with what is on every page.
     pub(super) async fn page_of(&self, dialog: &Preferences, name: &str, expected: &[Target]) {
         dialog.set_visible_page_name(name);
-        pause(SETTLE).await;
         let mut targets = vec![Target::Close, Target::PreferencesSearch];
         targets.extend(
             page_titles(dialog.upcast_ref())
@@ -144,13 +167,14 @@ impl Tour {
                 .map(Target::PreferencesPage),
         );
         targets.extend_from_slice(expected);
-        // In a narrow window the dialog is a sheet that slides in.
-        until(5_000, || self.can_click_all(dialog.upcast_ref(), &targets)).await;
+        // In a narrow window the dialog is a sheet that slides in; the survey
+        // waits for it.
         self.survey_in(
             dialog.upcast_ref(),
             &format!("the preferences, {name}"),
-            &targets,
-        );
+            || targets.clone(),
+        )
+        .await;
     }
 
     /// The patterns: a change shows in the import panel, one that cannot
@@ -179,13 +203,19 @@ impl Tour {
         inner.videos_row.set_enable_expansion(true);
         inner.videos_row.set_expanded(true);
         inner.video_pattern_row.set_text("{type}/{name}{ext}");
-        pause(SETTLE).await;
-        let text = inner.video_preview_row.text();
-        self.check(
-            text.contains("/P1021395.MP4")
-                && panel.video_pattern_text().as_deref() == Some("{type}/{name}{ext}"),
-            &format!("the videos have a pattern of their own: {text}"),
-        );
+        self.expect(
+            "the videos have a pattern of their own",
+            || {
+                (
+                    inner.video_preview_row.text().to_string(),
+                    panel.video_pattern_text(),
+                )
+            },
+            |(text, pattern)| {
+                text.contains("/P1021395.MP4") && pattern.as_deref() == Some("{type}/{name}{ext}")
+            },
+        )
+        .await;
         inner.videos_row.set_enable_expansion(false);
         self.check(
             panel.video_pattern_text().is_none(),
@@ -205,7 +235,7 @@ impl Tour {
         let current = inner.pattern_row.text();
         let rows = || inner.pattern_rows.borrow().clone();
         inner.save_pattern_row.emit_by_name::<()>("activated", &[]);
-        let asked = until(2_000, || {
+        let asked = until(WAIT, || {
             self.window
                 .visible_dialog()
                 .is_some_and(|d| d.is::<adw::AlertDialog>())
@@ -219,10 +249,23 @@ impl Tour {
             self.check(false, "the pattern to save asks for its name");
             return;
         };
-        pause(SETTLE).await;
-        let entry = question
-            .extra_child()
-            .and_then(|c| find_all::<adw::EntryRow>(&c).into_iter().next());
+        let entry = || {
+            question
+                .extra_child()
+                .and_then(|c| find_all::<adw::EntryRow>(&c).into_iter().next())
+        };
+        let save = || {
+            find_all::<gtk::Button>(question.upcast_ref())
+                .into_iter()
+                .find(|b| b.has_css_class("suggested-action"))
+        };
+        self.expect(
+            "the question has the field of the name and the button that saves",
+            || (entry().is_some(), save().is_some()),
+            |(entry, save)| *entry && *save,
+        )
+        .await;
+        let entry = entry();
         let waits = !question.is_response_enabled("save");
         if let Some(entry) = entry {
             entry.set_text("Hel & Jurata");
@@ -231,25 +274,23 @@ impl Tour {
             waits && question.is_response_enabled("save"),
             "a pattern to save needs a name",
         );
-        let save = find_all::<gtk::Button>(question.upcast_ref())
-            .into_iter()
-            .find(|b| b.has_css_class("suggested-action"));
-        if let Some(save) = save {
+        if let Some(save) = save() {
             save.emit_clicked();
         }
-        until(2_000, || self.window.open_preferences().is_some()).await;
-        pause(SETTLE).await;
-        let saved = rows();
+        until(WAIT, || self.window.open_preferences().is_some()).await;
         // As they read, without the markup.
-        let told: Vec<String> = saved
-            .iter()
-            .flat_map(|r| find_all::<gtk::Label>(r.upcast_ref()))
-            .map(|l| l.text().to_string())
-            .collect();
-        self.check(
-            told == ["Hel & Jurata", current.as_str()],
-            &format!("the pattern is saved: {told:?}"),
-        );
+        let told = || -> Vec<String> {
+            rows()
+                .iter()
+                .flat_map(|r| find_all::<gtk::Label>(r.upcast_ref()))
+                .map(|l| l.text().to_string())
+                .collect()
+        };
+        self.expect("the pattern is saved", told, |told| {
+            *told == ["Hel & Jurata", current.as_str()]
+        })
+        .await;
+        let saved = rows();
         let mut expected = names.to_vec();
         expected.extend([Target::SavedPattern, Target::RemovePattern]);
         self.page_of(dialog, "names", &expected).await;
@@ -284,11 +325,10 @@ impl Tour {
             settings.set("patterns", &saved).is_ok(),
             "two patterns are saved",
         );
-        pause(SETTLE).await;
-        self.survey(
-            "the panel with saved patterns",
-            &self.import_targets(&[Target::SavedChoice]),
-        );
+        self.survey("the panel with saved patterns", || {
+            self.import_targets(&[Target::SavedChoice])
+        })
+        .await;
         let buttons: Vec<gtk::ToggleButton> = panel
             .imp()
             .saved
@@ -296,12 +336,15 @@ impl Tour {
             .iter()
             .map(|(_, button)| button.clone())
             .collect();
-        let names: Vec<String> = buttons.iter().flat_map(|b| texts(b.upcast_ref())).collect();
+        let names =
+            || -> Vec<String> { buttons.iter().flat_map(|b| texts(b.upcast_ref())).collect() };
         let active = || -> Vec<bool> { buttons.iter().map(|b| b.is_active()).collect() };
-        self.check(
-            names == ["Trips", "Family"] && active() == [false, false],
-            &format!("the panel offers the saved patterns by name: {names:?}"),
-        );
+        self.expect(
+            "the panel offers the saved patterns by name",
+            || (names(), active()),
+            |(names, active)| *names == ["Trips", "Family"] && *active == [false, false],
+        )
+        .await;
         // The second click leaves the one in the field marked.
         for _ in 0..2 {
             if let Some(button) = buttons.get(1) {
@@ -324,7 +367,6 @@ impl Tour {
             !panel.imp().saved_row.is_visible(),
             "with nothing saved the panel offers nothing",
         );
-        pause(SETTLE).await;
     }
 
     /// The digits of the counter, and its next number, also lower, with a
@@ -370,25 +412,28 @@ impl Tour {
                     .shown_list()
                     .map(|l| selected_files(l.shots(), &l.selection()).0)
             };
-            let made = until(2_000, || {
-                counted() == Some(files) && self.selected() == "x".repeat(SHOTS)
-            })
+            // The tiles of the shots listed again show their badges once drawn.
+            let badges = || {
+                find_all::<Tile>(self.imp().shot_list.upcast_ref())
+                    .iter()
+                    .flat_map(|t| texts(t.upcast_ref()))
+                    .filter(|t| t == RAW_BADGE)
+                    .count()
+            };
+            self.expect(
+                &format!("\"Import RAW\" {on}: files, the bar, pairs, the selection"),
+                || {
+                    let bar = Some(self.window.bar_label()) == self.window.expected_bar_label();
+                    (counted(), bar, badges(), self.selected())
+                },
+                |(counted, bar, badges, selected)| {
+                    *counted == Some(files)
+                        && *bar
+                        && *badges == 1
+                        && *selected == "x".repeat(SHOTS)
+                },
+            )
             .await;
-            let badges = find_all::<Tile>(self.imp().shot_list.upcast_ref())
-                .iter()
-                .flat_map(|t| texts(t.upcast_ref()))
-                .filter(|t| t == RAW_BADGE)
-                .count();
-            self.check(
-                made && badges == 1
-                    && Some(self.window.bar_label()) == self.window.expected_bar_label(),
-                &format!(
-                    "\"Import RAW\" {on}: {:?} files, {} in the bar, {badges} pair, {}",
-                    counted(),
-                    self.window.bar_label(),
-                    self.selected()
-                ),
-            );
         }
     }
 
@@ -397,7 +442,7 @@ impl Tour {
     async fn general(&self, dialog: &Preferences) {
         let inner = dialog.imp();
         let folder = self.imp().destination_item.title().unwrap_or_default();
-        let told = until(5_000, || {
+        let told = until(WAIT, || {
             let subtitle = inner.folder_row.subtitle().unwrap_or_default();
             subtitle.starts_with(folder.as_str()) && subtitle.contains(" · ")
         })
@@ -417,10 +462,12 @@ impl Tour {
         let spin = &inner.session_break;
         let first = spin.value();
         spin.set_value(45.0);
-        let more = until(2_000, || sessions() == Some(SESSIONS + 1)).await;
-        pause(SETTLE).await;
+        let more = until(WAIT, || {
+            sessions() == Some(SESSIONS + 1) && self.selected() == selected
+        })
+        .await;
         self.check(
-            first == 90.0 && more && self.selected() == selected,
+            first == 90.0 && more,
             &format!(
                 "a shorter break makes more sessions and keeps the selection: {first} min, {:?} {}",
                 sessions(),
@@ -428,7 +475,7 @@ impl Tour {
             ),
         );
         spin.set_value(90.0);
-        let back = until(2_000, || {
+        let back = until(WAIT, || {
             sessions() == Some(SESSIONS) && self.selected() == selected
         })
         .await;

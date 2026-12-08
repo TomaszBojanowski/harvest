@@ -19,7 +19,7 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 use sha1::{Digest, Sha1};
 
-use super::{SETTLE, Target, Tour, find_all, pause, until, write_at};
+use super::{SETTLE, Target, Tour, WAIT, find_all, pause, until, write_at};
 use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
 use crate::ui::rename_page::{Preset, RenamePage, choose_folder_title, comment_note};
 
@@ -131,7 +131,7 @@ impl Tour {
                 &format!("rename {n}: the files and their new names are shown"),
             );
             page.activate_action("rename.run", None).ok();
-            let running = until(5_000, || page.is_renaming()).await;
+            let running = until(WAIT, || page.is_renaming()).await;
             let at_start = progress();
             let mut waited = true;
             while page.is_renaming() {
@@ -240,7 +240,7 @@ impl Tour {
     /// undone and the toast says so.
     async fn undo_in_trial(&self) -> bool {
         let button = &self.imp().undo_rename_button;
-        let can = until(10_000, || button.is_visible() && button.is_sensitive()).await;
+        let can = until(WAIT, || button.is_visible() && button.is_sensitive()).await;
         self.check(can, "“Undo Last Rename” can be clicked");
         button.emit_clicked();
         can && until(600_000, || {
@@ -439,7 +439,9 @@ impl Tour {
     pub(super) async fn renaming(&self) {
         let page = self.rename_page();
         if page.imp().stack.visible_child_name().as_deref() == Some("empty") {
-            let found = self.survey("the empty Rename view", &self.rename_targets(&[]));
+            let found = self
+                .survey("the empty Rename view", || self.rename_targets(&[]))
+                .await;
             if let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::RenameChooseFolder)
             {
                 button.activate();
@@ -465,7 +467,7 @@ impl Tour {
         );
         let before = sums(&folder);
         self.window.open_for_renaming(folder.clone(), None);
-        let rows = until(10_000, || self.shown_rename_rows().len() == KITS).await;
+        let rows = until(WAIT, || self.shown_rename_rows().len() == KITS).await;
         self.check(
             rows,
             &format!(
@@ -473,12 +475,14 @@ impl Tour {
                 self.shown_rename_rows().len()
             ),
         );
-        pause(SETTLE).await;
-        self.check(
-            self.title() == "tour-renaming",
-            &format!("the window is named after the folder: {}", self.title()),
-        );
-        self.survey("the Rename view with a folder", &self.rename_targets(&[]));
+        self.expect(
+            "the window is named after the folder",
+            || self.title(),
+            |t| t == "tour-renaming",
+        )
+        .await;
+        self.survey("the Rename view with a folder", || self.rename_targets(&[]))
+            .await;
         self.tokens_of(&self.rename_page().imp().tokens_label).await;
         self.rename_preview().await;
         self.rename_kinds_and_checks().await;
@@ -509,7 +513,7 @@ impl Tour {
             .and_then(|t| t.format("%Y-%m-%d_%H%M%S").ok())
             .map(|t| t.to_string())
             .unwrap_or_default();
-        let shown = until(3_000, || names().iter().any(|n| n.starts_with(&local))).await;
+        let shown = until(WAIT, || names().iter().any(|n| n.starts_with(&local))).await;
         self.check(
             shown
                 && names()
@@ -552,7 +556,7 @@ impl Tour {
         self.rename_page()
             .set_pattern_text("{name}-{counter|3:4}{ext|lower}");
         // The counter goes on from the imports of the tour.
-        let own = until(3_000, || {
+        let own = until(WAIT, || {
             names()
                 .iter()
                 .any(|n| n.starts_with("P1021394-") && n.ends_with(".jpg"))
@@ -563,23 +567,23 @@ impl Tour {
             &format!("a pattern typed is one's own: {:?}", names()),
         );
         page.preset_row.set_selected(Preset::DateTime.index());
-        until(3_000, || names().iter().all(|n| n.starts_with(&local[..4]))).await;
+        until(WAIT, || names().iter().all(|n| n.starts_with(&local[..4]))).await;
     }
 
     /// Only the videos, then all; a file taken off and back.
     async fn rename_kinds_and_checks(&self) {
         let page = self.rename_page().imp();
         page.kinds.set_active_name(Some("videos"));
-        let videos = until(2_000, || self.shown_rename_rows().len() == 1).await;
+        let videos = until(WAIT, || self.shown_rename_rows().len() == 1).await;
         self.check(videos, "only the video is shown with Videos");
         page.kinds.set_active_name(Some("all"));
-        until(2_000, || self.shown_rename_rows().len() == KITS).await;
+        until(WAIT, || self.shown_rename_rows().len() == KITS).await;
         let moves = || {
             let state = page.state.borrow();
             state.plan.as_ref().map_or(0, |plan| plan.moves.len())
         };
         // The five files and the comment of gThumb.
-        let all = until(2_000, || moves() == 6).await;
+        let all = until(WAIT, || moves() == 6).await;
         self.check(
             all,
             &format!("all six files are to be renamed: {}", moves()),
@@ -592,13 +596,13 @@ impl Tour {
         let checks = find_all::<gtk::CheckButton>(files);
         if let Some(first) = checks.iter().find(|c| c.is_mapped()) {
             first.set_active(false);
-            let fewer = until(2_000, || moves() < 6).await;
+            let fewer = until(WAIT, || moves() < 6).await;
             self.check(
                 fewer,
                 &format!("a file taken off is not renamed: {}", moves()),
             );
             first.set_active(true);
-            until(2_000, || moves() == 6).await;
+            until(WAIT, || moves() == 6).await;
         } else {
             self.check(false, "each row has a check box");
         }
@@ -619,7 +623,7 @@ impl Tour {
             "a file is in the way",
         );
         page.look_again();
-        let blocked = until(5_000, || {
+        let blocked = until(WAIT, || {
             page.imp().warning_box.is_visible() && !page.imp().rename_button.is_sensitive()
         })
         .await;
@@ -627,17 +631,29 @@ impl Tour {
             blocked,
             "a conflict keeps the button off and is told in the bar",
         );
-        pause(SETTLE).await;
+        // On one line or cut, once it has its width.
         let warning = &page.imp().warning_label;
-        let count = page.imp().count_label.label();
-        self.check(
-            !warning.layout().is_ellipsized() && !count.contains('·'),
-            &format!(
-                "the bar tells the conflict on one line and the files alone: {} | {count}",
-                warning.label()
-            ),
-        );
-        let found = self.survey("the Rename view with a conflict", &self.rename_targets(&[]));
+        let bar = || {
+            let laid = warning.is_mapped() && warning.width() > 0;
+            let count = page.imp().count_label.label().to_string();
+            (
+                laid,
+                warning.layout().is_ellipsized(),
+                warning.label().to_string(),
+                count,
+            )
+        };
+        self.expect(
+            "the bar tells the conflict on one line and the files alone",
+            bar,
+            |(laid, cut, _, count)| *laid && !cut && !count.contains('·'),
+        )
+        .await;
+        let found = self
+            .survey("the Rename view with a conflict", || {
+                self.rename_targets(&[])
+            })
+            .await;
         let error = |widget: &gtk::Widget| {
             find_all::<gtk::Label>(widget)
                 .iter()
@@ -648,24 +664,29 @@ impl Tour {
             .find(|(t, w)| *t == Target::RenameNote && error(w));
         if let Some((_, note)) = note {
             note.activate();
-            let only = until(2_000, || self.shown_rename_rows().len() == 1).await;
-            pause(SETTLE).await;
-            self.check(
-                only && page.imp().filter_banner.is_revealed(),
+            self.expect(
                 "a click on the note shows only the files with it",
-            );
-            self.survey(
-                "the Rename view with only the conflict",
-                &self.rename_targets(&[Target::RenameShowAll]),
-            );
+                || {
+                    (
+                        self.shown_rename_rows().len(),
+                        page.imp().filter_banner.is_revealed(),
+                    )
+                },
+                |(rows, banner)| *rows == 1 && *banner,
+            )
+            .await;
+            self.survey("the Rename view with only the conflict", || {
+                self.rename_targets(&[Target::RenameShowAll])
+            })
+            .await;
             page.activate_action("rename.show-all", None).ok();
-            until(2_000, || self.shown_rename_rows().len() == KITS).await;
+            until(WAIT, || self.shown_rename_rows().len() == KITS).await;
         } else if !self.is_narrow_rename() {
             self.check(false, "the conflict has a note to click");
         }
         let _ = fs::remove_file(&other);
         page.look_again();
-        let free = until(5_000, || page.imp().rename_button.is_sensitive()).await;
+        let free = until(WAIT, || page.imp().rename_button.is_sensitive()).await;
         self.check(free, "without it the files can be renamed");
     }
 
@@ -676,38 +697,43 @@ impl Tour {
             self.rename_page()
                 .activate_action("rename.show-panel", None)
                 .ok();
-            pause(SETTLE).await;
             if page.sheet.sheet().is_some() {
-                let inside =
-                    RootExt::focus(&self.window).is_some_and(|f| f.is_ancestor(&*page.panel));
-                self.check(
-                    inside,
-                    &format!(
-                        "in a narrow window the panel of the Rename view takes the focus, so \
-                         Escape closes it: {:?}",
-                        RootExt::focus(&self.window).map(|f| f.type_().name())
-                    ),
-                );
+                self.expect(
+                    "in a narrow window the panel of the Rename view takes the focus, so Escape \
+                     closes it",
+                    || {
+                        RootExt::focus(&self.window)
+                            .map(|f| (f.type_().name(), f.is_ancestor(&*page.panel)))
+                    },
+                    |f| f.is_some_and(|(_, inside)| inside),
+                )
+                .await;
             }
         }
         self.rename_page().activate_action("rename.more", None).ok();
-        let more = until(2_000, || {
+        let more = until(WAIT, || {
             page.panel.visible_page_tag().as_deref() == Some("more")
         })
         .await;
         self.check(more, "More Options opens");
-        pause(SETTLE).await;
-        self.survey("More Options", &self.rename_targets(&[]));
+        self.survey("More Options", || self.rename_targets(&[]))
+            .await;
         page.panel.pop();
-        until(2_000, || {
+        let back = until(WAIT, || {
             page.panel.visible_page_tag().as_deref() == Some("options")
         })
         .await;
+        self.check(back, "More Options goes back");
         self.long_pattern().await;
         if page.split.is_collapsed() {
             page.split.set_show_sidebar(false);
             page.sheet.set_open(false);
-            pause(SETTLE).await;
+            self.expect(
+                "the panel of the Rename view closes",
+                || page.panel.is_mapped(),
+                |shown| !*shown,
+            )
+            .await;
         }
     }
 
@@ -731,30 +757,36 @@ impl Tour {
             could && !imp.rename_button.is_sensitive(),
             "the button waits for the files to be shown with the new pattern",
         );
-        pause(SETTLE).await;
         let view = &imp.pattern_view;
-        let end = view.iter_location(&view.buffer().end_iter());
-        let row = imp.pattern_row.width();
-        self.check(
-            end.y() > 0 && end.y() + end.height() <= view.height() && end.x() + end.width() <= row,
-            &format!(
-                "a long pattern wraps in its row: it ends at {}, {} of {row} × {}",
+        let end = || {
+            let end = view.iter_location(&view.buffer().end_iter());
+            let row = imp.pattern_row.width();
+            (
                 end.x(),
                 end.y(),
-                view.height()
-            ),
-        );
+                end.width(),
+                end.height(),
+                row,
+                view.height(),
+            )
+        };
+        self.expect(
+            "a long pattern wraps in its row: where it ends, the row, the height",
+            end,
+            |(x, y, width, height, row, view)| *y > 0 && y + height <= *view && x + width <= *row,
+        )
+        .await;
         page.set_pattern_text(&pattern);
         imp.preset_row.set_selected(preset);
         // The table has the names of the pattern again.
-        let back = until(5_000, || names() == before).await;
+        let back = until(WAIT, || names() == before).await;
         self.check(back, "the pattern before is back");
     }
 
     /// Waits for a rename to end; its toast is there then.
     async fn renamed(&self) -> bool {
         let page = self.rename_page();
-        until(10_000, || {
+        until(WAIT, || {
             !page.is_renaming() && !self.toast_texts().is_empty()
         })
         .await
@@ -769,7 +801,7 @@ impl Tour {
         let page = self.rename_page();
         for undo in ["toast", "header bar", "Ctrl+Z"] {
             self.imp().toast_overlay.dismiss_all();
-            let ready = until(5_000, || page.imp().rename_button.is_sensitive()).await;
+            let ready = until(WAIT, || page.imp().rename_button.is_sensitive()).await;
             self.check(ready, "the files can be renamed");
             page.activate_action("rename.run", None).ok();
             let done = self.renamed().await;
@@ -785,27 +817,42 @@ impl Tour {
                 comment_with_photo(folder, before),
                 "the comment of gThumb has the new name of its photo",
             );
-            let toast = self.toast_texts();
-            self.check(
-                toast.iter().any(|t| t.contains('6')),
-                &format!("a toast says that 6 files were renamed, the comment too: {toast:?}"),
-            );
+            // The toast of the rename, with its Undo: one of an undo before
+            // may still be shown first.
+            let toast = || {
+                let undo = find_all::<gtk::Button>(self.imp().toast_overlay.upcast_ref())
+                    .iter()
+                    .any(|b| b.action_name().as_deref() == Some("win.undo-rename-id"));
+                (self.toast_texts(), undo)
+            };
+            self.expect(
+                "a toast says that 6 files were renamed, the comment too",
+                toast,
+                |(texts, undo)| *undo && texts.iter().any(|t| t.contains('6')),
+            )
+            .await;
             let header = self.imp().undo_rename_button.is_visible();
             self.check(header, "the header bar can undo the last rename");
             if undo == "toast" {
                 // The folder is read again first.
-                until(5_000, || self.shown_rename_rows().len() == KITS).await;
-                pause(SETTLE).await;
+                let rows = until(WAIT, || self.shown_rename_rows().len() == KITS).await;
+                self.check(rows, "the folder is read again");
                 let button = &page.imp().rename_button;
-                let label = button.label().unwrap_or_default();
-                self.check(
-                    !button.is_sensitive() && !label.chars().any(|c| c.is_ascii_digit()),
-                    &format!("with nothing to rename the button is off, without a number: {label}"),
-                );
-                self.survey(
-                    "the Rename view after a rename",
-                    &self.rename_targets(&[Target::UndoRename]),
-                );
+                self.expect(
+                    "with nothing to rename the button is off, without a number",
+                    || {
+                        (
+                            button.is_sensitive(),
+                            button.label().unwrap_or_default().to_string(),
+                        )
+                    },
+                    |(on, label)| !on && !label.chars().any(|c| c.is_ascii_digit()),
+                )
+                .await;
+                self.survey("the Rename view after a rename", || {
+                    self.rename_targets(&[Target::UndoRename])
+                })
+                .await;
             }
             match undo {
                 "toast" => {
@@ -856,13 +903,13 @@ impl Tour {
                     WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
                 }
             }
-            let back = until(10_000, || sums(folder) == *before).await;
+            let back = until(WAIT, || sums(folder) == *before).await;
             self.check(back, &format!("the {undo} undoes the rename"));
             self.check(
                 comment_with_photo(folder, before),
                 &format!("the {undo} gives the comment of gThumb its old name"),
             );
-            until(5_000, || self.shown_rename_rows().len() == KITS).await;
+            until(WAIT, || self.shown_rename_rows().len() == KITS).await;
         }
         self.imp().toast_overlay.dismiss_all();
     }
@@ -881,7 +928,7 @@ impl Tour {
         let year = glib::DateTime::from_unix_local(TAKEN as i64)
             .map(|t| t.year().to_string())
             .unwrap_or_default();
-        let arranged = until(3_000, || {
+        let arranged = until(WAIT, || {
             let rows = self.shown_rename_rows();
             rows.iter().all(|r| {
                 r.new
@@ -895,7 +942,7 @@ impl Tour {
             &format!("the new names are in a folder of the year {year}"),
         );
         self.imp().toast_overlay.dismiss_all();
-        until(5_000, || imp.rename_button.is_sensitive()).await;
+        until(WAIT, || imp.rename_button.is_sensitive()).await;
         page.activate_action("rename.run", None).ok();
         self.renamed().await;
         let moved = folder.join(&year);
@@ -911,7 +958,7 @@ impl Tour {
             "the comment of gThumb went with its photo to its folder of comments",
         );
         WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
-        let back = until(10_000, || sums(folder) == *before && !moved.exists()).await;
+        let back = until(WAIT, || sums(folder) == *before && !moved.exists()).await;
         self.check(back, "the undo brings them back and takes the folder away");
         self.check(
             comment_with_photo(folder, before),
@@ -919,7 +966,7 @@ impl Tour {
         );
         imp.folders_row.set_active(false);
         imp.preset_row.set_selected(Preset::DateTime.index());
-        until(3_000, || {
+        until(WAIT, || {
             self.shown_rename_rows()
                 .iter()
                 .all(|r| r.new.as_ref().is_none_or(|n| !n.contains('/')))
@@ -934,7 +981,7 @@ impl Tour {
     async fn rename_opened(&self, folder: &Path) {
         let files = [folder.join("P1021394.JPG"), folder.join("IMG_2041.MOV")];
         self.window.open_paths(&files);
-        let only = until(5_000, || self.shown_rename_rows().len() == 2).await;
+        let only = until(WAIT, || self.shown_rename_rows().len() == 2).await;
         let old: Vec<String> = self
             .shown_rename_rows()
             .iter()
@@ -950,7 +997,7 @@ impl Tour {
             .unwrap_or_default();
         let set = settings.set_string("destination-folder", &above);
         self.window.open_paths(&[folder.to_owned()]);
-        let all = until(5_000, || self.shown_rename_rows().len() == KITS).await;
+        let all = until(WAIT, || self.shown_rename_rows().len() == KITS).await;
         self.check(
             set.is_ok()
                 && all
@@ -972,7 +1019,7 @@ impl Tour {
             );
             let shown = self.window.shown_source_path();
             self.window.open_paths(&[source]);
-            let imported = until(5_000, || {
+            let imported = until(WAIT, || {
                 self.imp().view_stack.visible_child_name().as_deref() == Some("import")
                     && self.title() == name
             })
@@ -987,13 +1034,18 @@ impl Tour {
             // The source shown before, again.
             if let Some(shown) = shown {
                 self.window.open_card(&shown);
-                until(5_000, || {
+                until(WAIT, || {
                     self.window.shown_source_path().as_ref() == Some(&shown)
                 })
                 .await;
             }
             self.imp().view_stack.set_visible_child_name("rename");
-            pause(SETTLE).await;
+            self.expect(
+                "the Rename view is shown",
+                || self.rename_page().is_mapped(),
+                |m| *m,
+            )
+            .await;
         }
     }
 
@@ -1005,7 +1057,7 @@ impl Tour {
         self.imp().toast_overlay.dismiss_all();
         WidgetExt::activate_action(&self.window, "win.open-renamed", None).ok();
         let told = super::super::journal::folder_gone_text(folder);
-        let said = until(2_000, || self.toast_texts().contains(&told)).await;
+        let said = until(WAIT, || self.toast_texts().contains(&told)).await;
         let texts = self.toast_texts();
         let back = fs::rename(&aside, folder).is_ok();
         self.check(
@@ -1021,12 +1073,12 @@ impl Tour {
         let imp = self.imp();
         let page = self.rename_page();
         self.imp().toast_overlay.dismiss_all();
-        until(5_000, || page.imp().rename_button.is_sensitive()).await;
+        until(WAIT, || page.imp().rename_button.is_sensitive()).await;
         page.activate_action("rename.run", None).ok();
         self.renamed().await;
         self.imp().toast_overlay.dismiss_all();
         imp.view_stack.set_visible_child_name("log");
-        let listed = until(3_000, || {
+        let listed = until(WAIT, || {
             let (rows, _) = self.window.journal_rows();
             rows.first()
                 .is_some_and(|row| row.contains("tour-renaming"))
@@ -1038,36 +1090,44 @@ impl Tour {
         let _ = imp
             .journal_list
             .activate_action("list.activate-item", Some(&0u32.to_variant()));
-        let opened = until(2_000, || {
-            imp.journal_view.visible_page_tag().as_deref() == Some("rename")
+        self.expect(
+            "a row opens the details of the rename with its 6 files, the comment too",
+            || {
+                (
+                    imp.journal_view.visible_page_tag(),
+                    imp.renamed_list.observe_children().n_items(),
+                    imp.journal_back.is_visible() && imp.renamed_undo.is_visible(),
+                    imp.renamed_list.is_mapped(),
+                )
+            },
+            |(tag, files, buttons, shown)| {
+                tag.as_deref() == Some("rename") && *files == 6 && *buttons && *shown
+            },
+        )
+        .await;
+        self.survey("the details of a rename", || {
+            self.current_targets(&[Target::RenamedUndo])
         })
         .await;
-        pause(SETTLE).await;
-        let files = imp.renamed_list.observe_children().n_items();
-        self.check(
-            opened && files == 6 && imp.journal_back.is_visible() && imp.renamed_undo.is_visible(),
-            &format!(
-                "a row opens the details of the rename with its 6 files, the comment too: {files}"
-            ),
-        );
-        self.survey(
-            "the details of a rename",
-            &self.current_targets(&[Target::RenamedUndo]),
-        );
         self.open_gone_folder(folder).await;
         imp.renamed_undo.activate();
-        let back = until(10_000, || sums(folder) == *before).await;
+        let back = until(WAIT, || sums(folder) == *before).await;
         self.check(back, "Undo Rename of its details undoes it");
-        let undone = until(3_000, || !imp.renamed_undo.is_visible()).await;
+        let undone = until(WAIT, || !imp.renamed_undo.is_visible()).await;
         self.check(undone, "the details tell it as undone, without Undo Rename");
         self.imp().toast_overlay.dismiss_all();
         self.window.journal_back();
-        until(2_000, || {
+        until(WAIT, || {
             imp.journal_view.visible_page_tag().as_deref() == Some("imports")
         })
         .await;
         imp.view_stack.set_visible_child_name("rename");
-        pause(SETTLE).await;
+        self.expect(
+            "the Rename view is shown",
+            || self.rename_page().is_mapped(),
+            |m| *m,
+        )
+        .await;
     }
 
     /// A rename that was broken off, as the program finds it at a start: a
@@ -1118,9 +1178,9 @@ impl Tour {
         );
         self.imp().toast_overlay.dismiss_all();
         self.window.recover_renames();
-        let back = until(5_000, || sums(folder) == *before).await;
+        let back = until(WAIT, || sums(folder) == *before).await;
         self.check(back, "a start takes back the rename that was broken off");
-        let told = until(3_000, || !self.toast_texts().is_empty()).await;
+        let told = until(WAIT, || !self.toast_texts().is_empty()).await;
         self.check(
             told && self
                 .toast_texts()
