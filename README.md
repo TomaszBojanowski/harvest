@@ -9,33 +9,6 @@
   </a>
 </p>
 
-Harvest copies the photos and videos from a camera's memory card to your
-pictures folder and checks every copy against the card. It can then upload
-them to your own Immich server and free up the card when nothing on it would
-be lost.
-
-## <a href="https://immich.app"><img src="website/immich-logo.svg" alt="Immich" height="24"></a> Upload to Immich
-
-- Right after an import, or later with Upload Now in the Log, also for
-  imports whose files are already deleted from the card.
-- Optionally into an album, whose name can use `{session}`, `{date}` and
-  `{YYYY}`.
-- Files already on the server are not uploaded again.
-- An XMP sidecar is uploaded with its photo. In Immich 3.4.2 its keywords
-  become tags when tags are turned on for the account (Account Settings →
-  Features → Tags).
-- Deleting from the card can wait until every file is on the server.
-- The API key is kept only in the system keyring.
-
-Uploading needs Immich 3.0 or newer and an API key with the permission
-`asset.upload`; for an album also `album.read`, `album.create` and
-`albumAsset.create`. With `user.read`, Preferences also shows the account
-name.
-
-Harvest is an independent app: not affiliated with, endorsed by or supported
-by the Immich project or FUTO. Immich and the Immich logo are trademarks of
-FUTO.
-
 ## What it does
 
 Harvest copies photos and videos from a camera's memory card to your
@@ -61,6 +34,28 @@ The comments that gThumb keeps in `.comments` go with the photos when they
 are renamed.
 
 Website, with a film of Harvest at work: <https://harvest.bojanowski.me>
+
+## <a href="https://immich.app"><img src="website/immich-logo.svg" alt="Immich" height="24"></a> Upload to Immich
+
+- Right after an import, or later with Upload Now in the Log, also for
+  imports whose files are already deleted from the card.
+- Optionally into an album, whose name can use `{session}`, `{date}` and
+  `{YYYY}`.
+- Files already on the server are not uploaded again.
+- An XMP sidecar is uploaded with its photo. In Immich 3.4.2 its keywords
+  become tags when tags are turned on for the account (Account Settings →
+  Features → Tags).
+- Deleting from the card can wait until every file is on the server.
+- The API key is kept only in the system keyring.
+
+Uploading needs Immich 3.0 or newer and an API key with the permission
+`asset.upload`; for an album also `album.read`, `album.create` and
+`albumAsset.create`. With `user.read`, Preferences also shows the account
+name.
+
+Harvest is an independent app: not affiliated with, endorsed by or supported
+by the Immich project or FUTO. Immich and the Immich logo are trademarks of
+FUTO.
 
 ## Install
 
