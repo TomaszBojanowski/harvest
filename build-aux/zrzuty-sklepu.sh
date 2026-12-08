@@ -34,8 +34,8 @@
 # Log after they are renamed. In OUT, as for Baseboard, each is
 # NAME.png, the window with rounded corners and its shadow on a
 # transparent background (the metainfo): card, uploading, free-space,
-# rename and log. The pictures of the website and the README come from
-# them by build-aux/zrzuty-strony.sh.
+# rename and log. The screenshots of the website come from them by
+# build-aux/zrzuty-strony.sh.
 #
 # With MOVIE=1 it films one run instead (below, by "MOVIE=1").
 #

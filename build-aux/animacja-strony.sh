@@ -15,8 +15,9 @@
 #                             seconds (0.5) cross into its first frame, so
 #                             that it loops without a seam;
 #   harvest-stillSUFFIX.webp  its first frame, the photos of the card, for a
-#                             visitor who wants no motion, as its poster and
-#                             by the first step of the website;
+#                             visitor who wants no motion, as its poster, by
+#                             the first step of the website and at the top
+#                             of the README;
 #   NAMESUFFIX.webp           for each NAME=SECONDS of STILLS, its frame that
 #                             many seconds after START, by the other steps:
 #                             import (6.5), the import under way; upload

@@ -1,26 +1,18 @@
 # Harvest
 
+<p align="center">
+  <a href="https://harvest.bojanowski.me">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="website/animation/harvest-still-dark.webp">
+      <img src="website/animation/harvest-still.webp" width="800" alt="Harvest with the card LUMIX: the photos of June 13 and 14 grey and marked “Imported already”, those of June 15 and November 28 selected, and the button Import 8 Files. It leads to the website, where a film shows Harvest at work.">
+    </picture>
+  </a>
+</p>
+
 Harvest copies the photos and videos from a camera's memory card to your
 pictures folder and checks every copy against the card. It can then upload
 them to your own Immich server and free up the card when nothing on it would
 be lost.
-
-Website: <https://harvest.bojanowski.me>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="website/screenshots/0.1.1/readme/card-dark.webp">
-    <img src="website/screenshots/0.1.1/readme/card.webp" width="800" alt="The Import view with the card LUMIX, scrolled to its newest photos: the one of June 14 grey and marked “Imported already”, those of June 15, November 28 and December 5 selected, and the button Import 8 Files.">
-  </picture>
-</p>
-
-Photos you have already imported are recognized and skipped, and an import
-interrupted by removing the card resumes where it stopped. After an import,
-Harvest can free up space on the card once every file has a verified copy,
-and eject the card.
-Photos already on disk can be renamed by the date they were taken, with a
-preview and an undo; the comments that gThumb keeps in `.comments` go with
-them.
 
 ## <a href="https://immich.app"><img src="website/immich-logo.svg" alt="Immich" height="24"></a> Upload to Immich
 
@@ -43,6 +35,32 @@ name.
 Harvest is an independent app: not affiliated with, endorsed by or supported
 by the Immich project or FUTO. Immich and the Immich logo are trademarks of
 FUTO.
+
+## What it does
+
+Harvest copies photos and videos from a camera's memory card to your
+pictures folder and verifies every copy against the card. Files stay exactly
+as the camera wrote them: nothing is converted, rotated or modified.
+
+Photos you have already imported are recognized and skipped, and an import
+interrupted by removing the card resumes where it stopped. Folders and file
+names follow a pattern based on the date each photo was taken, and an XMP
+sidecar can carry the author, copyright, keywords and location.
+
+After an import, Harvest can upload the photos to an album on your own
+Immich server, free up space on the card once every file has a verified
+copy, and eject the card. It can also start importing as soon as a card is
+inserted. The Log keeps a record of every import and its files.
+
+Photos already on disk can be renamed by the date they were taken. Every new
+name is shown before anything changes, folders can be arranged by the same
+pattern, and a rename can be undone. A preset produces names that keep a
+Kdenlive slideshow in the order the photos were taken.
+
+The comments that gThumb keeps in `.comments` go with the photos when they
+are renamed.
+
+Website, with a film of Harvest at work: <https://harvest.bojanowski.me>
 
 ## Install
 

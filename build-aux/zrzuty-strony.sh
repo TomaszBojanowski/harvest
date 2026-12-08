@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The pictures of the website and the README, made from the screenshots of
+# The screenshots of the website, made from the screenshots of
 # a release as Baseboard makes its own (build-aux/window-screenshots.py
 # there): each NAME.png in SHOTS is the window with its shadow, as
 # build-aux/zrzuty-sklepu.sh saves it for the metainfo. Of it, NAME.webp is
@@ -9,9 +9,7 @@
 # scale 1 and without the edge of 5 px that a window has on an X server
 # without a compositor (a line, a light band and the border of the
 # window), so that the window has one edge, the one the website draws
-# with its shadow. For card and card-dark, readme/NAME.webp is the same at
-# the size of the window (1190 × 790), without loss, for the README, which
-# shows it 800 px wide.
+# with its shadow.
 #
 # Usage: build-aux/zrzuty-strony.sh SHOTS [OUT]
 #   OUT  where to write (default: SHOTS)
@@ -51,13 +49,5 @@ for png in "$shots"/*.png; do
         $(((radius * 4 * site * 2 + w) / (2 * w))) \
         -quality 90 -define webp:method=6 "$out/$name.webp"
     echo "$out/$name.webp"
-    case $name in
-        card | card-dark)
-            mkdir -p "$out/readme"
-            rounded "$work/window.png" "$w" "$h" $((radius * 4)) \
-                -define webp:lossless=true -define webp:method=6 "$out/readme/$name.webp"
-            echo "$out/readme/$name.webp"
-            ;;
-    esac
 done
 [ "$found" = yes ] || { echo "$shots: no PNG" >&2; exit 1; }
