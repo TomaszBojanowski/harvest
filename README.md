@@ -30,8 +30,8 @@ name is shown before anything changes, folders can be arranged by the same
 pattern, and a rename can be undone. A preset produces names that keep a
 Kdenlive slideshow in the order the photos were taken.
 
-The comments that gThumb keeps in `.comments` go with the photos when they
-are renamed.
+Not in 0.1.1 yet: the comments that gThumb keeps in `.comments` go with the
+photos when they are renamed.
 
 Website, with a film of Harvest at work: <https://harvest.bojanowski.me>
 
