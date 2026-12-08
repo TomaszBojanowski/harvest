@@ -624,9 +624,14 @@ footer p {
     height: 24px;
 }
 
-/* The film of a run of the app: the one of the scheme in use, rounded and
-   shaded as the screenshots, and a frame that stands still for a visitor
-   who wants no motion. */
+/* The film of a run of the app, rounded and shaded as the screenshots.
+   The browser loads the film of the scheme in use alone, by the media of
+   its sources, and none for a visitor who wants no motion, who sees its
+   frame that stands still: neither film stands in for the other, and a
+   browser that does not know the media takes the first, the light one.
+   Its poster, of the scheme and the language in use, is its background,
+   so that it shows until the film plays and wherever it does not, without
+   a script. */
 .shot video {
     display: block;
     width: 100%;
@@ -635,24 +640,30 @@ footer p {
     filter: drop-shadow(0 8px 18px var(--shot-shadow));
 }
 
-.film .film-dark,
+.film video {
+    background: url("animation/harvest-still.webp") center / 100% 100% no-repeat;
+}
+
+.film video:lang(pl) {
+    background-image: url("animation/harvest-still-pl.webp");
+}
+
 .film .film-still {
     display: none;
 }
 
 @media (prefers-color-scheme: dark) {
-    .film .film-light {
-        display: none;
+    .film video {
+        background-image: url("animation/harvest-still-dark.webp");
     }
 
-    .film .film-dark {
-        display: block;
+    .film video:lang(pl) {
+        background-image: url("animation/harvest-still-dark-pl.webp");
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .film video.film-light,
-    .film video.film-dark {
+    .film video {
         display: none;
     }
 
