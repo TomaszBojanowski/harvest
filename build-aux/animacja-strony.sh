@@ -1,16 +1,19 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The film of the website and its frames that stand still, made from what
-# build-aux/zrzuty-sklepu.sh films with MOVIE=1: FILMS/filmSUFFIX, each frame
-# the app painted (BGRA), and FILMS/filmSUFFIX.times, the time of each frame
-# on the clock of the frames. The film has 30 frames a second at even
-# times: each is the last frame the app painted by then, as a screen shows
-# it, so the animations of GTK and libadwaita run as they ran. For each
-# film, in OUT, the window as the screenshots of the website have it
-# (build-aux/zrzuty-strony.sh): without the edge of 5 px that a window has
-# on an X server without a compositor, 1400 px wide (the film 930 px high,
-# the frames 929):
+# The film of the website and its frames that stand still, from the photos
+# in FOLDER: build-aux/zrzuty-sklepu.sh films four runs with MOVIE=1, in the
+# light and the dark style, in English and in Polish, with its layout for
+# the film (a day of new photos at the top of the list, above one imported
+# already); each is filmSUFFIX, every frame the app painted (BGRA), and
+# filmSUFFIX.times, the time of each frame on the clock of the frames, in
+# ~/.cache/harvest/robocze/animacja, removed at the end. The film has 30
+# frames a second at even times: each is the last frame the app painted by
+# then, as a screen shows it, so the animations of GTK and libadwaita run as
+# they ran. For each film, in OUT, the window as the screenshots of the
+# website have it (build-aux/zrzuty-strony.sh): without the edge of 5 px
+# that a window has on an X server without a compositor, 1400 px wide (the
+# film 930 px high, the frames 929):
 #
 #   harvestSUFFIX.webm        from START seconds after the first frame
 #                             (1.5) to TAIL seconds after the last (1.8),
@@ -36,9 +39,9 @@
 # two updates (less than 250 ms apart), and how many frames of the film
 # repeat the one before in an animation.
 #
-# Usage: build-aux/animacja-strony.sh FILMS OUT
+# Usage: build-aux/animacja-strony.sh FOLDER OUT (OUT is website/animation)
 set -eu
-films=$(cd "$1" && pwd)
+photos=$(cd "$1" && pwd)
 out=$(mkdir -p "$2" && cd "$2" && pwd)
 crf=${CRF:-28}
 start=${START:-1.5}
@@ -48,7 +51,14 @@ stills=${STILLS:-import=6.5 upload=10 free-space=13.2}
 edge=5
 site=1400
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+films=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/robocze/animacja
+trap 'rm -rf "$work" "$films"' EXIT
+rm -rf "$films"
+for ui in "" pl; do
+    for style in "" dark; do
+        MOVIE=1 STYLE=$style UI=$ui sh "$(dirname "$0")/zrzuty-sklepu.sh" "$photos" "$films"
+    done
+done
 
 cat > "$work/frames.py" << 'PY'
 import bisect

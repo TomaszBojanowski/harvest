@@ -12,10 +12,11 @@
 # ~/.cache/harvest/robocze/zrzuty-sklep and made into a card LUMIX with
 # DCIM/100_PANA and names as a Lumix gives them (a name like P1234567.JPG
 # stays). Photos without a date taken, or all of one session, get dates in
-# four sessions over a week, in the copies only. The photos of the first
-# FIRST_DAYS days (2) are imported first, so that the card shows them as
-# imported; the list of the card is scrolled by SCROLL (1, to its end), so
-# that the newest session is whole and one imported session shows.
+# four sessions over a week, in the copies only. The photos of the days
+# IMPORTED_DAYS ("1 2", the first two, counted from the first day of the
+# card) are imported first, so that the card shows them as imported; the
+# list of the card is scrolled by SCROLL (1, to its end), so that the newest
+# session is whole and one imported session shows.
 #
 # The app is a debug build, with its hooks, in the default profile (named
 # Harvest, as released), in BUILD (~/.cache/harvest/robocze/build-sklep,
@@ -37,7 +38,10 @@
 # rename and log. The screenshots of the website come from them by
 # build-aux/zrzuty-strony.sh.
 #
-# With MOVIE=1 it films one run instead (below, by "MOVIE=1").
+# With MOVIE=1 it films one run instead (below, by "MOVIE=1"), with the days
+# 2 and 4 imported first unless IMPORTED_DAYS says otherwise: the film
+# starts at the top of the list, with a day of new photos above one
+# imported already.
 #
 # Usage: build-aux/zrzuty-sklepu.sh FOLDER OUT
 set -eu
@@ -71,7 +75,12 @@ for name in sorted(os.listdir(folder)):
 os.close(folder)
 COPY
 
-# The card: names of a Lumix, dates in sessions, the first two days apart.
+# The card: names of a Lumix, dates in sessions, the first two days apart;
+# in card-first the photos of the days imported first.
+if [ -n "${MOVIE:-}" ]; then
+    IMPORTED_DAYS=${IMPORTED_DAYS:-2 4}
+fi
+export IMPORTED_DAYS="${IMPORTED_DAYS:-1 2}"
 python3 -I - "$work/copies" "$work" << 'CARD'
 import datetime
 import os
@@ -120,7 +129,8 @@ for name in order:
         number += 1
         names[name] = f"P{number}.JPG"
 days = sorted({dates[n].date() for n in order})
-first = [n for n in order if dates[n].date() in days[: int(os.environ.get("FIRST_DAYS", "2"))]]
+imported = {days[int(day) - 1] for day in os.environ["IMPORTED_DAYS"].split()}
+first = [n for n in order if dates[n].date() in imported]
 for card, chosen in (("card-first", first), ("card", order)):
     folder = os.path.join(work, card, "DCIM", "100_PANA")
     os.makedirs(folder)
@@ -325,7 +335,7 @@ settings() {
 
 import=win.import,win.start-import
 # Every run in the same home, so that the paths in its database are the
-# home: first the import of the first two days, without uploading; each
+# home: first the import of the days IMPORTED_DAYS, without uploading; each
 # screenshot then starts from a copy of that.
 live=$work/live
 keys() {

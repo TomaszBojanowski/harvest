@@ -4,7 +4,7 @@
   <a href="https://harvest.bojanowski.me">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="website/animation/harvest-still-dark.webp">
-      <img src="website/animation/harvest-still.webp" width="800" alt="Harvest with the card LUMIX: the photos of June 13 and 14 grey and marked “Imported already”, those of June 15 and November 28 selected, and the button Import 8 Files. It leads to the website, where a film shows Harvest at work.">
+      <img src="website/animation/harvest-still.webp" width="800" alt="Harvest with the card LUMIX: the new photo of June 13 selected at the top, under it that of June 14 grey and marked “Imported already”, then those of June 15 selected and that of November 28 imported already, and the button Import 8 Files. It leads to the website, where a film shows Harvest at work.">
     </picture>
   </a>
 </p>
