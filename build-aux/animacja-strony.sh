@@ -7,13 +7,17 @@
 # on the clock of the frames. The film has 30 frames a second at even
 # times: each is the last frame the app painted by then, as a screen shows
 # it, so the animations of GTK and libadwaita run as they ran. For each
-# film, in OUT:
+# film, in OUT, the window as the screenshots of the website have it
+# (build-aux/zrzuty-strony.sh): without the edge of 5 px that a window has
+# on an X server without a compositor, 1400 px wide (the film 930 px high,
+# the frames 929):
 #
 #   harvestSUFFIX.webm        from START seconds after the first frame
 #                             (1.5) to TAIL seconds after the last (1.8),
-#                             VP9 without sound, CRF (28); its last FADE
-#                             seconds (0.5) cross into its first frame, so
-#                             that it loops without a seam;
+#                             VP9 without sound, CRF (28), in BT.709 with
+#                             the sRGB curve and full range, as it says;
+#                             its last FADE seconds (0.5) cross into its
+#                             first frame, so that it loops without a seam;
 #   harvest-stillSUFFIX.webp  its first frame, the photos of the card, for a
 #                             visitor who wants no motion, as its poster, by
 #                             the first step of the website and at the top
@@ -24,8 +28,9 @@
 #                             (10), the summary while it uploads; free-space
 #                             (13.2), the deletion offered.
 #
-# The frames that stand still have transparent corners of 15 px, as the
-# screenshots; the film has none, the website rounds it. It prints how many
+# The frames that stand still are made by build-aux/zrzuty-strony.sh, with
+# its transparent corners; the film has none, the website rounds it as it
+# rounds them. It prints how many
 # frames the film has, how many the app painted, the longest time between
 # two of them in an animation (frames less than 40 ms apart) and between
 # two updates (less than 250 ms apart), and how many frames of the film
@@ -40,7 +45,8 @@ start=${START:-1.5}
 tail=${TAIL:-1.8}
 fade=${FADE:-0.5}
 stills=${STILLS:-import=6.5 upload=10 free-space=13.2}
-radius=15
+edge=5
+site=1400
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -110,12 +116,6 @@ open(os.path.join(work, "numbers"), "w").write(
     f"{updates * 1000:.0f} {repeats}\n")
 PY
 
-# still NAME FRAME: WORK/FRAME.png with rounded corners, as OUT/NAMESUFFIX.webp.
-still() {
-    magick "$work/$2.png" "$work/mask.png" -alpha off -compose CopyOpacity -composite \
-        -quality 90 -define webp:method=6 "$out/$1$suffix.webp"
-}
-
 for times in "$films"/film*.times; do
     film=${times%.times}
     suffix=${film##*/film}
@@ -123,24 +123,32 @@ for times in "$films"/film*.times; do
     python3 -I "$work/frames.py" "$film" "$start" "$tail" "$work" $stills > "$work/frames.bgra"
     read -r w h count duration painted in_runs updates repeats < "$work/numbers"
     names=$(for still in $stills; do printf '%s ' "${still%%=*}"; done)
-    for still in first $names; do
-        ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s "${w}x$h" -i "$work/$still.bgra" \
-            "$work/$still.png"
+    # The frames, with a transparent margin as a screenshot has its shadow,
+    # so that zrzuty-strony.sh finds the window in them.
+    rm -rf "$work/stills"
+    mkdir "$work/stills"
+    magick -size "${w}x$h" -depth 8 "BGRA:$work/first.bgra" -bordercolor none -border 10 \
+        "$work/stills/harvest-still$suffix.png"
+    for name in $names; do
+        magick -size "${w}x$h" -depth 8 "BGRA:$work/$name.bgra" -bordercolor none -border 10 \
+            "$work/stills/$name$suffix.png"
     done
-    # The last FADE seconds cross into the first frame.
+    sh "$(dirname "$0")/zrzuty-strony.sh" "$work/stills" "$out" > /dev/null
+    # The window without its edge, as large as the screenshots (its height
+    # even, for the halved chroma), in BT.709 by zimg: swscale gives the
+    # chroma of a grey one step low in full range. The last FADE seconds
+    # cross into the first frame.
+    fw=$((w - 2 * edge)) fh=$((h - 2 * edge))
+    site_h=$(((site * fh + fw) / (2 * fw) * 2))
+    window="crop=$fw:$fh:$edge:$edge,scale=$site:$site_h:flags=lanczos,format=gbrp,zscale=min=gbr:m=709:rin=full:r=full:pin=709:p=709:tin=iec61966-2-1:t=iec61966-2-1,format=yuv420p"
     offset=$(echo "$duration $fade" | awk '{ print $1 - $2 }')
     ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s "${w}x$h" -r 30 -i "$work/frames.bgra" \
-        -loop 1 -t "$fade" -r 30 -i "$work/first.png" \
-        -filter_complex "[0:v]format=yuv420p[film];[1:v]format=yuv420p[first];[film][first]xfade=transition=fade:duration=$fade:offset=$offset" \
+        -stream_loop -1 -t "$fade" -f rawvideo -pix_fmt bgra -s "${w}x$h" -r 30 -i "$work/first.bgra" \
+        -filter_complex "[0:v]${window}[film];[1:v]${window}[first];[film][first]xfade=transition=fade:duration=$fade:offset=$offset" \
         -c:v libvpx-vp9 -b:v 0 -crf "$crf" -tune-content screen -row-mt 1 -deadline good \
-        -cpu-used 1 -pix_fmt yuv420p -an -map_metadata -1 "$out/harvest$suffix.webm"
-    magick -size "${w}x$h" xc:black -fill white \
-        -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) $radius,$radius" "$work/mask.png"
-    still harvest-still first
-    for name in $names; do
-        still "$name" "$name"
-    done
-    echo "$out/harvest$suffix.webm: ${w}×$h, $count frames at 30 a second ($duration s)," \
+        -cpu-used 1 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 \
+        -color_trc iec61966-2-1 -color_range pc -an -map_metadata -1 "$out/harvest$suffix.webm"
+    echo "$out/harvest$suffix.webm: ${site}×$site_h, $count frames at 30 a second ($duration s)," \
         "$(stat -c %s "$out/harvest$suffix.webm") B; $painted frames painted, at most $in_runs ms" \
         "apart in an animation and $updates ms between updates; $repeats frames repeat the" \
         "one before in an animation"

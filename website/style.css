@@ -370,10 +370,6 @@ h1 {
     filter: drop-shadow(0 8px 18px var(--shot-shadow));
 }
 
-.main-shot img {
-    filter: drop-shadow(0 14px 30px var(--shot-shadow));
-}
-
 /* A screenshot opened large, without a script: with the popovers of HTML
    its button opens it over the page, as large as the window lets it be,
    on a dimmed background; a click beside it, Escape or the close button
@@ -637,10 +633,6 @@ footer p {
     height: auto;
     border-radius: 12px;
     filter: drop-shadow(0 8px 18px var(--shot-shadow));
-}
-
-.main-shot video {
-    filter: drop-shadow(0 14px 30px var(--shot-shadow));
 }
 
 .film .film-dark,
