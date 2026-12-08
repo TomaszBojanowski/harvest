@@ -15,9 +15,13 @@
 #                             seconds (0.5) cross into its first frame, so
 #                             that it loops without a seam;
 #   harvest-stillSUFFIX.webp  its first frame, the photos of the card, for a
-#                             visitor who wants no motion and as its poster;
-#   importSUFFIX.webp         its frame at IMPORT seconds after START (6.5),
-#                             the import under way.
+#                             visitor who wants no motion, as its poster and
+#                             by the first step of the website;
+#   NAMESUFFIX.webp           for each NAME=SECONDS of STILLS, its frame that
+#                             many seconds after START, by the other steps:
+#                             import (6.5), the import under way; upload
+#                             (10), the summary while it uploads; free-space
+#                             (13.2), the deletion offered.
 #
 # The frames that stand still have transparent corners of 15 px, as the
 # screenshots; the film has none, the website rounds it. It prints how many
@@ -34,7 +38,7 @@ crf=${CRF:-28}
 start=${START:-1.5}
 tail=${TAIL:-1.8}
 fade=${FADE:-0.5}
-import=${IMPORT:-6.5}
+stills=${STILLS:-import=6.5 upload=10 free-space=13.2}
 radius=15
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -44,11 +48,12 @@ import bisect
 import os
 import sys
 
-# frames.py FILM START TAIL IMPORT WORK: the frames of the film, 30 a second, to
-# the standard output; the first and the one of the import to
-# WORK/first.bgra and WORK/import.bgra; the size, the length and the
-# numbers to WORK/numbers.
-film, start, tail, at_import, work = sys.argv[1], *map(float, sys.argv[2:5]), sys.argv[5]
+# frames.py FILM START TAIL WORK NAME=SECONDS…: the frames of the film, 30 a
+# second, to the standard output; the first to WORK/first.bgra and the one
+# of each NAME to WORK/NAME.bgra; the size, the length and the numbers to
+# WORK/numbers.
+film, start, tail, work = sys.argv[1], *map(float, sys.argv[2:4]), sys.argv[4]
+stills = {name: float(at) for name, at in (arg.split("=") for arg in sys.argv[5:])}
 times, size = [], None
 for line in open(film + ".times"):
     t, w, h = map(int, line.split())
@@ -91,8 +96,9 @@ for k in range(count):
     data = frame(i)
     if k == 0:
         open(os.path.join(work, "first.bgra"), "wb").write(data)
-    if abs(t - (first_t + at_import)) < step / 2:
-        open(os.path.join(work, "import.bgra"), "wb").write(data)
+    for name, at in stills.items():
+        if abs(t - (first_t + at)) < step / 2:
+            open(os.path.join(work, name + ".bgra"), "wb").write(data)
     out.write(data)
     used = i
 gaps = [b - a for a, b in zip(times, times[1:]) if first_t <= a]
@@ -103,12 +109,20 @@ open(os.path.join(work, "numbers"), "w").write(
     f"{updates * 1000:.0f} {repeats}\n")
 PY
 
+# still NAME FRAME: WORK/FRAME.png with rounded corners, as OUT/NAMESUFFIX.webp.
+still() {
+    magick "$work/$2.png" "$work/mask.png" -alpha off -compose CopyOpacity -composite \
+        -quality 90 -define webp:method=6 "$out/$1$suffix.webp"
+}
+
 for times in "$films"/film*.times; do
     film=${times%.times}
     suffix=${film##*/film}
-    python3 -I "$work/frames.py" "$film" "$start" "$tail" "$import" "$work" > "$work/frames.bgra"
+    # shellcheck disable=SC2086 # one argument for each still
+    python3 -I "$work/frames.py" "$film" "$start" "$tail" "$work" $stills > "$work/frames.bgra"
     read -r w h count duration painted in_runs updates repeats < "$work/numbers"
-    for still in first import; do
+    names=$(for still in $stills; do printf '%s ' "${still%%=*}"; done)
+    for still in first $names; do
         ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s "${w}x$h" -i "$work/$still.bgra" \
             "$work/$still.png"
     done
@@ -121,11 +135,9 @@ for times in "$films"/film*.times; do
         -cpu-used 1 -pix_fmt yuv420p -an -map_metadata -1 "$out/harvest$suffix.webm"
     magick -size "${w}x$h" xc:black -fill white \
         -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) $radius,$radius" "$work/mask.png"
-    for pair in "harvest-still first" "import import"; do
-        # shellcheck disable=SC2086 # two names
-        set -- $pair
-        magick "$work/$2.png" "$work/mask.png" -alpha off -compose CopyOpacity -composite \
-            -quality 90 -define webp:method=6 "$out/$1$suffix.webp"
+    still harvest-still first
+    for name in $names; do
+        still "$name" "$name"
     done
     echo "$out/harvest$suffix.webm: ${w}×$h, $count frames at 30 a second ($duration s)," \
         "$(stat -c %s "$out/harvest$suffix.webm") B; $painted frames painted, at most $in_runs ms" \
