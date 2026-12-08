@@ -6,13 +6,16 @@
 # also upload, but fill no album, any other key is refused. It remembers the
 # sums of the files it took and its albums, nothing else; an address with
 # a path, as in …/other, has files of its own, and one as in …/slow takes its
-# time.
+# time. One as in …/flaky answers its first two uploads with 503 and a page
+# of HTML, as a proxy in front of a busy server does; one as in …/revoked
+# refuses its key from the third upload on, as after the key was deleted.
 # With SECONDS each upload takes that long, read at a steady pace, so that
 # the app sees the bytes of a file go as from a slower server, and the
 # files NAME are too large.
-# It listens on a free port of this computer and prints its address.
+# It listens on PORT of this computer, or on a free one, and prints its
+# address.
 #
-# Usage: fake_immich.py [SECONDS [NAME...]]
+# Usage: fake_immich.py [--port PORT] [SECONDS [NAME...]]
 
 import hashlib
 import http.server
@@ -29,19 +32,31 @@ PERMISSIONS = {
 
 accounts = {}  # path: {sum: the name of the asset}
 albums = {}  # path: [album]
+uploads = {}  # path: the uploads asked for
+
+args = sys.argv[1:]
+port = 0
+if args[:1] == ["--port"]:
+    port = int(args[1])
+    args = args[2:]
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def route(self):
         """The path of the API, and the files of the account."""
         account, _, path = self.path.partition("/api/")
+        self.account = account
         self.albums = albums.setdefault(account, [])
         return f"/api/{path}", accounts.setdefault(account, {})
+
+    def revoked(self):
+        """The key of a …/revoked account after two uploads."""
+        return "/revoked" in self.account and uploads.get(self.account, 0) >= 2
 
     def may(self, permission):
         """Whether the key has the permission; otherwise the refusal."""
         has = PERMISSIONS.get(self.headers.get("x-api-key"))
-        if has is None:
+        if has is None or self.revoked():
             self.answer(401, {"message": "Invalid API key", "statusCode": 401})
             return False
         if "all" in has or permission in has:
@@ -58,7 +73,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/api/server/version":
             version = {"major": 3, "minor": 4, "patch": 2, "prerelease": None, "featureLevel": 2}
             self.answer(200, version)
-        elif key not in PERMISSIONS:
+        elif key not in PERMISSIONS or self.revoked():
             self.answer(401, {"message": "Invalid API key", "statusCode": 401})
         elif path == "/api/api-keys/me":
             self.answer(200, {"id": "1", "permissions": PERMISSIONS[key]})
@@ -82,7 +97,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response_only(100)
             self.end_headers()
         length = int(self.headers["content-length"])
-        seconds = 0.3 if "/slow" in self.path else float(sys.argv[1] if sys.argv[1:] else 0)
+        seconds = 0.3 if "/slow" in self.path else float(args[0] if args else 0)
         if self.path.split("?")[0].endswith("/api/assets") and seconds > 0:
             body = b""
             for part in range(20):
@@ -105,8 +120,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             results = [known(taken, f) for f in json.loads(body)["assets"]]
             self.answer(200, {"results": results})
         elif path == "/api/assets":
+            uploads[self.account] = uploads.get(self.account, 0) + 1
+            if "/flaky" in self.account and uploads[self.account] <= 2:
+                page = b"<html><body><h1>503 Service Unavailable</h1></body></html>"
+                self.send_response(503)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+                return
             boundary = self.headers["content-type"].split("boundary=")[1].encode()
-            if any(f'filename="{name}"'.encode() in body for name in sys.argv[2:]):
+            if any(f'filename="{name}"'.encode() in body for name in args[1:]):
                 self.answer(413, {"message": "Payload Too Large", "statusCode": 413})
                 return
             part = body.split(b"--" + boundary)[-2]
@@ -137,6 +161,6 @@ def known(taken, file):
     return {"id": file["id"], "assetId": taken[file["checksum"]], **there}
 
 
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
 print(f"http://127.0.0.1:{server.server_port}", flush=True)
 server.serve_forever()
