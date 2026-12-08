@@ -466,17 +466,19 @@ h1 {
     }
 }
 
-.shot-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 26px 18px;
-    margin-top: 26px;
+/* A picture as wide as the screenshots, beyond the column of the text,
+   so that the text of the window can be read. */
+.wide {
+    margin-top: 1.25rem;
 }
 
-/* On a phone the smaller ones go one under the other. */
-@media (max-width: 40rem) {
-    .shot-row {
-        grid-template-columns: 1fr;
+.wide + .wide {
+    margin-top: 2rem;
+}
+
+@media (min-width: 62rem) {
+    .wide {
+        margin-inline: -6.5rem;
     }
 }
 
@@ -671,32 +673,7 @@ footer p {
     font-size: 0.9rem;
 }
 
-/* Variant A: each step with its frame, as wide as the screenshots, the
-   frame on the other side each time; on a phone the frame under it. */
+/* Variant A: each step with its frame of the film under it. */
 .steps-framed .step {
-    display: grid;
-    grid-template-columns: 1fr 1.3fr;
-    gap: 1.25rem 2rem;
-    align-items: center;
-    margin: 0 0 2.75rem;
-}
-
-.steps-framed .step:nth-child(even) .step-text {
-    order: 1;
-}
-
-@media (min-width: 62rem) {
-    .steps-framed {
-        margin-inline: -5.25rem;
-    }
-}
-
-@media (max-width: 40rem) {
-    .steps-framed .step {
-        grid-template-columns: 1fr;
-    }
-
-    .steps-framed .step:nth-child(even) .step-text {
-        order: 0;
-    }
+    margin: 0 0 3rem;
 }
