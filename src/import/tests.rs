@@ -428,6 +428,62 @@ fn a_destination_that_cannot_be_read_stops_the_import() {
 }
 
 #[test]
+fn a_destination_without_the_right_to_write_stops_before_the_start() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 10)]);
+    let destination = dir.path().join("out");
+    fs::create_dir(&destination).unwrap();
+    fs::set_permissions(&destination, fs::Permissions::from_mode(0o555)).unwrap();
+    let request = request(&card, &destination, "{YYYY}/{name}{ext}");
+    let refused = check(&RealFs, &request);
+    fs::set_permissions(&destination, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        matches!(&refused, Err(Refused::Destination(e)) if e.raw_os_error() == Some(libc::EACCES)),
+        "{refused:?}"
+    );
+    assert!(tree(&destination).is_empty());
+}
+
+/// Names not in UTF-8, as in an old archive in ISO-8859-2: each file is an
+/// error of reading, and the third in a row stops the import as on a card
+/// that answers no more, with the rest waiting.
+#[test]
+fn names_not_in_utf8_are_errors_of_reading_and_three_stop_the_import() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = TestDir::new();
+    let names = ["P1.JPG", "P2.JPG", "P3.JPG", "P4.JPG", "P5.JPG"];
+    let mut card = card(&dir, &names.map(|n| (n, 1000)));
+    // „łód”, „żółw” and „gęś” in ISO-8859-2.
+    let odd: [&[u8]; 3] = [b"\xb3\xf3d.JPG", b"\xbf\xf3\xb3w.JPG", b"g\xeas\xb6.JPG"];
+    for (file, name) in card.files[1..4].iter_mut().zip(odd) {
+        let path = file.path.with_file_name(std::ffi::OsStr::from_bytes(name));
+        fs::rename(&file.path, &path).unwrap();
+        file.path = path;
+    }
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.interrupted, "{outcome:?}");
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (1, 2, 2),
+        "{outcome:?}"
+    );
+    let files = db.files(id).unwrap();
+    let read_error = |f: &FileRecord| {
+        f.error
+            .as_deref()
+            .is_some_and(|e| e.starts_with(ISSUE_READ))
+    };
+    assert!(files[1..3].iter().all(read_error), "{files:?}");
+    assert_eq!(files[3].state, FileState::Pending);
+    assert_eq!(tree(&destination), ["P1.JPG"]);
+    assert!(card.files[1..4].iter().all(|f| f.path.exists()));
+}
+
+#[test]
 fn a_file_of_0_bytes_is_named_before_the_start_and_not_copied() {
     let dir = TestDir::new();
     let card = card(&dir, &[("P1.JPG", 0), ("P2.JPG", 1000)]);
@@ -1936,6 +1992,61 @@ fn a_card_with_other_files_finishes_those_unchanged_and_closes_the_gate() {
     assert!(after[done].source_changed);
     assert_eq!(after[6].error.as_deref(), Some(ISSUE_CHANGED));
     assert_eq!(after[7].state, FileState::Error);
+}
+
+/// Takes the card away while the copy of the first file is read back: the
+/// file was read whole, and the card is gone for the next.
+#[derive(Default)]
+struct PulledInReadBack {
+    pulled: AtomicBool,
+}
+
+impl Fs for PulledInReadBack {
+    fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.pulled.load(Ordering::Relaxed) {
+            return Err(errno(libc::EIO));
+        }
+        source.read(buffer)
+    }
+
+    fn read_back(&self, part: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+        use std::os::unix::fs::FileExt;
+        self.pulled.store(true, Ordering::Relaxed);
+        part.read_at(buffer, offset)
+    }
+
+    fn read_from_device(&self, _: &Path) -> io::Result<()> {
+        if self.pulled.load(Ordering::Relaxed) {
+            return Err(errno(libc::EIO));
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn a_card_pulled_out_while_a_copy_is_read_back_keeps_that_copy() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(
+        &PulledInReadBack::default(),
+        &mut db,
+        &request,
+        &AtomicBool::new(false),
+    );
+    assert!(outcome.card_gone && outcome.interrupted, "{outcome:?}");
+    assert_eq!(outcome.errors, 0, "{outcome:?}");
+    let files = db.files(id).unwrap();
+    assert_eq!(files[0].state, FileState::Verified, "{files:?}");
+    assert!(outcome.pending > 0, "{outcome:?}");
+    for (file, record) in card.files.iter().zip(&files) {
+        if record.state == FileState::Verified {
+            let copy = destination.join(&record.target_path);
+            assert_eq!(fs::read(copy).unwrap(), fs::read(&file.path).unwrap());
+        }
+    }
 }
 
 /// Takes the card away, its folder and all, at the first read of a file.
