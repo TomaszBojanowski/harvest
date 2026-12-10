@@ -1500,17 +1500,8 @@ fn compare<F: Fs>(
             continue;
         }
         let path = root.join(&record.source_path);
-        let mut same = same_on_card(&path, record);
-        if same && record.state == FileState::Copied {
-            let source = Source {
-                path: &path,
-                size: record.size,
-                mtime_ns: record.mtime_ns,
-            };
-            let sum = copy::sum_source(fs, &source, &mut buffer, &|_| {});
-            same = sum.ok().as_deref() == record.sha1.as_deref();
-        }
-        if !same {
+        let copied = record.state == FileState::Copied;
+        if !as_planned(fs, &path, record, copied, &mut buffer) {
             changed.push(record.id);
             continue;
         }
@@ -1521,8 +1512,8 @@ fn compare<F: Fs>(
             left += 1;
         }
     }
-    if !changed.is_empty() && check_card(fs, &probe, known.as_deref()) == Card::Gone {
-        return Err(CompareError::Absent);
+    if !changed.is_empty() {
+        gone_meanwhile(fs, &probe, known.as_deref())?;
     }
     Ok(Comparison {
         import: unfinished.id,
@@ -1560,25 +1551,16 @@ pub(crate) fn recheck_changed<F: Fs>(
         .filter(|r| r.source_changed)
     {
         let path = root.join(&record.source_path);
-        let mut planned = same_on_card(&path, &record);
-        if planned && let Some(sha1) = &record.sha1 {
-            let source = Source {
-                path: &path,
-                size: record.size,
-                mtime_ns: record.mtime_ns,
-            };
-            let sum = copy::sum_source(fs, &source, &mut buffer, &|_| {});
-            planned = sum.ok().as_deref() == Some(sha1.as_str());
-        }
-        if planned {
+        let summed = record.sha1.is_some();
+        if as_planned(fs, &path, &record, summed, &mut buffer) {
             known.get_or_insert(path);
             same.push(record);
         } else {
             differ = true;
         }
     }
-    if differ && check_card(fs, &probe, known.as_deref()) == Card::Gone {
-        return Err(CompareError::Absent);
+    if differ {
+        gone_meanwhile(fs, &probe, known.as_deref())?;
     }
     let mut reopened = false;
     for record in &same {
@@ -1590,6 +1572,39 @@ pub(crate) fn recheck_changed<F: Fs>(
         database.set_import_state(import, ImportState::Interrupted, unix_now())?;
     }
     Ok(same.len())
+}
+
+/// The file of `record` is at `path` on the card as planned: by its size
+/// and time, and by the sum read before when `summed`.
+fn as_planned<F: Fs>(
+    fs: &F,
+    path: &Path,
+    record: &FileRecord,
+    summed: bool,
+    buffer: &mut [u8],
+) -> bool {
+    if !same_on_card(path, record) {
+        return false;
+    }
+    if !summed {
+        return true;
+    }
+    let source = Source {
+        path,
+        size: record.size,
+        mtime_ns: record.mtime_ns,
+    };
+    let sum = copy::sum_source(fs, &source, buffer, &|_| {});
+    sum.ok().as_deref() == record.sha1.as_deref()
+}
+
+/// What looked changed on the card is no change when the card went
+/// meanwhile, asked through `known`, a file found as planned (D72, D43).
+fn gone_meanwhile<F: Fs>(fs: &F, probe: &Probe, known: Option<&Path>) -> Result<(), CompareError> {
+    if check_card(fs, probe, known) == Card::Gone {
+        return Err(CompareError::Absent);
+    }
+    Ok(())
 }
 
 /// Notes what changed on the card: a file not copied yet is an error, and
