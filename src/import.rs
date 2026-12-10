@@ -586,6 +586,8 @@ pub(crate) struct Outcome {
     pub(crate) card_gone: bool,
     /// It stopped because the destination took no more copies: why.
     pub(crate) refused: Option<String>,
+    /// It stopped because the disk of the destination ran out of space.
+    pub(crate) no_space: bool,
 }
 
 impl Outcome {
@@ -764,6 +766,8 @@ struct Placing<'a, F: Fs> {
     card_gone: bool,
     /// Why the destination took no more copies, when it stopped the import.
     refused: Option<String>,
+    /// The disk of the destination ran out of space.
+    no_space: bool,
     import: i64,
     destination: &'a Path,
     items: &'a [Item],
@@ -1047,6 +1051,7 @@ fn second_stage<F: Fs>(
                     database.note_issue(record.id, &issue)?;
                     report(Event::Error);
                     if matches!(error, CopyError::NoSpace) {
+                        placing.no_space = true;
                         halt.store(true, Ordering::Relaxed);
                     }
                     continue;
@@ -1110,9 +1115,11 @@ fn second_stage<F: Fs>(
                     }
                 }
             }
-            Err(error @ CopyError::NoSpace) => {
+            // The file waits with the rest: "Finish the Import" copies it
+            // once there is space.
+            Err(CopyError::NoSpace) => {
+                placing.no_space = true;
                 halt.store(true, Ordering::Relaxed);
-                failed(&error)?;
             }
             Err(CopyError::Target(e))
                 if e.raw_os_error() == Some(libc::EROFS)
@@ -1204,6 +1211,7 @@ pub(crate) fn run<F: Fs>(
         known: known_file,
         card_gone: false,
         refused: None,
+        no_space: false,
         import,
         destination,
         items: &items,
@@ -1260,6 +1268,7 @@ pub(crate) fn run<F: Fs>(
         interrupted: outcome.pending > 0 || outcome.to_try_again > 0,
         card_gone: placing.card_gone,
         refused: placing.refused,
+        no_space: placing.no_space,
         ..outcome
     })
 }

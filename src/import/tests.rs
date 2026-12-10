@@ -1690,13 +1690,27 @@ fn a_full_disk_stops_the_import_and_leaves_no_part() {
     };
     let mut db = database(&dir);
     let (id, outcome) = import(&fs_full, &mut db, &request, &AtomicBool::new(false));
-    assert!(outcome.interrupted);
+    // The file at which it filled up waits with the rest, said once.
+    assert!(outcome.interrupted && outcome.no_space, "{outcome:?}");
     assert_eq!(
         (outcome.verified, outcome.errors, outcome.pending),
-        (1, 1, 1)
+        (1, 0, 2),
+        "{outcome:?}"
     );
-    assert_eq!(db.files(id).unwrap()[1].error.as_deref(), Some("no_space"));
+    assert_eq!(db.files(id).unwrap()[1].error, None);
     assert_eq!(tree(&destination), ["P1.JPG"]);
+    // With space again "Finish the Import" copies them all.
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let then = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(then.is_clean(), "{then:?}");
+    for (file, record) in card.files.iter().zip(db.files(id).unwrap()) {
+        let copy = destination.join(&record.target_path);
+        assert_eq!(fs::read(copy).unwrap(), fs::read(&file.path).unwrap());
+    }
 }
 
 /// Changes a byte of everything written for the file of this size.

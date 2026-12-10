@@ -626,11 +626,21 @@ fn headline_text(outcome: &Outcome) -> String {
 /// The line under the headline, and whether it warns: why a stopped import
 /// stopped and how it goes on. The line of numbers says the rest.
 fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, bool)> {
-    if outcome.pending > 0
-        && !outcome.card_gone
-        && let Some(reason) = &outcome.refused
-    {
-        return Some((refused_text(reason), true));
+    if outcome.pending > 0 && !outcome.card_gone {
+        if outcome.no_space {
+            let text = gettext(
+                // Translators: on a stopped import.
+                "The disk ran out of space. Free up some space and choose “Finish the Import”.",
+            );
+            return Some((text, true));
+        }
+        if let Some(reason) = &outcome.refused {
+            let text = gettext(
+                // Translators: on a stopped import; {reason} is what the system said.
+                "Cannot write to the destination: {reason}. Once it can be written to again, choose “Finish the Import”.",
+            );
+            return Some((text.replace("{reason}", reason), true));
+        }
     }
     if outcome.pending > 0 {
         let text = match (outcome.card_gone, card) {
@@ -648,13 +658,6 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
         return Some((text.replace("{source}", source), outcome.card_gone));
     }
     None
-}
-
-/// An import stopped by a destination that took no more copies.
-fn refused_text(reason: &str) -> String {
-    // Translators: on a stopped import; {reason} is what the system said.
-    gettext("Cannot write to the destination: {reason}. Once it can be written to again, choose “Finish the Import”.")
-        .replace("{reason}", reason)
 }
 
 /// The title of the window over the summary, which says what its headline
@@ -989,6 +992,20 @@ mod tests {
             ))
         );
         assert_eq!(note_text(&outcome(5, 0, 0), "LUMIX", true), None);
+    }
+
+    #[test]
+    fn a_full_disk_is_said_with_how_to_go_on() {
+        let mut full = outcome(3, 0, 5);
+        full.no_space = true;
+        assert_eq!(
+            note_text(&full, "LUMIX", true),
+            Some((
+                "The disk ran out of space. Free up some space and choose “Finish the Import”."
+                    .to_owned(),
+                true
+            ))
+        );
     }
 
     #[test]

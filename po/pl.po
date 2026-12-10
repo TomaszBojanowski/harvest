@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 21:30+0100\n"
+"POT-Creation-Date: 2026-12-10 03:59+0100\n"
 "PO-Revision-Date: 2026-12-07 06:00+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -524,7 +524,7 @@ msgstr[0] "{n} plik nie został skopiowany"
 msgstr[1] "{n} pliki nie zostały skopiowane"
 msgstr[2] "{n} plików nie zostało skopiowanych"
 
-#: src/ui/gate_card.rs:339 src/ui/import_summary.rs:697
+#: src/ui/gate_card.rs:339 src/ui/import_summary.rs:700
 #, rust-format
 msgid "{n} file has a warning"
 msgid_plural "{n} files have a warning"
@@ -956,7 +956,7 @@ msgstr "Porzucone"
 msgid "Do_ne"
 msgstr "_Gotowe"
 
-#: src/ui/import-summary.ui:192 src/ui/import_summary.rs:711
+#: src/ui/import-summary.ui:192 src/ui/import_summary.rs:714
 msgid "_Finish the Import"
 msgstr "_Dokończ import"
 
@@ -1020,30 +1020,14 @@ msgstr[0] "Zaimportowano {n} plik"
 msgstr[1] "Zaimportowano {n} pliki"
 msgstr[2] "Zaimportowano {n} plików"
 
-#: src/ui/import_summary.rs:638
-#, rust-format
-msgid "Card {source} was removed. Put it back and choose “Finish the Import”."
-msgstr "Karta {source} została wyjęta. Włóż ją i wybierz „Dokończ import”."
-
-#: src/ui/import_summary.rs:641
-#, rust-format
+#. Translators: on a stopped import.
+#: src/ui/import_summary.rs:633
 msgid ""
-"Folder {source} is no longer available. When it is back, choose “Finish the "
-"Import”."
-msgstr ""
-"Katalog {source} przestał być dostępny. Gdy wróci, wybierz „Dokończ import”."
+"The disk ran out of space. Free up some space and choose “Finish the Import”."
+msgstr "Na dysku zabrakło miejsca. Zwolnij miejsce i wybierz „Dokończ import”."
 
-#: src/ui/import_summary.rs:644
-msgid "The import can be finished now or after putting the card back."
-msgstr "Import można dokończyć teraz albo po ponownym włożeniu karty."
-
-#: src/ui/import_summary.rs:646
-msgid "The import can be finished now or later."
-msgstr "Import można dokończyć teraz albo później."
-
-#. / An import stopped by a destination that took no more copies.
 #. Translators: on a stopped import; {reason} is what the system said.
-#: src/ui/import_summary.rs:656
+#: src/ui/import_summary.rs:640
 #, rust-format
 msgid ""
 "Cannot write to the destination: {reason}. Once it can be written to again, "
@@ -1052,21 +1036,42 @@ msgstr ""
 "Nie można zapisać w miejscu docelowym: {reason}. Gdy zapis będzie znowu "
 "możliwy, wybierz „Dokończ import”."
 
-#: src/ui/import_summary.rs:666
+#: src/ui/import_summary.rs:648
+#, rust-format
+msgid "Card {source} was removed. Put it back and choose “Finish the Import”."
+msgstr "Karta {source} została wyjęta. Włóż ją i wybierz „Dokończ import”."
+
+#: src/ui/import_summary.rs:651
+#, rust-format
+msgid ""
+"Folder {source} is no longer available. When it is back, choose “Finish the "
+"Import”."
+msgstr ""
+"Katalog {source} przestał być dostępny. Gdy wróci, wybierz „Dokończ import”."
+
+#: src/ui/import_summary.rs:654
+msgid "The import can be finished now or after putting the card back."
+msgstr "Import można dokończyć teraz albo po ponownym włożeniu karty."
+
+#: src/ui/import_summary.rs:656
+msgid "The import can be finished now or later."
+msgstr "Import można dokończyć teraz albo później."
+
+#: src/ui/import_summary.rs:669
 msgid "Import Stopped"
 msgstr "Import przerwany"
 
 #. Translators: the title of the window, short enough for a phone.
-#: src/ui/import_summary.rs:669
+#: src/ui/import_summary.rs:672
 msgid "Finished With Errors"
 msgstr "Zakończono z błędami"
 
-#: src/ui/import_summary.rs:671
+#: src/ui/import_summary.rs:674
 msgid "Import Finished"
 msgstr "Import zakończony"
 
 #. Translators: the title of a notification.
-#: src/ui/import_summary.rs:688
+#: src/ui/import_summary.rs:691
 #, rust-format
 msgid "{n} file imported from {source}"
 msgid_plural "{n} files imported from {source}"
@@ -1076,11 +1081,11 @@ msgstr[2] "Zaimportowano {n} plików z {source}"
 
 #. / “Finish”, or “Try 2 Files Again”, of an import in the Log.
 #. Translators: the button of a stopped import in the Log.
-#: src/ui/import_summary.rs:719 src/ui/window/job.rs:823
+#: src/ui/import_summary.rs:722 src/ui/window/job.rs:823
 msgid "_Finish"
 msgstr "_Dokończ"
 
-#: src/ui/import_summary.rs:723
+#: src/ui/import_summary.rs:726
 #, rust-format
 msgid "_Try {n} File Again"
 msgid_plural "_Try {n} Files Again"
@@ -1088,7 +1093,7 @@ msgstr[0] "_Spróbuj ponownie {n} plik"
 msgstr[1] "_Spróbuj ponownie {n} pliki"
 msgstr[2] "_Spróbuj ponownie {n} plików"
 
-#: src/ui/import_summary.rs:779 src/ui/rename_page.rs:1758
+#: src/ui/import_summary.rs:782 src/ui/rename_page.rs:1758
 #: src/ui/window/bar.rs:114 src/ui/window/journal.rs:611
 #: src/ui/window/journal.rs:684
 #, rust-format
@@ -1099,87 +1104,87 @@ msgstr[1] "{n} pliki"
 msgstr[2] "{n} plików"
 
 #. Translators: a verified copy that is not at its place at the end.
-#: src/ui/import_summary.rs:790
+#: src/ui/import_summary.rs:793
 msgid "The copy is missing or incomplete"
 msgstr "Kopii nie ma albo jest niepełna"
 
 #. Translators: of a file of a RAW+JPEG pair whose other file was on
 #. disk already; {name} is the name of that other file, {path} where
 #. this one went in the destination folder.
-#: src/ui/import_summary.rs:818
+#: src/ui/import_summary.rs:821
 #, rust-format
 msgid "Another file has this name next to {name}; saved as {path}"
 msgstr "Obok {name} jest już inny plik o tej nazwie; zapisany jako {path}"
 
-#: src/ui/import_summary.rs:839
+#: src/ui/import_summary.rs:842
 msgid "The file could not be read from the card"
 msgstr "Nie udało się odczytać pliku z karty"
 
-#: src/ui/import_summary.rs:840
+#: src/ui/import_summary.rs:843
 msgid "The file could not be read"
 msgstr "Nie udało się odczytać pliku"
 
-#: src/ui/import_summary.rs:841
+#: src/ui/import_summary.rs:844
 msgid "The XMP file could not be written"
 msgstr "Nie udało się zapisać pliku XMP"
 
 #. Translators: {path} is the path of an empty XMP file.
-#: src/ui/import_summary.rs:847
+#: src/ui/import_summary.rs:850
 #, rust-format
 msgid "Remove the empty XMP file {path}, then finish the import"
 msgstr "Usuń pusty plik XMP {path}, a potem dokończ import"
 
-#: src/ui/import_summary.rs:850
+#: src/ui/import_summary.rs:853
 msgid "The copy could not be written"
 msgstr "Nie udało się zapisać kopii"
 
 #. Translators: of a file on a card, usually a sign of a damaged card.
-#: src/ui/import_summary.rs:852
+#: src/ui/import_summary.rs:855
 msgid "The file has 0 bytes on the card"
 msgstr "Plik ma 0 bajtów na karcie"
 
-#: src/ui/import_summary.rs:853
+#: src/ui/import_summary.rs:856
 msgid "The file has 0 bytes"
 msgstr "Plik ma 0 bajtów"
 
-#: src/ui/import_summary.rs:854
+#: src/ui/import_summary.rs:857
 msgid "The file on the card is gone or changed"
 msgstr "Plik na karcie zniknął albo się zmienił"
 
-#: src/ui/import_summary.rs:855
+#: src/ui/import_summary.rs:858
 msgid "The file is gone or changed"
 msgstr "Plik zniknął albo się zmienił"
 
 #. Translators: of a file left when an import was ended.
-#: src/ui/import_summary.rs:857
+#: src/ui/import_summary.rs:860
 msgid "Not copied: the rest was abandoned"
 msgstr "Nie skopiowano: reszta porzucona"
 
-#: src/ui/import_summary.rs:858
+#: src/ui/import_summary.rs:861
 msgid "The disk ran out of space"
 msgstr "Na dysku zabrakło miejsca"
 
-#: src/ui/import_summary.rs:859
+#: src/ui/import_summary.rs:862
 msgid "The copy differed from the card twice"
 msgstr "Kopia dwa razy różniła się od pliku na karcie"
 
-#: src/ui/import_summary.rs:860
+#: src/ui/import_summary.rs:863
 msgid "The copy differed from the original twice"
 msgstr "Kopia dwa razy różniła się od oryginału"
 
-#: src/ui/import_summary.rs:861
+#: src/ui/import_summary.rs:864
 msgid "A file with this name appeared"
 msgstr "Pojawił się plik o tej nazwie"
 
-#: src/ui/import_summary.rs:863
+#: src/ui/import_summary.rs:866
 msgid "The destination cannot keep files from being overwritten"
 msgstr "Miejsce docelowe nie chroni plików przed nadpisaniem"
 
-#: src/ui/import_summary.rs:865
+#: src/ui/import_summary.rs:868
 msgid "The disk did not keep the time of the file"
 msgstr "Dysk nie zachował czasu pliku"
 
-#: src/ui/import_summary.rs:866 src/ui/upload_group.rs:498
+#: src/ui/import_summary.rs:869 src/ui/upload_group.rs:498
 msgid "The copy changed since the import"
 msgstr "Kopia zmieniła się od importu"
 
