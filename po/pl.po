@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 05:30+0100\n"
+"POT-Creation-Date: 2026-12-10 09:00+0100\n"
 "PO-Revision-Date: 2026-12-07 06:00+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -373,7 +373,7 @@ msgid "Every import and rename is kept in the Log"
 msgstr "Każdy import i każda zmiana nazw zostają w Dzienniku"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:70
-msgid "The comments of gThumb go along with the photos when they are renamed"
+msgid "gThumb comments follow the photos when they are renamed"
 msgstr "Komentarze gThumb idą za zdjęciami przy zmianie nazw"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:71
@@ -386,11 +386,12 @@ msgstr "Lista nie skacze już podczas przewijania"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:73
 msgid ""
-"A card pulled out at the wrong moment no longer closes the deletion from the "
-"card, and earlier such cases are put right when the card is inserted again"
+"Removing the card while Harvest compares files no longer blocks deleting "
+"from the card; earlier cases are repaired when the card is inserted again"
 msgstr ""
-"Karta wyjęta w złej chwili nie zamyka już usuwania z karty, a wcześniejsze "
-"takie przypadki naprawiają się po ponownym włożeniu karty"
+"Wyjęcie karty w trakcie porównywania plików nie blokuje już usuwania "
+"z karty; wcześniejsze takie przypadki naprawiają się po ponownym włożeniu "
+"karty"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:74
 msgid ""
@@ -402,7 +403,7 @@ msgstr ""
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:75
 msgid ""
-"Files whose names are not in UTF-8 are named before the import instead of "
+"Files whose names are not in UTF-8 are listed before the import instead of "
 "failing"
 msgstr ""
 "Pliki z nazwami spoza UTF-8 są wymienione przed importem, zamiast kończyć "
@@ -410,11 +411,10 @@ msgstr ""
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:76
 msgid ""
-"A second card inserted during an import or a deletion no longer takes the "
+"A second card inserted during an import or a deletion no longer switches the "
 "window away from it"
 msgstr ""
-"Druga karta włożona w trakcie importu albo usuwania nie odciąga już od niego "
-"okna"
+"Druga karta włożona w trakcie importu albo usuwania nie przełącza już okna"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:77
 msgid "The progress bars move smoothly"
