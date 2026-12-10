@@ -803,7 +803,6 @@ impl Tour {
         let Ok(second_copy) = copy(second) else {
             return;
         };
-        slow::DELAY_MS.store(150, Ordering::Relaxed);
         hold();
         self.start_import("date").await;
         let found = std::fs::metadata(&second_copy).is_ok_and(|meta| {
@@ -823,7 +822,6 @@ impl Tour {
         pause(100).await;
         let waits = self.window.import_is_running() && imported() == ".".repeat(SHOTS);
         go_on();
-        slow::DELAY_MS.store(0, Ordering::Relaxed);
         until(WAIT, || self.page() == "summary").await;
         self.leave_summary().await;
         self.expect(
@@ -2125,7 +2123,6 @@ impl Tour {
             self.current_targets(&[Target::JournalFinish])
         })
         .await;
-        slow::DELAY_MS.store(400, Ordering::Relaxed);
         hold();
         if let Some(older) = self.finish_buttons().get(1) {
             older.activate();
@@ -2153,7 +2150,6 @@ impl Tour {
             ),
         );
         go_on();
-        slow::DELAY_MS.store(0, Ordering::Relaxed);
         until(WAIT, || !self.window.import_is_running()).await;
         let states = self.import_states();
         self.check(

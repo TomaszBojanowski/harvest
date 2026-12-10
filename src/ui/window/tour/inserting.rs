@@ -218,7 +218,6 @@ impl Tour {
     async fn imported_by_itself(&self, card: &Source) {
         let imports = self.imports();
         let files = std::fs::read_dir(card.path.join("DCIM/100TEST")).map_or(0, Iterator::count);
-        slow::DELAY_MS.store(400, Ordering::Relaxed);
         // Held until the system has told of the card meanwhile.
         hold();
         self.insert_again(card).await;
@@ -236,7 +235,6 @@ impl Tour {
         };
         tell();
         go_on();
-        slow::DELAY_MS.store(0, Ordering::Relaxed);
         let done = until(WAIT, || {
             self.page() == "summary" && self.imports() == imports + 1
         })
@@ -303,7 +301,6 @@ impl Tour {
         let shown = until(WAIT, || self.title() == folder && self.page() == "files").await;
         self.check(shown, &format!("{folder} in the sidebar shows its files"));
         self.activate("win.select-all");
-        slow::DELAY_MS.store(400, Ordering::Relaxed);
         // Held while the card comes and is refused.
         hold();
         self.start_import("counter").await;
@@ -316,7 +313,6 @@ impl Tour {
         )
         .await;
         go_on();
-        slow::DELAY_MS.store(0, Ordering::Relaxed);
         until(WAIT, || !self.window.import_is_running()).await;
         if let Some(row) = self.in_sidebar(&Target::Source(card.name.clone())).await {
             row.activate();
