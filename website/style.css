@@ -30,9 +30,11 @@
     font-family: "Adwaita Sans", Cantarell, system-ui, -apple-system, "Segoe UI", sans-serif;
     font-size: 106.25%;
     line-height: 1.6;
-    /* The column of the text, with its margins at the sides. */
+    /* The column of the text, with its margins at the sides, and the
+       space between two sections. */
     --column: 46rem;
     --gutter: 1.25rem;
+    --section-gap: 3.5rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -525,6 +527,11 @@ figcaption {
     font-size: 0.85rem;
 }
 
+/* Under the steps, as far from them as two sections are apart. */
+.toc {
+    margin-top: var(--section-gap);
+}
+
 .toc ul {
     list-style: none;
     display: flex;
@@ -532,7 +539,7 @@ figcaption {
     justify-content: center;
     gap: 0.2rem 1.1rem;
     padding: 0;
-    margin: 1.75rem 0 0;
+    margin: 0;
     font-size: 0.95rem;
 }
 
@@ -549,7 +556,7 @@ figcaption {
 h2 {
     font-size: 1.6rem;
     line-height: 1.25;
-    margin: 3.5rem 0 1rem;
+    margin: var(--section-gap) 0 1rem;
 }
 
 h3 {
@@ -658,12 +665,12 @@ footer p {
    move through, sit on the band at the top; under them the screenshot of
    the step chosen reaches over its lower edge, and its title and text
    follow. The panel of the switch checked shows (:has). All four panels
-   are in one cell of a grid and the others keep their title and text laid
-   out but hidden, so that the steps are as high as the highest whichever
-   is shown and the page does not move, and their screenshots are not
-   drawn, so that they load (loading=lazy) only once chosen. Without
-   styles, and on paper, the four steps follow one another, each with its
-   title first. */
+   are in one cell of a grid, so that the switches and the screenshot stay
+   where they are from one step to the next; the title and the text are as
+   high as those of the step shown, and what follows moves with them. The
+   screenshots of the other steps are not drawn, so that they load
+   (loading=lazy) only once chosen. Without styles, and on paper, the four
+   steps follow one another, each with its title first. */
 .browser {
     margin-top: calc(-1 * var(--overlap) - var(--pick));
     margin-inline: calc((100% - min(100vw, 56.5rem + 2 * var(--gutter))) / 2);
@@ -755,8 +762,13 @@ footer p {
 
 .panel .shot {
     grid-row: 1;
-    display: none;
     width: 100%;
+}
+
+.panel h3,
+.panel .shot,
+.panel .step-text {
+    display: none;
 }
 
 .browser:has(#pick-1:checked) .panel-1,
@@ -767,10 +779,10 @@ footer p {
     opacity: 1;
 }
 
-.browser:has(#pick-1:checked) .panel-1 .shot,
-.browser:has(#pick-2:checked) .panel-2 .shot,
-.browser:has(#pick-3:checked) .panel-3 .shot,
-.browser:has(#pick-4:checked) .panel-4 .shot {
+.browser:has(#pick-1:checked) .panel-1 :is(h3, .shot, .step-text),
+.browser:has(#pick-2:checked) .panel-2 :is(h3, .shot, .step-text),
+.browser:has(#pick-3:checked) .panel-3 :is(h3, .shot, .step-text),
+.browser:has(#pick-4:checked) .panel-4 :is(h3, .shot, .step-text) {
     display: block;
 }
 
@@ -790,7 +802,10 @@ footer p {
 
 .panel .step-text {
     grid-row: 3;
-    padding: 0 0 0.5rem;
+}
+
+.panel .step-text > :last-child {
+    margin-bottom: 0;
 }
 
 /* A short fade from one step to the next, not for a visitor who wants
@@ -804,7 +819,8 @@ footer p {
 /* On a phone the switches are their numbers, the names still read by a
    screen reader; the name of the step chosen is the title between them
    and its screenshot, which is as wide as the text, as the other
-   screenshots are. */
+   screenshots are. The titles of the other steps are laid out unseen, so
+   that a title of two lines does not move the screenshot. */
 @media (max-width: 40rem) {
     /* The switches and the title of the step, on the band. */
     :root {
@@ -824,6 +840,7 @@ footer p {
        band. */
     .panel h3 {
         position: relative;
+        display: block;
         grid-row: 1;
         margin-block: 0.25rem 0.5rem;
         line-height: 1.3;
@@ -869,7 +886,7 @@ footer p {
     }
 
     .panel,
-    .panel .shot {
+    .panel :is(h3, .shot, .step-text) {
         display: block;
         visibility: visible;
         opacity: 1;
