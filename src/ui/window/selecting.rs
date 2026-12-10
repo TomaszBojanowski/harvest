@@ -208,7 +208,8 @@ impl HarvestWindow {
     }
 
     /// The pointer of a drag is at `x`, `y` of the list view: the range
-    /// reaches the tile there, and the list scrolls at its edges.
+    /// reaches where it is among the shots, and the list scrolls at its
+    /// edges.
     pub(super) fn drag_to(&self, x: f64, y: f64) {
         {
             let mut dragging = self.imp().dragging.borrow_mut();

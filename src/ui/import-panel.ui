@@ -38,7 +38,7 @@
               </object>
             </child>
             <child type="top">
-              <object class="AdwBanner" id="empty_banner">
+              <object class="AdwBanner" id="warning_banner">
                 <property name="visible">False</property>
               </object>
             </child>

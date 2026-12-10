@@ -48,7 +48,8 @@
 //! large card in its cache, and undoes it, while they are looked through
 //! (`tour/renaming.rs`). `rename-trial` renames, undoes and renames again
 //! the copy of a real folder that `HARVEST_DEBUG_RENAME` opens
-//! (`build-aux/proba-zmiany-nazw.sh --auto`).
+//! (`build-aux/proba-zmiany-nazw.sh --auto`). With `two-cards` a second
+//! card comes during an import from the first (D74, `tour/inserting.rs`).
 
 mod deleting;
 mod immich;
@@ -613,7 +614,6 @@ impl Tour {
         self.imp().window_title.title().to_string()
     }
 
-    /// The title of the window is shown whole, not cut by an ellipsis.
     /// The window is on screen, which every mode of the tour waits for.
     async fn window_shown(&self) {
         let mapped = until(WAIT, || self.window.is_mapped()).await;

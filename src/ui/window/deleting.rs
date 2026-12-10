@@ -474,7 +474,7 @@ impl HarvestWindow {
             let settled = gio::spawn_blocking(move || {
                 let settled = settle(&cards);
                 #[cfg(debug_assertions)]
-                slow::settled();
+                slow::wait_while_held();
                 settled
             })
             .await;

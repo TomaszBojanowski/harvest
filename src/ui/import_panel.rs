@@ -87,7 +87,7 @@ mod imp {
         #[template_child]
         pub(crate) title: TemplateChild<adw::WindowTitle>,
         #[template_child]
-        pub(crate) empty_banner: TemplateChild<adw::Banner>,
+        pub(crate) warning_banner: TemplateChild<adw::Banner>,
         #[template_child]
         pub(crate) folder_row: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -335,10 +335,10 @@ impl ImportPanel {
             warnings.push(glib::markup_escape_text(&text).to_string());
         }
         let warn = !warnings.is_empty();
-        imp.empty_banner.set_visible(warn);
-        imp.empty_banner.set_revealed(warn);
+        imp.warning_banner.set_visible(warn);
+        imp.warning_banner.set_revealed(warn);
         if warn {
-            imp.empty_banner.set_title(&warnings.join(" "));
+            imp.warning_banner.set_title(&warnings.join(" "));
         }
         self.show_sessions(&facts.sessions);
         self.show_recent(&facts.recent_names);

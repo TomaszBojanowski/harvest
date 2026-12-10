@@ -98,8 +98,9 @@ impl Fs for JobFs {
     }
 }
 
-/// In a debug build an import reads as slowly as a test asks for, so that
-/// its screens can be seen.
+/// In a debug build a test can make an import read slowly, hold an import or
+/// a deletion between its reads, make reads fail, and hold the settling of
+/// deletions broken off, so that it can act while they are under way.
 #[cfg(debug_assertions)]
 pub(super) mod slow {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -144,7 +145,7 @@ pub(super) mod slow {
     }
 
     /// Waits while [`SETTLING_HELD`] is set.
-    pub(crate) fn settled() {
+    pub(crate) fn wait_while_held() {
         while SETTLING_HELD.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(10));
         }
