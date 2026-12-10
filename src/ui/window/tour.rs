@@ -1373,11 +1373,26 @@ impl Tour {
             );
             row.set_text("");
         }
-        self.activate("win.close-import");
+        self.close_by_keyboard(&closers).await;
+    }
+
+    /// Closed from the keyboard by one of `closers`, the import panel gives
+    /// the focus back to a shot.
+    async fn close_by_keyboard(&self, closers: &[gtk::Widget]) {
+        if let Some(closer) = closers.iter().find(|c| c.is_mapped()) {
+            closer.grab_focus();
+            closer.activate();
+        }
         self.check(
             until(WAIT, || !self.window.import_is_open()).await,
             "the panel is closed again",
         );
+        self.expect(
+            "and the focus goes back to a shot",
+            || RootExt::focus(&self.window).map(|f| f.type_().name()),
+            |f| f.as_deref() == Some("HarvestTile"),
+        )
+        .await;
     }
 
     /// Opens the panel and starts an import with the preset `preset`.

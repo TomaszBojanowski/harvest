@@ -200,6 +200,22 @@ impl HarvestWindow {
         });
     }
 
+    /// The focus left with the button that had it: to the shot that had it
+    /// before, or to the first one on screen, as Tab brings it into the
+    /// list, when the shots are shown.
+    pub(super) fn focus_back_to_shots(&self) {
+        let shown = self.imp().source_stack.visible_child_name();
+        if let Some(list) = self.shown_list()
+            && shown.as_deref() == Some("files")
+        {
+            let shot = list
+                .focus()
+                .or_else(|| self.top_visible_shot())
+                .unwrap_or(0);
+            self.focus_shot(shot);
+        }
+    }
+
     fn grab_tile(&self, shot: usize) -> bool {
         bound_tiles(self.imp().shot_list.upcast_ref())
             .into_iter()

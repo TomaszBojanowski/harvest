@@ -525,17 +525,8 @@ impl HarvestWindow {
         if let (Some(loader), Some(list)) = (imp.thumbnails.get(), self.shown_list()) {
             loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
         }
-        // The focus left with "Done": to the shot that had it, or to the
-        // first one on screen, as Tab brings it into the list.
-        if let Some(list) = self.shown_list()
-            && imp.source_stack.visible_child_name().as_deref() == Some("files")
-        {
-            let shot = list
-                .focus()
-                .or_else(|| self.top_visible_shot())
-                .unwrap_or(0);
-            self.focus_shot(shot);
-        }
+        // The focus left with "Done".
+        self.focus_back_to_shots();
         if let Some(job) = left {
             self.eject_with_done(&job.source, job.eject && job.card, job.clean);
         }

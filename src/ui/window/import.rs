@@ -85,7 +85,13 @@ impl HarvestWindow {
     }
 
     pub(super) fn close_import(&self) {
+        let panel: &gtk::Widget = self.import_panel().upcast_ref();
+        let had_focus = RootExt::focus(self).is_some_and(|f| f.is_ancestor(panel));
         self.show_import_panel(false);
+        // The focus left with the panel.
+        if had_focus {
+            self.focus_back_to_shots();
+        }
     }
 
     /// Gives the panel the selection as it is now.
