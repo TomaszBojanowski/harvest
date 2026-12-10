@@ -2406,6 +2406,50 @@ fn a_card_pulled_out_while_changed_files_are_looked_at_changes_nothing() {
     assert_eq!(db.files(id).unwrap(), before);
 }
 
+/// A card that does not answer, its folder still there, as one pulled
+/// out while the system answers from its caches.
+struct Silent;
+
+impl Fs for Silent {
+    fn read_from_device(&self, _: &Path) -> io::Result<()> {
+        Err(errno(libc::EIO))
+    }
+}
+
+#[test]
+fn a_card_that_does_not_answer_while_it_is_compared_changes_nothing() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (_, unfinished) = stopped_import(&dir, &mut db, &card);
+    let before = db.files(unfinished.id).unwrap();
+    // A file of the plan looks changed, but the card does not answer.
+    fs::write(&card.files[7].path, b"x").unwrap();
+    let compared = compare_with_source(&Silent, &db, &unfinished, &card.root);
+    assert!(
+        matches!(compared, Err(CompareError::Absent)),
+        "{compared:?}"
+    );
+    assert_eq!(db.files(unfinished.id).unwrap(), before);
+}
+
+#[test]
+fn a_card_that_does_not_answer_while_changed_files_are_looked_at_changes_nothing() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (id, left, _) = traces_of_a_card_pulled_out(&dir, &mut db, &card);
+    let before = db.files(id).unwrap();
+    // The file noted as changed differs on the card, which does not answer.
+    fs::write(&card.files[left].path, b"x").unwrap();
+    let rechecked = recheck_changed(&Silent, &db, id, &card.root);
+    assert!(
+        matches!(rechecked, Err(CompareError::Absent)),
+        "{rechecked:?}"
+    );
+    assert_eq!(db.files(id).unwrap(), before);
+}
+
 #[test]
 fn ending_an_import_leaves_its_copies_and_says_what_was_not_copied() {
     let dir = TestDir::new();
