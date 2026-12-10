@@ -267,11 +267,24 @@ h1 {
     border-radius: 999px;
 }
 
-/* On a phone the icon and the text under the title are smaller and the
-   two buttons share a row, so that the steps show under them. */
+/* On a phone the icon and the text under the title are smaller, the
+   spaces narrower and the two buttons share a row, so that the steps, the
+   title of the one chosen and the top of its screenshot show under them. */
 @media (max-width: 40rem) {
     .hero {
-        padding-bottom: calc(var(--overlap) + 24px + var(--pick));
+        padding-bottom: calc(var(--overlap) + 12px + var(--pick));
+    }
+
+    .top {
+        padding-top: 0.5rem;
+    }
+
+    .intro {
+        padding-top: 0;
+    }
+
+    .badge {
+        margin-top: 0.75rem;
     }
 
     .icon,
@@ -291,7 +304,7 @@ h1 {
 
     .actions {
         gap: 0.5rem;
-        margin-top: 1.5rem;
+        margin-top: 1rem;
     }
 
     .button {
@@ -636,12 +649,14 @@ footer p {
 /* The steps from the card to the server, one at a time, without a
    script: four switches, a group of radio buttons that the arrow keys
    move through, sit on the band at the top; under them the screenshot of
-   the step chosen reaches over its lower edge, and its text follows. The
-   panel of the switch checked shows (:has). The others keep their text
-   laid out but hidden, so that the steps are as high whichever is shown
-   and the page does not move, and their screenshots are not drawn, so
-   that they load (loading=lazy) only once chosen. Without styles, and on
-   paper, the four steps follow one another. */
+   the step chosen reaches over its lower edge, and its title and text
+   follow. The panel of the switch checked shows (:has). All four panels
+   are in one cell of a grid and the others keep their title and text laid
+   out but hidden, so that the steps are as high as the highest whichever
+   is shown and the page does not move, and their screenshots are not
+   drawn, so that they load (loading=lazy) only once chosen. Without
+   styles, and on paper, the four steps follow one another, each with its
+   title first. */
 .browser {
     margin-top: calc(-1 * var(--overlap) - var(--pick));
     margin-inline: calc((100% - min(100vw, 56.5rem + 2.5rem)) / 2);
@@ -719,7 +734,7 @@ footer p {
 .panels {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
 }
 
 .panel {
@@ -752,16 +767,23 @@ footer p {
     display: block;
 }
 
+/* Under the screenshot, the title and the text of the step, as wide as
+   the text of the page. */
+.panel h3,
 .panel .step-text {
-    grid-row: 2;
     max-width: 46rem;
     width: 100%;
-    margin: 1.5rem auto 0;
-    padding: 0 0 0.5rem;
+    margin-inline: auto;
 }
 
-.panel .step-text h3 {
-    margin-top: 0;
+.panel h3 {
+    grid-row: 2;
+    margin-block: 1.5rem 0;
+}
+
+.panel .step-text {
+    grid-row: 3;
+    padding: 0 0 0.5rem;
 }
 
 /* A short fade from one step to the next, not for a visitor who wants
@@ -773,11 +795,41 @@ footer p {
 }
 
 /* On a phone the switches are their numbers, the names still read by a
-   screen reader; the name of the step chosen is the title under its
-   screenshot. */
+   screen reader; the name of the step chosen is the title between them
+   and its screenshot, which is as wide as the text, as the other
+   screenshots are. */
 @media (max-width: 40rem) {
+    /* The switches and the title of the step, on the band. */
     :root {
-        --pick: 3.75rem;
+        --pick: 5rem;
+    }
+
+    .browser {
+        margin-inline: 0;
+        padding: 0;
+    }
+
+    .pick {
+        margin-bottom: 0;
+    }
+
+    /* Positioned, as the switches are, so that it is drawn over the
+       band. */
+    .panel h3 {
+        position: relative;
+        grid-row: 1;
+        margin-block: 0.25rem 0.5rem;
+        line-height: 1.3;
+        text-align: center;
+    }
+
+    .panel .shot {
+        grid-row: 2;
+    }
+
+    .panel .step-text {
+        grid-row: 3;
+        margin-top: 0.5rem;
     }
 
     .pick label {
