@@ -294,9 +294,11 @@ impl Tour {
             "the files of the import say so",
         );
         let summary = self.imp().summary_page.get();
+        // The five files went now, or some were on the server already from
+        // an upload before that a slower computer had not finished.
         let told = until(WAIT, || {
             summary.imp().upload_group.imp().state_row.is_mapped()
-                && upload_texts(&summary).0.contains('5')
+                && numbers_in(&upload_texts(&summary)) == 5
         })
         .await;
         self.survey("the summary of an uploaded import", || {
@@ -926,6 +928,15 @@ impl Tour {
             ),
         );
     }
+}
+
+/// The sum of the numbers in the title and subtitle of an upload, as
+/// "2 files uploaded" and "3 were on the server already".
+fn numbers_in((title, subtitle): &(String, String)) -> u32 {
+    (title.split(|c: char| !c.is_ascii_digit()))
+        .chain(subtitle.split(|c: char| !c.is_ascii_digit()))
+        .filter_map(|n| n.parse::<u32>().ok())
+        .sum()
 }
 
 /// What the group of the uploads on `summary` says.
