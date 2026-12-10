@@ -16,6 +16,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
 use super::HarvestWindow;
+use crate::scan::MediaFile;
 use crate::selection::Selection;
 use crate::shots::Shot;
 use crate::ui::count;
@@ -86,13 +87,19 @@ impl HarvestWindow {
     }
 }
 
-/// The files imported of the selected shots, and their size.
-pub(super) fn selected_files(shots: &[Shot], selection: &Selection) -> (usize, u64) {
-    shots
-        .iter()
-        .enumerate()
+/// The files of the selected shots.
+pub(super) fn files_of_selected<'a>(
+    shots: &'a [Shot],
+    selection: &'a Selection,
+) -> impl Iterator<Item = &'a MediaFile> + 'a {
+    (shots.iter().enumerate())
         .filter(|(i, _)| selection.is_selected(*i))
         .flat_map(|(_, shot)| shot.files())
+}
+
+/// The files imported of the selected shots, and their size.
+pub(super) fn selected_files(shots: &[Shot], selection: &Selection) -> (usize, u64) {
+    files_of_selected(shots, selection)
         .fold((0, 0), |(files, size), file| (files + 1, size + file.size))
 }
 

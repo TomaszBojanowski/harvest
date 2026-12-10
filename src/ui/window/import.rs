@@ -10,6 +10,7 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 
 use super::HarvestWindow;
+use super::bar::{files_of_selected, selected_files};
 use super::shot_list::session_label;
 use crate::db::{self, Database};
 use crate::import;
@@ -133,7 +134,7 @@ impl HarvestWindow {
                 sample = Some((file.clone(), key));
             }
         }
-        let (files, size) = super::bar::selected_files(shots, &selection);
+        let (files, size) = selected_files(shots, &selection);
         Some(Facts {
             card: self.shows_card(),
             files,
@@ -148,20 +149,8 @@ impl HarvestWindow {
                     database.recent_sessions(RECENT_NAMES)
                 })
                 .unwrap_or_default(),
-            empty_files: import::empty_files(
-                shots
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| selection.is_selected(*i))
-                    .flat_map(|(_, shot)| shot.files()),
-            ),
-            badly_named: import::badly_named_files(
-                shots
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| selection.is_selected(*i))
-                    .flat_map(|(_, shot)| shot.files()),
-            ),
+            empty_files: import::empty_files(files_of_selected(shots, &selection)),
+            badly_named: import::badly_named_files(files_of_selected(shots, &selection)),
         })
     }
 

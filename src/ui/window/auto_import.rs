@@ -17,7 +17,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
 use super::HarvestWindow;
-use super::bar::selected_files;
+use super::bar::{files_of_selected, selected_files};
 use super::content::Scan;
 use super::job::refused_text;
 use super::shot_list::ShotList;
@@ -138,11 +138,7 @@ impl HarvestWindow {
         }
         let (empty, badly_named) = {
             let selection = list.selection();
-            let selected = || {
-                (list.shots().iter().enumerate())
-                    .filter(|(i, _)| selection.is_selected(*i))
-                    .flat_map(|(_, shot)| shot.files())
-            };
+            let selected = || files_of_selected(list.shots(), &selection);
             (empty_files(selected()).len(), badly_named_files(selected()))
         };
         let asks = what_asks(
