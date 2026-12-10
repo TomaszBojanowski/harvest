@@ -590,7 +590,9 @@ pre code {
     white-space: inherit;
 }
 
-main li + li {
+/* Between the items of a list in a section; the contents, one row of
+   links, have no such space. */
+main section li + li {
     margin-top: 0.3rem;
 }
 
