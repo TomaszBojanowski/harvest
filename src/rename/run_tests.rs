@@ -741,6 +741,30 @@ fn told_to_stop_it_takes_back_what_it_did() {
     }
 }
 
+/// Told to stop, as when the window is closed during it (D75), a rename
+/// gives the comments of gThumb their old names with their photos,
+/// whatever file it stops at (D71).
+#[test]
+fn told_to_stop_it_takes_the_comments_of_gthumb_back_too() {
+    let world = World::new(&[
+        "a.JPG",
+        "a.RW2",
+        ".comments/a.JPG.xml",
+        "b.JPG",
+        ".comments/b.JPG.xml",
+        ".comments/gone.JPG.xml",
+    ]);
+    let before = (world.sums(), world.folders());
+    let plan = world.plan(&[("a", "p"), ("b", "q")]);
+    let all = plan.moves.len() * if plan.two_phases { 2 } else { 1 };
+    assert!(all > 3, "{all}");
+    for moves in 0..all {
+        let stopped = world.run_until(&Faulty::none(), &plan, moves).unwrap_err();
+        assert!(matches!(stopped.why, Why::Stopped), "{moves}: {stopped:?}");
+        assert_eq!((world.sums(), world.folders()), before, "{moves}");
+    }
+}
+
 #[test]
 fn a_plan_that_is_old_by_now_changes_nothing() {
     type Change = fn(&Path);
