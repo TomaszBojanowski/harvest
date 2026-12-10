@@ -4039,6 +4039,7 @@ impl Tour {
     /// layout of the summary, with its title and “Back” in the header bar;
     /// Escape goes back, as “Back” does. Without imports, the empty state.
     async fn journal(&self) {
+        self.unreadable_log().await;
         let imp = self.imp();
         let imports = self
             .window
@@ -4220,6 +4221,47 @@ impl Tour {
     /// one with the focus, as when that page went with the focus still in
     /// it; the page `tag` it opens takes the focus each time. Ends on the
     /// list.
+    /// A Log whose database cannot be read says why over the list and is
+    /// not taken for an empty one: the database held by another program
+    /// when the window opens it, then a file that is no database; once it
+    /// is back, the Log is read as before.
+    async fn unreadable_log(&self) {
+        let imp = self.imp();
+        self.background_over("the database is used by nothing else")
+            .await;
+        let path = crate::db::default_path();
+        let said = |what: &str| {
+            imp.journal_banner.is_revealed()
+                && imp.journal_banner.title().contains(what)
+                && imp.journal_stack.visible_child_name().as_deref() != Some("empty")
+        };
+        self.window.forget_database();
+        let lock = rusqlite::Connection::open(&path).and_then(|other| {
+            other.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+            other.execute_batch("BEGIN EXCLUSIVE")?;
+            Ok(other)
+        });
+        self.window.show_journal();
+        // SQLite says it in English.
+        let locked = said("database is locked");
+        drop(lock);
+        let aside = path.with_extension("aside");
+        let damaged_file = std::fs::rename(&path, &aside).is_ok()
+            && std::fs::write(&path, b"not a database, but text").is_ok();
+        self.window.show_journal();
+        let damaged = said("not a database");
+        let back = std::fs::rename(&aside, &path).is_ok();
+        self.window.show_journal();
+        let read = !imp.journal_banner.is_revealed();
+        self.check(
+            locked && damaged_file && damaged && back && read,
+            &format!(
+                "a Log that cannot be read says why, and is not empty: {locked} {damaged_file} {damaged} {back} {read}: {}",
+                imp.journal_banner.title()
+            ),
+        );
+    }
+
     pub(super) async fn log_page_takes_focus(&self, position: u32, tag: &str, place: &str) {
         let imp = self.imp();
         let other = if tag == "details" {

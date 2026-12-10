@@ -114,6 +114,7 @@ Jeden plik dla obu motywów: `07-dziennik.html`, a ciemny po dopisaniu `#ciemny`
 | Grupy „Nie udało się skopiować”, „Ostrzeżenia”, „Pominięte”, „Porzucone” | `AdwPreferencesGroup` z `GtkListBox` `.boxed-list` jak w 04, z tymi samymi tekstami błędów (np. „Nie udało się odczytać pliku z karty”); „Porzucone” (pliki pominięte po zmianie zawartości karty i pozostawione przy „Zakończ import”, D40) z ikoną `action-unavailable-symbolic` `.dimmed`, nie jako błąd, z powodem z dziennika („Nie skopiowano, bo import zakończono”, „Plik na karcie zniknął albo się zmienił”); w Dzienniku plik po pliku, w podsumowaniu po imporcie pliki pozostawione przy zakończeniu jednym wierszem. Kopie przeniesione po imporcie nie są tu błędem |
 | „Spróbuj ponownie 2 pliki” (w szczegółach importu przerwanego „Dokończ”), „Otwórz w Plikach” (D51) | `GtkButton` `.pill` (pierwszy `.suggested-action`) w `AdwWrapBox`; w trakcie importu pierwszy nieaktywny; bez źródła zamiast niego, pod liczbami, `GtkLabel` `.dimmed` „Włóż kartę LUMIX, żeby spróbować ponownie.”, „Włóż kartę LUMIX, żeby dokończyć import.” albo „Katalog „zdjęcia” jest niedostępny.” |
 | Pusty stan: „Dziennik jest pusty”, „Tutaj pojawią się importy i zmiany nazw.” | `AdwStatusPage` |
+| Gdy bazy nie da się odczytać: „Nie można odczytać Dziennika: database is locked” nad listą (poza makietą) | `AdwBanner` jak baner importu automatycznego w 01, z tekstem błędu SQLite; lista zostaje, jaka była, bez pustego stanu |
 
 ## 08 — Immich (`08-immich`)
 

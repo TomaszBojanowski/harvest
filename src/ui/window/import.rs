@@ -186,18 +186,30 @@ impl HarvestWindow {
 
     /// Runs `f` on the database of the window, opened at first use.
     pub(super) fn with_database<T>(&self, f: impl FnOnce(&mut Database) -> T) -> Option<T> {
-        let imp = self.imp();
-        let mut slot = imp.database.borrow_mut();
-        if slot.is_none() {
-            match Database::open(&db::default_path()) {
-                Ok(database) => *slot = Some(database),
-                Err(e) => {
-                    glib::g_warning!("harvest", "cannot open the database: {e}");
-                    return None;
-                }
-            }
-        }
-        slot.as_mut().map(f)
+        self.try_database(f)
+            .inspect_err(|e| glib::g_warning!("harvest", "cannot open the database: {e}"))
+            .ok()
+    }
+
+    /// What `f` does with the database, opened if it is not yet; or why it
+    /// cannot be opened.
+    pub(super) fn try_database<T>(
+        &self,
+        f: impl FnOnce(&mut Database) -> T,
+    ) -> Result<T, db::DbError> {
+        let mut slot = self.imp().database.borrow_mut();
+        let database = match &mut *slot {
+            Some(database) => database,
+            none => none.insert(Database::open(&db::default_path())?),
+        };
+        Ok(f(database))
+    }
+
+    /// The database is opened again when it is used next (debug builds,
+    /// for the tour).
+    #[cfg(debug_assertions)]
+    pub(crate) fn forget_database(&self) {
+        self.imp().database.take();
     }
 
     /// What `f` reads from the database, or `None` with a warning that

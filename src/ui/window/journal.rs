@@ -108,13 +108,21 @@ impl HarvestWindow {
         if imp.journal_shown.borrow().is_some() {
             return;
         }
-        let mut imports = self
-            .with_database(|database| database.imports())
-            .and_then(|r| {
-                r.inspect_err(|e| glib::g_warning!("harvest", "cannot read the imports: {e}"))
-                    .ok()
-            })
-            .unwrap_or_default();
+        let read = self.try_database(|database| {
+            Ok::<_, crate::db::DbError>((database.imports()?, database.renames()?))
+        });
+        let (mut imports, renames) = match read.and_then(|read| read) {
+            Ok(read) => {
+                imp.journal_banner.set_revealed(false);
+                read
+            }
+            // Said over the Log, and not taken for a Log with nothing in it.
+            Err(e) => {
+                glib::g_message!("harvest", "cannot read the Log: {e}");
+                self.cannot_read_journal(&e.to_string());
+                return;
+            }
+        };
         // One left running by a program that ended has stopped.
         if !self.import_is_running() {
             for import in &mut imports {
@@ -131,9 +139,6 @@ impl HarvestWindow {
                 import,
             })
             .collect();
-        let renames = self
-            .read_database("the renames", |database| database.renames())
-            .unwrap_or_default();
         let shown = imp.journal_rows.replace(rows.clone());
         let renames_shown = imp.journal_renames.replace(renames.clone());
         let same_renames = renames_shown == renames;
@@ -287,6 +292,24 @@ impl HarvestWindow {
         crate::ui::forget_focus(view.upcast_ref());
         if !view.child_focus(gtk::DirectionType::TabForward) {
             RootExt::set_focus(self, focus.as_ref());
+        }
+    }
+
+    /// The banner over the Log says why it cannot be read; what it listed
+    /// stays, and the empty state is not shown.
+    fn cannot_read_journal(&self, error: &str) {
+        let imp = self.imp();
+        let text = gettext(
+            // Translators: over the Log; {error} is what the system said.
+            "The Log cannot be read: {error}",
+        )
+        .replace("{error}", error);
+        imp.journal_banner
+            .set_title(&glib::markup_escape_text(&text));
+        imp.journal_banner.set_visible(true);
+        imp.journal_banner.set_revealed(true);
+        if imp.journal_stack.visible_child_name().as_deref() == Some("empty") {
+            imp.journal_stack.set_visible_child_name("imports");
         }
     }
 

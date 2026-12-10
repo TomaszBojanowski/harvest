@@ -74,6 +74,8 @@ mod imp {
         #[template_child]
         pub(crate) auto_banner: TemplateChild<adw::Banner>,
         #[template_child]
+        pub(crate) journal_banner: TemplateChild<adw::Banner>,
+        #[template_child]
         pub(crate) list_scroll: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub(crate) shot_list: TemplateChild<gtk::ListView>,

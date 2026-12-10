@@ -460,6 +460,12 @@
                                     <property name="child">
                                       <object class="GtkBox">
                                         <property name="orientation">vertical</property>
+                                        <!-- Why the Log cannot be read, when it cannot. -->
+                                        <child>
+                                          <object class="AdwBanner" id="journal_banner">
+                                            <property name="visible">False</property>
+                                          </object>
+                                        </child>
                                         <!-- Only while the photos on disk are looked through (D49). -->
                                         <child>
                                           <object class="GtkBox" id="browsing_line">
