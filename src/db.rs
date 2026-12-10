@@ -236,7 +236,6 @@ pub(crate) enum ImportState {
     /// Stopped with files left to copy: it can be resumed.
     Interrupted,
     Finished,
-    Failed,
 }
 
 impl ImportState {
@@ -245,7 +244,6 @@ impl ImportState {
             Self::Running => "running",
             Self::Interrupted => "interrupted",
             Self::Finished => "finished",
-            Self::Failed => "failed",
         }
     }
 
@@ -254,7 +252,6 @@ impl ImportState {
             "running" => Self::Running,
             "interrupted" => Self::Interrupted,
             "finished" => Self::Finished,
-            "failed" => Self::Failed,
             _ => return None,
         })
     }
@@ -594,7 +591,7 @@ impl Database {
                 source_label: row.get(4)?,
                 source_path: row.get(5)?,
                 destination: row.get(6)?,
-                state: ImportState::parse(&state).unwrap_or(ImportState::Failed),
+                state: ImportState::parse(&state).ok_or_else(|| unknown_state(7))?,
                 files: row.get::<_, i64>(8)?.cast_unsigned(),
                 copied: row.get::<_, i64>(9)?.cast_unsigned(),
                 failed: row.get::<_, i64>(10)?.cast_unsigned(),
@@ -632,7 +629,7 @@ impl Database {
         state: ImportState,
         now: i64,
     ) -> Result<(), DbError> {
-        let finished = matches!(state, ImportState::Finished | ImportState::Failed).then_some(now);
+        let finished = (state == ImportState::Finished).then_some(now);
         self.connection.execute(
             "UPDATE imports SET state = ?1, finished_at = ?2 WHERE id = ?3",
             params![state.as_str(), finished, import],
@@ -1081,11 +1078,14 @@ fn stored(n: u64) -> Result<i64, DbError> {
     i64::try_from(n).map_err(|_| DbError::TooLarge(n))
 }
 
+/// The error of a row whose state, in column `at`, the app does not know.
+fn unknown_state(at: usize) -> rusqlite::Error {
+    rusqlite::Error::InvalidColumnType(at, "state".to_owned(), rusqlite::types::Type::Text)
+}
+
 fn file_record(row: &Row<'_>) -> rusqlite::Result<FileRecord> {
     let state: String = row.get(8)?;
-    let state = FileState::parse(&state).ok_or_else(|| {
-        rusqlite::Error::InvalidColumnType(8, "state".to_owned(), rusqlite::types::Type::Text)
-    })?;
+    let state = FileState::parse(&state).ok_or_else(|| unknown_state(8))?;
     Ok(FileRecord {
         id: row.get(0)?,
         position: row.get::<_, i64>(1)?.cast_unsigned(),
@@ -1665,6 +1665,21 @@ mod tests {
             Some("2026/b.JPG")
         );
         assert!(listed[0].photo.is_none());
+    }
+
+    /// The schema still lets `failed` in, a state no version wrote.
+    #[test]
+    fn an_import_in_a_state_not_known_is_an_error() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let id = database
+            .plan_import(&import(), 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        database
+            .connection
+            .execute("UPDATE imports SET state = 'failed' WHERE id = ?1", [id])
+            .unwrap();
+        assert!(database.imports().is_err());
     }
 
     #[test]

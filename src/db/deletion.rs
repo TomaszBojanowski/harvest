@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::params;
 
-use super::{Database, DbError, FileState, ImportState};
+use super::{Database, DbError, FileState, ImportState, unknown_state};
 use crate::deletion::gate::COPY_CHANGED;
 
 /// A file of an import, as its deletion needs it.
@@ -79,7 +79,7 @@ impl Database {
             let target: String = row.get(8)?;
             Ok(CardFile {
                 id: row.get(0)?,
-                state: FileState::parse(&state).unwrap_or(FileState::Error),
+                state: FileState::parse(&state).ok_or_else(|| unknown_state(1))?,
                 source_path: row.get(2)?,
                 size: row.get::<_, i64>(3)?.cast_unsigned(),
                 mtime_ns: row.get(4)?,
@@ -254,6 +254,17 @@ mod tests {
             .unwrap();
         database.upload_done(SERVER, file, &there(true)).unwrap();
         assert!(!uploaded(Some(SERVER)));
+    }
+
+    #[test]
+    fn a_file_in_a_state_not_known_is_an_error() {
+        let dir = TestDir::new();
+        let (database, id) = database(&dir);
+        // Past the check of the schema, as a newer version could write it.
+        let unknown = "PRAGMA ignore_check_constraints = ON;
+            UPDATE files SET state = 'kept' WHERE position = 1;";
+        database.connection.execute_batch(unknown).unwrap();
+        assert!(database.card_import(id, None).is_err());
     }
 
     #[test]
