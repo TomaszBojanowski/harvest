@@ -18,6 +18,7 @@ use crate::deletion::gate::{Gate, Unmet};
 use crate::deletion::look::Look;
 use crate::ui::count;
 use crate::ui::smooth_bar::SmoothBar;
+use crate::ui::system_said;
 
 /// Why the last deletion of an import stopped, of what can change.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -434,18 +435,18 @@ fn stopped_texts(stopped: &Stopped, card: &str) -> (String, Option<String>, Opti
         Stopped::CopyUnreadable(name, e) => (
             gettext("The copy {name} cannot be read").replace("{name}", name),
             None,
-            Some(e.clone()),
+            Some(system_said(e)),
         ),
         Stopped::CardReadOnly => (gettext("The card is read-only"), None, None),
         Stopped::Card(e) => (
             gettext("A file cannot be deleted from the card"),
             None,
-            Some(e.clone()),
+            Some(system_said(e)),
         ),
         Stopped::Database(e) => (
             gettext("Could not record what was deleted"),
             None,
-            Some(e.clone()),
+            Some(system_said(e)),
         ),
     }
 }
@@ -818,10 +819,13 @@ mod tests {
         facts.stopped = Stopped::of(&error(libc::EIO));
         let row = &rows(&facts)[0];
         assert_eq!(row.title, "A file cannot be deleted from the card");
+        // What the system said, without the number of its error.
+        let said = io::Error::from_raw_os_error(libc::EIO).to_string();
+        let words = said.split(" (os error").next().unwrap_or_default();
+        let detail = row.detail.as_deref().unwrap_or_default();
         assert!(
-            row.detail
-                .as_deref()
-                .is_some_and(|d| d.contains("os error 5"))
+            detail.contains(words) && !detail.contains("os error"),
+            "{detail}"
         );
     }
 }

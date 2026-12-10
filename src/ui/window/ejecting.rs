@@ -23,6 +23,7 @@ use super::notifying::Of;
 use crate::deletion::gate::Gate;
 use crate::import::Outcome;
 use crate::sources::Source;
+use crate::ui::system_said;
 
 mod processes;
 use processes::processes_of;
@@ -320,7 +321,7 @@ fn refusal_texts(refusal: &Refusal, card: &str) -> (String, String) {
         }
         Refusal::Failed(reason) => (
             gettext("Card {source} Cannot Be Ejected").replace("{source}", card),
-            reason.clone(),
+            system_said(reason),
         ),
     }
 }

@@ -42,6 +42,7 @@ use crate::thumbs::ThumbKey;
 use crate::ui::count;
 use crate::ui::path_preview::error_text;
 use crate::ui::preview::Preview;
+use crate::ui::system_said;
 pub(super) use row::{Level, RenameRow, RowData};
 pub(super) use work::Kinds;
 use work::{Told, Wish};
@@ -1658,7 +1659,7 @@ fn cannot_open_text(e: &CannotOpen) -> String {
         }
         // Translators: {reason} says why a folder cannot be opened.
         CannotOpen::Io(e) => {
-            gettext("The folder cannot be opened: {reason}").replace("{reason}", &e.to_string())
+            gettext("The folder cannot be opened: {reason}").replace("{reason}", &system_said(e))
         }
     }
 }
@@ -1670,7 +1671,8 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
         work::NotRenamed::Open(e) => return cannot_open_text(e),
         // Translators: {reason} says why the log cannot be written.
         work::NotRenamed::Database(e) => {
-            return gettext("The log cannot be written: {reason}").replace("{reason}", e);
+            return gettext("The log cannot be written: {reason}")
+                .replace("{reason}", &system_said(e));
         }
         work::NotRenamed::Run(failed) => failed,
     };
@@ -1696,16 +1698,16 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
         // Translators: {name} is a file, {reason} what the system said.
         Why::File(path, e) => gettext("{name} cannot be renamed: {reason}")
             .replace("{name}", &name(path))
-            .replace("{reason}", &e.to_string()),
+            .replace("{reason}", &system_said(e)),
         // Translators: {name} is a file, {error} what the system said.
         Why::CannotWrite(path, e) => {
             gettext("{name} cannot be renamed: the folder cannot be written to ({error})")
                 .replace("{name}", &name(path))
-                .replace("{error}", &e.to_string())
+                .replace("{error}", &system_said(e))
         }
         // Translators: {reason} says why the log cannot be written.
         Why::Database(e) => {
-            gettext("The log cannot be written: {reason}").replace("{reason}", &e.to_string())
+            gettext("The log cannot be written: {reason}").replace("{reason}", &system_said(e))
         }
         Why::NotReady => gettext("Nothing to rename"),
     };
@@ -1836,6 +1838,28 @@ fn rename_label(moves: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A folder that cannot be written to is told with what the system
+    /// said, without the number of its error, and that nothing changed.
+    #[test]
+    fn a_folder_that_cannot_be_written_to_is_told_so() {
+        let failed = crate::rename::run::Failed {
+            why: crate::rename::run::Why::CannotWrite(
+                PathBuf::from("/p/a.JPG"),
+                std::io::Error::from_raw_os_error(libc::EACCES),
+            ),
+            left: Vec::new(),
+            again: false,
+        };
+        let said = std::io::Error::from_raw_os_error(libc::EACCES).to_string();
+        let words = said.split(" (os error").next().unwrap_or_default();
+        assert_eq!(
+            not_renamed_text(&work::NotRenamed::Run(failed)),
+            format!(
+                "a.JPG cannot be renamed: the folder cannot be written to ({words}). Every file has its old name."
+            )
+        );
+    }
 
     #[test]
     fn files_share_the_folder_nearest_to_them() {

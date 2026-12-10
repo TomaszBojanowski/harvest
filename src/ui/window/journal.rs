@@ -24,6 +24,7 @@ use crate::sources::{self, Source};
 use crate::ui::count;
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
+use crate::ui::system_said;
 use crate::ui::upload_group::waiting_text;
 
 /// A row of the list.
@@ -119,7 +120,7 @@ impl HarvestWindow {
             // Said over the Log, and not taken for a Log with nothing in it.
             Err(e) => {
                 glib::g_message!("harvest", "cannot read the Log: {e}");
-                self.cannot_read_journal(&e.to_string());
+                self.cannot_read_journal(&system_said(&e));
                 return;
             }
         };

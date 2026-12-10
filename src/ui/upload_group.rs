@@ -18,6 +18,7 @@ use crate::immich::ImmichError;
 use crate::immich::queue;
 use crate::ui::count;
 use crate::ui::smooth_bar::SmoothBar;
+use crate::ui::system_said;
 
 /// Why the uploads wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -371,7 +372,7 @@ fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
             (Some(detail(error)), button)
         }
         Status::NoKey => (None, Button::Preferences),
-        Status::Keyring(why) => (Some(why.clone()), Button::UploadNow),
+        Status::Keyring(why) => (Some(system_said(why)), Button::UploadNow),
     };
     (text, detail, button)
 }
@@ -517,7 +518,12 @@ fn failed_texts(error: &str) -> (String, Option<String>) {
         queue::SIDECAR => gettext("The XMP file of the photo could not be read"),
         queue::UNSUPPORTED => gettext("Immich does not support this format"),
         queue::TOO_LARGE => gettext("The file is too large for the server"),
-        other => return (gettext("Immich refused the file"), Some(other.to_owned())),
+        other => {
+            return (
+                gettext("Immich refused the file"),
+                Some(system_said(&other)),
+            );
+        }
     };
     (text, None)
 }

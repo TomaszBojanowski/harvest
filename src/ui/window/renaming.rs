@@ -18,6 +18,7 @@ use crate::db::{self, Database, RenameListing, RenameState};
 use crate::import::unix_now;
 use crate::rename::run::{self, CannotUndo, Recovered};
 use crate::ui::count;
+use crate::ui::system_said;
 
 impl HarvestWindow {
     pub(super) fn setup_renaming(&self) {
@@ -394,7 +395,7 @@ fn undo_error(e: &CannotUndo) -> String {
 
 fn not_undone_text(reason: &str) -> String {
     // Translators: {reason} says why a rename cannot be undone.
-    gettext("The rename cannot be undone: {reason}").replace("{reason}", reason)
+    gettext("The rename cannot be undone: {reason}").replace("{reason}", &system_said(&reason))
 }
 
 /// “Undid the rename of 312 files”, or of `back` of them when the others

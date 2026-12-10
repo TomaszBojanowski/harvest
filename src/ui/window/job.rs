@@ -34,6 +34,7 @@ use crate::pattern::PatternError;
 use crate::sources::{self, Source};
 use crate::ui::count;
 use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
+use crate::ui::system_said;
 
 /// An import shown in the window.
 pub(crate) struct Job {
@@ -407,7 +408,7 @@ impl HarvestWindow {
                 glib::g_warning!("harvest", "the import failed: {error}");
                 let was_shown = imp.job.take().is_some_and(|job| job.shown);
                 self.update_import_actions();
-                self.show_alert(&gettext("The Import Failed"), &error);
+                self.show_alert(&gettext("The Import Failed"), &system_said(&error));
                 if was_shown {
                     self.update_content();
                 }
@@ -983,7 +984,7 @@ pub(super) fn refused_text(refused: &Refused) -> String {
         }
         Refused::Destination(e) => {
             // Translators: {reason} is an error of the system.
-            gettext("Cannot use the destination: {reason}").replace("{reason}", &e.to_string())
+            gettext("Cannot use the destination: {reason}").replace("{reason}", &system_said(e))
         }
     }
 }

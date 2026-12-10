@@ -22,6 +22,7 @@ use crate::import::{
 };
 use crate::portal;
 use crate::ui::count;
+use crate::ui::system_said;
 use crate::ui::window::day_and_time;
 
 /// The photos of the import shown at most.
@@ -644,7 +645,7 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
                 // Translators: on a stopped import; {reason} is what the system said.
                 "Cannot write to the destination: {reason}. Once it can be written to again, choose “Finish the Import”.",
             );
-            return Some((text.replace("{reason}", reason), true));
+            return Some((text.replace("{reason}", &system_said(reason)), true));
         }
         Some(Stop::CardGone) | None => {}
     }
@@ -856,7 +857,7 @@ fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
 /// behind it, if there is one (D44); of a file on a card or in a folder.
 pub(super) fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
     let (code, detail) = match issue.split_once(": ") {
-        Some((code, detail)) => (code, Some(detail.to_owned())),
+        Some((code, detail)) => (code, Some(system_said(&detail))),
         None => (issue, None),
     };
     let text = match (code, card) {
@@ -946,7 +947,7 @@ mod tests {
             issue_text("source: Input/output error (os error 5)", true),
             (
                 "The file could not be read from the card".to_owned(),
-                Some("Input/output error (os error 5)".to_owned())
+                Some("Input/output error".to_owned())
             )
         );
     }
@@ -1037,7 +1038,7 @@ mod tests {
         assert_eq!(
             note_text(&refused, "LUMIX", true),
             Some((
-                "Cannot write to the destination: Permission denied (os error 13). Once it can be written to again, choose “Finish the Import”.".to_owned(),
+                "Cannot write to the destination: Permission denied. Once it can be written to again, choose “Finish the Import”.".to_owned(),
                 true
             ))
         );

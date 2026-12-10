@@ -33,6 +33,7 @@ use crate::shots::{self, Known, Shot};
 use crate::sources::{self, Source};
 use crate::thumbs::ThumbKey;
 use crate::ui::count;
+use crate::ui::system_said;
 use crate::ui::thumbnails::ThumbnailLoader;
 use crate::ui::tile::TileContent;
 
@@ -777,7 +778,7 @@ fn failure_texts(source: &Source, error: &io::Error) -> (String, String) {
     } else {
         gettext("Cannot Read Folder")
     };
-    (title, error.to_string())
+    (title, system_said(error))
 }
 
 #[cfg(test)]

@@ -75,6 +75,35 @@ pub(crate) fn count(n: impl TryInto<u32>) -> u32 {
     n.try_into().unwrap_or(u32::MAX)
 }
 
+/// What the system said, as a sentence of the window tells it: its words
+/// without the number of the error, as in “Permission denied (os error 13)”,
+/// which nobody reading it needs. The whole of it goes to the log of debug.
+pub(crate) fn system_said(said: &impl std::fmt::Display) -> String {
+    let said = said.to_string();
+    glib::g_debug!("harvest", "said by the system: {said}");
+    without_error_numbers(&said)
+}
+
+/// `text` without each “ (os error N)” in it.
+fn without_error_numbers(text: &str) -> String {
+    const MARK: &str = " (os error ";
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(MARK) {
+        let after = &rest[at + MARK.len()..];
+        let digits = after.chars().take_while(char::is_ascii_digit).count();
+        if digits > 0 && after[digits..].starts_with(')') {
+            kept.push_str(&rest[..at]);
+            rest = &after[digits + 1..];
+        } else {
+            kept.push_str(&rest[..=at]);
+            rest = &rest[at + 1..];
+        }
+    }
+    kept.push_str(rest);
+    kept
+}
+
 /// Once `panel`, just opened in a bottom sheet, is on screen, the keyboard
 /// focus goes to its first widget, unless it is in it already: Escape
 /// closes the sheet only from there, and Tab goes through the panel, not
@@ -102,5 +131,29 @@ pub(crate) fn forget_focus(widget: &gtk::Widget) {
     while let Some(c) = child {
         forget_focus(&c);
         child = c.next_sibling();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_number_of_an_error_of_the_system_is_left_out() {
+        for (said, told) in [
+            ("Brak dostępu (os error 13)", "Brak dostępu"),
+            (
+                "cannot read the source: Input/output error (os error 5); again (os error 28)",
+                "cannot read the source: Input/output error; again",
+            ),
+            ("database is locked", "database is locked"),
+            (
+                "a (os error x) b (os error 2",
+                "a (os error x) b (os error 2",
+            ),
+            ("", ""),
+        ] {
+            assert_eq!(system_said(&said), told, "{said}");
+        }
     }
 }
