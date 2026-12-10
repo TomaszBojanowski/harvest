@@ -146,10 +146,14 @@ impl HarvestWindow {
                     self.recheck_changed_files();
                 }
                 // A card inserted into an open window is shown at once
-                // (PLAN.md 4.1); at start, the first one found.
+                // (PLAN.md 4.1), but during an import or a deletion the
+                // window stays at it and the card waits in the sidebar
+                // (D74); at start, the first one found.
                 if imp.ready.get() {
-                    imp.view_stack.set_visible_child_name("import");
-                    self.show_item(Some(&item));
+                    if !self.import_is_running() && !self.deletion_is_running() {
+                        imp.view_stack.set_visible_child_name("import");
+                        self.show_item(Some(&item));
+                    }
                     self.card_inserted(&path);
                 } else if imp.current.borrow().is_none() {
                     self.show_item(Some(&item));

@@ -311,6 +311,7 @@ impl HarvestWindow {
                 "stress-delete" => tour.stress_delete().await,
                 "stress-rename" => tour.stress_rename().await,
                 "rename-trial" => tour.rename_trial().await,
+                "two-cards" => tour.two_cards().await,
                 _ => tour.run().await,
             }
         });

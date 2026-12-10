@@ -55,6 +55,107 @@ impl Tour {
         banner
     }
 
+    /// Two cards (D74): the second, inserted during an import from the
+    /// first, waits in the sidebar while the window stays at the import;
+    /// taken away, it leaves the import going, and the first taken away
+    /// stops it.
+    pub(super) async fn two_cards(&self) {
+        self.window_shown().await;
+        let second_name = var("HARVEST_TOUR_SECOND_CARD").unwrap_or_default();
+        let cards = || -> Vec<Source> {
+            (self.imp().sources.borrow().iter())
+                .filter(|e| e.source.is_card())
+                .map(|e| e.source.clone())
+                .collect()
+        };
+        self.expect("both cards are found", || cards().len(), |n| *n == 2)
+            .await;
+        let found = cards();
+        let first = found.iter().find(|c| c.name == "LUMIX").cloned();
+        let second = found.iter().find(|c| c.name == second_name).cloned();
+        let (Some(first), Some(second)) = (first, second) else {
+            self.check(false, &format!("the two cards: {found:?}"));
+            self.finish();
+            return;
+        };
+        // The second is away until the import runs.
+        if let Some(mount) = second.mount().cloned() {
+            self.window.volume_event(volumes::Event::Removed(mount));
+        }
+        self.expect(
+            "the first card is shown with its shots, the second away",
+            || (self.window.shown_source_path(), self.page(), cards().len()),
+            |(shown, page, n)| {
+                shown.as_deref() == Some(first.path.as_path()) && page == "files" && *n == 1
+            },
+        )
+        .await;
+        hold();
+        self.start_import("date").await;
+        let progress = self.imp().progress_page.get();
+        let copied = let_until(|| progress.verified() >= 1).await;
+        self.check(
+            copied,
+            "a file of the first card is copied, and the import waits",
+        );
+        self.window
+            .volume_event(volumes::Event::Added(second.clone()));
+        self.expect(
+            "a card inserted during an import waits in the sidebar, the window stays at the import",
+            || {
+                (
+                    cards().len(),
+                    self.page(),
+                    self.window.shown_source_path(),
+                    self.window.import_is_running(),
+                )
+            },
+            |(n, page, shown, running)| {
+                *n == 2
+                    && page == "progress"
+                    && shown.as_deref() == Some(first.path.as_path())
+                    && *running
+            },
+        )
+        .await;
+        if let Some(mount) = second.mount().cloned() {
+            self.window.volume_event(volumes::Event::Removed(mount));
+        }
+        let more = let_until(|| progress.verified() >= 2).await;
+        self.check(
+            more && self.window.import_is_running() && self.page() == "progress",
+            "the second card taken away leaves the import going",
+        );
+        // The first taken away: its next read fails, and the card is gone.
+        slow::FAILING.store(1, Ordering::Relaxed);
+        if let Some(mount) = first.mount().cloned() {
+            self.window.volume_event(volumes::Event::Removed(mount));
+        }
+        go_on();
+        self.expect(
+            "the first card taken away stops its import",
+            || {
+                (
+                    self.page(),
+                    self.window.import_is_running(),
+                    self.window.summary_import(),
+                )
+            },
+            |(page, running, import)| page == "summary" && !running && import.is_some(),
+        )
+        .await;
+        slow::FAILING.store(0, Ordering::Relaxed);
+        let stopped = self.window.summary_import().and_then(|import| {
+            let state = self.window.with_database(|db| db.import_state(import));
+            state.and_then(Result::ok).flatten()
+        });
+        self.check(
+            stopped == Some(ImportState::Interrupted),
+            &format!("the import of the first card waits to be finished: {stopped:?}"),
+        );
+        self.finish();
+    }
+
     pub(super) async fn inserting(&self) {
         let (Some(card), Some(folder)) = (self.card_source(), self.folder.clone()) else {
             return;
@@ -191,7 +292,8 @@ impl Tour {
         self.window.show_view("import");
     }
 
-    /// While another import runs the card waits for a click.
+    /// While another import runs the card waits in the sidebar (D74), and
+    /// is not imported by itself, which it says once it is shown.
     async fn busy(&self, card: &Source, folder: &str, before: &str) {
         let Some(row) = self.in_sidebar(&Target::Source(folder.to_owned())).await else {
             return;
@@ -204,14 +306,29 @@ impl Tour {
         // Held while the card comes and is refused.
         hold();
         self.start_import("counter").await;
-        let banner = self.refused(card, "during another import", before).await;
-        self.check(
-            self.window.import_is_running() && !banner.is_empty(),
-            "the other import goes on",
-        );
+        let imports = self.imports();
+        self.insert_again(card).await;
+        self.expect(
+            "a card inserted during another import waits in the sidebar, the window stays at the import",
+            || (self.title(), self.page(), self.window.import_is_running()),
+            |(title, page, running)| title.contains(folder) && page == "progress" && *running,
+        )
+        .await;
         go_on();
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         until(WAIT, || !self.window.import_is_running()).await;
+        if let Some(row) = self.in_sidebar(&Target::Source(card.name.clone())).await {
+            row.activate();
+        }
+        let told = until(WAIT, || {
+            self.page() == "files" && self.banner().is_some_and(|b| b != before)
+        })
+        .await;
+        let banner = self.banner().unwrap_or_default();
+        self.check(
+            told && self.imports() == imports,
+            &format!("during another import, nothing is imported by itself: {banner}"),
+        );
         let Some(row) = self.in_sidebar(&Target::Source(folder.to_owned())).await else {
             return;
         };

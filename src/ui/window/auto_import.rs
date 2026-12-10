@@ -90,6 +90,12 @@ impl HarvestWindow {
         {
             return;
         }
+        // Not shown during the work (D74), and not read: refused now, not
+        // imported by itself once it is shown later.
+        if self.import_is_running() || self.deletes_or_settles() {
+            self.refuse_to_import(path, &asks_text(Asks::Busy));
+            return;
+        }
         auto.waiting.borrow_mut().insert(path.to_owned());
         self.import_by_itself(path);
     }
