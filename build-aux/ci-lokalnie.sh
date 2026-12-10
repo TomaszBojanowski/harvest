@@ -30,6 +30,9 @@
 # Before a push to main: build-aux/check.sh, then this three times in a
 # row, each green.
 #
+# It needs podman and, to read ci.yml, Python with PyYAML
+# (python3-pyyaml), which the app and its tests do not need.
+#
 # Usage: build-aux/ci-lokalnie.sh [COMMIT]
 #   CI_CORES   the cores (default 6,7: two that share no core with another)
 #   CI_SLOW    the nice of the spinning processes (default 4: the steps
