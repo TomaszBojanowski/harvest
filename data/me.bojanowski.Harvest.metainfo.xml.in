@@ -64,6 +64,20 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.2.0" date="2026-12-10">
+      <description>
+        <ul>
+          <li>The comments of gThumb go along with the photos when they are renamed</li>
+          <li>Selecting by dragging reaches the end of the list</li>
+          <li>The list no longer jumps while it is scrolled</li>
+          <li>A card pulled out at the wrong moment no longer closes the deletion from the card, and earlier such cases are put right when the card is inserted again</li>
+          <li>A full disk or a destination that cannot be written to stops the import cleanly, and the import can be finished later</li>
+          <li>Files whose names are not in UTF-8 are named before the import instead of failing</li>
+          <li>A second card inserted during an import or a deletion no longer takes the window away from it</li>
+          <li>The progress bars move smoothly</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-07">
       <description>
         <p>A maintenance release.</p>

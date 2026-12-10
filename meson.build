@@ -2,7 +2,7 @@
 
 project(
   'harvest',
-  version: '0.1.1',
+  version: '0.2.0',
   license: 'GPL-3.0-or-later',
   meson_version: '>= 1.6.0',
 )
