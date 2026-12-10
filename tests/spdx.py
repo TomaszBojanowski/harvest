@@ -5,7 +5,7 @@
 # its licence in an SPDX line among its first three lines: GPL-3.0-or-later
 # for the code, the build files and the data, CC0-1.0 for the metainfo,
 # CC-BY-SA-4.0 for the application icons, also on the website. Documents
-# (Markdown, the HTML of the mockups, pictures, films), the files of the test card,
+# (Markdown, the HTML of the mockups, pictures), the files of the test card,
 # Cargo.lock, the licence itself and the CNAME of the website, which GitHub
 # Pages reads as the domain alone, have none. The Immich logo of the
 # website is a copy of its file as Immich has it: its licence (AGPL-3.0-only)
@@ -21,6 +21,8 @@ import sys
 
 WITHOUT = ["*.md", "*.png", "*.webp", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE",
            "website/CNAME", "website/immich-logo.svg"]
+# Copies of the files of others, each with its licence in a file next to it.
+OF_OTHERS = ["website/immich-logo.svg"]
 LICENCES = [
     ("data/*.metainfo.xml.in", "CC0-1.0"),
     ("data/icons/*.svg", "CC-BY-SA-4.0"),
@@ -39,6 +41,9 @@ def main():
     files = subprocess.run(
         ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True
     ).stdout.split()
+    for rel in OF_OTHERS:
+        if f"{rel}.license" not in files:
+            problems.append(f"{rel}: no {rel}.license next to it")
     for rel in files:
         if any(fnmatch.fnmatch(rel, pattern) for pattern in WITHOUT):
             continue
