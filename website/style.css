@@ -30,6 +30,9 @@
     font-family: "Adwaita Sans", Cantarell, system-ui, -apple-system, "Segoe UI", sans-serif;
     font-size: 106.25%;
     line-height: 1.6;
+    /* The column of the text, with its margins at the sides. */
+    --column: 46rem;
+    --gutter: 1.25rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -107,9 +110,9 @@ a:hover {
 }
 
 .wrap {
-    max-width: 46rem;
+    max-width: var(--column);
     margin: 0 auto;
-    padding: 0 1.25rem;
+    padding: 0 var(--gutter);
 }
 
 /* Top of the page: a band of colour that the large screenshot reaches up
@@ -514,8 +517,10 @@ h1 {
     }
 }
 
+/* In the column of the text, also under a screenshot wider than it. */
 figcaption {
-    margin-top: 6px;
+    max-width: calc(var(--column) - 2 * var(--gutter));
+    margin: 6px auto 0;
     color: var(--muted);
     font-size: 0.85rem;
 }
@@ -659,8 +664,8 @@ footer p {
    title first. */
 .browser {
     margin-top: calc(-1 * var(--overlap) - var(--pick));
-    margin-inline: calc((100% - min(100vw, 56.5rem + 2.5rem)) / 2);
-    padding: 0 1.25rem;
+    margin-inline: calc((100% - min(100vw, 56.5rem + 2 * var(--gutter))) / 2);
+    padding: 0 var(--gutter);
 }
 
 /* Positioned, so that it is drawn over the band, which isolates its glow,
@@ -767,11 +772,11 @@ footer p {
     display: block;
 }
 
-/* Under the screenshot, the title and the text of the step, as wide as
-   the text of the page. */
+/* Under the screenshot, the title and the text of the step, in the
+   column of the text of the page. */
 .panel h3,
 .panel .step-text {
-    max-width: 46rem;
+    max-width: calc(var(--column) - 2 * var(--gutter));
     width: 100%;
     margin-inline: auto;
 }
