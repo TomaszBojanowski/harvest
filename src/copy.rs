@@ -173,9 +173,12 @@ impl CopyError {
     /// What the system said, to be told in a sentence of the window: the
     /// error of reading or writing, a full disk as the system words it.
     /// Its own words, in English, only for what the system did not say.
-    pub(crate) fn system_error(self) -> io::Error {
+    pub(crate) fn system_error(&self) -> io::Error {
         match self {
-            Self::Source(e) | Self::Target(e) => e,
+            Self::Source(e) | Self::Target(e) => (e.raw_os_error()).map_or_else(
+                || io::Error::new(e.kind(), e.to_string()),
+                io::Error::from_raw_os_error,
+            ),
             Self::NoSpace => io::Error::from_raw_os_error(libc::ENOSPC),
             other => io::Error::other(other.to_string()),
         }

@@ -218,7 +218,7 @@ pub(crate) fn empty_one(photo: &Path) -> Option<PathBuf> {
 pub(crate) fn issue(error: &CopyError, photo: &Path) -> String {
     match (error, empty_one(photo)) {
         (CopyError::TargetExists, Some(empty)) => format!("sidecar_empty: {}", empty.display()),
-        _ => format!("sidecar: {error}"),
+        _ => format!("sidecar: {}", error.system_error()),
     }
 }
 
@@ -229,6 +229,17 @@ mod tests {
     use crate::metadata::Metadata;
     use crate::testutil::TestDir;
     use std::io;
+
+    /// The issue of an XMP file that cannot be written keeps what the
+    /// system said, not the words of the copying of the app.
+    #[test]
+    fn an_xmp_file_that_cannot_be_written_says_what_the_system_said() {
+        let dir = TestDir::new();
+        let error = CopyError::Target(io::Error::from_raw_os_error(libc::EACCES));
+        let issue = issue(&error, &dir.path().join("P1.JPG"));
+        let said = io::Error::from_raw_os_error(libc::EACCES).to_string();
+        assert_eq!(issue, format!("sidecar: {said}"));
+    }
 
     fn template() -> Template {
         Template {
