@@ -19,10 +19,11 @@ OPTIONS = [
 ]
 
 
-def body(path, id):
-    """The lines of the manifest at `path` after its comment and id."""
+def body(path, app):
+    """The SPDX line of the manifest at `path` and its lines after the id
+    `app`, without the comment between them."""
     lines = path.read_text(encoding="utf-8").splitlines()
-    start = lines.index(f"id: {id}")
+    start = lines.index(f"id: {app}")
     if not all(line.startswith("#") for line in lines[1:start]):
         raise ValueError(f"{path.name}: only a comment comes before the id")
     return "\n".join([lines[0], *lines[start + 1 :]])

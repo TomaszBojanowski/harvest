@@ -22,7 +22,8 @@
 # of the three the copy is read. The report says how many files have new
 # names after each, that the undo gave back every name, that the contents
 # never changed, that the files of a photo (its RAW file and sidecar) have
-# the same new name, and how photos of the same second were told apart.
+# the same new name, how photos of the same second were told apart, and
+# that each comment of gThumb moved with its photo.
 #
 # FOLDER is listed again at the end (names, sizes, times of modification
 # and access) and compared with its listing before. The result is printed
@@ -283,10 +284,10 @@ def auto(source, target, state, report):
         lines.append(f"PROGRAM NIE DOSZEDŁ DO KROKU {len(steps) + 1} ({titles[len(steps)]})")
     plain = [f for f in first if not is_comment(f[3])]
     for n, files in enumerate(steps):
-        count = renamed(first, files)
         moved = new_paths(first, files)
         changed = sorted(p for p, q in moved.items() if p != q)
         if n == 1:
+            count = renamed(first, files)
             good = count == 0
             text = ("wszystkie mają pierwotne nazwy i katalogi" if good
                     else f"{count} NADAL MA INNĄ NAZWĘ ALBO KATALOG")

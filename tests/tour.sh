@@ -7,10 +7,10 @@
 # no source at all, and with a large card made of copies of the test card,
 # alone, which the tour scrolls through; at 1200 and 360 px, in English and
 # in Polish. One more run has two copies of the test card, LUMIX and
-# EOS_DIGITAL, for a card inserted during an import (D74). Fails when a check of the tour fails (also when
-# something expected is missing, or something that can be clicked has no
-# expectation), when the app does not finish the tour, or when GTK or GLib
-# print any warning or error.
+# EOS_DIGITAL, for a card inserted during an import (D74). Fails when a
+# check of the tour fails (also when something expected is missing, or
+# something that can be clicked has no expectation), when the app does not
+# finish the tour, or when GTK or GLib print any warning or error.
 #
 # The app touches neither the session nor the files of the user who runs
 # the tests: it runs on a private session bus on which nothing can be

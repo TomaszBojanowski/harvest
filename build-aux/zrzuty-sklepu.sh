@@ -75,8 +75,8 @@ for name in sorted(os.listdir(folder)):
 os.close(folder)
 COPY
 
-# The card: names of a Lumix, dates in sessions, the first two days apart;
-# in card-first the photos of the days imported first.
+# The card: names of a Lumix, dates in sessions; in card-first the photos
+# of the days of IMPORTED_DAYS imported first.
 if [ -n "${MOVIE:-}" ]; then
     IMPORTED_DAYS=${IMPORTED_DAYS:-2 4}
 fi

@@ -19,8 +19,8 @@ import re
 import subprocess
 import sys
 
-WITHOUT = ["*.md", "*.png", "*.webp", "docs/makiety/*.html", "tests/fixtures/*", "Cargo.lock", "LICENSE",
-           "website/CNAME", "website/immich-logo.svg"]
+WITHOUT = ["*.md", "*.png", "*.webp", "docs/makiety/*.html", "tests/fixtures/*",
+           "Cargo.lock", "LICENSE", "website/CNAME", "website/immich-logo.svg"]
 # Copies of the files of others, each with its licence in a file next to it.
 OF_OTHERS = ["website/immich-logo.svg"]
 LICENCES = [

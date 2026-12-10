@@ -4,7 +4,7 @@
 # release build, and `meson test` with the tour on invisible X servers, in
 # Fedora 45 (GTK 4.24 and libadwaita 1.10, as the app is made on).
 # `meson test` allows no skipped test (HARVEST_TESTS_STRICT=1, set by
-# src/meson.build). Actions are pinned to commits and the runner to a
+# meson.build and src/meson.build). Actions are pinned to commits and the runner to a
 # version of its system; the tests run in the container of a release of
 # Fedora, whose packages dnf brings up to date. The container is
 # privileged: the tour hides the mounts of the computer in a user namespace
@@ -86,6 +86,9 @@ jobs:
       - name: Clippy, release
         run: cargo clippy --release --all-targets -- -D warnings
 
+      - name: Shellcheck
+        run: shellcheck -S warning build-aux/*.sh build-aux/flatpak/*.sh tests/*.sh
+
       - name: Configure
         run: meson setup build -Dprofile=development
 
@@ -110,9 +113,6 @@ jobs:
         run: >
           setpriv --reuid=tester --regid=tester --init-groups
           meson test -C build --print-errorlogs --timeout-multiplier 3
-
-      - name: Shellcheck
-        run: shellcheck -S warning build-aux/*.sh build-aux/flatpak/*.sh tests/*.sh
 
       - name: Test log
         if: failure()
