@@ -174,6 +174,7 @@ pub(super) fn rename(
         if let Some(ms) = std::env::var("HARVEST_DEBUG_RENAME_DELAY")
             .ok()
             .and_then(|ms| ms.parse().ok())
+            .or_else(|| HELD.load(std::sync::atomic::Ordering::Relaxed).then_some(0))
         {
             return run::run(&mut database, &Slow(ms), &request, progress).map_err(NotRenamed::Run);
         }
@@ -186,9 +187,17 @@ pub(super) fn rename(
 #[cfg(debug_assertions)]
 struct Slow(u64);
 
+/// While set, a rename of a debug build waits before each file, so that a
+/// test can act while one is under way.
+#[cfg(debug_assertions)]
+pub(crate) static HELD: AtomicBool = AtomicBool::new(false);
+
 #[cfg(debug_assertions)]
 impl crate::copy::Fs for Slow {
     fn rename_no_replace(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        while HELD.load(std::sync::atomic::Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         std::thread::sleep(std::time::Duration::from_millis(self.0));
         RealFs.rename_no_replace(from, to)
     }

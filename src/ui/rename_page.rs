@@ -14,6 +14,10 @@
 mod row;
 mod work;
 
+/// Holds a rename under way before each file (debug builds, for the tour).
+#[cfg(debug_assertions)]
+pub(crate) use work::HELD;
+
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -570,6 +574,11 @@ impl RenamePage {
     /// Opens what was dropped or opened from Files: a folder, or files with
     /// the folder they share.
     pub(crate) fn open_paths(&self, paths: &[PathBuf]) {
+        // The folder of a rename under way stays; what is opened meanwhile
+        // waits for another time, as what is dropped does.
+        if self.is_renaming() {
+            return;
+        }
         if let Some(folder) = paths.iter().find(|path| path.is_dir()) {
             self.open(folder.clone(), None);
             return;

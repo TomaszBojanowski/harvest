@@ -506,8 +506,49 @@ impl Tour {
         self.rename_opened(&folder).await;
         self.rename_broken_off(&folder, &before).await;
         self.rename_in_log(&folder, &before).await;
+        self.opened_during_a_rename(&folder, &before).await;
         self.check(sums(&folder) == before, "the files are as they were");
         let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// A file opened with the app while files are renamed leaves the folder
+    /// of the rename shown; then the rename is undone.
+    async fn opened_during_a_rename(
+        &self,
+        folder: &Path,
+        before: &BTreeMap<String, (String, SystemTime)>,
+    ) {
+        let page = self.rename_page();
+        self.imp().toast_overlay.dismiss_all();
+        let ready = until(WAIT, || page.imp().rename_button.is_sensitive()).await;
+        let one = (fs::read_dir(folder).ok())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.is_file());
+        crate::ui::rename_page::HELD.store(true, std::sync::atomic::Ordering::Relaxed);
+        page.activate_action("rename.run", None).ok();
+        let running = until(WAIT, || page.is_renaming()).await;
+        if let Some(one) = &one {
+            self.window.open_paths(std::slice::from_ref(one));
+        }
+        crate::ui::rename_page::HELD.store(false, std::sync::atomic::Ordering::Relaxed);
+        let done = self.renamed().await;
+        self.background_over("the rename is undone").await;
+        let rows = until(WAIT, || self.shown_rename_rows().len() == KITS).await;
+        self.check(
+            ready && one.is_some() && running && done && rows,
+            &format!(
+                "a file opened during a rename leaves its folder shown: {} rows",
+                self.shown_rename_rows().len()
+            ),
+        );
+        self.imp().toast_overlay.dismiss_all();
+        WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+        let back = until(WAIT, || sums(folder) == *before).await;
+        self.check(back, "and the rename is undone");
+        self.background_over("the tour goes on").await;
     }
 
     /// The new names as the presets give them, and a pattern of one's own.
