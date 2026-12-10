@@ -256,7 +256,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 - **Gałęzie:** tylko `main`.
 - **Otwarte** (w notatkach roboczych autora): czy ostrzeżenie GTK o `gdk_frame_timings_presented()` z próby importu jest częstsze od płynnych pasków.
 - **Potem:** stały ślad niewyjaśnionego „mount removed” karty testowej w tour.
-- **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
+- **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
