@@ -177,6 +177,9 @@ for variant in $variants; do
             seconds=0.02
             ;;
         h)
+            # Without a terminal, by a tool or another script, it stops:
+            # it would mount an image with DCIM in the session of the author.
+            [ -t 0 ] || { echo "h only by hand, in a terminal" >&2; exit 1; }
             kind=disk
             stress_mode=stress-delete
             delay=2

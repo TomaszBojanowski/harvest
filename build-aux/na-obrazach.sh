@@ -13,6 +13,9 @@
 # udisksctl, mkfs.vfat, mkfs.exfat and their fsck. The mount, the loop
 # device and the image are removed at the end, also after a failure.
 set -eu
+# Run without a terminal, by a tool or another script, it stops at once:
+# it would mount an image with DCIM in the session of the author.
+[ -t 0 ] || { echo "only by hand, in a terminal" >&2; exit 1; }
 cd "$(dirname "$0")/.."
 
 base=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/karty
