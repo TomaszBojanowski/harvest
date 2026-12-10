@@ -2087,10 +2087,11 @@ fn three_files_the_destination_refuses_alike_stop_the_import_and_wait() {
     assert_eq!(then.verified, 8);
 }
 
-/// A destination that refuses with EACCES the writes of the copies at the
+/// A destination that refuses with `errno` the writes of the copies at the
 /// positions it holds, in the order they are written, and takes the others.
 struct RefusesAt {
     at: &'static [usize],
+    errno: i32,
     parts: Mutex<Vec<String>>,
 }
 
@@ -2108,21 +2109,22 @@ impl Fs for RefusesAt {
             }
         };
         if self.at.contains(&position) {
-            return Err(errno(libc::EACCES));
+            return Err(errno(self.errno));
         }
         RealFs.write_part(part, bytes)
     }
 }
 
-/// The eight files imported to a destination that refuses the copies at
-/// the positions `at`.
-fn imported_refusing(at: &'static [usize]) -> Outcome {
+/// The eight files imported to a destination that refuses with `errno` the
+/// copies at the positions `at`.
+fn imported_refusing(at: &'static [usize], errno: i32) -> Outcome {
     let dir = TestDir::new();
     let card = eight_files(&dir);
     let request = request(&card, &dir.path().join("out"), "{name}{ext}");
     let mut db = database(&dir);
     let refuses = RefusesAt {
         at,
+        errno,
         parts: Mutex::new(Vec::new()),
     };
     import(&refuses, &mut db, &request, &AtomicBool::new(false)).1
@@ -2130,7 +2132,7 @@ fn imported_refusing(at: &'static [usize]) -> Outcome {
 
 #[test]
 fn two_files_refused_in_a_row_fail_alone() {
-    let outcome = imported_refusing(&[2, 3]);
+    let outcome = imported_refusing(&[2, 3], libc::EACCES);
     assert!(!outcome.interrupted, "{outcome:?}");
     assert_eq!(
         (outcome.verified, outcome.errors, outcome.pending),
@@ -2141,13 +2143,22 @@ fn two_files_refused_in_a_row_fail_alone() {
 
 #[test]
 fn a_third_file_refused_in_a_row_stops_the_import() {
-    let outcome = imported_refusing(&[2, 3, 4]);
+    let outcome = imported_refusing(&[2, 3, 4], libc::EACCES);
     assert!(outcome.interrupted, "{outcome:?}");
     assert_eq!(
         (outcome.verified, outcome.errors, outcome.pending),
         (2, 0, 6),
         "{outcome:?}"
     );
+}
+
+#[test]
+fn a_read_only_destination_stops_at_its_first_refusal() {
+    // The later writes would go through: only the first refusal stops it.
+    let outcome = imported_refusing(&[0], libc::EROFS);
+    assert!(outcome.interrupted, "{outcome:?}");
+    assert!(outcome.refused.is_some(), "{outcome:?}");
+    assert_eq!(outcome.errors, 0, "{outcome:?}");
 }
 
 #[test]
