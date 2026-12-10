@@ -2218,6 +2218,120 @@ fn a_card_pulled_out_while_an_import_is_compared_changes_nothing() {
     assert_eq!(db.files(unfinished.id).unwrap(), before);
 }
 
+/// A stopped import finished as before D72 with the card away during its
+/// comparison: a file left to copy and a copy noted as changed, the card
+/// as planned. The import, those two records, and the copy.
+fn traces_of_a_card_pulled_out(
+    dir: &TestDir,
+    db: &mut Database,
+    card: &Card,
+) -> (i64, usize, usize) {
+    let (_, unfinished) = stopped_import(dir, db, card);
+    let records = db.files(unfinished.id).unwrap();
+    let left = records
+        .iter()
+        .position(|r| r.state == FileState::Pending)
+        .unwrap();
+    let copied = records
+        .iter()
+        .position(|r| r.state == FileState::Verified)
+        .unwrap();
+    let mut comparison = compare_with_source(&RealFs, db, &unfinished, &card.root).unwrap();
+    comparison.changed = vec![records[left].id, records[copied].id];
+    let outcome = go_on(db, &comparison, &card.root, Resume::Finish);
+    assert_eq!(outcome.source_changed, 2, "{outcome:?}");
+    assert_eq!(
+        db.import_state(unfinished.id).unwrap(),
+        Some(ImportState::Finished)
+    );
+    (unfinished.id, left, copied)
+}
+
+#[test]
+fn files_noted_as_changed_that_are_as_planned_come_back() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (id, left, copied) = traces_of_a_card_pulled_out(&dir, &mut db, &card);
+    assert_eq!(recheck_changed(&RealFs, &db, id, &card.root).unwrap(), 2);
+    let files = db.files(id).unwrap();
+    assert_eq!(
+        (
+            files[left].state,
+            files[left].error.as_deref(),
+            files[left].source_changed
+        ),
+        (FileState::Pending, None, false)
+    );
+    assert_eq!(
+        (files[copied].state, files[copied].source_changed),
+        (FileState::Verified, false)
+    );
+    // "Finish the Import" takes it.
+    let unfinished = db
+        .unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+        .unwrap()
+        .unwrap();
+    assert_eq!(unfinished.id, id);
+    let comparison = compare_with_source(&RealFs, &db, &unfinished, &card.root).unwrap();
+    let then = go_on(&db, &comparison, &card.root, Resume::Finish);
+    assert!(then.is_clean(), "{then:?}");
+    assert_eq!(then.verified, 8);
+}
+
+#[test]
+fn files_noted_as_changed_that_changed_stay_so() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (id, left, copied) = traces_of_a_card_pulled_out(&dir, &mut db, &card);
+    // The one left is shorter; the copied one has other bytes, its size
+    // and time as planned.
+    fs::write(&card.files[left].path, b"shorter").unwrap();
+    let path = &card.files[copied].path;
+    let time = fs::metadata(path).unwrap().modified().unwrap();
+    let mut bytes = fs::read(path).unwrap();
+    bytes[0] ^= 1;
+    fs::write(path, &bytes).unwrap();
+    File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_times(FileTimes::new().set_modified(time))
+        .unwrap();
+    let before = db.files(id).unwrap();
+    assert_eq!(recheck_changed(&RealFs, &db, id, &card.root).unwrap(), 0);
+    assert_eq!(db.files(id).unwrap(), before);
+    assert_eq!(db.import_state(id).unwrap(), Some(ImportState::Finished));
+}
+
+#[test]
+fn a_card_pulled_out_while_changed_files_are_looked_at_changes_nothing() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (id, _, _) = traces_of_a_card_pulled_out(&dir, &mut db, &card);
+    let before = db.files(id).unwrap();
+    // The copy is read whole and as planned, then the card is gone before
+    // the file left is looked at.
+    struct PulledAfterRead(PathBuf);
+    impl Fs for PulledAfterRead {
+        fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
+            let read = source.read(buffer)?;
+            if read == 0 && self.0.exists() {
+                fs::remove_dir_all(&self.0)?;
+            }
+            Ok(read)
+        }
+    }
+    let rechecked = recheck_changed(&PulledAfterRead(card.root.clone()), &db, id, &card.root);
+    assert!(
+        matches!(rechecked, Err(CompareError::Absent)),
+        "{rechecked:?}"
+    );
+    assert_eq!(db.files(id).unwrap(), before);
+}
+
 #[test]
 fn ending_an_import_leaves_its_copies_and_says_what_was_not_copied() {
     let dir = TestDir::new();

@@ -515,6 +515,55 @@ impl HarvestWindow {
         }
     }
 
+    /// Files noted as changed on a card that is in now are looked at again
+    /// (D73): those as planned after all come back; then the gates and an
+    /// import left unfinished are as they are now.
+    pub(super) fn recheck_changed_files(&self) {
+        let Some(Ok(imports)) = self.with_database(|db| db.imports_with_changed_files()) else {
+            return;
+        };
+        let cards: Vec<(i64, PathBuf)> = (imports.into_iter())
+            .filter_map(|import| {
+                let listing = self.listed_import(import)?;
+                let source = self.source_of(&listing)?;
+                source.is_card().then_some((import, source.path))
+            })
+            .collect();
+        if cards.is_empty() {
+            return;
+        }
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            let rechecked = gio::spawn_blocking(move || -> Result<usize, db::DbError> {
+                let database = Database::open(&db::default_path())?;
+                let mut back = 0;
+                for (import, root) in &cards {
+                    match import::recheck_changed(&RealFs, &database, *import, root) {
+                        Ok(files) => back += files,
+                        // Away again: looked at another time.
+                        Err(CompareError::Absent) => {}
+                        Err(CompareError::Database(e)) => return Err(e),
+                    }
+                }
+                Ok(back)
+            })
+            .await;
+            match rechecked {
+                Ok(Ok(0)) => {}
+                Ok(Ok(files)) => {
+                    glib::g_message!("harvest", "{files} files noted as changed are as planned");
+                }
+                Ok(Err(e)) => glib::g_warning!("harvest", "cannot look at changed files: {e}"),
+                Err(_) => glib::g_warning!("harvest", "changed files were not looked at"),
+            }
+            if let Some(window) = window.upgrade() {
+                window.refresh_journal();
+                window.show_gates();
+                window.offer_resume();
+            }
+        });
+    }
+
     /// Offers to finish an import left unfinished from the source shown.
     pub(super) fn offer_resume(&self) {
         if self.import_is_running() || self.deletion_is_running() || self.visible_dialog().is_some()

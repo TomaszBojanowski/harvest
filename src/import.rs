@@ -1527,6 +1527,63 @@ fn compare<F: Fs>(
     })
 }
 
+/// The files of `import` noted as changed on the card (D40) that are on it
+/// as planned after all, by size, time and, where the plan has it, the sum
+/// read before, are no more changed (D73): one left out for that goes back
+/// to be copied, and the import is unfinished again. A card gone meanwhile
+/// changes nothing (D72). How many came back.
+pub(crate) fn recheck_changed<F: Fs>(
+    fs: &F,
+    database: &Database,
+    import: i64,
+    root: &Path,
+) -> Result<usize, CompareError> {
+    let probe = Probe::of(fs, root);
+    if probe.device.is_none() {
+        return Err(CompareError::Absent);
+    }
+    let mut buffer = vec![0; copy::CHUNK];
+    let mut same = Vec::new();
+    let mut differ = false;
+    let mut known = None;
+    for record in database
+        .files(import)?
+        .into_iter()
+        .filter(|r| r.source_changed)
+    {
+        let path = root.join(&record.source_path);
+        let mut planned = same_on_card(&path, &record);
+        if planned && let Some(sha1) = &record.sha1 {
+            let source = Source {
+                path: &path,
+                size: record.size,
+                mtime_ns: record.mtime_ns,
+            };
+            let sum = copy::sum_source(fs, &source, &mut buffer, &|_| {});
+            planned = sum.ok().as_deref() == Some(sha1.as_str());
+        }
+        if planned {
+            known.get_or_insert(path);
+            same.push(record);
+        } else {
+            differ = true;
+        }
+    }
+    if differ && check_card(fs, &probe, known.as_deref()) == Card::Gone {
+        return Err(CompareError::Absent);
+    }
+    let mut reopened = false;
+    for record in &same {
+        reopened |=
+            record.state == FileState::Error && record.error.as_deref() == Some(ISSUE_CHANGED);
+        database.restore_changed(record.id, ISSUE_CHANGED)?;
+    }
+    if reopened {
+        database.set_import_state(import, ImportState::Interrupted, unix_now())?;
+    }
+    Ok(same.len())
+}
+
 /// Notes what changed on the card: a file not copied yet is an error, and
 /// a copy already there stays, marked, as it may be the only one of the
 /// old content. Either way the deletion gate stays closed (D40). What a

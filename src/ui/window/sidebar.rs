@@ -143,6 +143,7 @@ impl HarvestWindow {
                 let item = self.add_source(source);
                 if imp.ready.get() {
                     self.settle_deletions();
+                    self.recheck_changed_files();
                 }
                 // A card inserted into an open window is shown at once
                 // (PLAN.md 4.1); at start, the first one found.
@@ -161,6 +162,7 @@ impl HarvestWindow {
                 self.update_content();
                 self.show_opened();
                 self.settle_deletions();
+                self.recheck_changed_files();
             }
         }
     }

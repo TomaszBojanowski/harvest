@@ -1002,6 +1002,30 @@ impl Database {
         Ok(())
     }
 
+    /// The imports with files noted as changed on their cards (D40), which
+    /// are looked at again at the next insertion of the card (D73).
+    pub(crate) fn imports_with_changed_files(&self) -> Result<Vec<i64>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT DISTINCT import_id FROM files WHERE source_changed = 1 ORDER BY import_id",
+        )?;
+        let rows = query.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The file is on its card as planned after all (D73): it is no more
+    /// changed, and one left out for that with `issue` goes back to be
+    /// copied.
+    pub(crate) fn restore_changed(&self, file: i64, issue: &str) -> Result<(), DbError> {
+        self.change(
+            file,
+            "UPDATE files SET source_changed = 0,
+                state = CASE WHEN state = 'error' AND error = ?2 THEN 'pending' ELSE state END,
+                error = CASE WHEN state = 'error' AND error = ?2 THEN NULL ELSE error END
+             WHERE id = ?1",
+            params![file, issue],
+        )
+    }
+
     /// A file whose `.part` was cut off goes back to be copied again.
     pub(crate) fn reopen_copied(&self, import: i64) -> Result<(), DbError> {
         self.connection.execute(
