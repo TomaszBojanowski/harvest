@@ -2910,3 +2910,25 @@ fn a_file_found_on_disk_already_gets_no_sidecar() {
     assert!(files.iter().any(|f| f == "P1.JPG.xmp"), "{files:?}");
     assert!(!files.iter().any(|f| f == "P2.JPG.xmp"), "{files:?}");
 }
+
+/// A file whose name is not in UTF-8 is not copied, and the Log does not
+/// offer to try it again: trying would change nothing.
+#[test]
+fn a_file_named_outside_utf8_is_not_offered_again_in_the_log() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = TestDir::new();
+    let mut card = card(&dir, &[("P1.JPG", 1000), ("P2.JPG", 1000)]);
+    let path = card.files[1]
+        .path
+        .with_file_name(std::ffi::OsStr::from_bytes(b"\xb3\xf3d.JPG"));
+    fs::rename(&card.files[1].path, &path).unwrap();
+    card.files[1].path = path;
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!(outcome.to_try_again, 0, "{outcome:?}");
+    let listed = db.imports().unwrap();
+    let listing = listed.iter().find(|l| l.id == id).unwrap();
+    assert_eq!(listing.to_try_again, 0, "the Log offers to try it again");
+}

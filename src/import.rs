@@ -53,15 +53,19 @@ const WRITE_ERRORS_IN_A_ROW: usize = 3;
 /// How often the window hears of the bytes read.
 const REPORT_EVERY: Duration = Duration::from_millis(100);
 
-/// What the log says of a file with a problem; the summary reads it. The
-/// list of imports in the Log tries again the files that failed for any
-/// other reason (D51), in SQL of its own (`Database::imports`).
+/// What the log says of a file with a problem; the summary reads it.
 pub(crate) const ISSUE_EMPTY: &str = "empty";
 /// A file whose name is not in UTF-8: named before the start, not copied.
 pub(crate) const ISSUE_NAME: &str = "name";
 pub(crate) const ISSUE_TIME: &str = "time_not_kept";
 pub(crate) const ISSUE_CHANGED: &str = "source_changed";
 pub(crate) const ISSUE_ABANDONED: &str = "abandoned";
+
+/// The problems that trying a file again would not change: the summary
+/// and the list of imports in the Log (`Database::imports`) try again the
+/// files that failed for any other reason (D51).
+pub(crate) const NOT_TRIED_AGAIN: [&str; 4] =
+    [ISSUE_EMPTY, ISSUE_NAME, ISSUE_CHANGED, ISSUE_ABANDONED];
 
 /// A file the card did not give, to try again (D43); the error follows.
 const ISSUE_READ: &str = "source: ";
@@ -92,10 +96,10 @@ fn earlier_failure(record: &FileRecord) -> Option<&str> {
 /// was ended (D51).
 fn failed(record: &FileRecord) -> bool {
     record.state == FileState::Error
-        && !matches!(
-            record.error.as_deref(),
-            Some(ISSUE_EMPTY | ISSUE_NAME | ISSUE_CHANGED | ISSUE_ABANDONED)
-        )
+        && !record
+            .error
+            .as_deref()
+            .is_some_and(|e| NOT_TRIED_AGAIN.contains(&e))
 }
 
 /// The error for good of a file that failed to be read again.

@@ -559,7 +559,9 @@ impl Database {
 
     /// Every import, the latest first, with the numbers of its files.
     pub(crate) fn imports(&self) -> Result<Vec<ImportListing>, DbError> {
-        let mut query = self.connection.prepare(
+        let not_again =
+            (crate::import::NOT_TRIED_AGAIN.map(|issue| format!("'{issue}'"))).join(", ");
+        let mut query = self.connection.prepare(&format!(
             "SELECT i.id, i.started_at,
                 CASE WHEN i.resumed = 0 THEN max(i.finished_at - i.started_at, 0) END,
                 i.source_kind, i.source_label,
@@ -568,12 +570,12 @@ impl Database {
                 coalesce(sum(f.state = 'error'), 0),
                 coalesce(sum(f.size), 0), i.source_uuid,
                 coalesce(sum(f.state = 'error' AND coalesce(f.error, '')
-                    NOT IN ('empty', 'source_changed', 'abandoned')), 0),
+                    NOT IN ({not_again})), 0),
                 coalesce(sum(u.state = 'waiting'), 0)
              FROM imports i LEFT JOIN files f ON f.import_id = i.id
                 LEFT JOIN uploads u ON u.file_id = f.id
-             GROUP BY i.id ORDER BY i.started_at DESC, i.id DESC",
-        )?;
+             GROUP BY i.id ORDER BY i.started_at DESC, i.id DESC"
+        ))?;
         let mut first = self.connection.prepare(
             "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
                 state, duplicate, error, source_changed, session
