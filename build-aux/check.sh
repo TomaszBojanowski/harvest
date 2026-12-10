@@ -8,6 +8,9 @@
 # on the debug build, cargo test and the checks of the source tree, which
 # take seconds; every missing tool fails as in meson test.
 #
+# Before a push to main, after this: build-aux/ci-lokalnie.sh three times
+# in a row, each green, the steps of CI on a computer as slow as its own.
+#
 # Usage: build-aux/check.sh [--quick]. The build folder is build/ in the
 # source tree; it is set up with the development profile when missing.
 # First it says which of the tools the tests need beyond the build are
