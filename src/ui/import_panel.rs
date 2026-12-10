@@ -775,8 +775,8 @@ fn empty_text(names: &[String]) -> String {
 /// before the start and when a card is not imported by itself.
 pub(crate) fn badly_named_text(names: &[String]) -> String {
     ngettext(
-        "{n} file has a name that is not in UTF-8 and cannot be imported: {names}",
-        "{n} files have names that are not in UTF-8 and cannot be imported: {names}",
+        "{n} file has a name that is not in UTF-8 and cannot be imported: {names}.",
+        "{n} files have names that are not in UTF-8 and cannot be imported: {names}.",
         count(names.len()),
     )
     .replace("{n}", &names.len().to_string())
@@ -863,11 +863,11 @@ mod tests {
     fn files_with_names_not_in_utf8_are_named() {
         assert_eq!(
             badly_named_text(&["100/\u{fffd}d.JPG".to_owned()]),
-            "1 file has a name that is not in UTF-8 and cannot be imported: 100/\u{fffd}d.JPG"
+            "1 file has a name that is not in UTF-8 and cannot be imported: 100/\u{fffd}d.JPG."
         );
         assert_eq!(
             badly_named_text(&["a.JPG".to_owned(), "b.JPG".to_owned()]),
-            "2 files have names that are not in UTF-8 and cannot be imported: a.JPG, b.JPG"
+            "2 files have names that are not in UTF-8 and cannot be imported: a.JPG, b.JPG."
         );
     }
 

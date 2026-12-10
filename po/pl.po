@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 19:48+0100\n"
+"POT-Creation-Date: 2026-12-10 20:05+0100\n"
 "PO-Revision-Date: 2026-12-10 14:50+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -937,14 +937,14 @@ msgstr[2] ""
 #: src/ui/import_panel.rs:778
 #, rust-format
 msgid ""
-"{n} file has a name that is not in UTF-8 and cannot be imported: {names}"
+"{n} file has a name that is not in UTF-8 and cannot be imported: {names}."
 msgid_plural ""
-"{n} files have names that are not in UTF-8 and cannot be imported: {names}"
-msgstr[0] "{n} plik ma nazwę spoza UTF-8 i nie da się go zaimportować: {names}"
+"{n} files have names that are not in UTF-8 and cannot be imported: {names}."
+msgstr[0] "{n} plik ma nazwę spoza UTF-8 i nie można go zaimportować: {names}."
 msgstr[1] ""
-"{n} pliki mają nazwy spoza UTF-8 i nie da się ich zaimportować: {names}"
+"{n} pliki mają nazwy spoza UTF-8 i nie można ich zaimportować: {names}."
 msgstr[2] ""
-"{n} plików ma nazwy spoza UTF-8 i nie da się ich zaimportować: {names}"
+"{n} plików ma nazwy spoza UTF-8 i nie można ich zaimportować: {names}."
 
 #. Translators: the title of the import panel, a noun phrase (in Polish
 #. “Import 141 plików”).
@@ -989,7 +989,7 @@ msgstr "Postęp importu"
 msgid "The current file will be finished first"
 msgstr "Bieżący plik zostanie najpierw dokończony"
 
-#: src/ui/import_progress.rs:230 src/ui/window/job.rs:793
+#: src/ui/import_progress.rs:230 src/ui/window/job.rs:794
 #, rust-format
 msgid "Importing From {source}"
 msgstr "Importowanie z {source}"
@@ -1181,7 +1181,7 @@ msgstr[2] "Zaimportowano {n} plików z {source}"
 
 #. / “Finish”, or “Try 2 Files Again”, of an import in the Log.
 #. Translators: the button of a stopped import in the Log.
-#: src/ui/import_summary.rs:743 src/ui/window/job.rs:918
+#: src/ui/import_summary.rs:743 src/ui/window/job.rs:919
 msgid "_Finish"
 msgstr "_Dokończ"
 
@@ -1294,7 +1294,7 @@ msgstr "Kopia zmieniła się od importu"
 
 #. Translators: how long an import takes.
 #. Translators: how long an import took.
-#: src/ui/mod.rs:55 src/ui/window/job.rs:948
+#: src/ui/mod.rs:55 src/ui/window/job.rs:949
 #, rust-format
 msgid "{seconds} s"
 msgstr "{seconds} s"
@@ -1307,7 +1307,7 @@ msgstr "{minutes} min"
 
 #. Translators: how long an import takes.
 #. Translators: how long an import took.
-#: src/ui/mod.rs:61 src/ui/window/job.rs:951
+#: src/ui/mod.rs:61 src/ui/window/job.rs:952
 #, rust-format
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} min {seconds} s"
@@ -1392,7 +1392,7 @@ msgid "Path Tokens"
 msgstr "Tokeny ścieżki"
 
 #: src/ui/path_preview.rs:173 src/ui/window/ejecting.rs:231
-#: src/ui/window/job.rs:878
+#: src/ui/window/job.rs:879
 msgid "_Close"
 msgstr "_Zamknij"
 
@@ -2778,15 +2778,15 @@ msgstr "Nie można rozpocząć importu"
 msgid "The Import Failed"
 msgstr "Import się nie powiódł"
 
-#: src/ui/window/job.rs:715
+#: src/ui/window/job.rs:716
 msgid "_Not Now"
 msgstr "_Nie teraz"
 
-#: src/ui/window/job.rs:716
+#: src/ui/window/job.rs:717
 msgid "_Abandon the Rest"
 msgstr "_Porzuć resztę"
 
-#: src/ui/window/job.rs:830
+#: src/ui/window/job.rs:831
 msgid ""
 "The current file will be finished first. The rest stays on the card, and the "
 "import can be finished later."
@@ -2794,7 +2794,7 @@ msgstr ""
 "Bieżący plik zostanie najpierw dokończony. Reszta zostaje na karcie i import "
 "można dokończyć później."
 
-#: src/ui/window/job.rs:834
+#: src/ui/window/job.rs:835
 msgid ""
 "The current file will be finished first. The rest stays in the folder, and "
 "the import can be finished later."
@@ -2802,19 +2802,19 @@ msgstr ""
 "Bieżący plik zostanie najpierw dokończony. Reszta zostaje w katalogu "
 "i import można dokończyć później."
 
-#: src/ui/window/job.rs:838
+#: src/ui/window/job.rs:839
 msgid "Stop the Import?"
 msgstr "Czy przerwać import?"
 
-#: src/ui/window/job.rs:840
+#: src/ui/window/job.rs:841
 msgid "_Keep Importing"
 msgstr "_Kontynuuj import"
 
-#: src/ui/window/job.rs:861
+#: src/ui/window/job.rs:862
 msgid "_Stop and Close"
 msgstr "_Przerwij i zamknij"
 
-#: src/ui/window/job.rs:888
+#: src/ui/window/job.rs:889
 #, rust-format
 msgid "{left} of {total} file is left to copy."
 msgid_plural "{left} of {total} files are left to copy."
@@ -2822,22 +2822,22 @@ msgstr[0] "Pozostało {left} z {total} pliku do skopiowania."
 msgstr[1] "Pozostało {left} z {total} plików do skopiowania."
 msgstr[2] "Pozostało {left} z {total} plików do skopiowania."
 
-#: src/ui/window/job.rs:895
+#: src/ui/window/job.rs:896
 #, rust-format
 msgid "Finish the Import From {source}?"
 msgstr "Czy dokończyć import z {source}?"
 
-#: src/ui/window/job.rs:900
+#: src/ui/window/job.rs:901
 #, rust-format
 msgid "The Contents of Card {source} Changed"
 msgstr "Zawartość karty {source} się zmieniła"
 
-#: src/ui/window/job.rs:902
+#: src/ui/window/job.rs:903
 #, rust-format
 msgid "The Contents of Folder {source} Changed"
 msgstr "Zawartość katalogu {source} się zmieniła"
 
-#: src/ui/window/job.rs:906
+#: src/ui/window/job.rs:907
 #, rust-format
 msgid ""
 "{n} of {total} file is gone or changed. The copied files stay on the disk."
@@ -2853,7 +2853,7 @@ msgstr[2] ""
 "Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
 "dysku."
 
-#: src/ui/window/job.rs:921
+#: src/ui/window/job.rs:922
 #, rust-format
 msgid "_Finish {n} Unchanged"
 msgid_plural "_Finish {n} Unchanged"
@@ -2861,7 +2861,7 @@ msgstr[0] "_Dokończ {n} niezmieniony"
 msgstr[1] "_Dokończ {n} niezmienione"
 msgstr[2] "_Dokończ {n} niezmienionych"
 
-#: src/ui/window/job.rs:962
+#: src/ui/window/job.rs:963
 #, rust-format
 msgid "The pattern has {session}, and {n} shot has no session name."
 msgid_plural "The pattern has {session}, and {n} shots have no session name."
@@ -2870,12 +2870,12 @@ msgstr[1] "Wzorzec zawiera {session}, a {n} ujęcia nie mają nazwy sesji."
 msgstr[2] "Wzorzec zawiera {session}, a {n} ujęć nie ma nazwy sesji."
 
 #. Translators: the space an import needs, with its margin.
-#: src/ui/window/job.rs:969
+#: src/ui/window/job.rs:970
 #, rust-format
 msgid "The import needs {needed}, and the disk has {free} free."
 msgstr "Import wymaga {needed}, a na dysku jest wolne {free}."
 
-#: src/ui/window/job.rs:976
+#: src/ui/window/job.rs:977
 #, rust-format
 msgid ""
 "The destination is a FAT disk, which cannot hold files of 4 GiB or more: "
@@ -2883,7 +2883,7 @@ msgid ""
 msgstr ""
 "Miejsce docelowe to dysk FAT, który nie pomieści plików od 4 GiB: {files}"
 
-#: src/ui/window/job.rs:981
+#: src/ui/window/job.rs:982
 msgid ""
 "The destination cannot refuse to overwrite a file, so nothing was copied."
 msgstr ""
@@ -2891,7 +2891,7 @@ msgstr ""
 "skopiowano."
 
 #. Translators: {reason} is an error of the system.
-#: src/ui/window/job.rs:985
+#: src/ui/window/job.rs:986
 #, rust-format
 msgid "Cannot use the destination: {reason}"
 msgstr "Nie można użyć miejsca docelowego: {reason}"
