@@ -584,6 +584,8 @@ pub(crate) struct Outcome {
     pub(crate) to_try_again: usize,
     /// It stopped because its card was pulled out.
     pub(crate) card_gone: bool,
+    /// It stopped because the destination took no more copies: why.
+    pub(crate) refused: Option<String>,
 }
 
 impl Outcome {
@@ -760,6 +762,8 @@ struct Placing<'a, F: Fs> {
     known: Option<PathBuf>,
     /// The card was found gone.
     card_gone: bool,
+    /// Why the destination took no more copies, when it stopped the import.
+    refused: Option<String>,
     import: i64,
     destination: &'a Path,
     items: &'a [Item],
@@ -1124,6 +1128,7 @@ fn second_stage<F: Fs>(
                 for file in write_errors.drain(..) {
                     database.reopen(file)?;
                 }
+                placing.refused = Some(e.to_string());
                 halt.store(true, Ordering::Relaxed);
             }
             Err(error @ CopyError::Target(_)) => {
@@ -1198,6 +1203,7 @@ pub(crate) fn run<F: Fs>(
         probe: Probe::of(fs, source_root),
         known: known_file,
         card_gone: false,
+        refused: None,
         import,
         destination,
         items: &items,
@@ -1253,6 +1259,7 @@ pub(crate) fn run<F: Fs>(
     Ok(Outcome {
         interrupted: outcome.pending > 0 || outcome.to_try_again > 0,
         card_gone: placing.card_gone,
+        refused: placing.refused,
         ..outcome
     })
 }

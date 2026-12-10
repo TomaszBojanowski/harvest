@@ -626,6 +626,12 @@ fn headline_text(outcome: &Outcome) -> String {
 /// The line under the headline, and whether it warns: why a stopped import
 /// stopped and how it goes on. The line of numbers says the rest.
 fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, bool)> {
+    if outcome.pending > 0
+        && !outcome.card_gone
+        && let Some(reason) = &outcome.refused
+    {
+        return Some((refused_text(reason), true));
+    }
     if outcome.pending > 0 {
         let text = match (outcome.card_gone, card) {
             (true, true) => {
@@ -642,6 +648,13 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
         return Some((text.replace("{source}", source), outcome.card_gone));
     }
     None
+}
+
+/// An import stopped by a destination that took no more copies.
+fn refused_text(reason: &str) -> String {
+    // Translators: on a stopped import; {reason} is what the system said.
+    gettext("Cannot write to the destination: {reason}. Once it can be written to again, choose “Finish the Import”.")
+        .replace("{reason}", reason)
 }
 
 /// The title of the window over the summary, which says what its headline
@@ -976,6 +989,23 @@ mod tests {
             ))
         );
         assert_eq!(note_text(&outcome(5, 0, 0), "LUMIX", true), None);
+    }
+
+    #[test]
+    fn a_destination_that_takes_no_copies_is_said_with_why() {
+        let mut refused = outcome(0, 0, 8);
+        refused.refused = Some("Permission denied (os error 13)".to_owned());
+        assert_eq!(
+            note_text(&refused, "LUMIX", true),
+            Some((
+                "Cannot write to the destination: Permission denied (os error 13). Once it can be written to again, choose “Finish the Import”.".to_owned(),
+                true
+            ))
+        );
+        // A card pulled out says so first.
+        refused.card_gone = true;
+        let (text, _) = note_text(&refused, "LUMIX", true).unwrap();
+        assert!(text.starts_with("Card LUMIX was removed"), "{text}");
     }
 
     #[test]

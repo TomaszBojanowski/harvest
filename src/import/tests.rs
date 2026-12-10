@@ -2050,6 +2050,8 @@ fn three_files_the_destination_refuses_alike_stop_the_import_and_wait() {
     let card = eight_files(&dir);
     let (first, then) = refused_then_finished(&dir, &card, &Refuses::with(Some(libc::EACCES)));
     assert!(first.interrupted, "{first:?}");
+    let why = first.refused.as_deref().unwrap_or_default();
+    assert!(why.contains("os error 13"), "{first:?}");
     assert_eq!(
         (first.verified, first.errors, first.pending),
         (0, 0, 8),
