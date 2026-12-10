@@ -306,7 +306,11 @@ impl HarvestWindow {
     /// Hands the events of a job to the window as they come.
     fn follow(&self, events: async_channel::Receiver<Event>) {
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("importing");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             while let Ok(event) = events.recv().await {
                 let Some(window) = window.upgrade() else {
                     break;
@@ -543,7 +547,11 @@ impl HarvestWindow {
             return;
         }
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("looking at changed files again");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             let rechecked = gio::spawn_blocking(move || -> Result<usize, db::DbError> {
                 let database = Database::open(&db::default_path())?;
                 let mut back = 0;
@@ -631,7 +639,11 @@ impl HarvestWindow {
     pub(super) fn compare_and_go_on(&self, unfinished: Unfinished, source: Source, asked: Asked) {
         let root = source.path.clone();
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("comparing an import with its source");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             let compared = gio::spawn_blocking(move || {
                 let database = Database::open(&db::default_path())?;
                 if asked == Asked::ToTryAgain {

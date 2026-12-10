@@ -222,7 +222,11 @@ impl HarvestWindow {
         });
         // Weak, so that a scan does not keep the window.
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("scanning a source");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             while let Ok(event) = events.recv().await {
                 let Some(window) = window.upgrade() else {
                     break;
@@ -350,7 +354,11 @@ impl HarvestWindow {
             return;
         }
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("recognizing the shots again");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             let recognized = gio::spawn_blocking(move || {
                 let database = db::Database::open(&db::default_path())?;
                 files

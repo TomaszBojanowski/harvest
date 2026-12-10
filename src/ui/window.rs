@@ -3,6 +3,8 @@
 mod auto_import;
 mod bar;
 mod browsing;
+#[cfg(debug_assertions)]
+mod busy;
 pub(super) mod clock;
 mod content;
 mod deleting;
@@ -189,6 +191,9 @@ mod imp {
         pub(crate) journal_rows: RefCell<Vec<journal::JournalRow>>,
         /// The import whose details the Log shows.
         pub(crate) journal_shown: RefCell<Option<crate::db::ImportListing>>,
+        /// The work under way in the background (debug builds).
+        #[cfg(debug_assertions)]
+        pub(crate) busy: busy::Busy,
     }
 
     #[glib::object_subclass]

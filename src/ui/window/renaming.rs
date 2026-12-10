@@ -117,6 +117,8 @@ impl HarvestWindow {
         self.action_set_enabled("win.undo-rename", false);
         self.action_set_enabled("win.undo-rename-id", false);
         self.pause_browsing_for_rename(true);
+        #[cfg(debug_assertions)]
+        let working = self.working("undoing a rename");
         let undone = gio::spawn_blocking(move || {
             let mut database = Database::open(&db::default_path()).map_err(|e| e.to_string())?;
             run::undo(&mut database, &RealFs, id, unix_now()).map_err(|e| undo_error(&e))
@@ -125,6 +127,8 @@ impl HarvestWindow {
             #[weak(rename_to = window)]
             self,
             async move {
+                #[cfg(debug_assertions)]
+                let _working = working;
                 let undone = undone.await.unwrap_or_else(|_| Err(String::new()));
                 window.pause_browsing_for_rename(false);
                 window.action_set_enabled("win.undo-rename-id", true);
@@ -142,6 +146,8 @@ impl HarvestWindow {
 
     /// At the start: renames that were broken off are taken back (D62).
     pub(super) fn recover_renames(&self) {
+        #[cfg(debug_assertions)]
+        let working = self.working("taking back renames broken off");
         let recovered = gio::spawn_blocking(|| {
             let mut database = Database::open(&db::default_path())?;
             run::recover(&mut database, &RealFs, unix_now())
@@ -150,6 +156,8 @@ impl HarvestWindow {
             #[weak(rename_to = window)]
             self,
             async move {
+                #[cfg(debug_assertions)]
+                let _working = working;
                 let recovered = match recovered.await {
                     Ok(Ok(recovered)) => recovered,
                     Ok(Err(e)) => {

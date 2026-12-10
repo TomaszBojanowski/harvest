@@ -131,10 +131,14 @@ impl HarvestWindow {
         };
         self.imp().ejecting.card.replace(Some(card.path.clone()));
         self.stop_reading(&card.path);
+        #[cfg(debug_assertions)]
+        let working = self.working("ejecting a card");
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
+                #[cfg(debug_assertions)]
+                let _working = working;
                 let result = window.eject_mount(&mount, &card.path).await;
                 window.ejected(&card, asked, result);
             }

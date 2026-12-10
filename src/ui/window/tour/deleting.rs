@@ -582,6 +582,8 @@ impl Tour {
             matches!(again, Some(Ok(()))) && under_way && settled,
             "a card that comes while a deletion is settled is settled after it",
         );
+        self.background_over("a deletion broken off at the start")
+            .await;
         // So it is at the start, once the cards there are known.
         let begun = self
             .window
@@ -609,6 +611,7 @@ impl Tour {
             self.check(false, "there is a file to change");
             return;
         };
+        self.background_over("a file on the card changes").await;
         let file = std::fs::File::options().write(true).open(changed);
         let moved = file.and_then(|f| f.set_modified(SystemTime::now() - Duration::from_secs(61)));
         self.window.show_gates();

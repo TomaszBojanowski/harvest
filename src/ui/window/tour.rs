@@ -544,6 +544,23 @@ impl Tour {
         }
     }
 
+    /// Waits until nothing goes on in the background any more: no task on
+    /// another thread, and nothing it does then on the main loop, so that
+    /// `next` does not meet work half done (debug builds name that work,
+    /// HarvestWindow::background_work). After WAIT a check fails, naming
+    /// what still went on.
+    async fn background_over(&self, next: &str) {
+        if !until(WAIT, || self.window.background_work().is_empty()).await {
+            self.check(
+                false,
+                &format!(
+                    "the work in the background is over before {next}: still {:?}",
+                    self.window.background_work()
+                ),
+            );
+        }
+    }
+
     /// Checks `what` once `done` holds for what `seen` reads off the window,
     /// which may take frames or the end of work in the background: asks every
     /// 50 ms for up to WAIT ms. When it never holds, the check fails with what
@@ -4050,6 +4067,7 @@ impl Tour {
                 |(tag, shown)| tag.as_deref() == Some("details") && *shown,
             )
             .await;
+        self.background_over("the details are looked at").await;
         let (row, shown) = self.window.journal_row_and_shown(first_import);
         let headline = imp.journal_summary.headline();
         let whole = self.title_is_whole().await;

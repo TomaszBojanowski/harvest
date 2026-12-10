@@ -71,7 +71,11 @@ impl HarvestWindow {
     ) -> async_channel::Receiver<()> {
         let (done, told) = async_channel::bounded(1);
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("looking through the photos on disk");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             while let Ok(event) = events.recv().await {
                 let Some(window) = window.upgrade() else {
                     break;

@@ -255,7 +255,11 @@ impl HarvestWindow {
         self.set_upload_status(Status::Running { speed: None });
         // Weak, so that an upload does not keep the window.
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("uploading");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             let key = keyring::load(&server).await;
             let events = match key {
                 Ok(Some(key)) => queue::start(db::default_path(), server, key, stop),

@@ -288,6 +288,7 @@ impl Tour {
         })
         .await;
         self.check(details, "or its details in the Log");
+        self.background_over("the Log goes back to its list").await;
         self.back_to_the_list().await;
         self.window.show_view("import");
     }

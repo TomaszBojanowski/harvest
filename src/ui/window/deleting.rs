@@ -141,7 +141,11 @@ impl HarvestWindow {
             let server = self.immich_server().map(|s| s.as_str().to_owned());
             let after_upload = self.deletes_after_upload();
             let window = self.downgrade();
+            #[cfg(debug_assertions)]
+            let working = self.working("looking at a gate");
             glib::spawn_future_local(async move {
+                #[cfg(debug_assertions)]
+                let _working = working;
                 let import = listing.id;
                 let looked = gio::spawn_blocking(move || {
                     let database = Database::open(&db::default_path())?;
@@ -316,7 +320,11 @@ impl HarvestWindow {
         let events = deletion::start(WindowSteps, task, db::default_path(), stop);
         // Weak, so that a deletion does not keep the window.
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("deleting from a card");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             while let Ok(event) = events.recv().await {
                 let Some(window) = window.upgrade() else {
                     break;
@@ -451,7 +459,11 @@ impl HarvestWindow {
         deleting.settling.set(true);
         self.update_eject();
         let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("settling deletions broken off");
         glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
             let settled = gio::spawn_blocking(move || {
                 let settled = settle(&cards);
                 #[cfg(debug_assertions)]

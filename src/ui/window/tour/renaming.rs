@@ -910,6 +910,7 @@ impl Tour {
                 &format!("the {undo} gives the comment of gThumb its old name"),
             );
             until(WAIT, || self.shown_rename_rows().len() == KITS).await;
+            self.background_over("the next rename").await;
         }
         self.imp().toast_overlay.dismiss_all();
     }
@@ -964,6 +965,8 @@ impl Tour {
             comment_with_photo(folder, before),
             "the undo brings the comment of gThumb back",
         );
+        self.background_over("the folders are left as they are")
+            .await;
         imp.folders_row.set_active(false);
         imp.preset_row.set_selected(Preset::DateTime.index());
         until(WAIT, || {
@@ -972,6 +975,8 @@ impl Tour {
                 .all(|r| r.new.as_ref().is_none_or(|n| !n.contains('/')))
         })
         .await;
+        self.background_over("the files are opened with the app")
+            .await;
         self.imp().toast_overlay.dismiss_all();
     }
 
@@ -1006,6 +1011,7 @@ impl Tour {
         );
         let back = settings.set_string("destination-folder", &destination);
         self.check(back.is_ok(), "the setting is put back");
+        self.background_over("a folder elsewhere is opened").await;
         // The folder added at the start is not under it: it is imported from.
         if let Some(name) = self.folder.clone()
             && let Some(source) = std::env::var_os("HARVEST_DEBUG_FOLDERS")
@@ -1031,6 +1037,8 @@ impl Tour {
                     self.title()
                 ),
             );
+            self.background_over("the source shown before comes back")
+                .await;
             // The source shown before, again.
             if let Some(shown) = shown {
                 self.window.open_card(&shown);
@@ -1038,6 +1046,7 @@ impl Tour {
                     self.window.shown_source_path().as_ref() == Some(&shown)
                 })
                 .await;
+                self.background_over("the Rename view comes back").await;
             }
             self.imp().view_stack.set_visible_child_name("rename");
             self.expect(
@@ -1115,6 +1124,7 @@ impl Tour {
         self.check(back, "Undo Rename of its details undoes it");
         let undone = until(WAIT, || !imp.renamed_undo.is_visible()).await;
         self.check(undone, "the details tell it as undone, without Undo Rename");
+        self.background_over("the Log goes back to its list").await;
         self.imp().toast_overlay.dismiss_all();
         self.window.journal_back();
         until(WAIT, || {
@@ -1188,6 +1198,7 @@ impl Tour {
                 .any(|t| t.contains("tour-renaming")),
             &format!("a toast says so: {:?}", self.toast_texts()),
         );
+        self.background_over("the tour goes on").await;
         self.imp().toast_overlay.dismiss_all();
     }
 }

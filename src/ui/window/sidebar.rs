@@ -466,10 +466,14 @@ impl HarvestWindow {
     /// Adds the folders among `files`, dropped onto the sidebar, and shows
     /// the last one. Their types are looked up off the main thread.
     fn add_dropped(&self, files: Vec<gio::File>) {
+        #[cfg(debug_assertions)]
+        let working = self.working("adding folders dropped");
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
+                #[cfg(debug_assertions)]
+                let _working = working;
                 let mut added = None;
                 let mut refused = false;
                 for file in files {
@@ -551,10 +555,14 @@ impl HarvestWindow {
     /// item in the sidebar and for the bar under the shots.
     pub(super) fn read_destination_space(&self) {
         let destination = self.destination();
+        #[cfg(debug_assertions)]
+        let working = self.working("reading the free space of the destination");
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
+                #[cfg(debug_assertions)]
+                let _working = working;
                 // A folder made at the first import: what it will be made in.
                 let folder = gio::spawn_blocking(move || {
                     import::existing_folder(&destination).map(Path::to_owned)

@@ -446,6 +446,8 @@ impl Tour {
         let whole = std::fs::read(&copy).unwrap_or_default();
         let changed = std::fs::write(&copy, b"changed").is_ok();
         self.open_latest().await;
+        self.background_over("the details of an import that waits are looked at")
+            .await;
         self.survey("the details of an import that waits", || {
             self.current_targets(&[Target::UploadNow])
         })
@@ -493,6 +495,7 @@ impl Tour {
             again && done && gone,
             &format!("put back, it goes on \"Try Again\": {:?}", self.uploads()),
         );
+        self.background_over("the key is set again").await;
         self.set_server(server, "good-key").await;
 
         // An import that is not to be uploaded.
@@ -524,6 +527,7 @@ impl Tour {
                 self.uploads()
             ),
         );
+        self.background_over("the album in the Log").await;
         self.album_in_log(server).await;
         self.back_to_the_list().await;
         // Once the rows are there to say it.
@@ -596,6 +600,7 @@ impl Tour {
             self.window.upload_again();
             let done = until(WAIT, || self.uploads() == ["done"; 5]).await;
             self.check(done, &format!("then it goes on: {:?}", self.uploads()));
+            self.background_over("the summary is left").await;
             self.leave_summary().await;
         }
     }
@@ -650,6 +655,7 @@ impl Tour {
             added,
             &format!("with the permission they are added: {:?}", left()),
         );
+        self.background_over("the album is set back").await;
         settings.reset("immich-album");
     }
 
