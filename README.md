@@ -161,8 +161,7 @@ spare card, is the only exception.
 - The speed of an import from a UHS-II card has not been measured; the aim
   is 90% of the speed at which the card can be read.
 - Importing to an NFS or SMB share.
-- A card that digiKam works with at the same time, and finishing an
-  interrupted import on a real card.
+- A card that digiKam works with at the same time.
 - A Kdenlive slideshow from the preset made for it, and renaming in a
   folder that Kadr is watching.
 - The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak;
