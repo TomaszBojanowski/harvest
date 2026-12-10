@@ -1428,6 +1428,12 @@ impl Tour {
             |(page, shown)| page == "files" && *shown,
         )
         .await;
+        self.expect(
+            "and the focus to a shot",
+            || RootExt::focus(&self.window).map(|f| f.type_().name()),
+            |f| f.as_deref() == Some("HarvestTile"),
+        )
+        .await;
     }
 
     /// After an import its shots are imported already and cleared, at once,
