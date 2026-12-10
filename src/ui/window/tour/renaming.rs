@@ -292,7 +292,8 @@ impl Tour {
                     Target::RenameArrange,
                     Target::RenameMore,
                 ]);
-                if page.pattern_row.is_sensitive() {
+                // Every preset but the original names has a pattern to edit.
+                if page.preset_row.selected() != Preset::Original.index() {
                     targets.push(Target::RenamePattern);
                 }
             }
