@@ -32,6 +32,28 @@ impl HarvestWindow {
             self,
             move |_| window.place_import_panel()
         ));
+        // The sheet of a narrow window closes by itself too, by Escape or a
+        // swipe: the focus leaves with it, unless the panel only moves.
+        imp.import_sheet.connect_open_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |sheet| {
+                let panel: &gtk::Widget = window.import_panel().upcast_ref();
+                if sheet.is_open() || !RootExt::focus(&window).is_some_and(|f| f.is_ancestor(panel))
+                {
+                    return;
+                }
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak]
+                    window,
+                    move || {
+                        if !window.import_is_open() {
+                            window.focus_back_to_shots();
+                        }
+                    }
+                ));
+            }
+        ));
     }
 
     pub(super) fn import_panel(&self) -> &ImportPanel {

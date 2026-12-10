@@ -1260,6 +1260,27 @@ impl Tour {
         );
     }
 
+    /// Escape closes the sheet of a narrow window as the sheet itself does
+    /// it, not by the action of the panel; the focus goes back to a shot,
+    /// and the panel opens again for what follows.
+    async fn escape_from_the_sheet(&self) {
+        self.imp().import_sheet.set_open(false);
+        self.expect(
+            "after Escape the focus goes back to a shot",
+            || RootExt::focus(&self.window).map(|f| f.type_().name()),
+            |f| f.as_deref() == Some("HarvestTile"),
+        )
+        .await;
+        self.activate("win.import");
+        let panel = self.window.import_panel();
+        self.expect(
+            "and the panel opens again with the focus",
+            || RootExt::focus(&self.window).is_some_and(|f| f.is_ancestor(panel)),
+            |inside| *inside,
+        )
+        .await;
+    }
+
     async fn import_panel(&self) {
         let found = self
             .survey("the Import view", || self.import_targets(&[]))
@@ -1294,6 +1315,7 @@ impl Tour {
                 |f| f.is_some_and(|(_, inside)| inside),
             )
             .await;
+            self.escape_from_the_sheet().await;
         }
         let found = self
             .survey("the import panel", || self.import_targets(&[]))
