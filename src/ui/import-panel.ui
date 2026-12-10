@@ -52,7 +52,7 @@
                         <property name="title" translatable="yes">Folder</property>
                         <child type="suffix">
                           <object class="GtkButton">
-                            <property name="label" translatable="yes">_Change…</property>
+                            <property name="label" translatable="yes">C_hange…</property>
                             <property name="use-underline">True</property>
                             <property name="valign">center</property>
                             <property name="action-name">win.choose-destination</property>

@@ -535,6 +535,16 @@ impl Tour {
         self.close().await;
     }
 
+    /// Each mnemonic shown under `root`, Alt with a letter, belongs to one
+    /// label.
+    fn check_mnemonics(&self, place: &str, root: &gtk::Widget) {
+        let clashes = mnemonic_clashes(root);
+        self.check(
+            clashes.is_empty(),
+            &format!("each key of {place} takes one button: {clashes:?}"),
+        );
+    }
+
     fn check(&self, ok: bool, what: &str) {
         if ok {
             eprintln!("harvest: tour: ok: {what}");
@@ -1251,6 +1261,7 @@ impl Tour {
         let found = self
             .survey("the import panel", || self.import_targets(&[]))
             .await;
+        self.check_mnemonics("the import panel", panel.upcast_ref());
         let inner = panel.imp();
         let title = inner.title.title();
         self.check(
@@ -4465,6 +4476,26 @@ fn write_at(
 
 async fn pause(milliseconds: u64) {
     glib::timeout_future(Duration::from_millis(milliseconds)).await;
+}
+
+/// The labels shown under `root` whose mnemonic, Alt with a letter, another
+/// one shown there has too.
+fn mnemonic_clashes(root: &gtk::Widget) -> Vec<String> {
+    let mut seen: std::collections::HashMap<char, String> = std::collections::HashMap::new();
+    let mut clashes = Vec::new();
+    for label in find_all::<gtk::Label>(root) {
+        if !label.is_mapped() || !label.uses_underline() {
+            continue;
+        }
+        let Some(key) = label.mnemonic_keyval().to_lower().to_unicode() else {
+            continue;
+        };
+        let text = label.label().to_string();
+        if let Some(other) = seen.insert(key, text.clone()) {
+            clashes.push(format!("{other} / {text}"));
+        }
+    }
+    clashes
 }
 
 /// A label with a link in it, which a click follows.
