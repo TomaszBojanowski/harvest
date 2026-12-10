@@ -421,8 +421,11 @@ impl Database {
     /// through left every file as it was.
     pub(crate) fn renames(&self) -> Result<Vec<RenameListing>, DbError> {
         let mut query = self.connection.prepare(
-            "SELECT r.id, r.started_at, r.root, r.state, count(f.position),
-                coalesce(sum(f.state = 'undone'), 0)
+            // The comments of gThumb that went with the files are not
+            // counted, also in a rename written down before that.
+            "SELECT r.id, r.started_at, r.root, r.state,
+                coalesce(sum(f.old_path NOT LIKE '%/.comments/%'), 0),
+                coalesce(sum(f.state = 'undone' AND f.old_path NOT LIKE '%/.comments/%'), 0)
              FROM renames r LEFT JOIN renamed f ON f.rename_id = r.id
              WHERE r.state IN ('done', 'undone')
              GROUP BY r.id ORDER BY r.started_at DESC, r.id DESC",

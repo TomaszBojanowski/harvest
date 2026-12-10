@@ -1016,9 +1016,9 @@ impl Tour {
                 (self.toast_texts(), undo)
             };
             self.expect(
-                "a toast says that 6 files were renamed, the comment too",
+                "a toast says that 5 files were renamed, without the comment that went with them",
                 toast,
-                |(texts, undo)| *undo && texts.iter().any(|t| t.contains('6')),
+                |(texts, undo)| *undo && texts.iter().any(|t| t.contains('5')),
             )
             .await;
             let header = self.imp().undo_rename_button.is_visible();

@@ -198,6 +198,14 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
+    /// The photos and videos it renames, with their other files; the
+    /// comments of gThumb that go with them are not counted.
+    pub(crate) fn files(&self) -> usize {
+        (self.moves.iter())
+            .filter(|m| !is_comments(&m.folder))
+            .count()
+    }
+
     /// Nothing stands in the way, and there is something to do.
     pub(crate) fn can_run(&self) -> bool {
         self.problems() == 0 && !self.moves.is_empty()

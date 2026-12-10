@@ -331,7 +331,7 @@ pub(crate) fn run<S: Steps>(
     let mut folders = Folders::new(place);
     check(&mut folders, plan).map_err(not_begun)?;
     let id = write_plan(database, steps, request).map_err(not_begun)?;
-    let files = plan.moves.len();
+    let files = plan.files();
     match carry_out(database, steps, &mut folders, request, id, &mut progress) {
         Ok(()) => Ok(Done { id, files }),
         Err(why) => Err(match take_back(database, steps, place, id, now) {

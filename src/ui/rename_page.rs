@@ -984,7 +984,7 @@ impl RenamePage {
                     k.notes.contains(&Note::DateOfFile) && !k.notes.contains(&Note::Unchanged)
                 })
                 .count();
-            (files, plan.moves.len(), plan.problems(), of_file)
+            (files, plan.files(), plan.problems(), of_file)
         });
         imp.count_label.set_label(&count_text(files));
         let busy = state.importing.is_some();

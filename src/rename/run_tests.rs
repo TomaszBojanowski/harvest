@@ -1943,6 +1943,32 @@ fn a_file_written_to_since_its_rename_is_not_taken_back() {
     assert!(!world.photos.join("a.JPG").exists(), "{undone:?}");
 }
 
+/// A rename counts its photos and videos, as the Log lists it too, and
+/// its undo; the comments of gThumb go with them uncounted.
+#[test]
+fn the_files_of_a_rename_are_counted_without_their_comments() {
+    let world = World::new(&[
+        "a.JPG",
+        "a.RW2",
+        ".comments/a.JPG.xml",
+        ".comments/a.RW2.xml",
+        "b.JPG",
+        ".comments/b.JPG.xml",
+    ]);
+    let plan = world.plan(&[("a", "p"), ("b", "q")]);
+    let done = world.run(&Faulty::none(), &plan).unwrap();
+    assert_eq!(done.files, 3);
+    let listed = |state| {
+        let renames = world.database().renames().unwrap();
+        (renames.iter())
+            .find(|r| r.id == done.id && r.state == state)
+            .map(|r| (r.files, r.back))
+    };
+    assert_eq!(listed(RenameState::Done), Some((3, 0)));
+    world.undo(done.id).unwrap();
+    assert_eq!(listed(RenameState::Undone), Some((3, 3)));
+}
+
 #[test]
 fn a_comment_of_gthumb_goes_with_its_photo_and_back() {
     let world = World::new(&[
