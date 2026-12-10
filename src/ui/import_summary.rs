@@ -17,7 +17,9 @@ use super::preview::Preview;
 use super::upload_group::{UploadFacts, UploadGroup};
 use crate::db::{FileRecord, FileState, file_name};
 use crate::deletion::gate::{COPY_CHANGED, Gate};
-use crate::import::{ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_NAME, ISSUE_TIME, Outcome};
+use crate::import::{
+    ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_NAME, ISSUE_TIME, Outcome, Stop,
+};
 use crate::portal;
 use crate::ui::count;
 use crate::ui::window::day_and_time;
@@ -626,38 +628,37 @@ fn headline_text(outcome: &Outcome) -> String {
 /// The line under the headline, and whether it warns: why a stopped import
 /// stopped and how it goes on. The line of numbers says the rest.
 fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, bool)> {
-    if outcome.pending > 0 && !outcome.card_gone {
-        if outcome.no_space {
+    if outcome.pending == 0 {
+        return None;
+    }
+    match &outcome.stopped {
+        Some(Stop::NoSpace) => {
             let text = gettext(
                 // Translators: on a stopped import.
                 "The disk ran out of space. Free up some space and choose “Finish the Import”.",
             );
             return Some((text, true));
         }
-        if let Some(reason) = &outcome.refused {
+        Some(Stop::Refused(reason)) => {
             let text = gettext(
                 // Translators: on a stopped import; {reason} is what the system said.
                 "Cannot write to the destination: {reason}. Once it can be written to again, choose “Finish the Import”.",
             );
             return Some((text.replace("{reason}", reason), true));
         }
+        Some(Stop::CardGone) | None => {}
     }
-    if outcome.pending > 0 {
-        let text = match (outcome.card_gone, card) {
-            (true, true) => {
-                gettext("Card {source} was removed. Put it back and choose “Finish the Import”.")
-            }
-            (true, false) => gettext(
-                "Folder {source} is no longer available. When it is back, choose “Finish the Import”.",
-            ),
-            (false, true) => {
-                gettext("The import can be finished now or after putting the card back.")
-            }
-            (false, false) => gettext("The import can be finished now or later."),
-        };
-        return Some((text.replace("{source}", source), outcome.card_gone));
-    }
-    None
+    let text = match (outcome.card_gone(), card) {
+        (true, true) => {
+            gettext("Card {source} was removed. Put it back and choose “Finish the Import”.")
+        }
+        (true, false) => gettext(
+            "Folder {source} is no longer available. When it is back, choose “Finish the Import”.",
+        ),
+        (false, true) => gettext("The import can be finished now or after putting the card back."),
+        (false, false) => gettext("The import can be finished now or later."),
+    };
+    Some((text.replace("{source}", source), outcome.card_gone()))
 }
 
 /// The title of the window over the summary, which says what its headline
@@ -665,7 +666,7 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
 /// finished with errors when only errors are left, even errors to try
 /// again.
 pub(super) fn window_title(outcome: &Outcome) -> String {
-    if outcome.pending > 0 || outcome.card_gone {
+    if outcome.pending > 0 || outcome.card_gone() {
         gettext("Import Stopped")
     } else if outcome.errors > 0 {
         // Translators: the title of the window, short enough for a phone.
@@ -679,7 +680,7 @@ pub(super) fn window_title(outcome: &Outcome) -> String {
 /// files of which source, with what else there is to know, or that it
 /// stopped or had errors (PLAN.md 4.10).
 pub(super) fn notification(outcome: &Outcome, source: &str) -> (String, Option<String>) {
-    if outcome.pending > 0 || outcome.errors > 0 || outcome.card_gone {
+    if outcome.pending > 0 || outcome.errors > 0 || outcome.card_gone() {
         return (window_title(outcome), Some(headline_text(outcome)));
     }
     let copied = outcome.verified - outcome.duplicates;
@@ -967,7 +968,7 @@ mod tests {
             assert!(!text.contains("card"), "{issue}: {text}");
         }
         let mut gone = outcome(3, 0, 5);
-        gone.card_gone = true;
+        gone.stopped = Some(Stop::CardGone);
         let (text, _) = note_text(&gone, "Zdjęcia", false).unwrap();
         assert!(
             text.starts_with("Folder Zdjęcia is no longer available"),
@@ -983,7 +984,7 @@ mod tests {
         assert_eq!(note_text(&ended, "LUMIX", true), None);
         assert_eq!(numbers_text(&ended), None, "the list says the errors");
         let mut pulled = outcome(26, 0, 284);
-        pulled.card_gone = true;
+        pulled.stopped = Some(Stop::CardGone);
         assert_eq!(headline_text(&pulled), "Import Stopped: 284 Files Left");
         assert_eq!(
             note_text(&pulled, "LUMIX", true),
@@ -998,7 +999,7 @@ mod tests {
     #[test]
     fn a_full_disk_is_said_with_how_to_go_on() {
         let mut full = outcome(3, 0, 5);
-        full.no_space = true;
+        full.stopped = Some(Stop::NoSpace);
         assert_eq!(
             note_text(&full, "LUMIX", true),
             Some((
@@ -1012,7 +1013,7 @@ mod tests {
     #[test]
     fn a_destination_that_takes_no_copies_is_said_with_why() {
         let mut refused = outcome(0, 0, 8);
-        refused.refused = Some("Permission denied (os error 13)".to_owned());
+        refused.stopped = Some(Stop::Refused("Permission denied (os error 13)".to_owned()));
         assert_eq!(
             note_text(&refused, "LUMIX", true),
             Some((
@@ -1020,10 +1021,6 @@ mod tests {
                 true
             ))
         );
-        // A card pulled out says so first.
-        refused.card_gone = true;
-        let (text, _) = note_text(&refused, "LUMIX", true).unwrap();
-        assert!(text.starts_with("Card LUMIX was removed"), "{text}");
     }
 
     #[test]
@@ -1098,7 +1095,7 @@ mod tests {
             ("Finished With Errors".to_owned(), Some(body))
         );
         let mut pulled = outcome(26, 0, 284);
-        pulled.card_gone = true;
+        pulled.stopped = Some(Stop::CardGone);
         let body = "Import Stopped: 284 Files Left".to_owned();
         assert_eq!(told(&pulled), ("Import Stopped".to_owned(), Some(body)));
     }

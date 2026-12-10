@@ -1703,7 +1703,10 @@ fn a_full_disk_stops_the_import_and_leaves_no_part() {
     let mut db = database(&dir);
     let (id, outcome) = import(&fs_full, &mut db, &request, &AtomicBool::new(false));
     // The file at which it filled up waits with the rest, said once.
-    assert!(outcome.interrupted && outcome.no_space, "{outcome:?}");
+    assert!(
+        outcome.interrupted && outcome.stopped == Some(Stop::NoSpace),
+        "{outcome:?}"
+    );
     assert_eq!(
         (outcome.verified, outcome.errors, outcome.pending),
         (1, 0, 2),
@@ -2076,7 +2079,10 @@ fn three_files_the_destination_refuses_alike_stop_the_import_and_wait() {
     let card = eight_files(&dir);
     let (first, then) = refused_then_finished(&dir, &card, &Refuses::with(Some(libc::EACCES)));
     assert!(first.interrupted, "{first:?}");
-    let why = first.refused.as_deref().unwrap_or_default();
+    let why = match &first.stopped {
+        Some(Stop::Refused(why)) => why.as_str(),
+        _ => "",
+    };
     assert!(why.contains("os error 13"), "{first:?}");
     assert_eq!(
         (first.verified, first.errors, first.pending),
@@ -2157,7 +2163,10 @@ fn a_read_only_destination_stops_at_its_first_refusal() {
     // The later writes would go through: only the first refusal stops it.
     let outcome = imported_refusing(&[0], libc::EROFS);
     assert!(outcome.interrupted, "{outcome:?}");
-    assert!(outcome.refused.is_some(), "{outcome:?}");
+    assert!(
+        matches!(outcome.stopped, Some(Stop::Refused(_))),
+        "{outcome:?}"
+    );
     assert_eq!(outcome.errors, 0, "{outcome:?}");
 }
 
@@ -2233,7 +2242,7 @@ fn a_card_pulled_out_while_a_copy_is_read_back_keeps_that_copy() {
         &request,
         &AtomicBool::new(false),
     );
-    assert!(outcome.card_gone && outcome.interrupted, "{outcome:?}");
+    assert!(outcome.card_gone() && outcome.interrupted, "{outcome:?}");
     assert_eq!(outcome.errors, 0, "{outcome:?}");
     let files = db.files(id).unwrap();
     assert_eq!(files[0].state, FileState::Verified, "{files:?}");

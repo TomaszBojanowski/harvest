@@ -613,15 +613,27 @@ pub(crate) struct Outcome {
     /// Of the errors, files the card did not give, which a resume tries
     /// again (D43).
     pub(crate) to_try_again: usize,
-    /// It stopped because its card was pulled out.
-    pub(crate) card_gone: bool,
-    /// It stopped because the destination took no more copies: why.
-    pub(crate) refused: Option<String>,
-    /// It stopped because the disk of the destination ran out of space.
-    pub(crate) no_space: bool,
+    /// Why it stopped by itself, if it did.
+    pub(crate) stopped: Option<Stop>,
+}
+
+/// Why an import stopped by itself before its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Stop {
+    /// Its card was pulled out.
+    CardGone,
+    /// The disk of the destination ran out of space.
+    NoSpace,
+    /// The destination took no more copies: why.
+    Refused(String),
 }
 
 impl Outcome {
+    /// It stopped because its card was pulled out.
+    pub(crate) fn card_gone(&self) -> bool {
+        self.stopped == Some(Stop::CardGone)
+    }
+
     /// Every file has its copy and nothing is wrong.
     pub(crate) fn is_clean(&self) -> bool {
         !self.interrupted
@@ -793,12 +805,8 @@ struct Placing<'a, F: Fs> {
     /// A file of the card read in this run or an earlier one, for a check
     /// of the card.
     known: Option<PathBuf>,
-    /// The card was found gone.
-    card_gone: bool,
-    /// Why the destination took no more copies, when it stopped the import.
-    refused: Option<String>,
-    /// The disk of the destination ran out of space.
-    no_space: bool,
+    /// Why it stopped by itself, once it did.
+    stopped: Option<Stop>,
     import: i64,
     destination: &'a Path,
     items: &'a [Item],
@@ -1082,7 +1090,7 @@ fn second_stage<F: Fs>(
                     database.note_issue(record.id, &issue)?;
                     report(Event::Error);
                     if matches!(error, CopyError::NoSpace) {
-                        placing.no_space = true;
+                        placing.stopped = Some(Stop::NoSpace);
                         halt.store(true, Ordering::Relaxed);
                     }
                     continue;
@@ -1120,7 +1128,7 @@ fn second_stage<F: Fs>(
                         for file in read_errors.drain(..) {
                             database.reopen(file)?;
                         }
-                        placing.card_gone = true;
+                        placing.stopped = Some(Stop::CardGone);
                         halt.store(true, Ordering::Relaxed);
                     }
                     Card::There if read_errors.len() + 1 >= READ_ERRORS_IN_A_ROW => {
@@ -1149,7 +1157,7 @@ fn second_stage<F: Fs>(
             // The file waits with the rest: "Finish the Import" copies it
             // once there is space.
             Err(CopyError::NoSpace) => {
-                placing.no_space = true;
+                placing.stopped = Some(Stop::NoSpace);
                 halt.store(true, Ordering::Relaxed);
             }
             Err(CopyError::Target(e))
@@ -1166,7 +1174,7 @@ fn second_stage<F: Fs>(
                 for file in write_errors.drain(..) {
                     database.reopen(file)?;
                 }
-                placing.refused = Some(e.to_string());
+                placing.stopped = Some(Stop::Refused(e.to_string()));
                 halt.store(true, Ordering::Relaxed);
             }
             Err(error @ CopyError::Target(_)) => {
@@ -1240,9 +1248,7 @@ pub(crate) fn run<F: Fs>(
         database,
         probe: Probe::of(fs, source_root),
         known: known_file,
-        card_gone: false,
-        refused: None,
-        no_space: false,
+        stopped: None,
         import,
         destination,
         items: &items,
@@ -1297,9 +1303,7 @@ pub(crate) fn run<F: Fs>(
     }
     Ok(Outcome {
         interrupted: outcome.pending > 0 || outcome.to_try_again > 0,
-        card_gone: placing.card_gone,
-        refused: placing.refused,
-        no_space: placing.no_space,
+        stopped: placing.stopped,
         ..outcome
     })
 }
