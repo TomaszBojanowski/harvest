@@ -1007,7 +1007,7 @@ fn without_the_database_the_files_go_back_all_the_same() {
 /// Where the program that is killed renames, and what.
 const KILLED: &str = "HARVEST_TEST_KILLED";
 
-/// How many times the program is killed.
+/// How many times at least the program is killed.
 const KILLS: usize = 40;
 
 /// A folder of `~/.cache/harvest`, where a program that is not a test
@@ -1097,7 +1097,14 @@ fn after_a_kill_at_any_moment_every_file_has_its_old_name() {
         .map(|(a, b)| (a.as_str(), b.as_str()))
         .collect();
     let (mut whole, mut halfway) = (None, 0);
-    for round in 0..=KILLS {
+    // The first time may be slower than the others, or faster, as other
+    // tests run meanwhile: one that ends before its kill makes the next
+    // kills sooner, and it goes on until most of KILLS were in the middle
+    // of it, up to four times as many.
+    for round in 0..=4 * KILLS {
+        if round > KILLS && halfway * 2 > KILLS {
+            break;
+        }
         let _ = fs::remove_dir_all(&dir.0);
         let world = World::at(TestDir::new(), dir.0.join("photos"), &files);
         let before = world.sums();
@@ -1129,7 +1136,11 @@ fn after_a_kill_at_any_moment_every_file_has_its_old_name() {
         };
         let at = takes.mul_f64(next(1000) as f64 / 1000.0);
         std::thread::sleep(at.saturating_sub(started.elapsed()));
-        child.kill().unwrap();
+        if child.try_wait().unwrap().is_some() {
+            whole = Some(started.elapsed());
+        } else {
+            child.kill().unwrap();
+        }
         let status = child.wait().unwrap();
         let killed = std::os::unix::process::ExitStatusExt::signal(&status) == Some(libc::SIGKILL);
         let sums = world.sums();
@@ -1150,8 +1161,8 @@ fn after_a_kill_at_any_moment_every_file_has_its_old_name() {
         };
         assert_eq!(world.sums(), expected, "{what}");
     }
-    // Most of the kills were in the middle of it.
-    assert!(halfway * 2 > KILLS, "{halfway} of {KILLS}");
+    // Most of KILLS were in the middle of it.
+    assert!(halfway * 2 > KILLS, "{halfway} of {}", 4 * KILLS);
 }
 
 /// Folders that are made for the files, inside each other, go when the
