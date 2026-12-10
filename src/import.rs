@@ -254,8 +254,7 @@ pub(crate) fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refuse
     if writes {
         copy::check_keeps_files(fs, folder).map_err(|e| match e {
             CopyError::CannotKeepFiles => Refused::CannotKeepFiles,
-            CopyError::Target(e) => Refused::Destination(e),
-            other => Refused::Destination(io::Error::other(other.to_string())),
+            other => Refused::Destination(other.system_error()),
         })?;
     }
     Ok(patterns)

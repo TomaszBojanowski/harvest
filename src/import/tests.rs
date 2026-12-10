@@ -344,6 +344,29 @@ fn files_over_the_limit_of_fat_are_named_before_the_start() {
     assert!(check(&exfat, &request).is_ok());
 }
 
+/// A destination without room for the files of its check is told with
+/// what the system said, not with words of the copying of the app.
+#[test]
+fn a_destination_full_at_its_check_says_what_the_system_said() {
+    struct NoRoom;
+    impl Fs for NoRoom {
+        fn rename_no_replace(&self, _: &Path, _: &Path) -> io::Result<()> {
+            Err(errno(libc::ENOSPC))
+        }
+    }
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let destination = dir.path().join("out");
+    fs::create_dir_all(&destination).unwrap();
+    let request = request(&card, &destination, "{name}{ext}");
+    let refused = check(&NoRoom, &request);
+    assert!(
+        matches!(&refused, Err(Refused::Destination(e)) if e.raw_os_error() == Some(libc::ENOSPC)),
+        "{refused:?}"
+    );
+    assert!(tree(&destination).is_empty());
+}
+
 #[test]
 fn a_destination_that_cannot_refuse_stops_the_import_before_the_start() {
     struct NeitherWorks;
