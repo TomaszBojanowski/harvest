@@ -215,12 +215,32 @@ impl Tour {
     }
 
     /// Only the new shot of the card is imported: the one without a key.
+    /// The card comes back to a deletion broken off: the new shot waits
+    /// until that is settled (UI2-1), and is imported then.
     async fn imported_by_itself(&self, card: &Source) {
         let imports = self.imports();
         let files = std::fs::read_dir(card.path.join("DCIM/100TEST")).map_or(0, Iterator::count);
+        let begun = self.window.with_database(|db| {
+            let import = db.latest_import().ok().flatten()?;
+            db.deletion_starts(import, 1).ok()
+        });
+        slow::SETTLING_HELD.store(true, Ordering::Relaxed);
         // Held until the system has told of the card meanwhile.
         hold();
         self.insert_again(card).await;
+        let read = until(WAIT, || {
+            self.window.waits_to_import(&card.path) || self.window.import_is_running()
+        })
+        .await;
+        pause(SETTLE).await;
+        let waited = self.window.settles()
+            && self.window.waits_to_import(&card.path)
+            && !self.window.import_is_running();
+        slow::SETTLING_HELD.store(false, Ordering::Relaxed);
+        self.check(
+            matches!(begun, Some(Some(()))) && read && waited,
+            "the new shot of a card that comes back to a deletion broken off waits until that is settled",
+        );
         let running = until(WAIT, || self.window.import_is_running()).await;
         self.check(
             running,

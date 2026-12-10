@@ -176,6 +176,16 @@ impl HarvestWindow {
         self.imp().auto_import.refused.borrow().get(path).cloned()
     }
 
+    /// The card at `path` is read and its new shots wait to be imported by
+    /// themselves (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn waits_to_import(&self, path: &Path) -> bool {
+        let imp = self.imp();
+        let read = (imp.sources.borrow().iter())
+            .any(|e| e.source.path == path && matches!(e.scan, Some(Scan::Done { .. })));
+        read && imp.auto_import.waiting.borrow().contains(path)
+    }
+
     /// The engine did not start the import of the card at `path`.
     pub(super) fn auto_import_refused(&self, path: &Path, refused: &Refused) {
         self.refuse_to_import(path, &refused_text(refused));
