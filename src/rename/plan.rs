@@ -813,8 +813,19 @@ fn give_comments(kits: &mut [Kit], found: &Files) {
             .filter(|c| moves(kit, c, files))
             .map(|c| c.name.clone())
             .collect();
+        // A file without a comment of its own that gets a new name would
+        // take one that stays there under that name: gThumb shows it as
+        // its comment.
+        let commented: HashSet<usize> = kit.comments.iter().map(|c| c.of).collect();
+        let bare: Vec<String> = (0..kit.files.len())
+            .filter(|at| !commented.contains(at))
+            .filter(|at| {
+                kit.names[*at] != files[kit.files[*at]].name || kit.new_folder != kit.folder
+            })
+            .map(|at| format!("{}.xml", kit.names[at]))
+            .collect();
         let used = in_use.entry(target).or_default();
-        if let Some(name) = names.iter().find(|n| used.contains(&key(n, lowered))) {
+        if let Some(name) = (names.iter().chain(&bare)).find(|n| used.contains(&key(n, lowered))) {
             kit.problem = Some(Problem::Taken(name.clone()));
             continue;
         }

@@ -976,6 +976,25 @@ fn a_folder_that_ignores_case_finds_the_comment_of_a_file_and_its_name_in_use() 
 }
 
 #[test]
+fn a_file_does_not_take_the_comment_left_of_another() {
+    // The comment of a photo that is gone, at the new name of one that has
+    // none: gThumb would show it as the comment of that photo.
+    let mut dir = Dir::new();
+    dir.media("a/P1.JPG", NOON);
+    dir.file("a/.comments/a_1.jpg.xml");
+    let pattern = "{folder}_{num}{ext|lower}";
+    assert_eq!(
+        problem(&dir, pattern, "a/P1.JPG"),
+        Some(taken_by("a_1.jpg.xml"))
+    );
+    // A photo that keeps its name keeps its comment.
+    let mut dir = Dir::new();
+    dir.media("a/P1.JPG", NOON);
+    dir.file("a/.comments/P1.JPG.xml");
+    assert_eq!(problem(&dir, "{name}{ext}", "a/P1.JPG"), None);
+}
+
+#[test]
 fn a_name_in_use_in_the_comments_stops_the_kit() {
     let mut dir = Dir::new();
     dir.media("a/P1.JPG", NOON);
