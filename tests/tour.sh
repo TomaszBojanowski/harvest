@@ -342,8 +342,10 @@ tour() {
             'set auto-solib-add off' > "$home/gdb-init"
         run="sh $work/watch.sh $home/log gdb -q -batch -ix $home/gdb-init -x $home/gdb --args $binary"
     fi
+    # GTK_A11Y=test keeps what the window gives a screen reader, without a
+    # bus for it, so that the tour can read it.
     env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" \
-        GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 \
+        GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=test NO_AT_BRIDGE=1 \
         ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals GSETTINGS_BACKEND=memory \
         TZ=Europe/Warsaw DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent \
         HOME="$home" XDG_RUNTIME_DIR="$home/runtime" XDG_CONFIG_HOME="$home/config" \

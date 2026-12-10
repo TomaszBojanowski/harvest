@@ -72,7 +72,7 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$WORK/displa
     "$(id -u)" "$(id -g)" "$(id -un)" "$repo/tests/fixtures/karta" \
     dbus-run-session --config-file="$WORK/bus.conf" -- sh "$WORK/in-bus.sh" \
     flatpak run --user --filesystem="$repo/tests/fixtures:ro" --filesystem="$WORK/portal:ro" \
-    --env=GSK_RENDERER=cairo --env=GTK_A11Y=none --env=FIXTURES="$repo/tests/fixtures" \
+    --env=GSK_RENDERER=cairo --env=GTK_A11Y=test --env=FIXTURES="$repo/tests/fixtures" \
     --env=TZ=Europe/Warsaw \
     --env=HARVEST_DEBUG_SIZE=1210x810 --env=HARVEST_DEBUG_TOUR=1 \
     --env=HARVEST_DEBUG_FOLDERS="$repo/tests/fixtures/karta" --env=HARVEST_TOUR_CARD=LUMIX \
