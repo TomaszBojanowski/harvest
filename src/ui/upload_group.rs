@@ -247,7 +247,7 @@ impl UploadGroup {
                 let upload = &imp.upload_button;
                 upload.set_visible(matches!(button, Button::UploadNow | Button::TryAgain));
                 upload.set_label(&if *button == Button::TryAgain {
-                    gettext("_Try Again")
+                    gettext("T_ry Again")
                 } else {
                     gettext("_Upload Now")
                 });

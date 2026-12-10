@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 22:06+0100\n"
+"POT-Creation-Date: 2026-12-11 00:09+0100\n"
 "PO-Revision-Date: 2026-12-10 14:50+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -2152,7 +2152,9 @@ msgstr "Nie można zmienić nazwy pliku {name}: {reason}"
 #: src/ui/rename_page.rs:1702
 #, rust-format
 msgid "{name} cannot be renamed: the folder cannot be written to ({error})"
-msgstr "Nie można zmienić nazwy pliku {name}, bo w katalogu nie można zapisywać ({error})"
+msgstr ""
+"Nie można zmienić nazwy pliku {name}, bo w katalogu nie można zapisywać "
+"({error})"
 
 #: src/ui/rename_page.rs:1710
 msgid "Nothing to rename"
@@ -2396,8 +2398,8 @@ msgid "Not Uploaded"
 msgstr "Nie wysłano"
 
 #: src/ui/upload_group.rs:250
-msgid "_Try Again"
-msgstr "_Spróbuj ponownie"
+msgid "T_ry Again"
+msgstr "Sp_róbuj ponownie"
 
 #: src/ui/upload_group.rs:323
 #, rust-format
@@ -3300,8 +3302,8 @@ msgid "Undo the Last Rename"
 msgstr "Cofnij ostatnią zmianę nazw"
 
 #: src/ui/window.ui:155
-msgid "_Undo Last Rename"
-msgstr "_Cofnij ostatnią zmianę"
+msgid "Undo Last Re_name"
+msgstr "Cofnij _ostatnią zmianę"
 
 #: src/ui/window.ui:203
 msgid "Select All"

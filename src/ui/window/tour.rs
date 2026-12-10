@@ -3145,6 +3145,14 @@ impl Tour {
                 );
             }
         }
+        // Alt and a letter takes one button of what is shown.
+        let clashes = mnemonic_clashes(root);
+        if !clashes.is_empty() {
+            self.check(
+                false,
+                &format!("{place}: each key takes one button: {clashes:?}"),
+            );
+        }
         found
     }
 
@@ -4651,15 +4659,20 @@ fn accessible_is(
 fn mnemonic_clashes(root: &gtk::Widget) -> Vec<String> {
     let mut seen: std::collections::HashMap<char, String> = std::collections::HashMap::new();
     let mut clashes = Vec::new();
+    let native = root.native();
     for label in find_all::<gtk::Label>(root) {
-        if !label.is_mapped() || !label.uses_underline() {
+        // A menu of its own surface has keys of its own.
+        if !label.is_mapped() || !label.uses_underline() || label.native() != native {
             continue;
         }
         let Some(key) = label.mnemonic_keyval().to_lower().to_unicode() else {
             continue;
         };
         let text = label.label().to_string();
-        if let Some(other) = seen.insert(key, text.clone()) {
+        // The same button in each row of a list goes in turn.
+        if let Some(other) = seen.insert(key, text.clone())
+            && other != text
+        {
             clashes.push(format!("{other} / {text}"));
         }
     }

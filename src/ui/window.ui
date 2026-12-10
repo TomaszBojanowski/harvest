@@ -152,7 +152,7 @@
                             <property name="child">
                               <object class="AdwButtonContent" id="undo_rename_content">
                                 <property name="icon-name">edit-undo-symbolic</property>
-                                <property name="label" translatable="yes">_Undo Last Rename</property>
+                                <property name="label" translatable="yes">Undo Last Re_name</property>
                                 <property name="use-underline">True</property>
                                 <property name="can-shrink">True</property>
                               </object>
