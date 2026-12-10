@@ -2087,6 +2087,69 @@ fn three_files_the_destination_refuses_alike_stop_the_import_and_wait() {
     assert_eq!(then.verified, 8);
 }
 
+/// A destination that refuses with EACCES the writes of the copies at the
+/// positions it holds, in the order they are written, and takes the others.
+struct RefusesAt {
+    at: &'static [usize],
+    parts: Mutex<Vec<String>>,
+}
+
+impl Fs for RefusesAt {
+    fn write_part(&self, part: &mut File, bytes: &[u8]) -> io::Result<()> {
+        use std::os::fd::AsRawFd;
+        let path = fs::read_link(format!("/proc/self/fd/{}", part.as_raw_fd()))?;
+        let path = path.to_string_lossy().into_owned();
+        let mut parts = self.parts.lock().unwrap();
+        let position = match parts.iter().position(|p| *p == path) {
+            Some(position) => position,
+            None => {
+                parts.push(path);
+                parts.len() - 1
+            }
+        };
+        if self.at.contains(&position) {
+            return Err(errno(libc::EACCES));
+        }
+        RealFs.write_part(part, bytes)
+    }
+}
+
+/// The eight files imported to a destination that refuses the copies at
+/// the positions `at`.
+fn imported_refusing(at: &'static [usize]) -> Outcome {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let refuses = RefusesAt {
+        at,
+        parts: Mutex::new(Vec::new()),
+    };
+    import(&refuses, &mut db, &request, &AtomicBool::new(false)).1
+}
+
+#[test]
+fn two_files_refused_in_a_row_fail_alone() {
+    let outcome = imported_refusing(&[2, 3]);
+    assert!(!outcome.interrupted, "{outcome:?}");
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (6, 2, 0),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_third_file_refused_in_a_row_stops_the_import() {
+    let outcome = imported_refusing(&[2, 3, 4]);
+    assert!(outcome.interrupted, "{outcome:?}");
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (2, 0, 6),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 fn a_destination_read_only_stops_the_import_at_once() {
     let dir = TestDir::new();
