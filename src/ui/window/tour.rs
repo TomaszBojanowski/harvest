@@ -49,7 +49,9 @@
 //! (`tour/renaming.rs`). `rename-trial` renames, undoes and renames again
 //! the copy of a real folder that `HARVEST_DEBUG_RENAME` opens
 //! (`build-aux/proba-zmiany-nazw.sh --auto`). With `two-cards` a second
-//! card comes during an import from the first (D74, `tour/inserting.rs`).
+//! card comes during an import from the first (D74, `tour/inserting.rs`);
+//! with `rename-close` the window is closed during a rename and the rename
+//! stopped (D75, `tour/renaming.rs`).
 
 mod deleting;
 mod immich;
@@ -313,6 +315,7 @@ impl HarvestWindow {
                 "stress-rename" => tour.stress_rename().await,
                 "rename-trial" => tour.rename_trial().await,
                 "two-cards" => tour.two_cards().await,
+                "rename-close" => tour.rename_close().await,
                 _ => tour.run().await,
             }
         });

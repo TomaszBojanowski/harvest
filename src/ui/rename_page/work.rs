@@ -174,7 +174,7 @@ pub(super) fn rename(
         if let Some(ms) = std::env::var("HARVEST_DEBUG_RENAME_DELAY")
             .ok()
             .and_then(|ms| ms.parse().ok())
-            .or_else(|| HELD.load(std::sync::atomic::Ordering::Relaxed).then_some(0))
+            .or_else(|| (LEFT.load(std::sync::atomic::Ordering::Relaxed) != u64::MAX).then_some(0))
         {
             return run::run(&mut database, &Slow(ms), &request, progress).map_err(NotRenamed::Run);
         }
@@ -187,16 +187,29 @@ pub(super) fn rename(
 #[cfg(debug_assertions)]
 struct Slow(u64);
 
-/// While set, a rename of a debug build waits before each file, so that a
-/// test can act while one is under way.
+/// The files a rename of a debug build may rename before the next waits
+/// for a test to let it, so that the test can act while one is under way,
+/// as an import is held; any number at `u64::MAX`.
 #[cfg(debug_assertions)]
-pub(crate) static HELD: AtomicBool = AtomicBool::new(false);
+pub(crate) static LEFT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 #[cfg(debug_assertions)]
 impl crate::copy::Fs for Slow {
     fn rename_no_replace(&self, from: &Path, to: &Path) -> std::io::Result<()> {
-        while HELD.load(std::sync::atomic::Ordering::Relaxed) {
-            std::thread::sleep(std::time::Duration::from_millis(10));
+        use std::sync::atomic::Ordering::Relaxed;
+        loop {
+            match LEFT.load(Relaxed) {
+                u64::MAX => break,
+                0 => std::thread::sleep(std::time::Duration::from_millis(10)),
+                left => {
+                    if LEFT
+                        .compare_exchange(left, left - 1, Relaxed, Relaxed)
+                        .is_ok()
+                    {
+                        break;
+                    }
+                }
+            }
         }
         std::thread::sleep(std::time::Duration::from_millis(self.0));
         RealFs.rename_no_replace(from, to)

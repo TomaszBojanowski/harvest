@@ -49,6 +49,11 @@ impl HarvestWindow {
                 move |_: glib::Object, running: bool| {
                     window.pause_browsing_for_rename(running);
                     window.update_undo_rename();
+                    // Stopped on closing, the files have their old names
+                    // again by now.
+                    if !running && window.imp().close_after_rename.take() {
+                        window.close();
+                    }
                 }
             ),
         );
@@ -72,6 +77,30 @@ impl HarvestWindow {
             ));
         self.update_undo_rename();
         self.recover_renames();
+    }
+
+    /// Before the window closes: during a rename it asks, as during an
+    /// import (D75); stopped, the rename gives the files their old names
+    /// back, and the window closes then. `true` when the window is to stay
+    /// for now.
+    pub(super) fn asks_before_closing_rename(&self) -> bool {
+        let imp = self.imp();
+        if !imp.rename_page.is_renaming() {
+            return false;
+        }
+        if !imp.close_after_rename.get() && self.visible_dialog().is_none() {
+            self.ask_to_stop_and_close(
+                &stop_rename_heading(),
+                &gettext("The files renamed so far get their old names back."),
+                &gettext("_Keep Renaming"),
+                |window| {
+                    window.imp().close_after_rename.set(true);
+                    let _ =
+                        WidgetExt::activate_action(&*window.imp().rename_page, "rename.stop", None);
+                },
+            );
+        }
+        true
     }
 
     fn renamed(&self, id: i64, files: u32) {
@@ -413,6 +442,11 @@ fn folder_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
+}
+
+/// The heading of the question on closing the window during a rename.
+pub(super) fn stop_rename_heading() -> String {
+    gettext("Stop the Rename?")
 }
 
 #[cfg(test)]

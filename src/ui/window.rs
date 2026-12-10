@@ -137,6 +137,8 @@ mod imp {
         pub(crate) journal_rename: RefCell<Option<crate::db::RenameListing>>,
         /// Files are renamed, or a rename is undone.
         pub(crate) renaming: Cell<bool>,
+        /// The window closes once the rename it stopped is over (D75).
+        pub(crate) close_after_rename: Cell<bool>,
         /// The renames the Log lists.
         pub(crate) journal_renames: RefCell<Vec<crate::db::RenameListing>>,
         pub(crate) import_panel: OnceCell<ImportPanel>,

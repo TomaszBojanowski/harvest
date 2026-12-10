@@ -11,7 +11,8 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, SystemTime};
 
 use adw::prelude::*;
@@ -21,7 +22,7 @@ use sha1::{Digest, Sha1};
 
 use super::{SETTLE, Target, Tour, WAIT, find_all, pause, until, write_at};
 use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
-use crate::ui::rename_page::{Preset, RenamePage, choose_folder_title, comment_note};
+use crate::ui::rename_page::{LEFT, Preset, RenamePage, choose_folder_title, comment_note};
 
 /// The files of the folder: a photo with its RAW file and sidecar, another
 /// photo, and a video, each with its own time.
@@ -49,7 +50,7 @@ const KITS: usize = 3;
 /// Files of the test of load in `folder`, copies of the photos and videos of
 /// `card` in turn, each with a byte of its own.
 fn make_files(card: &Path, folder: &Path) -> bool {
-    let originals: Vec<std::path::PathBuf> = super::media_under(card).into_keys().collect();
+    let originals: Vec<PathBuf> = super::media_under(card).into_keys().collect();
     if originals.is_empty() || fs::create_dir_all(folder).is_err() {
         return false;
     }
@@ -448,18 +449,7 @@ impl Tour {
                     .await;
             }
         }
-        let folder = glib::user_cache_dir().join("harvest").join("tour-renaming");
-        let _ = fs::remove_dir_all(&folder);
-        let made = fs::create_dir_all(&folder).is_ok()
-            && FILES.iter().all(|(name, after)| {
-                let time = SystemTime::UNIX_EPOCH + Duration::from_secs(TAKEN + after);
-                let bytes = format!("{name} of the tour");
-                write_at(&folder.join(name), bytes.as_bytes(), time).is_ok()
-            });
-        let comments = folder.join(".comments");
-        let made = made
-            && fs::create_dir_all(&comments).is_ok()
-            && fs::write(comments.join(COMMENT.0), COMMENT.1).is_ok();
+        let (folder, made) = rename_folder();
         self.check(
             made,
             "the folder to rename in is made in the cache of the tour",
@@ -507,6 +497,7 @@ impl Tour {
         self.rename_broken_off(&folder, &before).await;
         self.rename_in_log(&folder, &before).await;
         self.opened_during_a_rename(&folder, &before).await;
+        self.closed_during_a_rename(&folder, &before).await;
         self.check(sums(&folder) == before, "the files are as they were");
         let _ = fs::remove_dir_all(&folder);
     }
@@ -527,13 +518,13 @@ impl Tour {
             .flatten()
             .map(|e| e.path())
             .find(|p| p.is_file());
-        crate::ui::rename_page::HELD.store(true, std::sync::atomic::Ordering::Relaxed);
+        LEFT.store(0, Relaxed);
         page.activate_action("rename.run", None).ok();
         let running = until(WAIT, || page.is_renaming()).await;
         if let Some(one) = &one {
             self.window.open_paths(std::slice::from_ref(one));
         }
-        crate::ui::rename_page::HELD.store(false, std::sync::atomic::Ordering::Relaxed);
+        LEFT.store(u64::MAX, Relaxed);
         let done = self.renamed().await;
         self.background_over("the rename is undone").await;
         let rows = until(WAIT, || self.shown_rename_rows().len() == KITS).await;
@@ -549,6 +540,96 @@ impl Tour {
         let back = until(WAIT, || sums(folder) == *before).await;
         self.check(back, "and the rename is undone");
         self.background_over("the tour goes on").await;
+    }
+
+    /// Closing the window during a rename asks first, as during an import
+    /// (D75); “Keep Renaming”, which Escape and Enter choose, lets it go on.
+    async fn closed_during_a_rename(
+        &self,
+        folder: &Path,
+        before: &BTreeMap<String, (String, SystemTime)>,
+    ) {
+        let page = self.rename_page();
+        self.imp().toast_overlay.dismiss_all();
+        let ready = until(WAIT, || page.imp().rename_button.is_sensitive()).await;
+        LEFT.store(0, Relaxed);
+        page.activate_action("rename.run", None).ok();
+        let running = until(WAIT, || page.is_renaming()).await;
+        self.window.close();
+        let asked = self.stop_question().await;
+        let as_asked = asked.as_ref().is_some_and(|d| {
+            d.heading().as_deref() == Some(super::super::renaming::stop_rename_heading().as_str())
+                && d.default_response().as_deref() == Some("keep")
+                && d.close_response() == "keep"
+        });
+        self.check(
+            ready && running && as_asked && self.window.is_visible(),
+            "closing the window during a rename asks first, as during an import",
+        );
+        if let Some(dialog) = asked {
+            dialog.close();
+            until(WAIT, || self.window.visible_dialog().is_none()).await;
+        }
+        self.check(
+            page.is_renaming(),
+            "the rename goes on after \"Keep Renaming\"",
+        );
+        LEFT.store(u64::MAX, Relaxed);
+        let done = self.renamed().await;
+        self.background_over("the rename ends").await;
+        self.imp().toast_overlay.dismiss_all();
+        WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+        let back = until(WAIT, || sums(folder) == *before).await;
+        self.check(done && back, "it ends, and is undone");
+        self.background_over("the tour goes on").await;
+    }
+
+    /// The question asked on closing the window, once it is shown.
+    async fn stop_question(&self) -> Option<adw::AlertDialog> {
+        let dialog =
+            || (self.window.visible_dialog()).and_then(|d| d.downcast::<adw::AlertDialog>().ok());
+        until(WAIT, || dialog().is_some()).await;
+        dialog()
+    }
+
+    /// A rename stopped on closing the window (D75): the files renamed so
+    /// far get their old names back, the comment of gThumb with its photo,
+    /// and the window closes then. A run of its own (`tests/tour.sh`), as
+    /// the window is gone after it.
+    pub(super) async fn rename_close(&self) {
+        self.window_shown().await;
+        let (folder, made) = rename_folder();
+        let before = sums(&folder);
+        self.window.open_for_renaming(folder.clone(), None);
+        let rows = until(WAIT, || self.shown_rename_rows().len() == KITS).await;
+        let page = self.rename_page();
+        let ready = until(WAIT, || page.imp().rename_button.is_sensitive()).await;
+        LEFT.store(2, Relaxed);
+        page.activate_action("rename.run", None).ok();
+        let moved = until(WAIT, || LEFT.load(Relaxed) == 0 && sums(&folder) != before).await;
+        self.window.close();
+        // As its button does: the response, with the response as its detail.
+        let stop = self.stop_question().await;
+        if let Some(dialog) = &stop {
+            dialog.emit_by_name_with_details::<()>(
+                "response",
+                glib::Quark::from_str("stop"),
+                &[&"stop"],
+            );
+            dialog.close();
+        }
+        LEFT.store(u64::MAX, Relaxed);
+        let closed = until(WAIT, || !self.window.is_visible()).await;
+        let back = sums(&folder) == before && comment_with_photo(&folder, &before);
+        self.check(
+            made && rows && ready && moved && stop.is_some() && closed && back,
+            &format!(
+                "\"Stop and Close\" during a rename gives the files their old names back and closes the window: {made} {rows} {ready} {moved} {} {closed} {back}",
+                stop.is_some()
+            ),
+        );
+        let _ = fs::remove_dir_all(&folder);
+        self.finish();
     }
 
     /// The new names as the presets give them, and a pattern of one's own.
@@ -1070,7 +1151,7 @@ impl Tour {
         if let Some(name) = self.folder.clone()
             && let Some(source) = std::env::var_os("HARVEST_DEBUG_FOLDERS")
         {
-            let source = std::path::PathBuf::from(
+            let source = PathBuf::from(
                 source
                     .to_string_lossy()
                     .split(':')
@@ -1267,6 +1348,24 @@ fn contents(sums: &BTreeMap<String, (String, SystemTime)>) -> Vec<(String, Syste
 /// The comment of gThumb of the first photo is in `.comments` of `folder`,
 /// under the name of the file there with the contents the photo had in
 /// `before` and `.xml`.
+/// The folder of the tour to rename in, made anew in its cache: the files
+/// and a comment of gThumb; and whether it was made.
+fn rename_folder() -> (PathBuf, bool) {
+    let folder = glib::user_cache_dir().join("harvest").join("tour-renaming");
+    let _ = fs::remove_dir_all(&folder);
+    let made = fs::create_dir_all(&folder).is_ok()
+        && FILES.iter().all(|(name, after)| {
+            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(TAKEN + after);
+            let bytes = format!("{name} of the tour");
+            write_at(&folder.join(name), bytes.as_bytes(), time).is_ok()
+        });
+    let comments = folder.join(".comments");
+    let made = made
+        && fs::create_dir_all(&comments).is_ok()
+        && fs::write(comments.join(COMMENT.0), COMMENT.1).is_ok();
+    (folder, made)
+}
+
 fn comment_with_photo(folder: &Path, before: &BTreeMap<String, (String, SystemTime)>) -> bool {
     let Some((photo, _)) = before.get("P1021394.JPG") else {
         return false;

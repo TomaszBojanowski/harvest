@@ -801,7 +801,7 @@ impl HarvestWindow {
     /// window closes once the file under way is done (D38). `true` when
     /// the window is to stay for now.
     pub(super) fn asks_before_closing(&self) -> bool {
-        if self.stops_deletion_before_closing() {
+        if self.stops_deletion_before_closing() || self.asks_before_closing_rename() {
             return true;
         }
         if !self.import_is_running() {
@@ -830,25 +830,40 @@ impl HarvestWindow {
                 "The current file will be finished first. The rest stays in the folder, and the import can be finished later.",
             )
         };
-        let dialog = adw::AlertDialog::new(Some(&gettext("Stop the Import?")), Some(&body));
-        dialog.add_response("keep", &gettext("_Keep Importing"));
+        self.ask_to_stop_and_close(
+            &gettext("Stop the Import?"),
+            &body,
+            &gettext("_Keep Importing"),
+            |window| {
+                if let Some(job) = window.imp().job.borrow_mut().as_mut() {
+                    job.close_after = true;
+                }
+                window.stop_import();
+            },
+        );
+    }
+
+    /// Asks whether to stop the work under way and close: going on is what
+    /// Enter and Escape choose; `stop` is what stopping does.
+    pub(super) fn ask_to_stop_and_close(
+        &self,
+        heading: &str,
+        body: &str,
+        keep: &str,
+        stop: impl Fn(&Self) + 'static,
+    ) {
+        let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+        dialog.add_response("keep", keep);
         dialog.add_response("stop", &gettext("_Stop and Close"));
         dialog.set_response_appearance("stop", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("keep"));
         dialog.set_close_response("keep");
         dialog.connect_response(
-            None,
+            Some("stop"),
             glib::clone!(
                 #[weak(rename_to = window)]
                 self,
-                move |_, response| {
-                    if response == "stop" {
-                        if let Some(job) = window.imp().job.borrow_mut().as_mut() {
-                            job.close_after = true;
-                        }
-                        window.stop_import();
-                    }
-                }
+                move |_, _| stop(&window)
             ),
         );
         dialog.present(Some(self));

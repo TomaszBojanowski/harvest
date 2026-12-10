@@ -7,10 +7,11 @@
 # no source at all, and with a large card made of copies of the test card,
 # alone, which the tour scrolls through; at 1200 and 360 px, in English and
 # in Polish. One more run has two copies of the test card, LUMIX and
-# EOS_DIGITAL, for a card inserted during an import (D74). Fails when a
-# check of the tour fails (also when something expected is missing, or
-# something that can be clicked has no expectation), when the app does not
-# finish the tour, or when GTK or GLib print any warning or error.
+# EOS_DIGITAL, for a card inserted during an import (D74), and one closes
+# the window during a rename and stops it (D75). Fails when a check of the
+# tour fails (also when something expected is missing, or something that
+# can be clicked has no expectation), when the app does not finish the
+# tour, or when GTK or GLib print any warning or error.
 #
 # The app touches neither the session nor the files of the user who runs
 # the tests: it runs on a private session bus on which nothing can be
@@ -279,7 +280,8 @@ gdb_lost_threads() {
 
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
 # the same folder), "cards" (two copies of the test card), "large" (the
-# large card), "stress" (the test of load) or "none".
+# large card), "rename" (no card: a folder is renamed and the window
+# closed meanwhile), "stress" (the test of load) or "none".
 tour() {
     sources=$1 language=$2 locale=$3 size=$4
     name=$sources-$language-$size
@@ -292,6 +294,9 @@ tour() {
             card=LUMIX
             second=EOS_DIGITAL
             mode=two-cards
+            ;;
+        rename)
+            mode=rename-close
             ;;
         card)
             card=LUMIX
@@ -426,9 +431,10 @@ load=$(cut -d ' ' -f 1-3 /proc/loadavg)
 
 # The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
 # the shadow of the window adds 10 px. Four lanes of runs that take about
-# as long: the large card at 360 px and the runs without a source; the
-# large card at 1200 px and the test card at 360 px; the test card at
-# 1200 px; the test card at 360 px in Polish and the two cards.
+# as long: the large card at 360 px, the runs without a source and the
+# rename stopped on closing; the large card at 1200 px and the test card
+# at 360 px; the test card at 1200 px; the test card at 360 px in Polish
+# and the two cards.
 polish=
 if locale -a | grep -qx 'pl_PL.utf8'; then
     polish=1
@@ -437,7 +443,8 @@ else
     [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && failed=1
 fi
 lane "large en C.UTF-8 370x650" "none en C.UTF-8 1210x800" \
-    ${polish:+"none pl pl_PL.UTF-8 370x650"} > "$work/lane-1.out" 2>&1 &
+    ${polish:+"none pl pl_PL.UTF-8 370x650"} "rename en C.UTF-8 1210x800" \
+    > "$work/lane-1.out" 2>&1 &
 lanes=$!
 lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" > "$work/lane-2.out" 2>&1 &
 lanes="$lanes $!"
