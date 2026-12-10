@@ -251,10 +251,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D71). Harvest 0.1.0 i 0.1.1 opublikowane 7 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me. Nowa strona opublikowana: film przebiegu aplikacji, jeden na wizytę, kadry kroków, sekcja o Immichu z logo; README otwiera plakat filmu.
-- **Na `main` ponad 0.1.1:** komentarze gThumb przy zmianie nazw (D71); reszta audytu anty-slop 1; nazwana różnica sprawdzania pliku przy dowiązaniach (RD-15); CI na GitHubie, zielone.
-- **Gałęzie:** tylko `main`; odrzucone warianty strony usunięte.
-- **Otwarte na następne wydanie** (w notatkach roboczych autora): płynne paski postępu; dwie nieścisłości opisu w metainfo i README.
+- **Zrobione:** M1–M7 (D16–D74). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me. Strona pokazuje kroki jeden naraz, bez filmu, i sekcję o Immichu; obraz na początku README prowadzi na stronę.
+- **W 0.2.0:** komentarze gThumb przy zmianie nazw (D71); karta wyjęta w trakcie porównania (D72, D73); druga karta w trakcie pracy (D74); pełny dysk; nazwy spoza UTF-8; płynne paski postępu.
+- **Gałęzie:** tylko `main`.
+- **Otwarte** (w notatkach roboczych autora): czy ostrzeżenie GTK o `gdk_frame_timings_presented()` z próby importu jest częstsze od płynnych pasków.
 - **Potem:** stały ślad niewyjaśnionego „mount removed” karty testowej w tour.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam i „Dokończ” na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
 
