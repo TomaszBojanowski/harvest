@@ -6,6 +6,8 @@
 # ~/.cache/harvest/karty, on a loop device, without root. After each the
 # image is unmounted and checked with fsck -n. No other card is mounted,
 # read or written: only what this script mounted is given to a test.
+# Only the author runs it, by hand: an image with DCIM mounted through udisks
+# in a session makes the desktop start the Harvest installed there.
 #
 # Usage: build-aux/na-obrazach.sh [TEST...], all of them by default. Needs
 # udisksctl, mkfs.vfat, mkfs.exfat and their fsck. The mount, the loop

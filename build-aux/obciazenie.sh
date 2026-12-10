@@ -43,12 +43,15 @@
 # crash, the others still run. At the end, a table: variant, runs, crashes,
 # other failures, time.
 #
+# Only the author runs h), by hand: an image with DCIM mounted through
+# udisks in a session makes the desktop start the Harvest installed there.
+#
 # Usage: build-aux/obciazenie.sh [RUNS] [VARIANTS], 20 runs of
-# "a b c d e f g h i" by default, with the debug build of build/.
+# "a b c d e f g i" by default, with the debug build of build/.
 set -eu
 cd "$(dirname "$0")/.."
 runs=${1:-20}
-variants=${2:-a b c d e f g h i}
+variants=${2:-a b c d e f g i}
 binary=$PWD/build/src/harvest
 if ! [ -x "$binary" ]; then
     echo "no $binary: build it with ninja -C build"

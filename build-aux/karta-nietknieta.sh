@@ -8,6 +8,8 @@
 # byte; the same is first checked for mounting and unmounting alone, and
 # last for an import with the card pulled out half way and put back, on
 # FAT32 and then on exFAT, the file system of cards over 32 GB.
+# Only the author runs it, by hand: an image with DCIM mounted through udisks
+# in a session makes the desktop start the Harvest installed there.
 #
 # Usage: build-aux/karta-nietknieta.sh. Needs udisksctl, mkfs.vfat,
 # mkfs.exfat and python3. The mount, the loop device and the image are
