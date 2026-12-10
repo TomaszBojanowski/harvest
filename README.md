@@ -34,8 +34,8 @@ name is shown before anything changes, folders can be arranged by the same
 pattern, and a rename can be undone. A preset produces names that keep a
 Kdenlive slideshow in the order the photos were taken.
 
-Not in 0.1.1 yet: the comments that gThumb keeps in `.comments` go with the
-photos when they are renamed.
+The comments that gThumb keeps in `.comments` go with the photos when they
+are renamed.
 
 Website, with a film of Harvest at work: <https://harvest.bojanowski.me>
 
@@ -146,9 +146,6 @@ spare card, is the only exception.
 - When renaming, the date a photo was taken comes from the photo itself
   (its EXIF data, or the header of a video), or else from the time the file
   was last modified. Dates in XMP sidecars are not used.
-- In 0.1.1: renaming does not take along the gThumb comments in the
-  `.comments` folder: they keep the old names, and after the rename is
-  undone they match the photos again.
 - The Flatpak keeps a database of its own, so its Log starts empty and does
   not know the imports made by another installation.
 - In the Flatpak, a folder chosen through the portal gets new access times

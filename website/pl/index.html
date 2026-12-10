@@ -283,7 +283,6 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest czyta karty w czytniku i wybrane katalogi. Aparatów i telefonów podłączonych kablem USB (PTP, MTP, iPhone) jeszcze nie obsługuje.</li>
 <li>Harvest nigdy nie zapisuje niczego w zdjęciu: bez obracania, bez konwersji i bez metadanych w pliku. Szablon metadanych trafia do pliku pobocznego XMP.</li>
 <li>Przy zmianie nazw data wykonania pochodzi z samego zdjęcia (z danych EXIF albo z nagłówka filmu), a gdy jej tam nie ma, z czasu ostatniej zmiany pliku. Dat z plików pobocznych XMP program nie używa.</li>
-<li>W 0.1.1: zmiana nazw nie przenosi komentarzy gThumb z katalogu <code>.comments</code>: zostają one przy starych nazwach, a po cofnięciu zmiany nazw znowu pasują do zdjęć.</li>
 <li>Flatpak ma własną bazę danych, więc jego Dziennik zaczyna się pusty i nie zna importów z innej instalacji.</li>
 <li>We Flatpaku katalog wybrany przez portal dostaje nowe czasy dostępu na podkatalogach, ale nie na plikach.</li>
 <li>Flatpak ufa tylko certyfikatom swojego środowiska: serwer Immich z certyfikatem prywatnego urzędu certyfikacji, dodanego do systemu, nie jest zaufany.</li>
