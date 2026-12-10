@@ -74,6 +74,8 @@ pub(crate) enum Why {
     /// The file system would replace files.
     CannotKeepFiles,
     File(PathBuf, io::Error),
+    /// The folder of this file cannot be written to: what the system said.
+    CannotWrite(PathBuf, io::Error),
     Database(DbError),
 }
 
@@ -87,6 +89,7 @@ impl fmt::Display for Why {
             Self::NumbersGone => write!(f, "the numbers are used by now"),
             Self::CannotKeepFiles => write!(f, "the file system would replace files"),
             Self::File(path, e) => write!(f, "{}: {e}", path.display()),
+            Self::CannotWrite(path, e) => write!(f, "{}: the folder: {e}", path.display()),
             Self::Database(e) => write!(f, "the database: {e}"),
         }
     }
@@ -393,7 +396,10 @@ fn probe<S: Steps>(steps: &S, folders: &mut Folders<'_>, plan: &Plan, id: i64) -
     match copy::keeps_files_with(steps, |suffix| folder.path(&probe_name(id, suffix))) {
         Ok(()) => Ok(()),
         Err(CopyError::CannotKeepFiles) => Err(Why::CannotKeepFiles),
-        Err(e) => Err(file_error(first, io::Error::other(e.to_string()))),
+        Err(e) => Err(Why::CannotWrite(
+            first.folder.join(&first.old),
+            e.system_error(),
+        )),
     }
 }
 

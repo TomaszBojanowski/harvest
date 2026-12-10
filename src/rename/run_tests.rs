@@ -765,6 +765,26 @@ fn told_to_stop_it_takes_the_comments_of_gthumb_back_too() {
     }
 }
 
+/// A folder that cannot be written to is told as that, with what the
+/// system said, not as an error of copying; nothing is renamed.
+#[test]
+fn a_folder_that_cannot_be_written_to_is_said_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::new(&["a.JPG", "b.JPG"]);
+    let before = world.sums();
+    let plan = world.plan(&[("a", "p"), ("b", "q")]);
+    let mode = |m| fs::set_permissions(&world.photos, fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    let ran = world.run(&Faulty::none(), &plan);
+    mode(0o755);
+    let failed = ran.unwrap_err();
+    assert!(
+        matches!(&failed.why, Why::CannotWrite(_, e) if e.raw_os_error() == Some(libc::EACCES)),
+        "{failed:?}"
+    );
+    assert_eq!(world.sums(), before);
+}
+
 #[test]
 fn a_plan_that_is_old_by_now_changes_nothing() {
     type Change = fn(&Path);

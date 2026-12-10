@@ -169,6 +169,19 @@ impl fmt::Display for CopyError {
 
 impl std::error::Error for CopyError {}
 
+impl CopyError {
+    /// What the system said, to be told in a sentence of the window: the
+    /// error of reading or writing, a full disk as the system words it.
+    /// Its own words, in English, only for what the system did not say.
+    pub(crate) fn system_error(self) -> io::Error {
+        match self {
+            Self::Source(e) | Self::Target(e) => e,
+            Self::NoSpace => io::Error::from_raw_os_error(libc::ENOSPC),
+            other => io::Error::other(other.to_string()),
+        }
+    }
+}
+
 pub(crate) fn target_error(e: io::Error) -> CopyError {
     match e.raw_os_error() {
         Some(libc::ENOSPC | libc::EDQUOT) => CopyError::NoSpace,

@@ -1697,6 +1697,12 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
         Why::File(path, e) => gettext("{name} cannot be renamed: {reason}")
             .replace("{name}", &name(path))
             .replace("{reason}", &e.to_string()),
+        // Translators: {name} is a file, {error} what the system said.
+        Why::CannotWrite(path, e) => {
+            gettext("{name} cannot be renamed: the folder cannot be written to ({error})")
+                .replace("{name}", &name(path))
+                .replace("{error}", &e.to_string())
+        }
         // Translators: {reason} says why the log cannot be written.
         Why::Database(e) => {
             gettext("The log cannot be written: {reason}").replace("{reason}", &e.to_string())
