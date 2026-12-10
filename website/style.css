@@ -34,6 +34,8 @@
        space between two sections. */
     --column: 46rem;
     --gutter: 1.25rem;
+    /* The width of the screenshots, wider than the column. */
+    --shots: 56.5rem;
     --section-gap: 3.5rem;
 }
 
@@ -135,9 +137,10 @@ a:hover {
     padding-bottom: calc(var(--overlap) + 40px + var(--pick));
 }
 
-/* As wide as the screenshots, so that the commands fit on one line. */
+/* As wide as the screenshots, so that the switch of the languages stands
+   over their right edge. */
 .hero .wrap {
-    max-width: calc(56.5rem + 2.5rem);
+    max-width: calc(var(--shots) + 2.5rem);
 }
 
 .top {
@@ -319,44 +322,6 @@ h1 {
     .install {
         padding-inline: 24px;
     }
-}
-
-.hint {
-    margin: 22px 0 8px;
-    color: var(--muted);
-    font-size: 0.865rem;
-}
-
-/* A command on one line: it scrolls sideways where it does not fit, and
-   one click selects all of it, ready to copy. */
-.command {
-    width: fit-content;
-    max-width: 100%;
-    margin: 0 auto;
-    padding: 12px 16px;
-    border: 1px solid var(--command-border);
-    border-radius: 12px;
-    background: var(--command-bg);
-    text-align: left;
-    font-size: 0.81rem;
-    white-space: pre;
-    user-select: all;
-}
-
-/* The repository's three commands, folded under the one of the reference. */
-.repository {
-    max-width: 100%;
-    margin: 14px auto 0;
-}
-
-.repository summary {
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 0.865rem;
-}
-
-.repository .command {
-    margin-top: 10px;
 }
 
 .shot {
@@ -624,8 +589,8 @@ footer p {
     margin: 0.5rem 0;
 }
 
-/* The Immich logo by the title of its section (and in B by its place in
-   the way of a photo): its symbol as Immich has it, no more than 32 px. */
+/* The Immich logo by the title of its section: its symbol as Immich has
+   it, no more than 32 px. */
 .mark {
     display: inline-block;
     vertical-align: -0.2em;
@@ -673,7 +638,7 @@ footer p {
    steps follow one another, each with its title first. */
 .browser {
     margin-top: calc(-1 * var(--overlap) - var(--pick));
-    margin-inline: calc((100% - min(100vw, 56.5rem + 2 * var(--gutter))) / 2);
+    margin-inline: calc((100% - min(100vw, var(--shots) + 2 * var(--gutter))) / 2);
     padding: 0 var(--gutter);
 }
 

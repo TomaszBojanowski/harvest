@@ -4,7 +4,7 @@
   <a href="https://harvest.bojanowski.me">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="website/animation/harvest-still-dark.webp">
-      <img src="website/animation/harvest-still.webp" width="800" alt="Harvest with the card LUMIX: the new photo of June 13 selected at the top, under it that of June 14 grey and marked “Imported already”, then those of June 15 selected and that of November 28 imported already, and the button Import 8 Files. It leads to the website, which shows the steps from the card to the server.">
+      <img src="website/animation/harvest-still.webp" width="800" alt="Harvest with the card LUMIX: the new photo of June 13 selected at the top, under it that of June 14 grey and marked “Imported already”, then those of June 15 selected and that of November 28 imported already, and the button Import 8 Files. It leads to the website.">
     </picture>
   </a>
 </p>
@@ -15,7 +15,7 @@ Harvest copies photos and videos from a camera's memory card to your
 pictures folder and verifies every copy against the card. Files stay exactly
 as the camera wrote them: nothing is converted, rotated or modified.
 
-Harvest can upload the checked copies to your own Immich server, into an
+Harvest can upload the verified copies to your own Immich server, into an
 album if you name one, right after the import or later from the Log. Files
 the server already has are not uploaded again.
 
@@ -23,7 +23,7 @@ Photos you have already imported are recognized and left unselected, also
 after Harvest has renamed them, and an import interrupted by removing the
 card can be finished where it stopped once the card is back. Folders and
 file names follow a pattern based on the date each photo was taken, and an
-XMP sidecar can carry the author, copyright, keywords and location.
+XMP sidecar can carry the author, copyright, keywords and place.
 
 After an import, Harvest can free up space on the card once every file has
 a verified copy, and eject the card. It can also start importing as soon as
@@ -45,7 +45,6 @@ Website, with the steps from the card to the server: <https://harvest.bojanowski
   imports whose files are already deleted from the card.
 - Optionally into an album, whose name can use `{session}`, `{date}` and
   `{YYYY}`.
-- Files already on the server are not uploaded again.
 - An XMP sidecar is uploaded with its photo. In Immich 3.4.2 its keywords
   become tags when tags are turned on for the account (Account Settings →
   Features → Tags).

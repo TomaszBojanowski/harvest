@@ -144,7 +144,7 @@
 </dialog>
 </figure>
 <div class="step-text">
-<p>Sprawdzone kopie mogą trafić na własny serwer Immich, do albumu, jeśli go podasz: zaraz po imporcie albo później z Dziennika.</p>
+<p>Harvest może wysłać sprawdzone kopie na własny serwer Immich, opcjonalnie do albumu, zaraz po imporcie albo później z Dziennika. Plików, które serwer już ma, nie wysyła drugi raz.</p>
 <p class="guards">Plików, które serwer już ma, Harvest nie wysyła drugi raz, więc nie przybywa tam duplikatów.</p>
 </div>
 </div>
@@ -193,7 +193,6 @@
 <ul>
 <li>Zaraz po imporcie albo później przyciskiem „Wyślij teraz” w Dzienniku, także dla importów, których pliki są już usunięte z karty.</li>
 <li>Opcjonalnie do albumu, którego nazwa może zawierać <code>{session}</code>, <code>{date}</code> i <code>{YYYY}</code>.</li>
-<li>Pliki, które już są na serwerze, nie są wysyłane ponownie.</li>
 <li>Plik poboczny XMP jest wysyłany razem ze zdjęciem. W Immichu 3.4.2 jego słowa kluczowe stają się tagami, gdy tagi są włączone na koncie (Ustawienia konta → Funkcje → Tagi).</li>
 <li>Usuwanie z karty może poczekać, aż każdy plik będzie na serwerze.</li>
 <li>Klucz API jest przechowywany tylko w systemowym pęku kluczy.</li>
@@ -209,7 +208,7 @@
 <li>Plik poboczny XMP obok każdego zdjęcia może nieść autora, prawa autorskie, słowa kluczowe, miejsce i opis z szablonu metadanych.</li>
 <li>Import przerwany wyjęciem karty można dokończyć później: wystarczy włożyć kartę z powrotem i wybrać „Dokończ import”.</li>
 <li>Import może ruszyć sam zaraz po włożeniu karty.</li>
-<li>Zdjęciom już na dysku można zmienić nazwy według daty wykonania: każda nowa nazwa jest widoczna, zanim cokolwiek się zmieni, a ostatnią zmianę nazw można cofnąć.</li>
+<li>Zdjęciom już na dysku można zmienić nazwy według daty wykonania: każda nowa nazwa jest widoczna, zanim cokolwiek się zmieni, komentarze, które zapisuje gThumb, idą za zdjęciami, a ostatnią zmianę nazw można cofnąć.</li>
 <li>Dziennik przechowuje każdy import i każdą zmianę nazw.</li>
 <li>Harvest jest dostępny po polsku i po angielsku.</li>
 </ul>
@@ -258,10 +257,11 @@
 <section id="install" aria-labelledby="install-title">
 <h2 id="install-title">Instalacja</h2>
 <p>Harvest jest dostępny jako Flatpak.</p>
-<p>Przycisk „Zainstaluj” u góry pobiera plik, który otwiera się w Oprogramowaniu GNOME. Albo w terminalu:</p>
-<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
 <h3>Z repozytorium bojanowski.me (zalecane)</h3>
 <p>Repozytorium jest podpisane i wspólne z innymi aplikacjami autora. Aktualizacje przychodzą ze zwykłym <code>flatpak update</code>, a środowisko GNOME pochodzi z Flathuba.</p>
+<p>Przycisk „Zainstaluj” u góry pobiera plik, który otwiera się w Oprogramowaniu GNOME. Albo w terminalu:</p>
+<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+<p>Albo z repozytorium dodanym raz:</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>

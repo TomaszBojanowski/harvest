@@ -41,7 +41,7 @@
 <div class="icon"><img src="icon.svg" alt="" width="128" height="128"></div>
 <p class="badge">Version 0.2.0</p>
 <h1>Harvest</h1>
-<p class="lead">Harvest copies the photos and videos from a camera’s memory card to your pictures folder and checks every copy against the card.</p>
+<p class="lead">Harvest copies the photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card.</p>
 <p class="lead-note">It can then upload them to your own Immich server and free up the card when nothing on it would be lost.</p>
 <div class="actions">
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref">Install</a>
@@ -60,7 +60,7 @@
 <input type="radio" name="step" id="pick-1" checked>
 <label id="step-1" for="pick-1"><span class="number">1</span> <span class="name">What is new on the card</span></label>
 <input type="radio" name="step" id="pick-2">
-<label id="step-2" for="pick-2"><span class="number">2</span> <span class="name">Copied and checked</span></label>
+<label id="step-2" for="pick-2"><span class="number">2</span> <span class="name">Copied and verified</span></label>
 <input type="radio" name="step" id="pick-3">
 <label id="step-3" for="pick-3"><span class="number">3</span> <span class="name">Uploaded to Immich</span></label>
 <input type="radio" name="step" id="pick-4">
@@ -95,7 +95,7 @@
 </div>
 </div>
 <div class="panel panel-2">
-<h3 id="step-title-2">Copied and checked</h3>
+<h3 id="step-title-2">Copied and verified</h3>
 <figure class="shot">
 <div class="zoomable">
 <picture>
@@ -144,7 +144,7 @@
 </dialog>
 </figure>
 <div class="step-text">
-<p>The checked copies can go to your own Immich server, into an album if you name one: right after the import or later from the Log.</p>
+<p>Harvest can upload the verified copies to your own Immich server, optionally into an album, right after the import or later from the Log. Files the server already has are not uploaded again.</p>
 <p class="guards">Files the server already has are not uploaded again, so no duplicates pile up there.</p>
 </div>
 </div>
@@ -171,7 +171,7 @@
 </dialog>
 </figure>
 <div class="step-text">
-<p>Deleting from the card is offered only when every file has a checked copy in its place and, if you choose, is on the server. The card is then ejected with one click, or by itself if you turn that on.</p>
+<p>Deleting from the card is offered only when every file has a verified copy in its place and, if you choose, is on the server. The card is then ejected with one click, or by itself if you turn that on.</p>
 <p class="guards">It never deletes on its own, and before each file goes its copy is read once more: one that no longer matches stops the deletion.</p>
 </div>
 </div>
@@ -193,7 +193,6 @@
 <ul>
 <li>Right after an import, or later with Upload Now in the Log, also for imports whose files are already deleted from the card.</li>
 <li>Optionally into an album, whose name can use <code>{session}</code>, <code>{date}</code> and <code>{YYYY}</code>.</li>
-<li>Files already on the server are not uploaded again.</li>
 <li>An XMP sidecar is uploaded with its photo. In Immich 3.4.2 its keywords become tags when tags are turned on for the account (Account Settings → Features → Tags).</li>
 <li>Deleting from the card can wait until every file is on the server.</li>
 <li>The API key is kept only in the system keyring.</li>
@@ -209,7 +208,7 @@
 <li>An XMP sidecar next to each photo can carry the author, copyright, keywords, place and description from a metadata template.</li>
 <li>An import cut short by pulling out the card can be finished later: put the card back and choose Finish the Import.</li>
 <li>An import can start by itself when a card is inserted.</li>
-<li>Photos already on disk can be renamed by the date they were taken: every new name is shown before anything changes, and the last rename can be undone.</li>
+<li>Photos already on disk can be renamed by the date they were taken: every new name is shown before anything changes, the comments that gThumb keeps go with the photos, and the last rename can be undone.</li>
 <li>The Log keeps every import and every rename.</li>
 <li>Harvest is available in English and Polish.</li>
 </ul>
@@ -258,10 +257,11 @@
 <section id="install" aria-labelledby="install-title">
 <h2 id="install-title">Install</h2>
 <p>Harvest comes as a Flatpak.</p>
-<p>The Install button at the top downloads a file that opens in GNOME Software. Or in a terminal:</p>
-<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
 <h3>From the bojanowski.me repository (recommended)</h3>
 <p>The repository is signed and shared with the author’s other apps. Updates come with a regular <code>flatpak update</code>; the GNOME runtime comes from Flathub.</p>
+<p>The Install button at the top downloads a file that opens in GNOME Software. Or in a terminal:</p>
+<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+<p>Or with the repository added once:</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
