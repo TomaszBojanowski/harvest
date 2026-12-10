@@ -87,14 +87,17 @@ impl Address {
     }
 }
 
-/// On the local network: this computer, a name of mDNS, or an address that
-/// is never routed on the Internet.
+/// On the local network: this computer, a name of mDNS or of a home
+/// network (`.home.arpa`), an address that is never routed on the
+/// Internet, or one that Tailscale gives (100.64.0.0/10, D76).
 fn is_local(host: &str) -> bool {
-    if host == "localhost" || host.ends_with(".local") {
+    if host == "localhost" || host.ends_with(".local") || host.ends_with(".home.arpa") {
         return true;
     }
     if let Ok(ip) = host.parse::<Ipv4Addr>() {
-        return ip.is_private() || ip.is_loopback();
+        let [first, second, ..] = ip.octets();
+        let shared = first == 100 && (64..128).contains(&second);
+        return ip.is_private() || ip.is_loopback() || shared;
     }
     host.parse::<Ipv6Addr>()
         .is_ok_and(|ip| ip.is_unique_local() || ip.is_loopback())
@@ -178,6 +181,32 @@ mod tests {
             "http://[2001:db8::1]",
             "http://local",
             "http://nas.local.example.org",
+        ] {
+            assert_eq!(parsed(text), Err(AddressError::NotEncrypted), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_address_of_tailscale_and_a_name_of_a_home_network_take_http() {
+        for text in [
+            "http://100.64.0.0",
+            "http://100.64.0.1:2283",
+            "http://100.100.100.100",
+            "http://100.127.255.255",
+            "http://nas.home.arpa:2283",
+            "http://photos.nas.home.arpa",
+        ] {
+            assert_eq!(parsed(text).as_deref(), Ok(text), "{text}");
+        }
+        // Only that range, and only names under home.arpa.
+        for text in [
+            "http://100.63.255.255",
+            "http://100.128.0.0",
+            "http://home.arpa",
+            "http://nashome.arpa",
+            "http://home.arpa.example.com",
+            "http://nas.home.arpa.example.org",
+            "http://nas",
         ] {
             assert_eq!(parsed(text), Err(AddressError::NotEncrypted), "{text}");
         }
