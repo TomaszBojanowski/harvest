@@ -100,6 +100,7 @@ mod tests {
         // Never back while it runs, but where a run starts.
         assert_eq!(move_for(0.5, 0.3, false), Move::Stay);
         assert_eq!(move_for(0.5, 0.3, true), Move::At(0.3));
+        assert_eq!(move_for(0.0, 0.6, true), Move::At(0.6));
         // To the whole bar and no further.
         assert_eq!(move_for(0.9, 1.0, false), Move::From(0.9, 1.0));
         assert_eq!(move_for(0.9, 1.7, false), Move::From(0.9, 1.0));
