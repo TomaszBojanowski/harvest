@@ -62,6 +62,8 @@ pub(crate) struct Facts {
     pub(crate) speed: Option<u64>,
     /// The selected files of 0 bytes.
     pub(crate) empty_files: Vec<String>,
+    /// The selected files whose names are not in UTF-8.
+    pub(crate) badly_named: Vec<String>,
     /// The session names used lately, the latest first.
     pub(crate) recent_names: Vec<String>,
     /// They are on a card, not in a folder.
@@ -324,11 +326,19 @@ impl ImportPanel {
         imp.estimate_label.set_label(&estimate);
         imp.estimate_note.set_label(&estimate);
         // Hidden, not only folded: a screen reader would read its text.
-        let warn = !facts.empty_files.is_empty();
+        let mut warnings = Vec::new();
+        if !facts.empty_files.is_empty() {
+            warnings.push(empty_text(&facts.empty_files));
+        }
+        if !facts.badly_named.is_empty() {
+            let text = badly_named_text(&facts.badly_named);
+            warnings.push(glib::markup_escape_text(&text).to_string());
+        }
+        let warn = !warnings.is_empty();
         imp.empty_banner.set_visible(warn);
         imp.empty_banner.set_revealed(warn);
         if warn {
-            imp.empty_banner.set_title(&empty_text(&facts.empty_files));
+            imp.empty_banner.set_title(&warnings.join(" "));
         }
         self.show_sessions(&facts.sessions);
         self.show_recent(&facts.recent_names);
@@ -723,6 +733,18 @@ fn empty_text(names: &[String]) -> String {
     .replace("{files}", &list)
 }
 
+/// The files `names` whose names are not in UTF-8, which are not imported:
+/// before the start and when a card is not imported by itself.
+pub(crate) fn badly_named_text(names: &[String]) -> String {
+    ngettext(
+        "{n} file has a name that is not in UTF-8 and cannot be imported: {names}",
+        "{n} files have names that are not in UTF-8 and cannot be imported: {names}",
+        count(names.len()),
+    )
+    .replace("{n}", &names.len().to_string())
+    .replace("{names}", &names.join(", "))
+}
+
 /// “Import of 141 files”, the title of the panel.
 fn title_text(files: usize) -> String {
     let count = count(files);
@@ -797,6 +819,18 @@ mod tests {
             key: None,
             on_disk: OnDisk::New,
         }
+    }
+
+    #[test]
+    fn files_with_names_not_in_utf8_are_named() {
+        assert_eq!(
+            badly_named_text(&["100/\u{fffd}d.JPG".to_owned()]),
+            "1 file has a name that is not in UTF-8 and cannot be imported: 100/\u{fffd}d.JPG"
+        );
+        assert_eq!(
+            badly_named_text(&["a.JPG".to_owned(), "b.JPG".to_owned()]),
+            "2 files have names that are not in UTF-8 and cannot be imported: a.JPG, b.JPG"
+        );
     }
 
     #[test]

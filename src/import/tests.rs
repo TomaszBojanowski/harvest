@@ -445,11 +445,10 @@ fn a_destination_without_the_right_to_write_stops_before_the_start() {
     assert!(tree(&destination).is_empty());
 }
 
-/// Names not in UTF-8, as in an old archive in ISO-8859-2: each file is an
-/// error of reading, and the third in a row stops the import as on a card
-/// that answers no more, with the rest waiting.
+/// Names not in UTF-8, as in an old archive in ISO-8859-2: named before the
+/// start, with replacement characters, and not copied; the rest goes on.
 #[test]
-fn names_not_in_utf8_are_errors_of_reading_and_three_stop_the_import() {
+fn names_not_in_utf8_are_named_before_the_start_and_not_copied() {
     use std::os::unix::ffi::OsStrExt;
     let dir = TestDir::new();
     let names = ["P1.JPG", "P2.JPG", "P3.JPG", "P4.JPG", "P5.JPG"];
@@ -459,27 +458,40 @@ fn names_not_in_utf8_are_errors_of_reading_and_three_stop_the_import() {
     for (file, name) in card.files[1..4].iter_mut().zip(odd) {
         let path = file.path.with_file_name(std::ffi::OsStr::from_bytes(name));
         fs::rename(&file.path, &path).unwrap();
+        file.name = format!("100/{}", path.file_name().unwrap().to_string_lossy());
         file.path = path;
     }
+    assert_eq!(
+        badly_named_files(card.files.iter()),
+        [
+            "100/\u{fffd}\u{fffd}d.JPG",
+            "100/\u{fffd}\u{fffd}w.JPG",
+            "100/g\u{fffd}s\u{fffd}.JPG"
+        ]
+    );
     let destination = dir.path().join("out");
     let request = request(&card, &destination, "{name}{ext}");
     let mut db = database(&dir);
     let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
-    assert!(outcome.interrupted, "{outcome:?}");
+    assert!(!outcome.interrupted, "{outcome:?}");
     assert_eq!(
-        (outcome.verified, outcome.errors, outcome.pending),
-        (1, 2, 2),
+        (
+            outcome.verified,
+            outcome.errors,
+            outcome.pending,
+            outcome.to_try_again
+        ),
+        (2, 3, 0, 0),
         "{outcome:?}"
     );
     let files = db.files(id).unwrap();
-    let read_error = |f: &FileRecord| {
-        f.error
-            .as_deref()
-            .is_some_and(|e| e.starts_with(ISSUE_READ))
-    };
-    assert!(files[1..3].iter().all(read_error), "{files:?}");
-    assert_eq!(files[3].state, FileState::Pending);
-    assert_eq!(tree(&destination), ["P1.JPG"]);
+    assert!(
+        files[1..4]
+            .iter()
+            .all(|f| f.error.as_deref() == Some(ISSUE_NAME)),
+        "{files:?}"
+    );
+    assert_eq!(tree(&destination), ["P1.JPG", "P5.JPG"]);
     assert!(card.files[1..4].iter().all(|f| f.path.exists()));
 }
 

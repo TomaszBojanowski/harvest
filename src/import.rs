@@ -57,6 +57,8 @@ const REPORT_EVERY: Duration = Duration::from_millis(100);
 /// list of imports in the Log tries again the files that failed for any
 /// other reason (D51), in SQL of its own (`Database::imports`).
 pub(crate) const ISSUE_EMPTY: &str = "empty";
+/// A file whose name is not in UTF-8: named before the start, not copied.
+pub(crate) const ISSUE_NAME: &str = "name";
 pub(crate) const ISSUE_TIME: &str = "time_not_kept";
 pub(crate) const ISSUE_CHANGED: &str = "source_changed";
 pub(crate) const ISSUE_ABANDONED: &str = "abandoned";
@@ -92,7 +94,7 @@ fn failed(record: &FileRecord) -> bool {
     record.state == FileState::Error
         && !matches!(
             record.error.as_deref(),
-            Some(ISSUE_EMPTY | ISSUE_CHANGED | ISSUE_ABANDONED)
+            Some(ISSUE_EMPTY | ISSUE_NAME | ISSUE_CHANGED | ISSUE_ABANDONED)
         )
 }
 
@@ -264,6 +266,16 @@ pub(crate) fn empty_files<'a>(files: impl Iterator<Item = &'a MediaFile>) -> Vec
         .collect()
 }
 
+/// The names of `files` whose names are not in UTF-8, with replacement
+/// characters: named before the start, and not copied, as the database
+/// keeps paths as text.
+pub(crate) fn badly_named_files<'a>(files: impl Iterator<Item = &'a MediaFile>) -> Vec<String> {
+    files
+        .filter(|f| f.path.to_str().is_none())
+        .map(|f| f.name.clone())
+        .collect()
+}
+
 /// A file of the same size is already at the path of every file. A pattern
 /// with a counter gives new paths, so it never is.
 fn all_in_place(patterns: &Patterns, request: &Request) -> bool {
@@ -402,6 +414,13 @@ pub(crate) fn plan(
 ) -> Result<i64, DbError> {
     let counted = |shot: &ShotRequest| shot.pattern(patterns).uses_counter();
     let numbers = request.shots.iter().filter(|s| counted(s)).count() as u64;
+    // The positions of the files whose names are not in UTF-8, in the order
+    // of the plan.
+    let badly_named: HashSet<u64> = all_files(request)
+        .enumerate()
+        .filter(|(_, f)| f.path.to_str().is_none())
+        .map(|(i, _)| i as u64)
+        .collect();
     let import = NewImport {
         started_at: now,
         source_kind: request.source.kind,
@@ -418,7 +437,7 @@ pub(crate) fn plan(
         .iter()
         .map(|shot| beside_copy(database, request, shot.pattern(patterns), shot))
         .collect::<Result<Vec<_>, _>>()?;
-    database.plan_import(&import, numbers, |first| {
+    let id = database.plan_import(&import, numbers, |first| {
         let mut reserved = Reserved::default();
         let mut files = Vec::new();
         let mut next = first;
@@ -497,7 +516,15 @@ pub(crate) fn plan(
             }
         }
         files
-    })
+    })?;
+    if !badly_named.is_empty() {
+        for record in database.files(id)? {
+            if badly_named.contains(&record.position) {
+                database.mark_error(record.id, ISSUE_NAME)?;
+            }
+        }
+    }
+    Ok(id)
 }
 
 /// The files of `files`, in the source at `source`, that the import of

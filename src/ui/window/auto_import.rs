@@ -21,10 +21,11 @@ use super::bar::selected_files;
 use super::content::Scan;
 use super::job::refused_text;
 use super::shot_list::ShotList;
-use crate::import::{Refused, empty_files};
+use crate::import::{Refused, badly_named_files, empty_files};
 use crate::portal;
 use crate::sources::Source;
 use crate::ui::count;
+use crate::ui::import_panel::badly_named_text;
 
 /// The cards inserted.
 #[derive(Default)]
@@ -41,7 +42,7 @@ pub(crate) struct AutoImport {
 }
 
 /// Why nothing is imported by itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
     /// Another import or a deletion is under way.
     Busy,
@@ -49,6 +50,8 @@ enum Asks {
     Unfinished,
     /// So many files have 0 bytes.
     Empty(usize),
+    /// The files with these names, not in UTF-8, cannot be imported.
+    BadlyNamed(Vec<String>),
 }
 
 impl HarvestWindow {
@@ -122,16 +125,20 @@ impl HarvestWindow {
         if files == 0 {
             return;
         }
-        let empty = {
+        let (empty, badly_named) = {
             let selection = list.selection();
-            let shots = list.shots().iter().enumerate();
-            let selected = shots.filter(|(i, _)| selection.is_selected(*i));
-            empty_files(selected.flat_map(|(_, shot)| shot.files())).len()
+            let selected = || {
+                (list.shots().iter().enumerate())
+                    .filter(|(i, _)| selection.is_selected(*i))
+                    .flat_map(|(_, shot)| shot.files())
+            };
+            (empty_files(selected()).len(), badly_named_files(selected()))
         };
         let asks = what_asks(
             self.import_is_running() || self.deletes_or_settles(),
             self.unfinished_of(&source).is_some(),
             empty,
+            badly_named,
         );
         match asks {
             Some(asks) => self.refuse_to_import(path, &asks_text(asks)),
@@ -173,13 +180,15 @@ impl HarvestWindow {
 }
 
 /// What has to be asked before an import, the first of it.
-fn what_asks(busy: bool, unfinished: bool, empty: usize) -> Option<Asks> {
+fn what_asks(busy: bool, unfinished: bool, empty: usize, badly_named: Vec<String>) -> Option<Asks> {
     if busy {
         Some(Asks::Busy)
     } else if unfinished {
         Some(Asks::Unfinished)
+    } else if empty > 0 {
+        Some(Asks::Empty(empty))
     } else {
-        (empty > 0).then_some(Asks::Empty(empty))
+        (!badly_named.is_empty()).then_some(Asks::BadlyNamed(badly_named))
     }
 }
 
@@ -193,6 +202,7 @@ fn asks_text(asks: Asks) -> String {
             count(n),
         )
         .replace("{n}", &n.to_string()),
+        Asks::BadlyNamed(names) => badly_named_text(&names),
     }
 }
 
@@ -202,11 +212,16 @@ mod tests {
 
     #[test]
     fn nothing_is_imported_by_itself_when_there_is_something_to_ask() {
-        assert_eq!(what_asks(false, false, 0), None);
-        assert_eq!(what_asks(true, false, 0), Some(Asks::Busy));
-        assert_eq!(what_asks(false, true, 0), Some(Asks::Unfinished));
-        assert_eq!(what_asks(false, false, 2), Some(Asks::Empty(2)));
-        assert_eq!(what_asks(true, true, 2), Some(Asks::Busy));
+        let odd = || vec!["100/\u{fffd}d.JPG".to_owned()];
+        assert_eq!(what_asks(false, false, 0, vec![]), None);
+        assert_eq!(what_asks(true, false, 0, vec![]), Some(Asks::Busy));
+        assert_eq!(what_asks(false, true, 0, vec![]), Some(Asks::Unfinished));
+        assert_eq!(what_asks(false, false, 2, odd()), Some(Asks::Empty(2)));
+        assert_eq!(what_asks(true, true, 2, odd()), Some(Asks::Busy));
+        assert_eq!(
+            what_asks(false, false, 0, odd()),
+            Some(Asks::BadlyNamed(odd()))
+        );
     }
 
     #[test]

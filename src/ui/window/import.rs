@@ -155,6 +155,13 @@ impl HarvestWindow {
                     .filter(|(i, _)| selection.is_selected(*i))
                     .flat_map(|(_, shot)| shot.files()),
             ),
+            badly_named: import::badly_named_files(
+                shots
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| selection.is_selected(*i))
+                    .flat_map(|(_, shot)| shot.files()),
+            ),
         })
     }
 

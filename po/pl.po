@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 03:59+0100\n"
+"POT-Creation-Date: 2026-12-10 04:03+0100\n"
 "PO-Revision-Date: 2026-12-07 06:00+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -810,40 +810,40 @@ msgstr "Każda kopia jest sprawdzana sumą kontrolną."
 msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
-#: src/ui/import_panel.rs:419 src/ui/import_panel.rs:428
+#: src/ui/import_panel.rs:429 src/ui/import_panel.rs:438
 msgid "Recent:"
 msgstr "Ostatnie:"
 
-#: src/ui/import_panel.rs:446
+#: src/ui/import_panel.rs:456
 msgid "Use This Name"
 msgstr "Użyj tej nazwy"
 
 #. Translators: the empty field of a session name, when the
 #. pattern of the path has {session}.
-#: src/ui/import_panel.rs:504
+#: src/ui/import_panel.rs:514
 msgid "Name (required by this pattern)"
 msgstr "Nazwa (wymagana przez ten wzorzec)"
 
 #. Translators: the empty field of a session name.
-#: src/ui/import_panel.rs:507
+#: src/ui/import_panel.rs:517
 msgid "Name (optional)"
 msgstr "Nazwa (opcjonalnie)"
 
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:702 src/ui/preferences.ui:98
+#: src/ui/import_panel.rs:712 src/ui/preferences.ui:98
 #: src/ui/rename-page.ui:258 src/ui/rename_page.rs:802 src/ui/window/job.rs:356
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:706 src/ui/preferences.ui:114
+#: src/ui/import_panel.rs:716 src/ui/preferences.ui:114
 #: src/ui/rename-page.ui:264 src/ui/rename_page.rs:803 src/ui/window/job.rs:357
 msgid "Videos"
 msgstr "Filmy"
 
-#: src/ui/import_panel.rs:718
+#: src/ui/import_panel.rs:728
 #, rust-format
 msgid ""
 "{n} file has 0 bytes ({files}). This is usually a sign of a damaged card: it "
@@ -861,9 +861,21 @@ msgstr[2] ""
 "{n} plików ma 0 bajtów ({files}). To zwykle objaw uszkodzonej karty: nie "
 "zostaną skopiowane."
 
+#: src/ui/import_panel.rs:740
+#, rust-format
+msgid ""
+"{n} file has a name that is not in UTF-8 and cannot be imported: {names}"
+msgid_plural ""
+"{n} files have names that are not in UTF-8 and cannot be imported: {names}"
+msgstr[0] "{n} plik ma nazwę spoza UTF-8 i nie da się go zaimportować: {names}"
+msgstr[1] ""
+"{n} pliki mają nazwy spoza UTF-8 i nie da się ich zaimportować: {names}"
+msgstr[2] ""
+"{n} plików ma nazwy spoza UTF-8 i nie da się ich zaimportować: {names}"
+
 #. Translators: the title of the import panel, a noun phrase (in Polish
 #. “Import 141 plików”).
-#: src/ui/import_panel.rs:731
+#: src/ui/import_panel.rs:753
 #, rust-format
 msgid "Import of {n} File"
 msgid_plural "Import of {n} Files"
@@ -872,25 +884,25 @@ msgstr[1] "Import {n} plików"
 msgstr[2] "Import {n} plików"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/import_panel.rs:749
+#: src/ui/import_panel.rs:771
 #, rust-format
 msgid "{free} free, enough"
 msgstr "{free} wolne, wystarczy"
 
 #. Translators: the free space on the disk of the destination
 #. folder, and the space the import needs with a margin.
-#: src/ui/import_panel.rs:753
+#: src/ui/import_panel.rs:775
 #, rust-format
 msgid "{free} free, {needed} needed"
 msgstr "{free} wolne, potrzeba {needed}"
 
 #. Translators: how long an import takes, after “Estimated time:”.
-#: src/ui/import_panel.rs:766
+#: src/ui/import_panel.rs:788
 msgid "under a minute"
 msgstr "poniżej minuty"
 
 #. Translators: in the bar of the import panel.
-#: src/ui/import_panel.rs:772
+#: src/ui/import_panel.rs:794
 #, rust-format
 msgid "Estimated time: {time}"
 msgstr "Szacowany czas: {time}"
@@ -1148,43 +1160,47 @@ msgid "The file has 0 bytes"
 msgstr "Plik ma 0 bajtów"
 
 #: src/ui/import_summary.rs:857
+msgid "The name is not in UTF-8"
+msgstr "Nazwa jest spoza UTF-8"
+
+#: src/ui/import_summary.rs:858
 msgid "The file on the card is gone or changed"
 msgstr "Plik na karcie zniknął albo się zmienił"
 
-#: src/ui/import_summary.rs:858
+#: src/ui/import_summary.rs:859
 msgid "The file is gone or changed"
 msgstr "Plik zniknął albo się zmienił"
 
 #. Translators: of a file left when an import was ended.
-#: src/ui/import_summary.rs:860
+#: src/ui/import_summary.rs:861
 msgid "Not copied: the rest was abandoned"
 msgstr "Nie skopiowano: reszta porzucona"
 
-#: src/ui/import_summary.rs:861
+#: src/ui/import_summary.rs:862
 msgid "The disk ran out of space"
 msgstr "Na dysku zabrakło miejsca"
 
-#: src/ui/import_summary.rs:862
+#: src/ui/import_summary.rs:863
 msgid "The copy differed from the card twice"
 msgstr "Kopia dwa razy różniła się od pliku na karcie"
 
-#: src/ui/import_summary.rs:863
+#: src/ui/import_summary.rs:864
 msgid "The copy differed from the original twice"
 msgstr "Kopia dwa razy różniła się od oryginału"
 
-#: src/ui/import_summary.rs:864
+#: src/ui/import_summary.rs:865
 msgid "A file with this name appeared"
 msgstr "Pojawił się plik o tej nazwie"
 
-#: src/ui/import_summary.rs:866
+#: src/ui/import_summary.rs:867
 msgid "The destination cannot keep files from being overwritten"
 msgstr "Miejsce docelowe nie chroni plików przed nadpisaniem"
 
-#: src/ui/import_summary.rs:868
+#: src/ui/import_summary.rs:869
 msgid "The disk did not keep the time of the file"
 msgstr "Dysk nie zachował czasu pliku"
 
-#: src/ui/import_summary.rs:869 src/ui/upload_group.rs:498
+#: src/ui/import_summary.rs:870 src/ui/upload_group.rs:498
 msgid "The copy changed since the import"
 msgstr "Kopia zmieniła się od importu"
 
@@ -2336,20 +2352,20 @@ msgid "Immich refused the file"
 msgstr "Immich odrzucił plik"
 
 #. Translators: {why} is a whole sentence.
-#: src/ui/window/auto_import.rs:150
+#: src/ui/window/auto_import.rs:157
 #, rust-format
 msgid "Not imported automatically. {why}"
 msgstr "Import nie ruszył automatycznie. {why}"
 
-#: src/ui/window/auto_import.rs:188
+#: src/ui/window/auto_import.rs:197
 msgid "Another import or a deletion is under way."
 msgstr "Trwa inny import albo usuwanie."
 
-#: src/ui/window/auto_import.rs:189
+#: src/ui/window/auto_import.rs:198
 msgid "An earlier import from this card is not finished."
 msgstr "Wcześniejszy import z tej karty nie jest dokończony."
 
-#: src/ui/window/auto_import.rs:191
+#: src/ui/window/auto_import.rs:200
 #, rust-format
 msgid "{n} file has 0 bytes, usually a sign of a damaged card."
 msgid_plural "{n} files have 0 bytes, usually a sign of a damaged card."

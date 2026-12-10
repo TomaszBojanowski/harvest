@@ -297,6 +297,26 @@ mod tests {
     }
 
     #[test]
+    fn a_name_not_in_utf8_is_left_as_it_is_and_takes_its_place() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = TestDir::new();
+        dir.write("photos/P1.JPG", b"photo");
+        // „łód” in ISO-8859-2.
+        let odd = dir
+            .path()
+            .join("photos")
+            .join(std::ffi::OsStr::from_bytes(b"\xb3\xf3d.JPG"));
+        fs::write(&odd, b"photo").unwrap();
+        let looked = look_at(&dir, false, None);
+        assert_eq!(names(&looked), ["P1.JPG"]);
+        assert_eq!(
+            looked.files.others[Path::new("")],
+            ["\u{fffd}\u{fffd}d.JPG"]
+        );
+        assert!(odd.exists());
+    }
+
+    #[test]
     fn files_opened_alone_are_those_shown_and_selected() {
         let dir = TestDir::new();
         dir.write("photos/P1.JPG", b"photo");

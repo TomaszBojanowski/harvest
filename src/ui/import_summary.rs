@@ -17,7 +17,7 @@ use super::preview::Preview;
 use super::upload_group::{UploadFacts, UploadGroup};
 use crate::db::{FileRecord, FileState, file_name};
 use crate::deletion::gate::{COPY_CHANGED, Gate};
-use crate::import::{ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_TIME, Outcome};
+use crate::import::{ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_NAME, ISSUE_TIME, Outcome};
 use crate::portal;
 use crate::ui::count;
 use crate::ui::window::day_and_time;
@@ -733,7 +733,7 @@ fn group_of(state: FileState, issue: &str) -> Group {
         return Group::Warnings;
     }
     match issue {
-        ISSUE_EMPTY => Group::Skipped,
+        ISSUE_EMPTY | ISSUE_NAME => Group::Skipped,
         ISSUE_CHANGED | ISSUE_ABANDONED => Group::Abandoned,
         _ => Group::Errors,
     }
@@ -854,6 +854,7 @@ pub(super) fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
         // Translators: of a file on a card, usually a sign of a damaged card.
         (ISSUE_EMPTY, true) => gettext("The file has 0 bytes on the card"),
         (ISSUE_EMPTY, false) => gettext("The file has 0 bytes"),
+        (ISSUE_NAME, _) => gettext("The name is not in UTF-8"),
         (ISSUE_CHANGED, true) => gettext("The file on the card is gone or changed"),
         (ISSUE_CHANGED, false) => gettext("The file is gone or changed"),
         // Translators: of a file left when an import was ended.
@@ -1143,6 +1144,7 @@ mod tests {
             file(FileState::Error, Some("mismatch")),
             file(FileState::Verified, Some("time_not_kept")),
             file(FileState::Error, Some("empty")),
+            file(FileState::Error, Some("name")),
             file(FileState::Error, Some("source_changed")),
             file(FileState::Error, Some("abandoned")),
             file(
@@ -1162,6 +1164,7 @@ mod tests {
                 Group::Errors,
                 Group::Errors,
                 Group::Warnings,
+                Group::Skipped,
                 Group::Skipped,
                 Group::Abandoned,
                 Group::Errors,
