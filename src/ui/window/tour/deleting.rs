@@ -526,6 +526,14 @@ impl Tour {
             summary.done_button().is_sensitive(),
             "\"Done\" is back after the deletion",
         );
+        // "Cancel" took the focus and went; it is not lost.
+        let done = summary.done_button();
+        self.expect(
+            "after \"Cancel\" the keyboard focus goes on to \"Done\"",
+            || RootExt::focus(&self.window).map(|f| f == done || f.is_ancestor(&done)),
+            |f| *f == Some(true),
+        )
+        .await;
     }
 
     /// What a program that ended in the middle of a deletion left is written
