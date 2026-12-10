@@ -229,12 +229,29 @@ impl Tour {
         .await;
         self.check(planned, "the plan of “Date and Time” is shown");
         let before = self.last_rename();
+        let root = page.root();
         page.activate_action("rename.run", None).ok();
-        planned
+        // A file of another folder opened with the app meanwhile, as from
+        // Files, leaves the folder of the rename shown (HARVEST_TOUR_OPEN).
+        let other = std::env::var_os("HARVEST_TOUR_OPEN").map(PathBuf::from);
+        if let Some(other) = &other {
+            let renaming = until(WAIT, || page.is_renaming()).await;
+            self.window.open_paths(std::slice::from_ref(other));
+            self.check(renaming, "a file is opened during the rename");
+        }
+        let done = planned
             && until(600_000, || {
                 !page.is_renaming() && self.last_rename().is_some_and(|id| Some(id) != before)
             })
-            .await
+            .await;
+        if other.is_some() {
+            self.background_over("the file opened is let wait").await;
+            self.check(
+                page.root() == root,
+                &format!("the folder of the rename stays shown: {:?}", page.root()),
+            );
+        }
+        done
     }
 
     /// Undoes the last rename with “Undo Last Rename”; true when it is

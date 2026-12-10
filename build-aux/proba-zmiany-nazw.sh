@@ -18,9 +18,11 @@
 # With --auto nobody clicks: on an invisible X server, with a home and a
 # session bus of their own and the cards of the computer hidden, the tour
 # (src/ui/window/tour/renaming.rs) picks the preset "Date and Time",
-# renames, undoes it with "Undo Last Rename" and renames again. After each
-# of the three the copy is read. The report says how many files have new
-# names after each, that the undo gave back every name, that the contents
+# renames, undoes it with "Undo Last Rename" and renames again; during the
+# first rename it is asked to open a photo of another folder, which must
+# leave the folder of the rename shown. After each of the three the copy
+# is read. The report says how many files have new names after each, that
+# the undo gave back every name, that the contents
 # never changed, that the files of a photo (its RAW file and sidecar) have
 # the same new name, how photos of the same second were told apart, and
 # that each comment of gThumb moved with its photo.
@@ -405,7 +407,10 @@ python3 -I "$work/proba.py" copy "$folder" "$copy" "$work/stan"
 status=0
 if [ -n "$auto" ]; then
     echo "program zmienia nazwy w kopii, cofa to i zmienia je znowu, bez okna na ekranie…"
-    mkdir -p "$work/home" "$work/runtime"
+    mkdir -p "$work/home/Pictures/other" "$work/runtime"
+    # A photo of another folder, which the program is asked to open during
+    # the first rename, as from Files.
+    cp tests/fixtures/karta/DCIM/100TEST/P1000001.JPG "$work/home/Pictures/other/"
     chmod 700 "$work/runtime"
     Xvfb -displayfd 3 -screen 0 1920x1200x24 -nolisten tcp 3> "$work/display" 2> /dev/null &
     xvfb=$!
@@ -422,7 +427,7 @@ if [ -n "$auto" ]; then
         XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" \
         GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="$PWD/build/data" \
         HARVEST_LOCALEDIR="$PWD/build/po" HARVEST_DEBUG_RENAME="$copy" \
-        HARVEST_DEBUG_TOUR=rename-trial \
+        HARVEST_DEBUG_TOUR=rename-trial HARVEST_TOUR_OPEN="$work/home/Pictures/other/P1000001.JPG" \
         timeout 3600 unshare --user --map-root-user --mount sh -c 'mount -t tmpfs tmpfs /run/media
             if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
             if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
