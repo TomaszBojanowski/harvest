@@ -425,8 +425,11 @@ impl Tour {
         );
         self.survey("the Log with files that wait", || self.current_targets(&[]))
             .await;
+        // The server is tried again meanwhile; once it does not answer, the
+        // line says why the files wait.
+        let told = until(WAIT, || !imp.upload_spinner.is_visible()).await;
         self.check(
-            row && line && !imp.upload_spinner.is_visible(),
+            row && line && told,
             &format!(
                 "the Log tells that they wait and why: {}",
                 imp.upload_label.label()
