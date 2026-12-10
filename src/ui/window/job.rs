@@ -102,7 +102,7 @@ impl Fs for JobFs {
 /// its screens can be seen.
 #[cfg(debug_assertions)]
 pub(super) mod slow {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::time::Duration;
 
     /// Milliseconds to wait at each read of a card.
@@ -112,6 +112,9 @@ pub(super) mod slow {
     /// The reads of a card that may go before the next one waits for a test
     /// to let it, which holds an import under way; any number at `u64::MAX`.
     pub(crate) static LEFT: AtomicU64 = AtomicU64::new(u64::MAX);
+    /// While set, the settling of deletions broken off waits once it has
+    /// written them down, so that a test can act while it is under way.
+    pub(crate) static SETTLING_HELD: AtomicBool = AtomicBool::new(false);
 
     pub(crate) fn fails() -> bool {
         // One thread reads a card.
@@ -137,6 +140,13 @@ pub(super) mod slow {
         let delay = DELAY_MS.load(Ordering::Relaxed);
         if delay > 0 {
             std::thread::sleep(Duration::from_millis(delay));
+        }
+    }
+
+    /// Waits while [`SETTLING_HELD`] is set.
+    pub(crate) fn settled() {
+        while SETTLING_HELD.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 

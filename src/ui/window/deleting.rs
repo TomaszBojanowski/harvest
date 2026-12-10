@@ -44,6 +44,9 @@ pub(crate) struct Deleting {
     turn: Cell<u64>,
     /// What deletions that were broken off left is being settled.
     settling: Cell<bool>,
+    /// Settling was asked for while a deletion ran or another settling was
+    /// under way: it is done once that is over.
+    settle_again: Cell<bool>,
 }
 
 struct Run {
@@ -396,6 +399,7 @@ impl HarvestWindow {
         self.show_gates();
         self.imp().summary_page.leave_gate();
         self.imp().journal_summary.leave_gate();
+        self.settle_if_asked();
     }
 
     /// “Cancel”: the deletion ends with the file under way.
@@ -423,10 +427,13 @@ impl HarvestWindow {
     }
 
     /// Writes down what the deletions that were broken off took from the
-    /// cards that are in the reader now (D57). Nothing is deleted.
+    /// cards that are in the reader now (D57). Nothing is deleted. While a
+    /// deletion runs or another settling is under way, it waits for that to
+    /// end: a card inserted meanwhile is settled then.
     pub(super) fn settle_deletions(&self) {
         let deleting = &self.imp().deleting;
         if deleting.settling.get() || deleting.run.borrow().is_some() {
+            deleting.settle_again.set(true);
             return;
         }
         let Some(Ok(broken_off)) = self.with_database(|db| db.deletions_broken_off()) else {
@@ -445,7 +452,13 @@ impl HarvestWindow {
         self.update_eject();
         let window = self.downgrade();
         glib::spawn_future_local(async move {
-            let settled = gio::spawn_blocking(move || settle(&cards)).await;
+            let settled = gio::spawn_blocking(move || {
+                let settled = settle(&cards);
+                #[cfg(debug_assertions)]
+                slow::settled();
+                settled
+            })
+            .await;
             match settled {
                 Ok(Ok(files)) => {
                     glib::g_message!("harvest", "{files} files deleted before are written down")
@@ -457,8 +470,17 @@ impl HarvestWindow {
                 window.imp().deleting.settling.set(false);
                 window.update_eject();
                 window.show_gates();
+                window.settle_if_asked();
             }
         });
+    }
+
+    /// Settles what was asked for while a deletion ran or another settling
+    /// was under way.
+    fn settle_if_asked(&self) {
+        if self.imp().deleting.settle_again.take() {
+            self.settle_deletions();
+        }
     }
 }
 

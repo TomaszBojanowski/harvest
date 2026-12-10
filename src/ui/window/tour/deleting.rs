@@ -472,10 +472,39 @@ impl Tour {
                 summary.gate_card().texts()
             ),
         );
+        // Another import found broken off, of a source in the sidebar, and
+        // the card comes again while files are deleted: that import is
+        // settled once the deletion is over.
+        let shown: Vec<PathBuf> = (self.imp().sources.borrow().iter())
+            .map(|e| e.source.path.clone())
+            .collect();
+        let other = self.window.with_database(|db| {
+            let current = db.latest_import().ok().flatten()?;
+            let imports = db.imports().ok()?;
+            let other = (imports.iter()).find(|i| {
+                i.id != current && shown.iter().any(|s| s == Path::new(&i.source_path))
+            })?;
+            db.deletion_starts(other.id, 1).ok()
+        });
+        let source: Option<Source> = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.path == root)
+            .map(|e| e.source.clone());
+        if let Some(source) = source {
+            self.window.volume_event(volumes::Event::Added(source));
+        }
         cancel.activate();
         go_on();
         let stopped = until(WAIT, || !self.window.deletion_is_running()).await;
         slow::DELAY_MS.store(0, Ordering::Relaxed);
+        let settled = until(WAIT, || {
+            let open = self.window.with_database(|db| db.deletions_broken_off());
+            matches!(open, Some(Ok(open)) if open.is_empty())
+        })
+        .await;
+        self.check(
+            matches!(other, Some(Some(()))) && settled,
+            "what a card that comes while files are deleted finds broken off is settled after the deletion",
+        );
         let left = self.left(root).len();
         let offered = until(WAIT, || delete.is_mapped() && delete.is_sensitive()).await;
         let texts = summary.gate_card().texts();
@@ -518,7 +547,10 @@ impl Tour {
             self.check(false, "there is a deletion to break off");
             return;
         };
-        self.window.volume_event(volumes::Event::Added(source));
+        // The settling waits, once written down, until the tour lets it end.
+        slow::SETTLING_HELD.store(true, Ordering::Relaxed);
+        self.window
+            .volume_event(volumes::Event::Added(source.clone()));
         let deleted =
             |path: &Path| {
                 let files = self.window.with_database(|db| db.files(import).ok());
@@ -534,6 +566,21 @@ impl Tour {
         self.check(
             removed && settled && self.left(root).len() == left.len() - 1,
             "what a deletion broken off took is written down, and no more",
+        );
+        // Another one broken off, and its card comes while the first is
+        // still being settled: it is settled once that is over.
+        let again = (self.window).with_database(|db| db.deletion_starts(import, 1));
+        let under_way = self.window.deletes_or_settles();
+        self.window.volume_event(volumes::Event::Added(source));
+        slow::SETTLING_HELD.store(false, Ordering::Relaxed);
+        let settled = until(WAIT, || {
+            let open = self.window.with_database(|db| db.deletions_broken_off());
+            matches!(open, Some(Ok(open)) if open.is_empty())
+        })
+        .await;
+        self.check(
+            matches!(again, Some(Ok(()))) && under_way && settled,
+            "a card that comes while a deletion is settled is settled after it",
         );
         // So it is at the start, once the cards there are known.
         let begun = self
