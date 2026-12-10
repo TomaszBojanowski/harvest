@@ -4,7 +4,7 @@
 //! there: the bars of the import, of the upload and of the
 //! deletion from the card. It moves forward from where it is shown; a value
 //! below that waits, so that the bar never goes back, but where a run
-//! starts, stops or fails it shows its value at once. With the animations
+//! starts it shows its value at once. With the animations
 //! of the system off it shows each value at once, as an animation of
 //! libadwaita then ends at once. The numbers beside a bar are not moved:
 //! they say the values.
@@ -57,7 +57,7 @@ impl SmoothBar {
         self.go(bar, fraction, false);
     }
 
-    /// `bar` shows `fraction` at once: where a run starts, stops or fails.
+    /// `bar` shows `fraction` at once: where a run starts.
     pub(crate) fn set_now(&self, bar: &gtk::ProgressBar, fraction: f64) {
         self.go(bar, fraction, true);
     }
@@ -94,10 +94,10 @@ mod tests {
     use super::{Move, move_for};
 
     #[test]
-    fn a_bar_moves_forward_and_shows_a_stop_at_once() {
+    fn a_bar_moves_forward_and_shows_a_start_at_once() {
         assert_eq!(move_for(0.2, 0.5, false), Move::From(0.2, 0.5));
         assert_eq!(move_for(0.5, 0.5, false), Move::Stay);
-        // Never back while it runs, but where it stops or fails.
+        // Never back while it runs, but where a run starts.
         assert_eq!(move_for(0.5, 0.3, false), Move::Stay);
         assert_eq!(move_for(0.5, 0.3, true), Move::At(0.3));
         // To the whole bar and no further.
