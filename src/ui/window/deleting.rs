@@ -449,7 +449,9 @@ impl HarvestWindow {
             deleting.settle_again.set(true);
             return;
         }
-        let Some(Ok(broken_off)) = self.with_database(|db| db.deletions_broken_off()) else {
+        let Some(broken_off) =
+            self.read_database("the deletions broken off", |db| db.deletions_broken_off())
+        else {
             return;
         };
         let cards: Vec<(i64, PathBuf)> = (broken_off.into_iter())

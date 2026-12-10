@@ -533,7 +533,9 @@ impl HarvestWindow {
     /// (D73): those as planned after all come back; then the gates and an
     /// import left unfinished are as they are now.
     pub(super) fn recheck_changed_files(&self) {
-        let Some(Ok(imports)) = self.with_database(|db| db.imports_with_changed_files()) else {
+        let Some(imports) = self.read_database("the imports with changed files", |db| {
+            db.imports_with_changed_files()
+        }) else {
             return;
         };
         let cards: Vec<(i64, PathBuf)> = (imports.into_iter())
