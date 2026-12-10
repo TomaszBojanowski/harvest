@@ -291,11 +291,9 @@ impl Tour {
                     Target::TokensLink,
                     Target::RenameArrange,
                     Target::RenameMore,
+                    // Shown with every preset; sensitive is another check.
+                    Target::RenamePattern,
                 ]);
-                // Every preset but the original names has a pattern to edit.
-                if page.preset_row.selected() != Preset::Original.index() {
-                    targets.push(Target::RenamePattern);
-                }
             }
         }
         // Under the sheet the rest is still there.
@@ -484,6 +482,20 @@ impl Tour {
         .await;
         self.survey("the Rename view with a folder", || self.rename_targets(&[]))
             .await;
+        // The original names have no pattern to edit.
+        let page = self.rename_page().imp();
+        let preset = page.preset_row.selected();
+        page.preset_row.set_selected(Preset::Original.index());
+        self.survey("the Rename view with the original names", || {
+            self.rename_targets(&[])
+        })
+        .await;
+        let editable = page.pattern_row.is_sensitive();
+        page.preset_row.set_selected(preset);
+        self.check(
+            !editable && page.pattern_row.is_sensitive(),
+            "the pattern can be edited for a preset, not for the original names",
+        );
         self.tokens_of(&self.rename_page().imp().tokens_label).await;
         self.rename_preview().await;
         self.rename_kinds_and_checks().await;
