@@ -260,10 +260,19 @@ mod tests {
 
     #[test]
     fn each_reason_has_a_text_of_its_own() {
-        let texts = [Asks::Busy, Asks::Unfinished, Asks::Empty(1), Asks::Empty(2)].map(asks_text);
+        let name = "P\u{fffd}.JPG";
+        let texts = [
+            Asks::Busy,
+            Asks::Unfinished,
+            Asks::Empty(1),
+            Asks::Empty(2),
+            Asks::BadlyNamed(vec![name.into()]),
+        ]
+        .map(asks_text);
         for (n, text) in texts.iter().enumerate() {
             assert!(!text.contains('{'), "{text}");
             assert!(!texts[..n].contains(text), "{text}");
         }
+        assert!(texts[4].contains(name), "{}", texts[4]);
     }
 }
