@@ -495,6 +495,13 @@ impl Tour {
             again && done && gone,
             &format!("put back, it goes on \"Try Again\": {:?}", self.uploads()),
         );
+        self.check(
+            gtk::test_accessible_has_relation(
+                &*group.progress_bar,
+                gtk::AccessibleRelation::LabelledBy,
+            ),
+            "the bar of the uploads is named by their title",
+        );
         self.background_over("the key is set again").await;
         self.set_server(server, "good-key").await;
 

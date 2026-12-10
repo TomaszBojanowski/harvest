@@ -149,7 +149,16 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for UploadGroup {}
+    impl ObjectImpl for UploadGroup {
+        fn constructed(&self) {
+            self.parent_constructed();
+            // The bar is named by the title over it.
+            self.progress_bar
+                .update_relation(&[gtk::accessible::Relation::LabelledBy(&[self
+                    .progress_title
+                    .upcast_ref()])]);
+        }
+    }
     impl WidgetImpl for UploadGroup {}
     impl BinImpl for UploadGroup {}
 }
