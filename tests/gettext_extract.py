@@ -8,7 +8,10 @@
 #   `pgettext(…)` and `npgettext(…)` in the Rust code. xgettext (0.26, 1.0) does
 #   not look into a macro called by a path (`glib::clone!(…)`,
 #   `std::format!(…)`), nor at a call by a path (`gettextrs::gettext(…)`):
-#   such a text would stay untranslated without any warning.
+#   such a text would stay untranslated without any warning;
+# - each language of po/LINGUAS has a translation of every text of the
+#   files of POTFILES.in as they are now: a text changed in the code, a .ui
+#   file or the metainfo is not translated by the entry of its old words.
 #
 # Usage: gettext_extract.py SOURCE_ROOT. Without xgettext the check is
 # skipped (77), but not under HARVEST_TESTS_STRICT=1, which `meson test`
@@ -144,6 +147,28 @@ def pot_entries(path):
     return entries
 
 
+def untranslated(root, pot):
+    """What msgcmp says of each language of po/LINGUAS against `pot`,
+    made from all of POTFILES.in."""
+    subprocess.run(
+        ["xgettext", "--no-git", "--from-code=UTF-8", "--files-from=po/POTFILES.in", "-o", str(pot)],
+        check=True,
+        cwd=root,
+    )
+    problems = []
+    lines = (root / "po" / "LINGUAS").read_text().splitlines()
+    languages = [word for line in lines if not line.startswith("#") for word in line.split()]
+    for language in languages:
+        compared = subprocess.run(
+            ["msgcmp", f"po/{language}.po", str(pot)], cwd=root, capture_output=True, text=True
+        )
+        if compared.returncode != 0:
+            told = [line for line in compared.stderr.splitlines() if "msgcmp:" not in line][:6]
+            problems.append(f"po/{language}.po does not translate the texts as they are now:")
+            problems += [f"  {line}" for line in told]
+    return problems
+
+
 def main():
     root = pathlib.Path(sys.argv[1])
     if not shutil.which("xgettext"):
@@ -179,6 +204,7 @@ def main():
             cwd=root,
         )
         extracted = pot_entries(pot) if pot.exists() else set()
+        problems += untranslated(root, pathlib.Path(tmp) / "all.pot")
     for rel in rust:
         for name, line, args, by_path in calls_in((root / rel).read_text()):
             where = f"{rel}:{line}"
@@ -196,7 +222,7 @@ def main():
         print(problem)
     if problems:
         return 1
-    print("POTFILES.in is complete and xgettext extracts every text of the code")
+    print("POTFILES.in is complete, xgettext extracts every text of the code, and each language translates it")
     return 0
 
 
