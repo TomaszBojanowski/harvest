@@ -117,9 +117,14 @@ impl HarvestWindow {
         self.imp().deleting.run.borrow().is_some()
     }
 
+    /// What deletions broken off left is being settled.
+    pub(super) fn settles(&self) -> bool {
+        self.imp().deleting.settling.get()
+    }
+
     /// Something is deleted, or what was is settled.
     pub(super) fn deletes_or_settles(&self) -> bool {
-        self.deletion_is_running() || self.imp().deleting.settling.get()
+        self.deletion_is_running() || self.settles()
     }
 
     /// Looks at the gates of the import on the summary and of the one whose
@@ -483,6 +488,7 @@ impl HarvestWindow {
                 window.update_eject();
                 window.show_gates();
                 window.settle_if_asked();
+                window.import_waiting();
             }
         });
     }

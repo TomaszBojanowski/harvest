@@ -92,7 +92,7 @@ impl HarvestWindow {
         }
         // Not shown during the work (D74), and not read: refused now, not
         // imported by itself once it is shown later.
-        if self.import_is_running() || self.deletes_or_settles() {
+        if self.import_is_running() || self.deletion_is_running() {
             self.refuse_to_import(path, &asks_text(Asks::Busy));
             return;
         }
@@ -125,6 +125,11 @@ impl HarvestWindow {
         let Some((source, list)) = read else {
             return;
         };
+        // What deletions broken off left is being settled, also because
+        // of this card: it is imported once that is written down.
+        if self.settles() {
+            return;
+        }
         auto.waiting.borrow_mut().remove(path);
         // As the scan left them: only the new ones (D46, D48).
         let (files, _) = selected_files(list.shots(), &list.selection());
@@ -141,7 +146,7 @@ impl HarvestWindow {
             (empty_files(selected()).len(), badly_named_files(selected()))
         };
         let asks = what_asks(
-            self.import_is_running() || self.deletes_or_settles(),
+            self.import_is_running() || self.deletion_is_running(),
             self.unfinished_of(&source).is_some(),
             empty,
             badly_named,
@@ -150,6 +155,29 @@ impl HarvestWindow {
             Some(asks) => self.refuse_to_import(path, &asks_text(asks)),
             None => self.start_import_of(&source, &list),
         }
+    }
+
+    /// The cards that waited for the settling of deletions broken off are
+    /// imported, now that it is over.
+    pub(super) fn import_waiting(&self) {
+        let waiting: Vec<PathBuf> = self
+            .imp()
+            .auto_import
+            .waiting
+            .borrow()
+            .iter()
+            .cloned()
+            .collect();
+        for path in waiting {
+            self.import_by_itself(&path);
+        }
+    }
+
+    /// Why the new shots of the card at `path` were not imported by
+    /// themselves (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn refusal_of(&self, path: &Path) -> Option<String> {
+        self.imp().auto_import.refused.borrow().get(path).cloned()
     }
 
     /// The engine did not start the import of the card at `path`.

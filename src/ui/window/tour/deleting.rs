@@ -118,6 +118,7 @@ impl Tour {
         self.asks_to_delete(&root).await;
         self.cancelled_deletion(&root).await;
         self.broken_off(&root).await;
+        self.comes_back_to_settle(&root).await;
         self.deleted_but_one(&root, &other).await;
         kept.put_back();
         self.window.card_changed(&root);
@@ -597,6 +598,44 @@ impl Tour {
         self.check(
             matches!(begun, Some(Ok(()))) && settled,
             "a deletion broken off is settled at the start",
+        );
+    }
+
+    /// With import by itself on, a card that comes back to a deletion
+    /// broken off is not refused for the settling that it starts: what is
+    /// new on it waits for that to be over.
+    async fn comes_back_to_settle(&self, root: &Path) {
+        let settings = self.window.settings();
+        let on = settings.set_boolean("auto-import", true);
+        let begun = self.window.with_database(|db| {
+            let import = db.latest_import().ok().flatten()?;
+            db.deletion_starts(import, 1).ok()
+        });
+        let source: Option<Source> = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.path == root)
+            .map(|e| e.source.clone());
+        slow::SETTLING_HELD.store(true, Ordering::Relaxed);
+        self.window.forget_card(root);
+        if let Some(source) = source {
+            self.window.volume_event(volumes::Event::Added(source));
+        }
+        let settling = self.window.settles();
+        slow::SETTLING_HELD.store(false, Ordering::Relaxed);
+        self.background_over("the card is looked at for an import by itself")
+            .await;
+        let refusal = self.window.refusal_of(root);
+        let off = settings.set_boolean("auto-import", false);
+        // Nothing more is imported by itself in the tour of the deletions.
+        self.window.forget_card(root);
+        self.check(
+            on.is_ok()
+                && off.is_ok()
+                && matches!(begun, Some(Some(())))
+                && settling
+                && refusal.is_none(),
+            &format!(
+                "a card that comes back to a deletion broken off is not refused an import by itself: {refusal:?}"
+            ),
         );
     }
 
