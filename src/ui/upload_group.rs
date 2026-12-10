@@ -17,6 +17,7 @@ use crate::db::{FailedUpload, ImportUploads, file_name};
 use crate::immich::ImmichError;
 use crate::immich::queue;
 use crate::ui::count;
+use crate::ui::smooth_bar::SmoothBar;
 
 /// Why the uploads wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +102,7 @@ mod imp {
     pub(crate) struct UploadGroup {
         #[template_child]
         pub(crate) progress_row: TemplateChild<adw::PreferencesRow>,
+        pub(crate) smooth: SmoothBar,
         #[template_child]
         pub(crate) progress_title: TemplateChild<gtk::Label>,
         #[template_child]
@@ -188,6 +190,8 @@ impl UploadGroup {
 
     fn show_state(&self, state: &State, import: i64) {
         let imp = self.imp();
+        // An upload that starts shows where it is at once.
+        let went_on = imp.progress_row.is_visible();
         imp.progress_row
             .set_visible(matches!(state, State::Uploading { .. }));
         imp.state_row
@@ -211,7 +215,11 @@ impl UploadGroup {
                 imp.progress_title.set_label(title);
                 imp.progress_subtitle.set_label(subtitle);
                 imp.progress_subtitle.set_visible(!subtitle.is_empty());
-                imp.progress_bar.set_fraction(*fraction);
+                if went_on {
+                    imp.smooth.set(&imp.progress_bar, *fraction);
+                } else {
+                    imp.smooth.set_now(&imp.progress_bar, *fraction);
+                }
                 // A screen reader hears it at each quarter.
                 let quarter = ((fraction * 4.0).floor() as u32).min(3);
                 if quarter > imp.told.replace(quarter) {

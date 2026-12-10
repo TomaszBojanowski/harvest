@@ -26,6 +26,7 @@ use super::import_panel::ASSUMED_SPEED;
 use super::preview::Preview;
 use crate::db::{FileRecord, FileState};
 use crate::ui::count;
+use crate::ui::smooth_bar::SmoothBar;
 
 /// How often the numbers change at most.
 const REFRESH: Duration = Duration::from_millis(250);
@@ -115,6 +116,7 @@ mod imp {
     pub(crate) struct ImportProgress {
         #[template_child]
         pub(crate) preview: TemplateChild<Preview>,
+        pub(crate) smooth: SmoothBar,
         #[template_child]
         pub(crate) title: TemplateChild<gtk::Label>,
         #[template_child]
@@ -247,6 +249,7 @@ impl ImportProgress {
         imp.earlier_speed
             .set(earlier_speed.filter(|s| *s > 0).unwrap_or(ASSUMED_SPEED));
         imp.stop_button.set_label(&gettext("_Cancel"));
+        imp.smooth.set_now(&imp.bar, self.fraction());
         self.refresh();
     }
 
@@ -287,7 +290,7 @@ impl ImportProgress {
         let imp = self.imp();
         imp.read.set(read);
         imp.pace.borrow_mut().add(self.elapsed(), read);
-        imp.bar.set_fraction(self.fraction());
+        imp.smooth.set(&imp.bar, self.fraction());
         self.refresh_soon();
     }
 
@@ -380,7 +383,7 @@ impl ImportProgress {
         let total = imp.bytes_total.get();
         let done = (imp.bytes_before.get() + imp.read.get()).min(total);
         let fraction = self.fraction();
-        imp.bar.set_fraction(fraction);
+        imp.smooth.set(&imp.bar, fraction);
         let bytes = gettext("{done} of {total}")
             .replace("{done}", &glib::format_size(done))
             .replace("{total}", &glib::format_size(total));

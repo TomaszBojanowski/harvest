@@ -17,6 +17,7 @@ use crate::deletion::Why;
 use crate::deletion::gate::{Gate, Unmet};
 use crate::deletion::look::Look;
 use crate::ui::count;
+use crate::ui::smooth_bar::SmoothBar;
 
 /// Why the last deletion of an import stopped, of what can change.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,6 +125,7 @@ mod imp {
     pub(crate) struct GateCard {
         #[template_child]
         pub(crate) list: TemplateChild<gtk::ListBox>,
+        pub(crate) smooth: SmoothBar,
         #[template_child]
         pub(crate) progress_list: TemplateChild<gtk::ListBox>,
         #[template_child]
@@ -177,6 +179,8 @@ impl GateCard {
             .set_action_name(Some("win.delete-from-card"));
 
         let running = facts.running;
+        // A deletion that starts shows where it is at once.
+        let went_on = imp.progress_list.is_visible();
         imp.progress_list.set_visible(running.is_some());
         imp.list.set_visible(running.is_none());
         imp.list.remove_all();
@@ -187,7 +191,11 @@ impl GateCard {
             } else {
                 done as f64 / of as f64
             };
-            imp.progress_bar.set_fraction(fraction);
+            if went_on {
+                imp.smooth.set(&imp.progress_bar, fraction);
+            } else {
+                imp.smooth.set_now(&imp.progress_bar, fraction);
+            }
         } else {
             for row in rows(facts) {
                 imp.list.append(&row_widget(&row));

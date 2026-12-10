@@ -9,6 +9,7 @@ mod path_preview;
 mod preferences;
 mod preview;
 mod rename_page;
+mod smooth_bar;
 mod thumbnails;
 mod tile;
 mod upload_group;
