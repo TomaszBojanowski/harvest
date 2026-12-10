@@ -1227,10 +1227,44 @@ impl Tour {
     /// work says why and is not saved, and the link shows the tokens. Both
     /// close buttons close it; it stays open across the width where it moves
     /// from the side to the bottom.
+    /// The eject button of the card in the sidebar, among `found`, is named
+    /// by the card; a narrow window hides the sidebar.
+    fn eject_named(&self, found: &[(Target, gtk::Widget)]) {
+        let Some(card) = &self.card else {
+            return;
+        };
+        let ejects: Vec<_> = (found.iter())
+            .filter(|(t, _)| *t == Target::EjectInSidebar)
+            .collect();
+        let label = super::ejecting::eject_label(card);
+        let named =
+            (ejects.iter()).all(|(_, w)| accessible_is(w, gtk::AccessibleProperty::Label, &label));
+        self.check(
+            named && (ejects.len() == 1 || self.window.width() < 600),
+            &format!(
+                "the eject button of a card is named by the card: {}",
+                ejects.len()
+            ),
+        );
+    }
+
+    /// With a pattern that cannot work, a screen reader hears why “Start
+    /// Import” cannot be clicked.
+    fn start_says_why(&self, panel: &crate::ui::import_panel::ImportPanel) {
+        let start = panel.start_button();
+        let why = crate::ui::import_panel::NotYet::Pattern.text();
+        self.check(
+            !start.is_sensitive()
+                && accessible_is(&start, gtk::AccessibleProperty::Description, &why),
+            "a screen reader hears why \"Start Import\" cannot be clicked",
+        );
+    }
+
     async fn import_panel(&self) {
         let found = self
             .survey("the Import view", || self.import_targets(&[]))
             .await;
+        self.eject_named(&found);
         let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::Import) else {
             return;
         };
@@ -1337,6 +1371,7 @@ impl Tour {
                 && settings.string("path-pattern") == saved,
             &format!("a pattern that cannot work says why and is not saved: {text}"),
         );
+        self.start_says_why(panel);
         inner.presets.set_active_name(Some("date"));
         self.check(
             panel.pattern_is_valid() && settings.string("path-pattern") == crate::pattern::DEFAULT,
@@ -1955,6 +1990,17 @@ impl Tour {
 
         let finished = until(WAIT, || self.page() == "summary").await;
         self.check(finished, "the import ends with the summary");
+        let told = self
+            .imp()
+            .announced
+            .borrow()
+            .last()
+            .cloned()
+            .unwrap_or_default();
+        self.check(
+            told.contains('4') || told.contains('5'),
+            &format!("a screen reader is told how many files the import copied: {told}"),
+        );
         let done = self.imp().summary_page.done_button();
         self.expect(
             "the summary takes the keyboard focus",
@@ -4546,6 +4592,40 @@ async fn pause(milliseconds: u64) {
 
 /// The labels shown under `root` whose mnemonic, Alt with a letter, another
 /// one shown there has too.
+/// The accessible property `property` of `widget` is `value`, as GTK keeps
+/// it for a screen reader (`GTK_A11Y=test` in `tests/tour.sh`).
+#[allow(
+    unsafe_code,
+    reason = "GTK has no safe binding of its test of an accessible property"
+)]
+fn accessible_is(
+    widget: &impl IsA<gtk::Accessible>,
+    property: gtk::AccessibleProperty,
+    value: &str,
+) -> bool {
+    use glib::translate::{IntoGlib, ToGlibPtr};
+    let Ok(value) = std::ffi::CString::new(value) else {
+        return false;
+    };
+    let accessible: *mut gtk::ffi::GtkAccessible = widget.as_ref().to_glib_none().0;
+    // SAFETY: an accessible kept alive by `widget`, a property whose value
+    // is a string, and that string, alive through the call; GTK gives back
+    // a message it allocated, or null when the value is the one given.
+    let message = unsafe {
+        gtk::ffi::gtk_test_accessible_check_property(
+            accessible,
+            property.into_glib(),
+            value.as_ptr(),
+        )
+    };
+    if message.is_null() {
+        return true;
+    }
+    // SAFETY: the message GTK allocated, freed once and not used after.
+    unsafe { glib::ffi::g_free(message.cast()) };
+    false
+}
+
 fn mnemonic_clashes(root: &gtk::Widget) -> Vec<String> {
     let mut seen: std::collections::HashMap<char, String> = std::collections::HashMap::new();
     let mut clashes = Vec::new();

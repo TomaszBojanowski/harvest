@@ -486,6 +486,7 @@ impl HarvestWindow {
         self.eject_after_import(import, &outcome, eject && card);
         let (title, body) = import_summary::notification(&outcome, &source);
         self.tell(Of::Import(import), &title, body.as_deref());
+        let told = import_summary::end_announcement(&outcome, &source, card);
         self.mark_imported(&root, &destination, &files);
         // Until it is known.
         imp.summary_page.show_gate(None);
@@ -505,6 +506,10 @@ impl HarvestWindow {
         if imp.source_stack.visible_child_name().as_deref() == Some("summary") {
             imp.summary_page.focus_next();
         }
+        imp.summary_page
+            .announce(&told, gtk::AccessibleAnnouncementPriority::Medium);
+        #[cfg(debug_assertions)]
+        imp.announced.borrow_mut().push(told);
     }
 
     /// The import whose summary is shown.

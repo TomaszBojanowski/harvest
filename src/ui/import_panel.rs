@@ -615,23 +615,39 @@ impl ImportPanel {
 
     /// The import can start: a valid pattern, a name for each session if
     /// it needs them, and room on the disk when that is known.
+    /// A screen reader hears why the button cannot be clicked, when it
+    /// cannot but for no selection.
     fn update_start(&self) {
         let imp = self.imp();
         let facts = imp.facts.borrow();
         let patterns = imp.patterns.borrow();
-        let ready = facts.as_ref().is_some_and(|facts| {
+        let not_yet = facts.as_ref().and_then(|facts| {
             let names = imp.session_names.borrow();
             let named = |s: &SessionFacts| names.get(&s.key).is_some_and(|n| !n.trim().is_empty());
-            facts.files > 0
-                && facts
-                    .free
-                    .is_none_or(|free| free >= space_needed(facts.size))
-                && patterns.as_ref().is_some_and(|p| {
-                    let ready = |s: &SessionFacts| !needs_name(p, s) || named(s);
-                    facts.sessions.iter().all(ready)
-                })
+            let Some(p) = patterns.as_ref() else {
+                return Some(NotYet::Pattern);
+            };
+            if !facts.sessions.iter().all(|s| !needs_name(p, s) || named(s)) {
+                return Some(NotYet::Names);
+            }
+            (facts.free).and_then(|free| (free < space_needed(facts.size)).then_some(NotYet::Space))
         });
+        let ready = facts.as_ref().is_some_and(|facts| facts.files > 0) && not_yet.is_none();
         imp.start_button.set_sensitive(ready);
+        let button = &imp.start_button;
+        match not_yet {
+            Some(why) => {
+                button.update_property(&[gtk::accessible::Property::Description(&why.text())]);
+            }
+            None => button.reset_property(gtk::AccessibleProperty::Description),
+        }
+    }
+
+    /// Why “Start Import” cannot be clicked, as a screen reader hears it
+    /// (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(crate) fn start_button(&self) -> gtk::Button {
+        self.imp().start_button.get()
     }
 
     /// The path in the preview now (debug builds, for the tour).
@@ -644,6 +660,28 @@ impl ImportPanel {
     #[cfg(debug_assertions)]
     pub(crate) fn pattern_is_valid(&self) -> bool {
         self.imp().patterns.borrow().is_some() && !self.imp().pattern_row.has_css_class("error")
+    }
+}
+
+/// What keeps an import from starting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotYet {
+    Pattern,
+    Names,
+    Space,
+}
+
+impl NotYet {
+    /// What a screen reader hears at “Start Import”.
+    pub(crate) fn text(self) -> String {
+        match self {
+            // Translators: why “Start Import” cannot be clicked, for a screen reader.
+            Self::Pattern => gettext("The pattern cannot work"),
+            // Translators: why “Start Import” cannot be clicked, for a screen reader.
+            Self::Names => gettext("Name every session first"),
+            // Translators: why “Start Import” cannot be clicked, for a screen reader.
+            Self::Space => gettext("Not enough space on the disk"),
+        }
     }
 }
 

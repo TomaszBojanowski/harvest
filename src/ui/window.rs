@@ -141,6 +141,10 @@ mod imp {
         pub(crate) renaming: Cell<bool>,
         /// The window closes once the rename it stopped is over (D75).
         pub(crate) close_after_rename: Cell<bool>,
+        /// What a screen reader was told at the end of each import (debug
+        /// builds, for the tour).
+        #[cfg(debug_assertions)]
+        pub(crate) announced: RefCell<Vec<String>>,
         /// The renames the Log lists.
         pub(crate) journal_renames: RefCell<Vec<crate::db::RenameListing>>,
         pub(crate) import_panel: OnceCell<ImportPanel>,

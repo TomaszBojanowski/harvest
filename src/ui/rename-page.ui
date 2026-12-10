@@ -67,7 +67,7 @@
                                 <property name="orientation">vertical</property>
                                 <child>
                                   <object class="AdwBanner" id="filter_banner">
-                                    <property name="button-label" translatable="yes">_Show All</property>
+                                    <property name="button-label" translatable="yes">Show A_ll</property>
                                     <property name="action-name">rename.show-all</property>
                                   </object>
                                 </child>
@@ -519,7 +519,7 @@
                     </child>
                     <child>
                       <object class="AdwSwitchRow" id="regex_row">
-                        <property name="title" translatable="yes">_Regular Expression</property>
+                        <property name="title" translatable="yes">Regular E_xpression</property>
                         <property name="use-underline">True</property>
                       </object>
                     </child>

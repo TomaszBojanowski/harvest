@@ -90,13 +90,15 @@ impl HarvestWindow {
     }
 
     /// The button of a card in the sidebar.
-    pub(super) fn eject_button(&self, path: &Path) -> gtk::Button {
+    pub(super) fn eject_button(&self, path: &Path, card: &str) -> gtk::Button {
         let button = gtk::Button::builder()
             .icon_name("media-eject-symbolic")
             .tooltip_text(gettext("Eject Card"))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
+        // A screen reader hears which card, the tooltip being the same.
+        button.update_property(&[gtk::accessible::Property::Label(&eject_label(card))]);
         let path = path.to_owned();
         button.connect_clicked(glib::clone!(
             #[weak(rename_to = window)]
@@ -369,6 +371,11 @@ fn names_of(processes: &[i32]) -> Vec<String> {
         }
     }
     names
+}
+
+/// The name of the button that ejects `card`, for a screen reader.
+pub(crate) fn eject_label(card: &str) -> String {
+    gettext("Eject {card}").replace("{card}", card)
 }
 
 #[cfg(test)]

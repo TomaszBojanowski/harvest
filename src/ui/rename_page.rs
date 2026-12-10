@@ -1297,7 +1297,6 @@ impl RenamePage {
                 return;
             };
             let check = gtk::CheckButton::new();
-            check.update_property(&[gtk::accessible::Property::Label(&gettext("Rename"))]);
             let page = page.clone();
             let bound = item.downgrade();
             check.connect_toggled(move |check| {
@@ -1321,7 +1320,9 @@ impl RenamePage {
             ) else {
                 return;
             };
-            check.set_active(row.data().selected);
+            let data = row.data();
+            check.set_active(data.selected);
+            check_named(&check, &data.old);
         });
         factory
     }
@@ -1417,7 +1418,6 @@ impl RenamePage {
             grid.attach(&note, 1, 2, 1, 1);
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
-            check.update_property(&[gtk::accessible::Property::Label(&gettext("Rename"))]);
             let page = page.clone();
             let bound = item.downgrade();
             check.connect_toggled(move |check| {
@@ -1463,10 +1463,23 @@ impl RenamePage {
             }
             if let Some(check) = at(2, 0).and_downcast::<gtk::CheckButton>() {
                 check.set_active(data.selected);
+                check_named(&check, &data.old);
             }
         });
         factory
     }
+}
+
+/// The check box of a row is named for a screen reader by the file it
+/// renames.
+fn check_named(check: &gtk::CheckButton, name: &str) {
+    check.update_property(&[gtk::accessible::Property::Label(&rename_check_label(name))]);
+}
+
+/// The name of the check box of the row of `name`.
+pub(crate) fn rename_check_label(name: &str) -> String {
+    // Translators: read by a screen reader at the check box of a file.
+    gettext("Rename {name}").replace("{name}", name)
 }
 
 fn preview_factory() -> gtk::SignalListItemFactory {

@@ -661,6 +661,26 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
     Some((text.replace("{source}", source), outcome.card_gone()))
 }
 
+/// What a screen reader is told when an import ends: how many files were
+/// copied and verified, or why it stopped and how it goes on.
+pub(crate) fn end_announcement(outcome: &Outcome, source: &str, card: bool) -> String {
+    if let Some((note, _)) = note_text(outcome, source, card) {
+        return gettext(
+            // Translators: told to a screen reader; {reason} is a sentence of the summary.
+            "The import stopped: {reason}",
+        )
+        .replace("{reason}", &note);
+    }
+    let copied = outcome.verified - outcome.duplicates;
+    ngettext(
+        // Translators: told to a screen reader when an import ends.
+        "Import finished: {n} file copied and verified",
+        "Import finished: {n} files copied and verified",
+        count(copied),
+    )
+    .replace("{n}", &copied.to_string())
+}
+
 /// The title of the window over the summary, which says what its headline
 /// says: stopped only when the source is gone or files are left to copy,
 /// finished with errors when only errors are left, even errors to try

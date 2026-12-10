@@ -101,7 +101,7 @@
                     <property name="use-markup">False</property>
                     <child type="suffix">
                       <object class="GtkButton" id="album_button">
-                        <property name="label" translatable="yes">_Try Again</property>
+                        <property name="label" translatable="yes">Try _Again</property>
                         <property name="use-underline">True</property>
                         <property name="valign">center</property>
                       </object>

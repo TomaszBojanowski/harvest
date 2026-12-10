@@ -472,6 +472,7 @@ impl Tour {
         .await;
         self.survey("the Rename view with a folder", || self.rename_targets(&[]))
             .await;
+        self.checks_named_by_their_files();
         // The original names have no pattern to edit.
         let page = self.rename_page().imp();
         let preset = page.preset_row.selected();
@@ -582,6 +583,30 @@ impl Tour {
         let back = until(WAIT, || sums(folder) == *before).await;
         self.check(done && back, "it ends, and is undone");
         self.background_over("the tour goes on").await;
+    }
+
+    /// Each check box of the table is named by the file of its row.
+    fn checks_named_by_their_files(&self) {
+        let names: Vec<String> = (self.shown_rename_rows().into_iter())
+            .map(|row| crate::ui::rename_page::rename_check_label(&row.old))
+            .collect();
+        // The table in a wide window, the list in a narrow one.
+        let page = self.rename_page().imp();
+        let checks: Vec<gtk::CheckButton> = [page.table.upcast_ref(), page.list.upcast_ref()]
+            .into_iter()
+            .flat_map(find_all::<gtk::CheckButton>)
+            .filter(|c| c.is_mapped())
+            .collect();
+        let named = checks.iter().all(|check| {
+            (names.iter()).any(|n| super::accessible_is(check, gtk::AccessibleProperty::Label, n))
+        });
+        self.check(
+            !checks.is_empty() && named,
+            &format!(
+                "each check box of the table is named by its file: {}",
+                checks.len()
+            ),
+        );
     }
 
     /// The question asked on closing the window, once it is shown.
@@ -810,6 +835,18 @@ impl Tour {
                 |(rows, banner)| *rows == 1 && *banner,
             )
             .await;
+            // With More Options open, each key takes one button still.
+            self.rename_page().activate_action("rename.more", None).ok();
+            let more = until(WAIT, || {
+                page.imp().panel.visible_page_tag().as_deref() == Some("more")
+            })
+            .await;
+            self.check(more, "More Options opens over only the conflict");
+            self.check_mnemonics(
+                "More Options with only the conflict",
+                self.rename_page().upcast_ref(),
+            );
+            page.imp().panel.pop();
             self.survey("the Rename view with only the conflict", || {
                 self.rename_targets(&[Target::RenameShowAll])
             })
@@ -853,6 +890,7 @@ impl Tour {
         self.check(more, "More Options opens");
         self.survey("More Options", || self.rename_targets(&[]))
             .await;
+        self.check_mnemonics("More Options", self.rename_page().upcast_ref());
         page.panel.pop();
         let back = until(WAIT, || {
             page.panel.visible_page_tag().as_deref() == Some("options")
