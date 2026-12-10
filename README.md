@@ -15,9 +15,9 @@ Harvest copies photos and videos from a camera's memory card to your
 pictures folder and verifies every copy against the card. Files stay exactly
 as the camera wrote them: nothing is converted, rotated or modified.
 
-The checked copies go to your own Immich server, into an album if you name
-one, right after the import or later from the Log. Files the server already
-has are not uploaded again, so no duplicates pile up there.
+Harvest can upload the checked copies to your own Immich server, into an
+album if you name one, right after the import or later from the Log. Files
+the server already has are not uploaded again.
 
 Photos you have already imported are recognized and left unselected, also
 after Harvest has renamed them, and an import interrupted by removing the
