@@ -1812,11 +1812,25 @@ impl Tour {
             (r - 1.5).abs() < 0.02
         })
         .await;
-        let shown = until(WAIT, || preview.has_picture()).await;
-        self.check(
-            shown,
+        // The picture of a video made in more than its time (thumbs/video.rs)
+        // is its icon, as on a busy computer: one more file, a photo, is let
+        // go, and its picture shows. The screen of progress takes the next
+        // photo a second after the one before at the earliest.
+        let settled =
+            || preview.has_picture() || (preview.tooltip_text().is_some() && !preview.is_loading());
+        until(WAIT, settled).await;
+        if !preview.has_picture() {
+            pause(1_100).await;
+            let progress = self.imp().progress_page.get();
+            let next = progress.verified() + 1;
+            let_until(|| progress.verified() >= next).await;
+        }
+        self.expect(
             "the photo of a file copied shows, with no thumbnail made before",
-        );
+            || (preview.has_picture(), preview.tooltip_text()),
+            |(shown, _)| *shown,
+        )
+        .await;
 
         page.focus_stop();
         page.set_stop_in_bar(true);
