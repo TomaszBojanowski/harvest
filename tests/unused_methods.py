@@ -7,7 +7,8 @@
 # check goes by the name alone, so one that shares its name with another
 # in use is not found. Nothing in src/ is plain `pub`: the program is no
 # library, and the compiler tells of an item of `pub(crate)` that nothing
-# uses, which `unreachable_pub` does not ask of the functions of a type.
+# uses; `unreachable_pub` does not ask it of fields and of the modules at
+# the root.
 #
 # Usage: unused_methods.py SOURCE_ROOT
 
