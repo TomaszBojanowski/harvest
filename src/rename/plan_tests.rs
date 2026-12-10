@@ -939,6 +939,42 @@ fn a_comment_goes_only_where_its_kit_goes() {
     );
 }
 
+/// The folders of the plan, each ignoring case, as on a card of FAT.
+fn on_fat() -> BTreeSet<PathBuf> {
+    ["", "a", "a/.comments"]
+        .into_iter()
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[test]
+fn a_folder_that_ignores_case_finds_the_comment_of_a_file_and_its_name_in_use() {
+    // The comment of P1.JPG in other letters, as a folder that ignores case
+    // finds it.
+    let mut dir = Dir::new();
+    dir.0.ignore_case = on_fat();
+    dir.media("a/P1.JPG", NOON);
+    dir.file("a/.comments/P1.jpg.xml");
+    let pattern = "{folder}_{num}{ext}";
+    assert_eq!(
+        moves(&dir.plan(pattern)),
+        [
+            "a/.comments/P1.jpg.xml -> a_1.JPG.xml",
+            "a/P1.JPG -> a_1.JPG"
+        ]
+    );
+    // A comment that stays, at the new name of a comment in other letters.
+    let mut dir = Dir::new();
+    dir.0.ignore_case = on_fat();
+    dir.media("a/P1.JPG", NOON);
+    dir.file("a/.comments/P1.JPG.xml");
+    dir.file("a/.comments/A_1.jpg.xml");
+    assert_eq!(
+        problem(&dir, pattern, "a/P1.JPG"),
+        Some(taken_by("a_1.JPG.xml"))
+    );
+}
+
 #[test]
 fn a_name_in_use_in_the_comments_stops_the_kit() {
     let mut dir = Dir::new();
