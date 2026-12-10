@@ -64,18 +64,20 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
-    <release version="0.2.1" date="2026-12-10">
+    <release version="0.2.1" date="2026-12-11">
       <description>
         <ul>
-          <li>Closing the window during a rename asks first, as during an import; a rename stopped this way gives the files their old names back</li>
-          <li>A card put back after its deletion was broken off is imported by itself when that is turned on, instead of being refused</li>
-          <li>A card inserted while files are deleted from another, or while an earlier deletion is put right, is put right too once that is over</li>
-          <li>A renamed photo no longer takes over the gThumb comment of a photo deleted earlier</li>
+          <li>Closing the window during a rename now asks first, as during an import; stopping gives the files their old names back</li>
+          <li>A card inserted again after an interrupted deletion is imported automatically when automatic import is on, instead of being refused</li>
+          <li>An interrupted deletion is also put right when its card was inserted while Harvest was deleting from another card</li>
+          <li>A renamed photo no longer takes over a gThumb comment left behind by a deleted photo</li>
+          <li>The Log counts the photos of a rename, not their gThumb comments</li>
           <li>A folder opened with Harvest during a rename waits until the rename is over</li>
           <li>The Log no longer offers to try again files whose names are not in UTF-8</li>
-          <li>The Log says when its database cannot be read, instead of looking empty</li>
-          <li>An Immich server can be reached over http also at a Tailscale address or by a name in .home.arpa</li>
-          <li>The keyboard focus comes back to the photos after the summary and when the import panel closes, and a screen reader is told the names of check boxes, eject buttons and progress bars, why an import cannot start, and how it ended</li>
+          <li>The Log says when its database cannot be read instead of looking empty</li>
+          <li>An Immich server can be reached over http at a Tailscale address or a name in .home.arpa</li>
+          <li>Keyboard focus returns to the photos after the summary and when the import panel closes; screen readers are told the names of check boxes, eject buttons and progress bars, why an import cannot start, and how it ended</li>
+          <li>Error messages give what the system said without the number of the error, also when a folder cannot be written to during a rename, an XMP file cannot be written or the destination is full</li>
         </ul>
       </description>
     </release>
