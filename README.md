@@ -15,15 +15,19 @@ Harvest copies photos and videos from a camera's memory card to your
 pictures folder and verifies every copy against the card. Files stay exactly
 as the camera wrote them: nothing is converted, rotated or modified.
 
-Photos you have already imported are recognized and skipped, and an import
-interrupted by removing the card resumes where it stopped. Folders and file
-names follow a pattern based on the date each photo was taken, and an XMP
-sidecar can carry the author, copyright, keywords and location.
+The checked copies go to your own Immich server, into an album if you name
+one, right after the import or later from the Log. Files the server already
+has are not uploaded again, so no duplicates pile up there.
 
-After an import, Harvest can upload the photos to an album on your own
-Immich server, free up space on the card once every file has a verified
-copy, and eject the card. It can also start importing as soon as a card is
-inserted. The Log keeps a record of every import and its files.
+Photos you have already imported are recognized and left unselected, also
+after Harvest has renamed them, and an import interrupted by removing the
+card can be finished where it stopped once the card is back. Folders and
+file names follow a pattern based on the date each photo was taken, and an
+XMP sidecar can carry the author, copyright, keywords and location.
+
+After an import, Harvest can free up space on the card once every file has
+a verified copy, and eject the card. It can also start importing as soon as
+a card is inserted. The Log keeps a record of every import and its files.
 
 Photos already on disk can be renamed by the date they were taken. Every new
 name is shown before anything changes, folders can be arranged by the same
