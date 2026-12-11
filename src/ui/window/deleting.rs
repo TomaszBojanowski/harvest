@@ -543,7 +543,7 @@ fn question(known: &Known) -> Option<Question> {
     // Translators: {size} is the size of the photos and videos, {path} the
     // destination folder.
     let body = gettext(
-        "{size} of photos and videos from this import will be gone from the card. Their copies are in {path} and were checked. This cannot be undone.",
+        "{size} of photos and videos from this import will be gone from the card. Their copies are in {path} and were verified. This cannot be undone.",
     )
     .replace("{size}", &glib::format_size(bytes))
     .replace("{path}", &known.shown_destination());
@@ -613,7 +613,7 @@ mod tests {
         assert_eq!(
             question.body,
             "16.1\u{a0}GB of photos and videos from this import will be gone from the card. \
-             Their copies are in /mnt/photos and were checked. This cannot be undone."
+             Their copies are in /mnt/photos and were verified. This cannot be undone."
         );
         assert!(question.notes.is_empty());
     }
