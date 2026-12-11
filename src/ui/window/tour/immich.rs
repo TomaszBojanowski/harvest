@@ -4,6 +4,7 @@
 //! of `tests/fake_immich.py` and the keyring of `tests/fake_secrets.py`.
 
 use super::*;
+use crate::db::UploadTo;
 use crate::immich::{Address, ApiKey, Client, Known, keyring};
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::preferences::Preferences;
@@ -557,32 +558,62 @@ impl Tour {
         self.window.show_view("import");
     }
 
-    /// An import queued while the files of another go is uploaded after it.
+    /// While the files of an import go, an older one whose files wait for
+    /// another server says so on its details in the Log; queued there with
+    /// “Upload Now”, it is uploaded after the other.
     async fn upload_asked_meanwhile(&self, server: &str) {
+        let details = self.imp().journal_summary.get();
+        let group = details.imp().upload_group.imp();
         self.set_server(server, "good-key").await;
         let older = self.latest();
         let slow = format!("{server}/slow-{}", std::process::id());
         self.set_server(&slow, "good-key").await;
+        // Its files are on another server; here they wait for one where
+        // nothing listens.
+        let elsewhere = UploadTo {
+            server: "http://127.0.0.1:1".to_owned(),
+            album: None,
+        };
+        let queued = self.window.with_database(|db| {
+            db.forget_uploads(older)?;
+            db.queue_import(older, &elsewhere)
+        });
+        self.open_latest().await;
+        self.window.show_view("import");
         self.activate("win.select-all");
         self.start_import("date").await;
         until(WAIT, || self.page() == "summary").await;
         let import = self.latest();
+        self.window.show_view("log");
         let some = until(WAIT, || self.went(import).0 > 0).await;
         let (went, all) = self.went(import);
-        // Its files are on another server; here nothing is known of them.
-        let queued = self.window.with_database(|db| db.forget_uploads(older));
-        self.window.upload_now(older);
+        // Without a pause from here to the click: the pass is under way.
+        let shown = self.window.journal_row_and_shown(0).1;
+        let (title, waits) = upload_texts(&details);
+        self.check(
+            matches!(queued, Some(Ok(())))
+                && shown == Some(older)
+                && waits.contains(&elsewhere.server)
+                && upload_targets(&details) == [Target::UploadNow]
+                && !group.progress_row.is_mapped(),
+            &format!(
+                "while other files go, files that wait for another server say so: \
+                 {title:?} {waits:?}"
+            ),
+        );
+        group.upload_button.emit_clicked();
         let done = until(WAIT, || {
             [import, older].iter().all(|i| self.upload_is_whole(*i))
         })
         .await;
         self.check(
-            some && went < all && matches!(queued, Some(Ok(()))) && done,
+            some && went < all && done,
             &format!(
                 "an import queued at {went} of {all} goes after it: {:?}",
                 self.went(older)
             ),
         );
+        self.window.show_view("import");
         self.leave_summary().await;
     }
 

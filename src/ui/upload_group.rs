@@ -315,7 +315,11 @@ fn state_of(facts: &UploadFacts) -> State {
             },
         };
     }
-    if let Status::Running { speed } = facts.status {
+    // A pass takes the files that wait for the server of the settings.
+    let for_this_server = facts.server.is_some() && uploads.server == facts.server;
+    if let Status::Running { speed } = facts.status
+        && for_this_server
+    {
         let mut parts: Vec<String> = there_text(there).into_iter().collect();
         if let Some(speed) = speed {
             parts.push(format!("{}/s", glib::format_size(speed)));
@@ -717,6 +721,24 @@ mod tests {
         other.server = Some("https://other.example.org".to_owned());
         assert_eq!(told(&other).1, format!("They wait for {SERVER}"));
         assert_eq!(told(&other).2, Button::UploadNow);
+    }
+
+    /// A pass goes to the server of the settings: files that wait for
+    /// another one, or with none set, say the same while it is under way.
+    #[test]
+    fn files_that_wait_for_another_server_say_so_during_a_pass() {
+        let mut other = facts(3, 0, 0);
+        other.server = Some("https://other.example.org".to_owned());
+        let idle = told(&other);
+        other.status = Status::Running { speed: None };
+        assert_eq!(told(&other), idle);
+        assert_eq!(idle.1, format!("They wait for {SERVER}"));
+        let mut none = facts(3, 0, 0);
+        none.server = None;
+        let idle = told(&none);
+        none.status = Status::Running { speed: None };
+        assert_eq!(told(&none), idle);
+        assert_eq!(idle.2, Button::Preferences);
     }
 
     /// An import made before there was a server can be uploaded from the
