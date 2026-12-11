@@ -60,6 +60,8 @@ fn is_image_under(base: &Path, folder: &File) -> io::Result<bool> {
     let image = match fs::read_to_string(backing) {
         Ok(image) => PathBuf::from(image.trim_end()),
         Err(_) => {
+            // Unreadable mounts show no image of a FUSE mount: the build
+            // then refuses, which is the safe side.
             let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
             let Some(image) = fuse_image(&mounts, device) else {
                 return Ok(false);
