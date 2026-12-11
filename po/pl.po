@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-11 00:22+0100\n"
-"PO-Revision-Date: 2026-12-10 14:50+0100\n"
+"PO-Revision-Date: 2026-12-11 17:32+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -82,7 +82,7 @@ msgstr ""
 
 #: data/me.bojanowski.Harvest.gschema.xml:27
 msgid "Saved patterns"
-msgstr "Własne wzorce"
+msgstr "Zapisane wzorce"
 
 #: data/me.bojanowski.Harvest.gschema.xml:28
 msgid "Path patterns saved to use again, each with its name."
@@ -123,7 +123,7 @@ msgstr ""
 
 #: data/me.bojanowski.Harvest.gschema.xml:49
 msgid "Write the metadata template"
-msgstr "Zapisuj szablon metadanych"
+msgstr "Zapisywanie szablonu metadanych"
 
 #: data/me.bojanowski.Harvest.gschema.xml:50
 msgid "Whether imported photos get an XMP sidecar with the template."
@@ -167,7 +167,7 @@ msgid ""
 "none. The key is in the keyring."
 msgstr ""
 "Adres serwera Immich, na który są wysyłane pliki, bez „/api”. Pusty oznacza "
-"brak serwera. Klucz jest w pęku kluczy."
+"brak serwera. Klucz jest w bazie kluczy."
 
 #: data/me.bojanowski.Harvest.gschema.xml:81
 msgid "Immich album"
@@ -242,7 +242,7 @@ msgstr ""
 
 #: data/me.bojanowski.Harvest.gschema.xml:118
 msgid "Preset of renaming"
-msgstr "Preset zmiany nazw"
+msgstr "Gotowy wzorzec zmiany nazw"
 
 #: data/me.bojanowski.Harvest.gschema.xml:119
 msgid "The preset of the names of renamed files used last."
@@ -768,7 +768,7 @@ msgstr "Kopie sprawdzone"
 
 #: src/ui/gate_card.rs:531
 msgid "Wait until the import or the deletion under way ends"
-msgstr "Trwa import albo usuwanie z karty"
+msgstr "Trzeba poczekać na koniec trwającego importu albo usuwania"
 
 #: src/ui/gate_card.rs:542
 #, rust-format
@@ -970,7 +970,7 @@ msgstr "Nazwa (opcjonalnie)"
 #. Translators: why “Start Import” cannot be clicked, for a screen reader.
 #: src/ui/import_panel.rs:679
 msgid "The pattern cannot work"
-msgstr "Wzorzec nie może działać"
+msgstr "Ten wzorzec nie zadziała"
 
 #. Translators: why “Start Import” cannot be clicked, for a screen reader.
 #: src/ui/import_panel.rs:681
@@ -1040,14 +1040,14 @@ msgstr[2] "Import {n} plików"
 #: src/ui/import_panel.rs:809
 #, rust-format
 msgid "{free} free, enough"
-msgstr "{free} wolne, wystarczy"
+msgstr "Wolne: {free}, wystarczy"
 
 #. Translators: the free space on the disk of the destination
 #. folder, and the space the import needs with a margin.
 #: src/ui/import_panel.rs:813
 #, rust-format
 msgid "{free} free, {needed} needed"
-msgstr "{free} wolne, potrzeba {needed}"
+msgstr "Wolne: {free}, potrzeba: {needed}"
 
 #. Translators: how long an import takes, after “Estimated time:”.
 #: src/ui/import_panel.rs:826
@@ -1088,7 +1088,7 @@ msgstr "{done} z {total}"
 #. Translators: the speed of an import before it is measured.
 #: src/ui/import_progress.rs:405
 msgid "Speed: measuring"
-msgstr "Szybkość: mierzona"
+msgstr "Szybkość: trwa pomiar"
 
 #: src/ui/import_progress.rs:408
 #, rust-format
@@ -1226,7 +1226,7 @@ msgstr "Import można dokończyć teraz albo później."
 #: src/ui/import_summary.rs:671
 #, rust-format
 msgid "The import stopped: {reason}"
-msgstr "Import zatrzymany: {reason}"
+msgstr "Import przerwany: {reason}"
 
 #. Translators: told to a screen reader when an import ends.
 #: src/ui/import_summary.rs:678
@@ -1269,9 +1269,9 @@ msgstr "_Dokończ"
 #, rust-format
 msgid "_Try {n} File Again"
 msgid_plural "_Try {n} Files Again"
-msgstr[0] "_Spróbuj ponownie {n} plik"
-msgstr[1] "_Spróbuj ponownie {n} pliki"
-msgstr[2] "_Spróbuj ponownie {n} plików"
+msgstr[0] "Ponów {n} pli_k"
+msgstr[1] "Ponów {n} pli_ki"
+msgstr[2] "Ponów {n} pli_ków"
 
 #: src/ui/import_summary.rs:804 src/ui/rename_page.rs:1788
 #: src/ui/window/bar.rs:121 src/ui/window/journal.rs:635
@@ -1592,11 +1592,11 @@ msgstr "„none”, gdy pole jest puste"
 
 #: src/ui/preferences/immich.rs:171 src/ui/upload_group.rs:391
 msgid "Cannot read the key from the keyring"
-msgstr "Nie można odczytać klucza z pęku kluczy"
+msgstr "Nie można odczytać klucza z bazy kluczy"
 
 #: src/ui/preferences/immich.rs:204
 msgid "Cannot save the key in the keyring"
-msgstr "Nie można zapisać klucza w pęku kluczy"
+msgstr "Nie można zapisać klucza w bazie kluczy"
 
 #: src/ui/preferences/immich.rs:284
 msgid "Enter the API key"
@@ -1614,7 +1614,7 @@ msgstr ""
 
 #: src/ui/preferences/immich.rs:297
 msgid "Cannot remove the key from the keyring"
-msgstr "Nie można usunąć klucza z pęku kluczy"
+msgstr "Nie można usunąć klucza z bazy kluczy"
 
 #: src/ui/preferences/immich.rs:303
 msgid "Checking the connection…"
@@ -1805,7 +1805,7 @@ msgid ""
 "The API key is kept in the keyring of the system. It needs the permission "
 "asset.upload, and user.read to show the name of the account."
 msgstr ""
-"Klucz API jest w pęku kluczy systemu. Potrzebuje uprawnienia asset.upload, "
+"Klucz API jest w bazie kluczy systemu. Potrzebuje uprawnienia asset.upload, "
 "a user.read do wyświetlenia nazwy konta."
 
 #: src/ui/preferences.ui:305
@@ -1915,7 +1915,7 @@ msgstr "Wszystko"
 
 #: src/ui/rename-page.ui:296
 msgid "_Preset"
-msgstr "_Preset"
+msgstr "_Gotowy wzorzec"
 
 #: src/ui/rename-page.ui:343
 msgid "_Arrange Folders Too"
@@ -2023,7 +2023,7 @@ msgstr ""
 
 #: src/ui/rename_page.rs:731
 msgid "The names the files had on the card, as the log of imports has them."
-msgstr "Nazwy, które pliki miały na karcie, według dziennika importów."
+msgstr "Nazwy, które pliki miały na karcie, według Dziennika."
 
 #. Translators: under the pattern of renaming, as
 #. “Example: 2024-08-17_073012.jpg”.
@@ -2113,7 +2113,7 @@ msgstr "data z pliku"
 #. card is not known.
 #: src/ui/rename_page.rs:1594
 msgid "Not in the log"
-msgstr "Brak w dzienniku"
+msgstr "Brak w Dzienniku"
 
 #: src/ui/rename_page.rs:1603
 msgid "no date"
@@ -2492,9 +2492,9 @@ msgstr[2] "Wysłano {n} plików"
 #, rust-format
 msgid "{n} was on the server already"
 msgid_plural "{n} were on the server already"
-msgstr[0] "{n} serwer już miał"
-msgstr[1] "{n} serwer już miał"
-msgstr[2] "{n} serwer już miał"
+msgstr[0] "{n} był już na serwerze"
+msgstr[1] "{n} były już na serwerze"
+msgstr[2] "{n} było już na serwerze"
 
 #: src/ui/upload_group.rs:496
 #, rust-format
@@ -2586,7 +2586,7 @@ msgstr[2] "Zaznaczono {n} plików"
 #: src/ui/window/bar.rs:136
 #, rust-format
 msgid "{free} free on disk"
-msgstr "na dysku {free} wolne"
+msgstr "wolne na dysku: {free}"
 
 #. / “November 25, 2026”: a day with its year, in the Log.
 #. Translators: a day with its year, in the title of the details of an
@@ -3011,9 +3011,9 @@ msgstr[2] "Zmieniono nazwy {n} plików"
 #, rust-format
 msgid "and {n} more file"
 msgid_plural "and {n} more files"
-msgstr[0] "i {n} kolejny plik"
-msgstr[1] "i {n} kolejne pliki"
-msgstr[2] "i {n} kolejnych plików"
+msgstr[0] "i jeszcze {n} plik"
+msgstr[1] "i jeszcze {n} pliki"
+msgstr[2] "i jeszcze {n} plików"
 
 #: src/ui/window/renaming.rs:385
 msgid "it was not finished"
@@ -3254,13 +3254,13 @@ msgstr "Wybór katalogu docelowego"
 #: src/ui/window/sidebar.rs:680
 #, rust-format
 msgid "{size} · {free} free"
-msgstr "{size} · {free} wolne"
+msgstr "{size} · wolne: {free}"
 
 #. Translators: the free space on the disk of the destination folder.
 #: src/ui/window/sidebar.rs:685
 #, rust-format
 msgid "{free} free"
-msgstr "{free} wolne"
+msgstr "Wolne: {free}"
 
 #: src/ui/window/uploading.rs:215
 msgid "The upload to Immich stopped"
