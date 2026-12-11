@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The deletion of the files of an import from the test card in the tour
-//! (D56, D57), which is on ramfs: the gate closed and open, the question,
-//! a deletion cancelled in the middle, what a program that ended in the
-//! middle left, the rest with a file that changed on the card, and what the
-//! Log says of it.
+//! (D56, D57), which is on ramfs: the gate closed and open, and closed by a
+//! copy that changed, the question, a deletion cancelled in the middle, what
+//! a program that ended in the middle left, the rest with a file that
+//! changed on the card, and what the Log says of it.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -115,6 +115,7 @@ impl Tour {
             !self.window.is_ejecting(&root) && self.toast_texts().is_empty(),
             "a card whose files can be deleted does not go by itself",
         );
+        self.changed_copy_closes().await;
         self.asks_to_delete(&root).await;
         self.cancelled_deletion(&root).await;
         self.broken_off(&root).await;
@@ -296,6 +297,70 @@ impl Tour {
             self.import_targets(&[Target::DeleteFromCard, Target::EjectCard])
         })
         .await;
+    }
+
+    /// A copy that is not as it was verified closes the gate, which says so:
+    /// one of another size at its time, then one of its bytes at another
+    /// time. As it was again, the gate is open.
+    async fn changed_copy_closes(&self) {
+        let summary = &self.imp().summary_page;
+        let (delete, _) = summary.gate_card().buttons();
+        let copy = self
+            .window
+            .with_database(|db| {
+                let import = db.latest_import().ok().flatten()?;
+                let file = db.files(import).ok()?.into_iter().next_back()?;
+                Some(self.window.destination().join(file.target_path))
+            })
+            .flatten()
+            .unwrap_or_default();
+        let kept = std::fs::read(&copy)
+            .and_then(|bytes| Ok((bytes, std::fs::metadata(&copy)?.modified()?)));
+        let Ok((bytes, time)) = kept else {
+            self.check(false, "there is a copy to change");
+            return;
+        };
+        let longer = [bytes.as_slice(), b"\n"].concat();
+        let later = time + Duration::from_secs(1);
+        let gate = || {
+            let reason = delete.tooltip_text().map(|t| t.to_string());
+            let texts = summary.gate_card().texts();
+            (delete.is_mapped(), delete.is_sensitive(), texts, reason)
+        };
+        for (what, bytes_now, time_now) in [
+            ("of another size", &longer, time),
+            ("of another time", &bytes, later),
+        ] {
+            let changed = write_at(&copy, bytes_now, time_now);
+            self.window.show_gates();
+            self.expect(
+                &format!("a copy {what} since the import closes the gate and says so"),
+                gate,
+                |(mapped, sensitive, texts, reason)| {
+                    let said = texts.first().is_some_and(|text| {
+                        matches!(
+                            text.as_str(),
+                            "The copy of 1 file is gone or changed"
+                                | "Kopia 1 pliku zniknęła albo się zmieniła"
+                        )
+                    });
+                    *mapped && !sensitive && said && reason.as_ref() == texts.first()
+                },
+            )
+            .await;
+            let back = write_at(&copy, &bytes, time);
+            self.window.show_gates();
+            self.expect(
+                "with the copy as it was, the gate is open again",
+                gate,
+                |(mapped, sensitive, texts, _)| *mapped && *sensitive && texts.len() == 3,
+            )
+            .await;
+            self.check(
+                changed.is_ok() && back.is_ok(),
+                &format!("the copy is made one {what} and put back"),
+            );
+        }
     }
 
     /// With the sidebar of a window of 1200 px the gate is under the buttons,

@@ -364,8 +364,8 @@ fn unmet_text(unmet: Unmet, card: &str) -> String {
         Unmet::CardReadOnly => gettext("The card is read-only"),
         Unmet::CopiesMissing(n) => with(
             ngettext(
-                "The copy of {n} file is not on the disk",
-                "The copies of {n} files are not on the disk",
+                "The copy of {n} file is gone or changed",
+                "The copies of {n} files are gone or changed",
                 count(n),
             ),
             n,
@@ -673,6 +673,20 @@ mod tests {
         reasons.sort();
         reasons.dedup();
         assert_eq!(reasons.len(), all.len());
+    }
+
+    /// Condition 7 is not met by a copy that is away and by one that is
+    /// there with another size or time: the reason tells both.
+    #[test]
+    fn a_copy_not_in_its_place_is_told_as_gone_or_changed() {
+        let facts = facts(Gate::Closed(vec![Unmet::CopiesMissing(1)]));
+        let reason = "The copy of 1 file is gone or changed".to_owned();
+        assert_eq!(texts(&facts), [(Mark::Warning, reason.clone())]);
+        assert_eq!(delete(&facts).unwrap().off, Some(reason));
+        assert_eq!(
+            unmet_text(Unmet::CopiesMissing(3), "LUMIX"),
+            "The copies of 3 files are gone or changed"
+        );
     }
 
     /// With something else under way the button waits for it.

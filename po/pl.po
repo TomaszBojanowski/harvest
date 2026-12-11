@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-11 17:52+0100\n"
-"PO-Revision-Date: 2026-12-11 18:46+0100\n"
+"PO-Revision-Date: 2026-12-11 19:06+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -685,11 +685,11 @@ msgstr "Karta jest tylko do odczytu"
 
 #: src/ui/gate_card.rs:367
 #, rust-format
-msgid "The copy of {n} file is not on the disk"
-msgid_plural "The copies of {n} files are not on the disk"
-msgstr[0] "Nie ma kopii {n} pliku na dysku"
-msgstr[1] "Nie ma kopii {n} plików na dysku"
-msgstr[2] "Nie ma kopii {n} plików na dysku"
+msgid "The copy of {n} file is gone or changed"
+msgid_plural "The copies of {n} files are gone or changed"
+msgstr[0] "Kopia {n} pliku zniknęła albo się zmieniła"
+msgstr[1] "Kopie {n} plików zniknęły albo się zmieniły"
+msgstr[2] "Kopie {n} plików zniknęły albo się zmieniły"
 
 #: src/ui/gate_card.rs:375
 #, rust-format
