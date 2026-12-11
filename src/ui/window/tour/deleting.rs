@@ -472,6 +472,33 @@ impl Tour {
                 dialog.body()
             ),
         );
+        // As the text is laid out in the question, whatever its width.
+        let lines = || {
+            let body = find_all::<gtk::Label>(dialog.upcast_ref())
+                .into_iter()
+                .find(|label| label.label() == dialog.body())?;
+            let layout = body.layout();
+            let text = layout.text();
+            let line = |line: &gtk::pango::LayoutLine| {
+                let start = usize::try_from(line.start_index()).ok()?;
+                let end = start + usize::try_from(line.length()).ok()?;
+                text.get(start..end).map(str::to_owned)
+            };
+            layout.lines_readonly().iter().map(line).collect()
+        };
+        self.expect(
+            "no line of the question ends between ~/ and the folder of the copies",
+            lines,
+            |lines: &Option<Vec<String>>| {
+                lines.as_ref().is_some_and(|lines| {
+                    lines.len() > 1
+                        && lines
+                            .iter()
+                            .any(|line| line.contains("~/") && line.contains("Pictures"))
+                })
+            },
+        )
+        .await;
         let cancel = dialog.response_label("cancel");
         let focused = || {
             RootExt::focus(&self.window)

@@ -546,7 +546,7 @@ fn question(known: &Known) -> Option<Question> {
         "{size} of photos and videos from this import will be gone from the card. Their copies are in {path} and were verified. This cannot be undone.",
     )
     .replace("{size}", &glib::format_size(bytes))
-    .replace("{path}", &known.shown_destination());
+    .replace("{path}", &whole_at_its_start(&known.shown_destination()));
     let mut notes = Vec::new();
     let raw = known.look.raw_left;
     if raw > 0 {
@@ -574,6 +574,14 @@ fn question(known: &Known) -> Option<Question> {
         body,
         notes,
     })
+}
+
+/// `path` for a text that wraps: a word joiner after its first slash, so
+/// that no line ends between `~/`, or the slash of the root, and the folder
+/// after it. The other slashes get none: a long path wraps after them, and
+/// would otherwise be cut inside a name, with a hyphen it does not have.
+fn whole_at_its_start(path: &str) -> String {
+    path.replacen('/', "/\u{2060}", 1)
 }
 
 #[cfg(test)]
@@ -613,9 +621,34 @@ mod tests {
         assert_eq!(
             question.body,
             "16.1\u{a0}GB of photos and videos from this import will be gone from the card. \
-             Their copies are in /mnt/photos and were verified. This cannot be undone."
+             Their copies are in /\u{2060}mnt/photos and were verified. This cannot be undone."
         );
         assert!(question.notes.is_empty());
+    }
+
+    /// The path of the copies as the question shows it.
+    fn shown_path(destination: &Path) -> String {
+        let mut known = known(open(0));
+        known.destination = destination.to_owned();
+        let body = question(&known).unwrap().body;
+        let (_, rest) = body.split_once("Their copies are in ").unwrap();
+        rest.split_once(" and were verified").unwrap().0.to_owned()
+    }
+
+    /// No line of the question ends after the first slash of the path: a
+    /// word joiner keeps `~/`, or the slash of the root, with the folder
+    /// after it. The other slashes get none, and a long path wraps after
+    /// them.
+    #[test]
+    fn the_first_slash_of_the_path_stays_with_the_folder_after_it() {
+        let home = glib::home_dir();
+        assert_eq!(shown_path(&home.join("Pictures")), "~/\u{2060}Pictures");
+        assert_eq!(
+            shown_path(&home.join("Photos/2026/Sea")),
+            "~/\u{2060}Photos/2026/Sea"
+        );
+        assert_eq!(shown_path(Path::new("/mnt/photos")), "/\u{2060}mnt/photos");
+        assert_eq!(shown_path(&home), "~");
     }
 
     #[test]
