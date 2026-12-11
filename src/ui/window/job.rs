@@ -210,6 +210,8 @@ impl HarvestWindow {
         );
         if let Some(job) = self.imp().job.borrow_mut().as_mut() {
             job.by_itself = true;
+            // Behind the Log too: the window stays at its view (D77).
+            job.from_log = false;
         }
         self.follow(import::start(fs, request, db::default_path(), stop));
     }
@@ -398,11 +400,13 @@ impl HarvestWindow {
             Event::Refused(refused) => {
                 let job = imp.job.take();
                 self.update_import_actions();
-                if let Some(job) = job.filter(|job| job.by_itself) {
-                    self.auto_import_refused(&job.source, &refused);
-                    return;
+                match job.filter(|job| job.by_itself) {
+                    Some(job) => self.auto_import_refused(&job.source, &refused),
+                    None => self
+                        .show_alert(&gettext("Cannot Start the Import"), &refused_text(&refused)),
                 }
-                self.show_alert(&gettext("Cannot Start the Import"), &refused_text(&refused));
+                // No import after all: a card that waited for it has its turn.
+                self.import_next();
             }
             Event::Failed(error) => {
                 glib::g_warning!("harvest", "the import failed: {error}");
@@ -412,6 +416,7 @@ impl HarvestWindow {
                 if was_shown {
                     self.update_content();
                 }
+                self.import_next();
             }
             Event::Started { files } => {
                 let (source, root) = imp
@@ -436,7 +441,10 @@ impl HarvestWindow {
                     loader.prefetch(Vec::new());
                 }
                 self.update_content();
-                imp.progress_page.focus_stop();
+                // Behind another view the focus stays where it is.
+                if self.shows_view("import") {
+                    imp.progress_page.focus_stop();
+                }
             }
             Event::Bytes(read) => imp.progress_page.set_read(read),
             Event::Done { position, copy } => imp.progress_page.file_done(position, copy),
@@ -484,6 +492,9 @@ impl HarvestWindow {
                 job.eject,
             )
         };
+        // For the cards that wait (D77): only the summary of a card, after
+        // an import without problems.
+        let makes_way = outcome.is_clean() && card;
         self.eject_after_import(import, &outcome, eject && card);
         let (title, body) = import_summary::notification(&outcome, &source);
         self.tell(Of::Import(import), &title, body.as_deref());
@@ -495,7 +506,7 @@ impl HarvestWindow {
             outcome,
             files,
             details,
-            root,
+            root: root.clone(),
             card,
         });
         self.update_import_actions();
@@ -511,11 +522,19 @@ impl HarvestWindow {
             .announce(&told, gtk::AccessibleAnnouncementPriority::Medium);
         #[cfg(debug_assertions)]
         imp.announced.borrow_mut().push(told);
+        self.cards_after_import(&root, makes_way);
     }
 
     /// The import whose summary is shown.
     pub(super) fn summary_import(&self) -> Option<i64> {
         self.imp().job.borrow().as_ref().and_then(|job| job.import)
+    }
+
+    /// The summary makes way for the card that waited for the end of its
+    /// import (D77), without "Done" and what that does: it is in the Log.
+    pub(super) fn leave_summary_to_cards(&self) {
+        self.imp().job.take();
+        self.update_import_actions();
     }
 
     /// Leaves the summary for the shots of the source.
@@ -536,6 +555,8 @@ impl HarvestWindow {
         if let Some(job) = left {
             self.eject_with_done(&job.source, job.eject && job.card, job.clean);
         }
+        // A card that waited for the summary to be closed has its turn.
+        self.import_next();
     }
 
     /// Files noted as changed on a card that is in now are looked at again

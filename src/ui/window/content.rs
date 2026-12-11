@@ -207,7 +207,7 @@ impl HarvestWindow {
         imp.window_title.set_subtitle(&subtitle);
     }
 
-    fn start_scan(&self, index: usize, previous: Option<Rc<ShotList>>) {
+    pub(super) fn start_scan(&self, index: usize, previous: Option<Rc<ShotList>>) {
         let imp = self.imp();
         let id = imp.next_scan.get();
         imp.next_scan.set(id + 1);
@@ -240,7 +240,7 @@ impl HarvestWindow {
     /// An event of scan `id`; the scan may be gone with its source.
     fn scan_event(&self, id: u64, event: Event) {
         let imp = self.imp();
-        let (shown, read) = {
+        let (shown, read, over) = {
             let mut list = imp.sources.borrow_mut();
             let Some(entry) = list
                 .iter_mut()
@@ -281,20 +281,21 @@ impl HarvestWindow {
                     entry.scan = Some(Scan::Failed(e));
                 }
             }
-            let read = matches!(entry.scan, Some(Scan::Done { .. }));
             (
                 imp.current.borrow().as_ref() == Some(&entry.item),
-                read.then(|| entry.source.path.clone()),
+                matches!(entry.scan, Some(Scan::Done { .. })),
+                !matches!(entry.scan, Some(Scan::Running { .. })),
             )
         };
         if shown {
             self.update_content();
         }
-        if let Some(path) = read {
-            self.import_by_itself(&path);
-            if shown {
-                self.offer_resume();
-            }
+        // A card that waited to be read is imported by itself, or cannot be.
+        if over {
+            self.import_next();
+        }
+        if read && shown {
+            self.offer_resume();
         }
     }
 

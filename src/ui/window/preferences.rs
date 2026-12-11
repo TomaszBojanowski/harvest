@@ -25,6 +25,14 @@ impl HarvestWindow {
                 ),
             );
         }
+        self.settings().connect_changed(
+            Some("auto-import"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.auto_import_changed()
+            ),
+        );
     }
 
     /// The RAW files of RAW+JPEG pairs are imported (D65).

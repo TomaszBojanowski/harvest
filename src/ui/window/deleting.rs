@@ -413,6 +413,7 @@ impl HarvestWindow {
         self.imp().summary_page.leave_gate();
         self.imp().journal_summary.leave_gate();
         self.settle_if_asked();
+        self.cards_after_deletion(ended);
     }
 
     /// “Cancel”: the deletion ends with the file under way.
@@ -490,7 +491,7 @@ impl HarvestWindow {
                 window.update_eject();
                 window.show_gates();
                 window.settle_if_asked();
-                window.import_waiting();
+                window.import_next();
             }
         });
     }

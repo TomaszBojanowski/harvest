@@ -6,8 +6,9 @@
 # test card of tests/fixtures/karta, which is also added as a folder, with
 # no source at all, and with a large card made of copies of the test card,
 # alone, which the tour scrolls through; at 1200 and 360 px, in English and
-# in Polish. One more run has two copies of the test card, LUMIX and
-# EOS_DIGITAL, for a card inserted during an import (D74), and one closes
+# in Polish. Two more runs, in English and in Polish, have two copies of
+# the test card, LUMIX and EOS_DIGITAL, for a card inserted during an
+# import or a deletion, which waits for its turn (D77), and one closes
 # the window during a rename and stops it (D75). Fails when a check of the
 # tour fails (also when something expected is missing, or something that
 # can be clicked has no expectation), when the app does not finish the
@@ -446,7 +447,8 @@ lane "large en C.UTF-8 370x650" "none en C.UTF-8 1210x800" \
     ${polish:+"none pl pl_PL.UTF-8 370x650"} "rename en C.UTF-8 1210x800" \
     > "$work/lane-1.out" 2>&1 &
 lanes=$!
-lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" > "$work/lane-2.out" 2>&1 &
+lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" ${polish:+"cards pl pl_PL.UTF-8 370x650"} \
+    > "$work/lane-2.out" 2>&1 &
 lanes="$lanes $!"
 lane "card en C.UTF-8 1210x800" ${polish:+"card pl pl_PL.UTF-8 1210x800"} \
     > "$work/lane-3.out" 2>&1 &

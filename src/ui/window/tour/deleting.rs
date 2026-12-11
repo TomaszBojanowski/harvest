@@ -40,7 +40,7 @@ impl Tour {
     }
 
     /// Clicks the button that deletes, and its answer.
-    async fn delete(&self, answer: &str) -> bool {
+    pub(super) async fn delete(&self, answer: &str) -> bool {
         let (delete, _) = self.imp().summary_page.gate_card().buttons();
         delete.activate();
         if !until(WAIT, || self.question().is_some()).await {
@@ -738,13 +738,14 @@ impl Tour {
             self.window.volume_event(volumes::Event::Added(source));
         }
         let settling = self.window.settles();
-        slow::SETTLING_HELD.store(false, Ordering::Relaxed);
-        self.background_over("the card is looked at for an import by itself")
-            .await;
+        // The card is read and waits for the settling, which is held.
+        pause(1000).await;
         let refusal = self.window.refusal_of(root);
         let off = settings.set_boolean("auto-import", false);
         // Nothing more is imported by itself in the tour of the deletions.
         self.window.forget_card(root);
+        slow::SETTLING_HELD.store(false, Ordering::Relaxed);
+        self.background_over("the settling ends").await;
         self.check(
             on.is_ok()
                 && off.is_ok()
@@ -1071,10 +1072,10 @@ fn put_back(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// The files of the card as they were, with their times.
-struct Kept(Vec<(PathBuf, Vec<u8>, SystemTime)>);
+pub(super) struct Kept(Vec<(PathBuf, Vec<u8>, SystemTime)>);
 
 impl Kept {
-    fn of(root: &Path) -> Self {
+    pub(super) fn of(root: &Path) -> Self {
         let folder = root.join("DCIM/100TEST");
         let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
         Self(
@@ -1088,7 +1089,7 @@ impl Kept {
         )
     }
 
-    fn put_back(&self) {
+    pub(super) fn put_back(&self) {
         for (path, bytes, time) in &self.0 {
             let written = write_at(path, bytes, *time);
             if let Err(e) = written {

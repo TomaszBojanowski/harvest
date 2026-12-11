@@ -29,12 +29,12 @@ impl Tour {
             .volume_event(volumes::Event::Added(card.clone()));
     }
 
-    fn banner(&self) -> Option<String> {
+    pub(super) fn banner(&self) -> Option<String> {
         let banner = &self.imp().auto_banner;
         (banner.is_mapped() && banner.is_revealed()).then(|| banner.title().to_string())
     }
 
-    fn imports(&self) -> usize {
+    pub(super) fn imports(&self) -> usize {
         self.import_states().len()
     }
 
@@ -55,10 +55,11 @@ impl Tour {
         banner
     }
 
-    /// Two cards (D74): the second, inserted during an import from the
-    /// first, waits in the sidebar while the window stays at the import;
-    /// taken away, it leaves the import going, and the first taken away
-    /// stops it.
+    /// Two cards: with the import by itself on, the second waits for its
+    /// turn (D77, `queue.rs`). Without it (D74) the second, inserted during
+    /// an import from the first, waits in the sidebar while the window stays
+    /// at the import; taken away, it leaves the import going, and the first
+    /// taken away stops it.
     pub(super) async fn two_cards(&self) {
         self.window_shown().await;
         let second_name = var("HARVEST_TOUR_SECOND_CARD").unwrap_or_default();
@@ -90,6 +91,8 @@ impl Tour {
             },
         )
         .await;
+        self.cards_wait(&first, &second).await;
+        self.activate("win.select-all");
         hold();
         self.start_import("date").await;
         let progress = self.imp().progress_page.get();
@@ -188,10 +191,10 @@ impl Tour {
         let empty = root.join("DCIM/100TEST/P1000009.JPG");
         let made = std::fs::write(&empty, b"");
         self.check(made.is_ok(), "there is an empty file on the card");
-        let two = self.refused(&card, "with an empty file", &one).await;
+        self.refused(&card, "with an empty file", &one).await;
         let gone = std::fs::remove_file(&empty);
         self.check(gone.is_ok(), "the empty file is gone");
-        self.busy(&card, &folder, &two).await;
+        self.busy(&card, &folder).await;
         let off = settings.set_boolean("auto-import", false);
         self.check(off.is_ok(), "the setting is put back");
         self.unseen().await;
@@ -311,9 +314,10 @@ impl Tour {
         self.window.show_view("import");
     }
 
-    /// While another import runs the card waits in the sidebar (D74), and
-    /// is not imported by itself, which it says once it is shown.
-    async fn busy(&self, card: &Source, folder: &str, before: &str) {
+    /// A card inserted during an import from a folder waits for its turn
+    /// (D77): after the import from a folder that is once its summary is
+    /// closed, and then the card is imported by itself.
+    async fn busy(&self, card: &Source, folder: &str) {
         let Some(row) = self.in_sidebar(&Target::Source(folder.to_owned())).await else {
             return;
         };
@@ -321,7 +325,7 @@ impl Tour {
         let shown = until(WAIT, || self.title() == folder && self.page() == "files").await;
         self.check(shown, &format!("{folder} in the sidebar shows its files"));
         self.activate("win.select-all");
-        // Held while the card comes and is refused.
+        // Held while the card comes.
         hold();
         self.start_import("counter").await;
         let imports = self.imports();
@@ -333,25 +337,72 @@ impl Tour {
         )
         .await;
         go_on();
-        until(WAIT, || !self.window.import_is_running()).await;
-        if let Some(row) = self.in_sidebar(&Target::Source(card.name.clone())).await {
-            row.activate();
-        }
-        let told = until(WAIT, || {
-            self.page() == "files" && self.banner().is_some_and(|b| b != before)
+        let summary = until(WAIT, || {
+            self.page() == "summary" && !self.window.import_is_running()
         })
         .await;
-        let banner = self.banner().unwrap_or_default();
+        pause(300).await;
         self.check(
-            told && self.imports() == imports,
-            &format!("during another import, nothing is imported by itself: {banner}"),
+            summary && self.window.summary_import().is_some() && self.imports() == imports,
+            "after the import from a folder its summary stays, and the card is not imported yet",
         );
+        let banner = self.banner_of(card).await;
+        self.check(
+            queue::says(banner.as_ref(), queue::FOR_THE_SUMMARY)
+                && self.imports() == imports
+                && !self.window.import_is_running(),
+            &format!("the card waits for the summary of the folder to be closed: {banner:?}"),
+        );
+        // The folder has the shots of the card: one more, new, on the card.
+        let new = card.path.join("DCIM/100TEST/P1000010.JPG");
+        let made =
+            std::fs::read(card.path.join("DCIM/100TEST/P1000004.JPG")).and_then(|mut bytes| {
+                bytes.push(0);
+                std::fs::write(&new, bytes)
+            });
+        self.check(made.is_ok(), "the card has a new shot");
+        self.activate("win.close-summary");
+        self.expect(
+            "once that summary is closed the card is imported by itself",
+            || {
+                let refusal = self.window.refusal_of(&card.path).map(|r| format!("{r:?}"));
+                (
+                    self.imports(),
+                    self.window.shown_source_path().as_deref() == Some(card.path.as_path()),
+                    self.banner(),
+                    refusal,
+                )
+            },
+            |(n, shown, _, _)| *n == imports + 1 && *shown,
+        )
+        .await;
+        let with_new = self.window.with_database(|db| {
+            let import = db.latest_import().ok().flatten()?;
+            let files = db.files(import).ok()?;
+            Some(
+                files
+                    .iter()
+                    .any(|f| f.source_path.ends_with("P1000010.JPG")),
+            )
+        });
+        self.check(
+            with_new == Some(Some(true)),
+            "the card is read again at its turn: its new shot is imported",
+        );
+        self.leave_summary().await;
+        let gone = std::fs::remove_file(&new);
+        self.window.card_changed(&card.path);
+        self.check(gone.is_ok(), "the new shot is gone");
         let Some(row) = self.in_sidebar(&Target::Source(folder.to_owned())).await else {
             return;
         };
         row.activate();
-        until(WAIT, || self.page() == "summary").await;
-        self.leave_summary().await;
+        self.expect(
+            "the folder is shown with its files again",
+            || (self.title() == folder, self.page()),
+            |(shown, page)| *shown && page == "files",
+        )
+        .await;
     }
 
     /// An import that ends while another window is the active one is told,

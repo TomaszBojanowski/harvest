@@ -49,7 +49,9 @@
 //! (`tour/renaming.rs`). `rename-trial` renames, undoes and renames again
 //! the copy of a real folder that `HARVEST_DEBUG_RENAME` opens
 //! (`build-aux/proba-zmiany-nazw.sh --auto`). With `two-cards` a second
-//! card comes during an import from the first (D74, `tour/inserting.rs`);
+//! card comes during an import or a deletion from the first and waits for
+//! its turn (D77, `tour/queue.rs`), or stays in the sidebar without the
+//! import by itself (D74, `tour/inserting.rs`);
 //! with `rename-close` the window is closed during a rename and the rename
 //! stopped (D75, `tour/renaming.rs`).
 
@@ -57,6 +59,7 @@ mod deleting;
 mod immich;
 mod inserting;
 mod preferences;
+mod queue;
 mod renaming;
 
 use std::cell::Cell;
@@ -295,12 +298,14 @@ impl HarvestWindow {
             return;
         };
         let card = var("HARVEST_TOUR_CARD");
+        let second = var("HARVEST_TOUR_SECOND_CARD").filter(|name| !name.is_empty());
         let tour = Tour {
             // The app stays while the window closes at the end of the tour.
             _hold: app.hold(),
             window: self.clone(),
             trace: FocusTrace::start(self, card.as_deref().map(card_path)),
             card,
+            second,
             folder,
             failed: Cell::new(0),
             choosers: Cell::new(0),
@@ -327,6 +332,8 @@ struct Tour {
     window: HarvestWindow,
     /// The name of the test card, when it is mounted.
     card: Option<String>,
+    /// The name of the second test card, in the run with two cards.
+    second: Option<String>,
     /// The name of the folder added at start.
     folder: Option<String>,
     failed: Cell<u32>,
@@ -3333,6 +3340,10 @@ impl Tour {
             targets.push(Target::Destination);
             targets.extend(self.card.clone().map(Target::Source));
             targets.extend(self.card.iter().map(|_| Target::EjectInSidebar));
+            let titles = self.sidebar_titles();
+            let second = self.second.clone().filter(|name| titles.contains(name));
+            targets.extend(second.iter().map(|_| Target::EjectInSidebar));
+            targets.extend(second.map(Target::Source));
             targets.extend(self.listed_folder().map(Target::Source));
         }
         if self.page() == "empty" {

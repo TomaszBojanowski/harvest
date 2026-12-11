@@ -4,7 +4,8 @@
 //! (PLAN.md 4.1, D59): it is shown, and with the setting auto-import its
 //! new shots are imported by themselves with the latest settings. Only when
 //! there is nothing to ask; otherwise the card has a banner that says why.
-//! Nothing is ever deleted.
+//! One inserted during an import or a deletion waits for its turn, with a
+//! banner that says what for (D77). Nothing is ever deleted.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -28,15 +29,16 @@ use crate::ui::count;
 use crate::ui::import_panel::badly_named_text;
 
 mod queue;
-use queue::Queue;
+use queue::{Doing, Queue, Wait};
 
 /// The cards inserted.
 #[derive(Default)]
 pub(crate) struct AutoImport {
     /// The card the system started the app for, until it is found.
     opened: RefCell<Option<PathBuf>>,
-    /// The cards whose new shots are imported once they are read.
-    waiting: RefCell<Queue>,
+    /// The cards whose new shots are imported by themselves, each in its
+    /// turn.
+    queue: RefCell<Queue>,
     /// The cards inserted that were looked at already: once is enough, also
     /// when the system tells of one that the app found by itself.
     known: RefCell<HashSet<PathBuf>>,
@@ -47,8 +49,6 @@ pub(crate) struct AutoImport {
 /// Why nothing is imported by itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
-    /// Another import or a deletion is under way.
-    Busy,
     /// An import of the card is not finished.
     Unfinished,
     /// So many files have 0 bytes.
@@ -84,8 +84,8 @@ impl HarvestWindow {
         }
     }
 
-    /// The card at `path` was inserted: its new shots are imported once it
-    /// is read, when that is set.
+    /// The card at `path` was inserted: its new shots are imported in its
+    /// turn, when that is set.
     pub(super) fn card_inserted(&self, path: &Path) {
         let auto = &self.imp().auto_import;
         if !self.settings().boolean("auto-import")
@@ -93,76 +93,141 @@ impl HarvestWindow {
         {
             return;
         }
-        // Not shown during the work (D74), and not read: refused now, not
-        // imported by itself once it is shown later.
-        if self.import_is_running() || self.deletion_is_running() {
-            self.refuse_to_import(path, &asks_text(Asks::Busy));
-            return;
-        }
-        auto.waiting.borrow_mut().insert(path.to_owned());
-        self.import_by_itself(path);
+        auto.queue.borrow_mut().insert(path.to_owned());
+        self.import_next();
+        // One that has to wait says what for.
+        self.update_content();
     }
 
     /// The card at `path` was removed.
     pub(super) fn forget_card(&self, path: &Path) {
         let auto = &self.imp().auto_import;
-        auto.waiting.borrow_mut().remove(path);
+        auto.queue.borrow_mut().remove(path);
         auto.known.borrow_mut().remove(path);
         auto.refused.borrow_mut().remove(path);
     }
 
-    /// Imports the new shots of the card at `path`, if that is what it
-    /// waits for and it is read.
-    pub(super) fn import_by_itself(&self, path: &Path) {
-        let imp = self.imp();
-        let auto = &imp.auto_import;
-        if !auto.waiting.borrow().contains(path) {
-            return;
+    /// The setting changed: turned off, no card waits to be imported by
+    /// itself any more.
+    pub(super) fn auto_import_changed(&self) {
+        if !self.settings().boolean("auto-import") {
+            self.imp().auto_import.queue.borrow_mut().clear();
+            self.update_content();
         }
-        let read: Option<(Source, Rc<ShotList>)> = (imp.sources.borrow().iter())
-            .find(|e| e.source.path == path)
-            .and_then(|e| match &e.scan {
-                Some(Scan::Done { list, .. }) => Some((e.source.clone(), list.clone())),
-                _ => None,
-            });
-        let Some((source, list)) = read else {
+    }
+
+    /// What the window is at, for the cards that wait.
+    fn doing(&self) -> Doing {
+        if self.import_is_running() {
+            Doing::Importing
+        } else if self.deletion_is_running() {
+            Doing::Deleting
+        } else if self.job_source().is_some() {
+            Doing::Summary
+        } else {
+            Doing::Nothing
+        }
+    }
+
+    /// The first card that waits has its turn, unless the window is at
+    /// what the cards wait for: it is shown, whatever view the window is
+    /// at, and its new shots are imported once it is read (D77).
+    pub(super) fn import_next(&self) {
+        let turn = self.imp().auto_import.queue.borrow_mut().turn(self.doing());
+        let Some((path, starts)) = turn else {
             return;
+        };
+        if starts {
+            self.show_and_read(&path);
+        }
+        self.import_by_itself(&path);
+    }
+
+    /// Imports the new shots of the card at `path`, whose turn it is, once
+    /// it is read; then, or with none imported, the next card has its turn.
+    fn import_by_itself(&self, path: &Path) {
+        let imp = self.imp();
+        let read: Option<(Source, Rc<ShotList>)> = {
+            let sources = imp.sources.borrow();
+            match (sources.iter().find(|e| e.source.path == path)).map(|e| (&e.source, &e.scan)) {
+                Some((source, Some(Scan::Done { list, .. }))) => {
+                    Some((source.clone(), list.clone()))
+                }
+                // Its turn goes on once it is read.
+                Some((_, Some(Scan::Running { .. }) | None)) => return,
+                // It cannot be read, which its page says, or is gone.
+                Some((_, Some(Scan::Failed(_)))) | None => None,
+            }
         };
         // What deletions broken off left is being settled, also because
         // of this card: it is imported once that is written down.
-        if self.settles() {
+        if read.is_some() && self.settles() {
             return;
         }
-        auto.waiting.borrow_mut().remove(path);
+        imp.auto_import.queue.borrow_mut().remove(path);
+        if let Some((source, list)) = read
+            && self.imports_by_itself(&source, &list)
+        {
+            return;
+        }
+        self.import_next();
+    }
+
+    /// Starts the import of the new shots of `source`, read into `list`;
+    /// false with no new shot, or with something to ask, which the banner
+    /// of the card says then.
+    fn imports_by_itself(&self, source: &Source, list: &ShotList) -> bool {
         // As the scan left them: only the new ones (D46, D48).
         let (files, _) = selected_files(list.shots(), &list.selection());
         if files == 0 {
-            return;
+            return false;
         }
         let (empty, badly_named) = {
             let selection = list.selection();
             let selected = || files_of_selected(list.shots(), &selection);
             (empty_files(selected()).len(), badly_named_files(selected()))
         };
-        let asks = what_asks(
-            self.import_is_running() || self.deletion_is_running(),
-            self.unfinished_of(&source).is_some(),
-            empty,
-            badly_named,
-        );
-        match asks {
-            Some(asks) => self.refuse_to_import(path, &asks_text(asks)),
-            None => self.start_import_of(&source, &list),
+        match what_asks(self.unfinished_of(source).is_some(), empty, badly_named) {
+            Some(asks) => {
+                self.refuse_to_import(&source.path, &asks_text(asks));
+                false
+            }
+            None => {
+                self.start_import_of(source, list);
+                true
+            }
         }
     }
 
-    /// The cards that waited for the settling of deletions broken off are
-    /// imported, now that it is over: the one inserted first.
-    pub(super) fn import_waiting(&self) {
-        let waiting = self.imp().auto_import.waiting.borrow().cards().to_vec();
-        for path in waiting {
-            self.import_by_itself(&path);
+    /// An import from `source` ended, and its summary is open. With cards
+    /// waiting, one that goes on `at_once` makes way for the first of them:
+    /// its summary is left, and is in the Log. After any other they wait
+    /// until its summary is closed (D77).
+    pub(super) fn cards_after_import(&self, source: &Path, at_once: bool) {
+        let queue = &self.imp().auto_import.queue;
+        // The one imported from has no import to wait for.
+        queue.borrow_mut().remove(source);
+        queue.borrow_mut().import_ended(at_once);
+        if queue.borrow().is_empty() {
+            return;
         }
+        if at_once {
+            self.leave_summary_to_cards();
+            self.import_next();
+        } else {
+            // They say what they wait for now.
+            self.update_content();
+        }
+    }
+
+    /// A deletion ended, `clean` when it deleted all it was to: the cards
+    /// that waited for it go on, after any other end once the summary that
+    /// is open is closed (D77).
+    pub(super) fn cards_after_deletion(&self, clean: bool) {
+        let queue = &self.imp().auto_import.queue;
+        queue.borrow_mut().deletion_ended(clean);
+        self.import_next();
+        self.update_content();
     }
 
     /// Why the new shots of the card at `path` were not imported by
@@ -179,7 +244,7 @@ impl HarvestWindow {
         let imp = self.imp();
         let read = (imp.sources.borrow().iter())
             .any(|e| e.source.path == path && matches!(e.scan, Some(Scan::Done { .. })));
-        read && imp.auto_import.waiting.borrow().contains(path)
+        read && imp.auto_import.queue.borrow().contains(path)
     }
 
     /// The engine did not start the import of the card at `path`.
@@ -201,25 +266,28 @@ impl HarvestWindow {
         self.imp().auto_import.refused.borrow_mut().remove(path);
     }
 
-    /// The banner over the shots of the source at `path`.
+    /// The banner over the shots of the source at `path`: why its new shots
+    /// were not imported by themselves, or what it waits for.
     pub(super) fn show_auto_import(&self, path: &Path) {
+        let auto = &self.imp().auto_import;
         let banner = &self.imp().auto_banner;
-        let refused = self.imp().auto_import.refused.borrow();
-        let text = refused.get(path);
+        let refused = auto.refused.borrow().get(path).cloned();
+        let text = refused.or_else(|| {
+            let wait = auto.queue.borrow().wait_of(path, self.doing());
+            wait.map(wait_text)
+        });
         // Hidden, not only folded: a screen reader would read its text.
         banner.set_visible(text.is_some());
         banner.set_revealed(text.is_some());
         if let Some(text) = text {
-            banner.set_title(&glib::markup_escape_text(text));
+            banner.set_title(&glib::markup_escape_text(&text));
         }
     }
 }
 
 /// What has to be asked before an import, the first of it.
-fn what_asks(busy: bool, unfinished: bool, empty: usize, badly_named: Vec<String>) -> Option<Asks> {
-    if busy {
-        Some(Asks::Busy)
-    } else if unfinished {
+fn what_asks(unfinished: bool, empty: usize, badly_named: Vec<String>) -> Option<Asks> {
+    if unfinished {
         Some(Asks::Unfinished)
     } else if empty > 0 {
         Some(Asks::Empty(empty))
@@ -228,9 +296,17 @@ fn what_asks(busy: bool, unfinished: bool, empty: usize, badly_named: Vec<String
     }
 }
 
+/// What the banner of a card that waits says.
+fn wait_text(wait: Wait) -> String {
+    match wait {
+        Wait::Import => gettext("Waiting for the current import to finish"),
+        Wait::Deletion => gettext("Waiting for the current deletion to finish"),
+        Wait::Summary => gettext("Waiting for the import summary to be closed"),
+    }
+}
+
 fn asks_text(asks: Asks) -> String {
     match asks {
-        Asks::Busy => gettext("Another import or a deletion is under way."),
         Asks::Unfinished => gettext("An earlier import from this card is not finished."),
         Asks::Empty(n) => ngettext(
             "{n} file has 0 bytes, usually a sign of a damaged card.",
@@ -249,22 +325,17 @@ mod tests {
     #[test]
     fn nothing_is_imported_by_itself_when_there_is_something_to_ask() {
         let odd = || vec!["100/\u{fffd}d.JPG".to_owned()];
-        assert_eq!(what_asks(false, false, 0, vec![]), None);
-        assert_eq!(what_asks(true, false, 0, vec![]), Some(Asks::Busy));
-        assert_eq!(what_asks(false, true, 0, vec![]), Some(Asks::Unfinished));
-        assert_eq!(what_asks(false, false, 2, odd()), Some(Asks::Empty(2)));
-        assert_eq!(what_asks(true, true, 2, odd()), Some(Asks::Busy));
-        assert_eq!(
-            what_asks(false, false, 0, odd()),
-            Some(Asks::BadlyNamed(odd()))
-        );
+        assert_eq!(what_asks(false, 0, vec![]), None);
+        assert_eq!(what_asks(true, 0, vec![]), Some(Asks::Unfinished));
+        assert_eq!(what_asks(false, 2, odd()), Some(Asks::Empty(2)));
+        assert_eq!(what_asks(true, 2, odd()), Some(Asks::Unfinished));
+        assert_eq!(what_asks(false, 0, odd()), Some(Asks::BadlyNamed(odd())));
     }
 
     #[test]
     fn each_reason_has_a_text_of_its_own() {
         let name = "P\u{fffd}.JPG";
         let texts = [
-            Asks::Busy,
             Asks::Unfinished,
             Asks::Empty(1),
             Asks::Empty(2),
@@ -275,6 +346,18 @@ mod tests {
             assert!(!text.contains('{'), "{text}");
             assert!(!texts[..n].contains(text), "{text}");
         }
-        assert!(texts[4].contains(name), "{}", texts[4]);
+        assert!(texts[3].contains(name), "{}", texts[3]);
+    }
+
+    #[test]
+    fn a_card_that_waits_says_what_for() {
+        assert_eq!(
+            [Wait::Import, Wait::Deletion, Wait::Summary].map(wait_text),
+            [
+                "Waiting for the current import to finish",
+                "Waiting for the current deletion to finish",
+                "Waiting for the import summary to be closed"
+            ]
+        );
     }
 }

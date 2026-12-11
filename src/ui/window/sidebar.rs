@@ -276,6 +276,8 @@ impl HarvestWindow {
         self.note_source_removed(&path);
         self.forget_card(&path);
         self.remove_entry(position);
+        // It may have been the next one to import by itself.
+        self.import_next();
     }
 
     /// Shows the source at `path`, on the Import view.
@@ -286,6 +288,26 @@ impl HarvestWindow {
         if let Some(item) = item {
             self.imp().view_stack.set_visible_child_name("import");
             self.show_item(Some(&item));
+        }
+    }
+
+    /// Makes the source at `path` the one of the Import view, whatever view
+    /// the window is at, and reads it.
+    pub(super) fn show_and_read(&self, path: &Path) {
+        let imp = self.imp();
+        let position = (imp.sources.borrow().iter()).position(|e| e.source.path == path);
+        let Some(position) = position else {
+            return;
+        };
+        let item = imp.sources.borrow()[position].item.clone();
+        if imp.current.borrow().as_ref() != Some(&item) {
+            self.show_item(Some(&item));
+        }
+        // Read again: what the work before took from it is imported
+        // already. The Import view reads the source it shows; behind
+        // another view nothing does.
+        if !self.is_ejecting(path) {
+            self.start_scan(position, None);
         }
     }
 
