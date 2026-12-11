@@ -45,8 +45,11 @@ const TOLD_EVERY: Duration = Duration::from_millis(200);
 /// How a pass goes on.
 #[derive(Debug)]
 pub(crate) enum Event {
-    /// So many files are due.
-    Started(usize),
+    /// So many files are due, of these imports.
+    Started {
+        files: usize,
+        imports: BTreeSet<i64>,
+    },
     /// One of them went, or could not.
     File,
     /// Files on the server were added to their albums.
@@ -243,7 +246,10 @@ fn upload_due(
     if uploads.is_empty() && database.files_for_albums(server.as_str())?.is_empty() {
         return Ok(Ended::Done);
     }
-    (reporter.tell)(Event::Started(uploads.len()));
+    (reporter.tell)(Event::Started {
+        files: uploads.len(),
+        imports: uploads.iter().map(|u| u.import).collect(),
+    });
     // It may be another one than when it was set.
     if let Err(error) = client.version() {
         return Ok(ended_by(error));

@@ -37,6 +37,7 @@ pub(crate) struct ForAlbum {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Upload {
     pub(crate) file: i64,
+    pub(crate) import: i64,
     /// The copy on disk.
     pub(crate) copy: PathBuf,
     pub(crate) size: u64,
@@ -109,7 +110,8 @@ impl Database {
     /// often first, then in the order of their verification.
     pub(crate) fn waiting_uploads(&self, server: &str) -> Result<Vec<Upload>, DbError> {
         let mut query = self.connection.prepare(
-            "SELECT f.id, i.destination, f.target_path, f.size, f.sha1, u.tries, u.tried_at
+            "SELECT f.id, i.destination, f.target_path, f.size, f.sha1, u.tries, u.tried_at,
+                f.import_id
              FROM uploads u JOIN files f ON f.id = u.file_id
                 JOIN imports i ON i.id = f.import_id
              WHERE u.server = ?1 AND u.state = 'waiting'
@@ -120,6 +122,7 @@ impl Database {
             let target: String = row.get(2)?;
             Ok(Upload {
                 file: row.get(0)?,
+                import: row.get(7)?,
                 copy: Path::new(&destination).join(target),
                 size: row.get::<_, i64>(3)?.cast_unsigned(),
                 sha1: row.get(4)?,
@@ -442,6 +445,7 @@ mod tests {
             waiting[0],
             Upload {
                 file: files[0].id,
+                import: id,
                 copy: "/home/u/Obrazy/2026/a.JPG".into(),
                 size: 1000,
                 sha1: "aa".to_owned(),

@@ -7,6 +7,7 @@
 //! in the Log (D55).
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -45,6 +46,8 @@ pub(crate) struct Uploading {
     under_way: Cell<(i64, u64)>,
     /// The files of the pass that went so far, and all of them.
     files: Cell<(usize, usize)>,
+    /// The imports the pass under way has files of, once it told them.
+    imports: RefCell<Option<BTreeSet<i64>>>,
     /// Why files on the server are not in their albums.
     album: RefCell<Option<ImmichError>>,
     /// What the window shows is about to be read again.
@@ -278,8 +281,10 @@ impl HarvestWindow {
                     break;
                 };
                 match event {
-                    Event::Started(files) => {
-                        window.imp().uploading.files.set((0, files));
+                    Event::Started { files, imports } => {
+                        let uploading = &window.imp().uploading;
+                        uploading.files.set((0, files));
+                        uploading.imports.replace(Some(imports));
                         window.show_uploads_soon();
                     }
                     Event::Album => window.show_uploads_soon(),
@@ -320,6 +325,7 @@ impl HarvestWindow {
         let uploading = &self.imp().uploading;
         uploading.stop.replace(None);
         uploading.under_way.set((0, 0));
+        uploading.imports.replace(None);
         let pass = match pass {
             Ok(pass) => pass,
             Err(e) => {
@@ -443,10 +449,12 @@ impl HarvestWindow {
         {
             uploads.bytes_done += of_file;
         }
+        let imports = self.imp().uploading.imports.borrow();
         Some(UploadFacts {
             import,
             uploads,
             status: self.imp().uploading.status.borrow().clone(),
+            outside_pass: imports.as_ref().is_some_and(|i| !i.contains(&import)),
             album: self.imp().uploading.album.borrow().clone(),
             server: self.immich_server().map(|s| s.as_str().to_owned()),
             in_log,

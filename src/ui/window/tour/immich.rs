@@ -560,7 +560,8 @@ impl Tour {
 
     /// While the files of an import go, an older one whose files wait for
     /// another server says so on its details in the Log; queued there with
-    /// “Upload Now”, it is uploaded after the other.
+    /// “Upload Now”, it waits in the queue and is uploaded after the other
+    /// (D78).
     async fn upload_asked_meanwhile(&self, server: &str) {
         let details = self.imp().journal_summary.get();
         let group = details.imp().upload_group.imp();
@@ -602,6 +603,27 @@ impl Tour {
             ),
         );
         group.upload_button.emit_clicked();
+        // The pass under way has none of them; the import it has tells on
+        // its summary how far it got.
+        let in_queue = |text: &str| matches!(text, "Waiting in queue" | "Czeka w\u{a0}kolejce");
+        let (title, waits) = upload_texts(&details);
+        let going = self.imp().summary_page.imp().upload_group.imp();
+        let goes = going.progress_row.get_visible() && !going.state_row.get_visible();
+        self.check(
+            title == crate::ui::upload_group::waiting_text(5)
+                && in_queue(&waits)
+                && upload_targets(&details).is_empty()
+                && !group.progress_row.is_mapped()
+                && goes,
+            &format!(
+                "queued while other files go, they wait in the queue, without a bar: \
+                 {title:?} {waits:?} {goes}"
+            ),
+        );
+        self.survey("the details of an import in the queue", || {
+            self.current_targets(&[])
+        })
+        .await;
         let done = until(WAIT, || {
             [import, older].iter().all(|i| self.upload_is_whole(*i))
         })
@@ -613,6 +635,17 @@ impl Tour {
                 self.went(older)
             ),
         );
+        self.expect(
+            "once they went, the details tell so",
+            || {
+                let bar = group.progress_row.is_mapped();
+                (upload_texts(&details), upload_targets(&details), bar)
+            },
+            |(texts, targets, bar)| {
+                numbers_in(texts) == 5 && !in_queue(&texts.1) && targets.is_empty() && !bar
+            },
+        )
+        .await;
         self.window.show_view("import");
         self.leave_summary().await;
     }

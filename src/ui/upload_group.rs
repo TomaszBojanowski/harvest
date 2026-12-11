@@ -56,6 +56,8 @@ pub(crate) struct UploadFacts {
     pub(crate) import: i64,
     pub(crate) uploads: ImportUploads,
     pub(crate) status: Status,
+    /// A pass is under way and has none of its files.
+    pub(crate) outside_pass: bool,
     /// Why files on the server are not in their albums.
     pub(crate) album: Option<ImmichError>,
     /// The server of the settings.
@@ -319,6 +321,7 @@ fn state_of(facts: &UploadFacts) -> State {
     let for_this_server = facts.server.is_some() && uploads.server == facts.server;
     if let Status::Running { speed } = facts.status
         && for_this_server
+        && !facts.outside_pass
     {
         let mut parts: Vec<String> = there_text(there).into_iter().collect();
         if let Some(speed) = speed {
@@ -364,7 +367,14 @@ fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
         text = stumbled_text(facts.uploads.tried);
     }
     let (detail, button) = match status {
-        Status::Idle | Status::Running { .. } => (None, Button::UploadNow),
+        Status::Idle => (None, Button::UploadNow),
+        // The pass under way has none of them.
+        Status::Running { .. } => {
+            // Translators: the files of an import are uploaded after those
+            // that go now.
+            text = gettext("Waiting in queue");
+            (None, Button::None)
+        }
         Status::Waiting(_) => (None, Button::None),
         Status::Later(error) => (Some(detail(error)), Button::UploadNow),
         Status::Blocked(error) => {
@@ -556,6 +566,7 @@ mod tests {
                 failed: Vec::new(),
             },
             status: Status::Idle,
+            outside_pass: false,
             album: None,
             server: Some(SERVER.to_owned()),
             in_log: false,
@@ -739,6 +750,28 @@ mod tests {
         none.status = Status::Running { speed: None };
         assert_eq!(told(&none), idle);
         assert_eq!(idle.2, Button::Preferences);
+    }
+
+    /// While a pass that has none of the files of an import is under way,
+    /// they wait in the queue, those the server failed on too, and nothing
+    /// can be done; a pass that has some tells how far they got.
+    #[test]
+    fn files_a_pass_under_way_does_not_have_wait_in_the_queue() {
+        let mut facts = facts(2, 0, 0);
+        facts.status = Status::Running {
+            speed: Some(2_700_000),
+        };
+        facts.outside_pass = true;
+        let queued = (
+            "2 files wait for the upload".to_owned(),
+            "Waiting in queue".to_owned(),
+            Button::None,
+        );
+        assert_eq!(told(&facts), queued);
+        facts.uploads.tried = 1;
+        assert_eq!(told(&facts), queued);
+        facts.outside_pass = false;
+        assert!(matches!(state_of(&facts), State::Uploading { .. }));
     }
 
     /// An import made before there was a server can be uploaded from the

@@ -30,57 +30,63 @@ fn bytes_of(name: &str, size: usize) -> Vec<u8> {
     (0..size).map(|i| ((i * 31 + seed) % 251) as u8).collect()
 }
 
+/// An import of these files in `dir`, verified, to upload to `server`.
+fn import_of(dir: &TestDir, server: &FakeImmich, files: &[(&str, usize)]) -> i64 {
+    let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+    let destination = dir.path().join("photos");
+    let import = NewImport {
+        started_at: 1,
+        source_kind: "card",
+        source_label: "LUMIX".to_owned(),
+        source_uuid: None,
+        source_path: "/card".to_owned(),
+        destination: destination.to_string_lossy().into_owned(),
+        pattern: "{name}{ext}".to_owned(),
+        template: None,
+        upload: Some(UploadTo {
+            server: server.address().as_str().to_owned(),
+            album: None,
+        }),
+    };
+    let planned = |_| {
+        files
+            .iter()
+            .map(|(name, size)| NewFile {
+                shot: 0,
+                source_path: (*name).to_owned(),
+                size: *size as u64,
+                mtime_ns: 0,
+                taken: Some("2026-10-25 09:05:12.25".to_owned()),
+                camera: None,
+                key: None,
+                target_path: (*name).to_owned(),
+                session: name.starts_with("walk").then(|| "Walk".to_owned()),
+            })
+            .collect()
+    };
+    let import = database.plan_import(&import, 0, planned).unwrap();
+    for (record, (name, size)) in database.files(import).unwrap().iter().zip(files) {
+        let bytes = bytes_of(name, *size);
+        let copy = dir.write(&format!("photos/{name}"), &bytes);
+        let verified = Verified {
+            target_path: name,
+            copy: &copy,
+            mtime_ns: None,
+            sha1: &hex(&Sha1::digest(&bytes)),
+            duplicate: false,
+            warning: None,
+        };
+        database.mark_verified(record.id, &verified).unwrap();
+    }
+    import
+}
+
 impl Queue {
     /// An import of these files, verified, to upload to a server.
     fn new(files: &[(&str, usize)]) -> Self {
         let dir = TestDir::new();
         let server = FakeImmich::start();
-        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
-        let destination = dir.path().join("photos");
-        let import = NewImport {
-            started_at: 1,
-            source_kind: "card",
-            source_label: "LUMIX".to_owned(),
-            source_uuid: None,
-            source_path: "/card".to_owned(),
-            destination: destination.to_string_lossy().into_owned(),
-            pattern: "{name}{ext}".to_owned(),
-            template: None,
-            upload: Some(UploadTo {
-                server: server.address().as_str().to_owned(),
-                album: None,
-            }),
-        };
-        let planned = |_| {
-            files
-                .iter()
-                .map(|(name, size)| NewFile {
-                    shot: 0,
-                    source_path: (*name).to_owned(),
-                    size: *size as u64,
-                    mtime_ns: 0,
-                    taken: Some("2026-10-25 09:05:12.25".to_owned()),
-                    camera: None,
-                    key: None,
-                    target_path: (*name).to_owned(),
-                    session: name.starts_with("walk").then(|| "Walk".to_owned()),
-                })
-                .collect()
-        };
-        let import = database.plan_import(&import, 0, planned).unwrap();
-        for (record, (name, size)) in database.files(import).unwrap().iter().zip(files) {
-            let bytes = bytes_of(name, *size);
-            let copy = dir.write(&format!("photos/{name}"), &bytes);
-            let verified = Verified {
-                target_path: name,
-                copy: &copy,
-                mtime_ns: None,
-                sha1: &hex(&Sha1::digest(&bytes)),
-                duplicate: false,
-                warning: None,
-            };
-            database.mark_verified(record.id, &verified).unwrap();
-        }
+        let import = import_of(&dir, &server, files);
         let names = files.iter().map(|(name, _)| (*name).to_owned()).collect();
         Self {
             dir,
@@ -736,6 +742,33 @@ fn a_file_queued_for_another_server_meanwhile_waits_for_it() {
         ]
     );
     assert_eq!(queue.database().waiting_for(other).unwrap(), 2);
+}
+
+/// A pass tells the imports its files are of: not one whose file is not
+/// due, which a later pass has.
+#[test]
+fn a_pass_tells_the_imports_of_its_files() {
+    let queue = Queue::new(&[("a.JPG", 10)]);
+    let later = import_of(&queue.dir, &queue.server, &[("b.JPG", 10)]);
+    let address = queue.server.address();
+    let database = queue.database();
+    let file = database.files(later).unwrap()[0].id;
+    database.upload_tried(address.as_str(), file, 1000).unwrap();
+    let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
+    let stop = AtomicBool::new(false);
+    let started_at = |now| {
+        let told = Cell::new(None);
+        let tell = |event| {
+            if let Event::Started { files, imports } = event {
+                told.set(Some((files, imports)));
+            }
+        };
+        let reporter = Reporter::new(&stop, &tell);
+        run(&database, &client, &address, &reporter, now).unwrap();
+        told.take()
+    };
+    assert_eq!(started_at(1000), Some((1, BTreeSet::from([queue.import]))));
+    assert_eq!(started_at(1010), Some((1, BTreeSet::from([later]))));
 }
 
 #[test]
