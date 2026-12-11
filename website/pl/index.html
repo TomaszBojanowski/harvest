@@ -195,7 +195,7 @@
 <li>Opcjonalnie do albumu, którego nazwa może zawierać <code>{session}</code>, <code>{date}</code> i <code>{YYYY}</code>.</li>
 <li>Plik poboczny XMP jest wysyłany razem ze zdjęciem. W Immichu 3.4.2 jego słowa kluczowe stają się tagami, gdy tagi są włączone na koncie (Ustawienia konta → Funkcje → Tagi).</li>
 <li>Usuwanie z karty może poczekać, aż każdy plik będzie na serwerze.</li>
-<li>Klucz API jest przechowywany tylko w systemowym pęku kluczy.</li>
+<li>Klucz API jest przechowywany tylko w systemowej bazie kluczy.</li>
 </ul>
 <p>Wysyłka wymaga Immicha 3.0 lub nowszego i klucza API z uprawnieniem <code>asset.upload</code>, a do albumu także <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
 <p class="independent">Harvest jest niezależnym programem: niezwiązanym z projektem Immich ani z FUTO, niepopieranym ani niewspieranym przez nie. Immich i logo Immich są znakami towarowymi FUTO.</p>
@@ -205,7 +205,7 @@
 <h2 id="more-title">Co jeszcze</h2>
 <ul>
 <li>Katalogi i nazwy plików powstają ze wzorca: jednego z gotowych (data, sesja, licznik) albo własnego.</li>
-<li>Plik poboczny XMP obok każdego zdjęcia może nieść autora, prawa autorskie, słowa kluczowe, miejsce i opis z szablonu metadanych.</li>
+<li>Plik poboczny XMP obok każdego zdjęcia może zawierać autora, prawa autorskie, słowa kluczowe, miejsce i opis z szablonu metadanych.</li>
 <li>Import przerwany wyjęciem karty można dokończyć później: wystarczy włożyć kartę z powrotem i wybrać „Dokończ import”.</li>
 <li>Import może ruszyć sam zaraz po włożeniu karty.</li>
 <li>Zdjęciom już na dysku można zmienić nazwy według daty wykonania: każda nowa nazwa jest widoczna, zanim cokolwiek się zmieni, komentarze, które zapisuje gThumb, idą za zdjęciami, a ostatnią zmianę nazw można cofnąć.</li>
@@ -216,7 +216,7 @@
 <div class="zoomable">
 <picture>
 <source srcset="../screenshots/0.2.1/rename-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../screenshots/0.2.1/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: preset Data i godzina, jego wzorzec i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
+<img src="../screenshots/0.2.1/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: gotowy wzorzec Data i godzina, jego wzorzec i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
 </picture>
 <a class="zoom-file" href="../screenshots/0.2.1/rename-pl.webp" aria-labelledby="caption-rename"></a>
 <button class="zoom" type="button" popovertarget="zoom-rename" aria-labelledby="caption-rename"></button>
@@ -227,7 +227,7 @@
 <button class="zoom-shade" type="button" popovertarget="zoom-rename" popovertargetaction="hide" tabindex="-1" aria-hidden="true"></button>
 <picture>
 <source srcset="../screenshots/0.2.1/rename-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../screenshots/0.2.1/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: preset Data i godzina, jego wzorzec i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
+<img src="../screenshots/0.2.1/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: gotowy wzorzec Data i godzina, jego wzorzec i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
 </picture>
 <p id="zoom-caption-rename">Nowe nazwy według daty wykonania, widoczne, zanim cokolwiek się zmieni</p>
 </dialog>
@@ -296,7 +296,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Szybkość importu z karty UHS-II nie była mierzona; celem jest 90% szybkości, z jaką da się czytać kartę.</li>
 <li>Import na udział NFS albo SMB.</li>
 <li>Karta, na której w tym samym czasie pracuje digiKam.</li>
-<li>Pokaz slajdów w Kdenlive z przygotowanego do niego presetu i zmiana nazw w katalogu, który obserwuje Kadr.</li>
+<li>Pokaz slajdów w Kdenlive z przygotowanego do niego gotowego wzorca i zmiana nazw w katalogu, który obserwuje Kadr.</li>
 <li>Kolory zdjęć HEIC w Display P3 (z iPhone’a) we Flatpaku; ich miniatury są sprawdzone w piaskownicy.</li>
 </ul>
 </section>
