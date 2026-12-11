@@ -84,7 +84,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 | „Z podkatalogami” | `AdwSwitchRow` |
 | „Typy: Zdjęcia · Filmy · Wszystko” | `AdwActionRow` z `AdwToggleGroup` w sufiksie |
 | „Pominięto 14 innych plików.” | `GtkLabel` `.caption .dimmed` pod grupą „Pliki”; liczy pliki, które nie są zdjęciem ani filmem |
-| Presety: Data i godzina · Data, sesja, licznik · **Do pokazu slajdów (Kdenlive)** · Oryginalna z aparatu · Własny… | `AdwComboRow` „Preset” zamiast grupy przycisków (D60, makieta 10) |
+| Gotowe wzorce: Data i godzina · Data, sesja, licznik · **Do pokazu slajdów (Kdenlive)** · Oryginalna z aparatu · Własny… | `AdwComboRow` „Gotowy wzorzec” zamiast grupy przycisków (D60, makieta 10) |
 | Pole wzorca + „Przykład: 2024-08-17_073012_0001.jpg · lista tokenów” | `AdwPreferencesRow` z podpisem `GtkLabel` `.caption .dimmed` „Wzorzec” nad `GtkTextView` `.inline .monospace`, zawijanym po znakach: długi wzorzec przechodzi do kolejnej linii przy każdej szerokości, Enter nie dzieli go na linie; pod grupą w `AdwWrapBox` `GtkLabel` `.caption .dimmed` z przykładem (albo z tym, czego we wzorcu brakuje) i `GtkLabel` z odnośnikiem „lista tokenów” do `AdwAlertDialog` z tokenami, `{exif:Klucz}` i modyfikatorami; wpisanie wzorca zmienia preset na „Własny” |
 | Szara notka o presecie Kdenlive (zegary, HEIC) | `GtkLabel` `.caption .dimmed` z marginesem, bez własnego tła (na makiecie tło jest tylko rysunkowe); taka sama notka przy „Oryginalna z aparatu” |
 | „Uporządkuj też katalogi” | `AdwSwitchRow`; włączony bierze z wzorca także katalogi (np. `{YYYY}/{date}/{name}{ext}`) względem wybranego katalogu: brakujące powstają, pliki tam idą, „Nowa nazwa” pokazuje ścieżkę; katalog ukryty albo poza wybranym to „Niedozwolona nazwa”. Nie jest zapamiętywany |
@@ -122,7 +122,7 @@ Osiem okien, 1200 i 360 px; ciemny motyw po dopisaniu `#ciemny` do adresu, tak s
 
 | Element | Widżet |
 |---|---|
-| Strona „Immich” Preferencji, grupa „Serwer” | `AdwPreferencesPage` → `AdwPreferencesGroup`; „Adres serwera” `AdwEntryRow`, „Klucz API” `AdwPasswordEntryRow`, „Połączono · Immich 3.3.1 · konto Anna” `AdwActionRow` z `object-select-symbolic` `.success` w prefiksie (w trakcie sprawdzania `AdwSpinner`, przy błędzie `dialog-warning-symbolic` `.error`), niewidoczny, dopóki nic nie wiadomo; „Sprawdź połączenie” `AdwButtonRow`; pod grupą zdanie o pęku kluczy i uprawnieniach (`GtkLabel` `.caption .dimmed`). Pola mają przycisk „Zastosuj”; „Sprawdź połączenie” zapisuje oba. Odstępstwa: `emblem-ok-symbolic` nie ma w motywie Adwaita; zdanie nie wymienia uprawnień albumu, dopóki nie ma albumu |
+| Strona „Immich” Preferencji, grupa „Serwer” | `AdwPreferencesPage` → `AdwPreferencesGroup`; „Adres serwera” `AdwEntryRow`, „Klucz API” `AdwPasswordEntryRow`, „Połączono · Immich 3.3.1 · konto Anna” `AdwActionRow` z `object-select-symbolic` `.success` w prefiksie (w trakcie sprawdzania `AdwSpinner`, przy błędzie `dialog-warning-symbolic` `.error`), niewidoczny, dopóki nic nie wiadomo; „Sprawdź połączenie” `AdwButtonRow`; pod grupą zdanie o bazie kluczy i uprawnieniach (`GtkLabel` `.caption .dimmed`). Pola mają przycisk „Zastosuj”; „Sprawdź połączenie” zapisuje oba. Odstępstwa: `emblem-ok-symbolic` nie ma w motywie Adwaita; zdanie nie wymienia uprawnień albumu, dopóki nie ma albumu |
 | Błąd połączenia zamiast „Połączono” | `AdwActionRow`: `dialog-warning-symbolic` `.error` w prefiksie, tytuł = błąd, podtytuł = co zrobić; teksty w D52 i w tabeli błędów projektu |
 | Grupa „Wysyłka”: „Wysyłaj automatycznie po imporcie”, „Album” | `AdwSwitchRow` z podtytułem; `AdwEntryRow` (tokeny `{session}`, `{date}`, `{YYYY}`, puste pole: bez albumu), zapisywany od razu; opis grupy mówi o tokenach i uprawnieniach klucza, a przy złej nazwie, co w niej jest złe (pole `.error`). Grupa nieaktywna bez serwera |
 | „Rozłącz” | `AdwButtonRow` `.destructive-action` w grupie bez tytułu |
@@ -163,8 +163,8 @@ Osiem okien, uzupełnia 05: okno wąskie, konflikty, więcej opcji, Dziennik i c
 
 | Element | Widżet |
 |---|---|
-| „Preset” | `AdwComboRow` w grupie „Wzorzec nazwy”, przy każdej szerokości (D60) |
-| „Z podkatalogami”, „Usuń puste katalogi”, „Preset” | zapamiętane z ostatniego użycia (D60) |
+| „Gotowy wzorzec” | `AdwComboRow` w grupie „Wzorzec nazwy”, przy każdej szerokości (D60) |
+| „Z podkatalogami”, „Usuń puste katalogi”, „Gotowy wzorzec” | zapamiętane z ostatniego użycia (D60) |
 | Panel w oknie do 1000 px i do 600 px | `AdwOverlaySplitView` zwinięty pod przyciskiem; poniżej 600 px `AdwBottomSheet`, otwierany przyciskiem `preferences-other-symbolic` w dolnym pasku |
 | Lista zamiast tabeli przy 360 px | `GtkListView`: miniatura 48 × 32, stara nazwa `.dimmed`, nowa nazwa, uwaga `.caption` z klasą jak w tabeli; pole wyboru na końcu wiersza |
 | „Więcej opcji” | `AdwNavigationPage` w panelu: „Licznik” (`AdwToggleGroup` „Ciągły · W katalogu · W dniu”, `AdwSpinRow` „Początek”, „Krok”, „Liczba cyfr”), „Znajdź i zamień” (dwa `AdwEntryRow`, `AdwSwitchRow`), „Katalogi” (`AdwSwitchRow`) |
