@@ -1071,11 +1071,14 @@ fn second_stage<F: Fs>(
             read_errors.clear();
             placing.known = Some(placing.items[index].source.clone());
         }
+        // A copy the destination refused, by the number of its error when
+        // the system gave one: a run of the same refusal stops the import.
         let refused = match &settled {
             Err(CopyError::Target(e)) => Some(e.raw_os_error()),
             _ => None,
         };
-        if refused.is_none() || refused != write_error {
+        // Only a refusal adds to the run, so it is empty while none came.
+        if refused != write_error {
             write_errors.clear();
         }
         write_error = refused;
