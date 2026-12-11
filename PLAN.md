@@ -51,6 +51,8 @@ Dwa mechanizmy, oba w wersji 1:
 - **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Działa tak samo dla aparatu po USB (PTP) w przyszłości.
 - **Monitor woluminów GIO w otwartym programie**: `GVolumeMonitor` reaguje na zamontowanie nośnika z `DCIM/` i dodaje je jako źródło / przełącza na nie okno.
 - Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import tylko nowych ujęć rusza sam z ostatnimi ustawieniami, gdy nie trzeba o nic pytać (D59), niezależnie od tego, czy program uruchomił system, czy był już otwarty.
+- Karta włożona w trakcie importu albo usuwania czeka przy tej opcji w kolejce i rusza sama po końcu tej pracy: od razu, gdy praca skończyła się bez problemów, a inaczej po zamknięciu jej podsumowania. Okno zostaje przy trwającej pracy, karta ma baner, który mówi, na co czeka, a o końcu poprzedniej karty mówi wtedy powiadomienie w oknie z przyciskiem do jej szczegółów w Dzienniku. Kolejka jest tylko w pamięci (D74, D77).
+- Karta, która była w czytniku przed uruchomieniem programu, nie importuje się sama; gdy ma nowe ujęcia, ma przy tej opcji baner z przyciskiem „Importuj” (D77).
 - Bez pracy w tle i bez portalu Background — zamknięty program nic nie obserwuje; od tego jest mechanizm systemowy.
 - Flatpak: `--filesystem=/run/media` i `--filesystem=/media`, inaczej karta będzie widoczna jako pusta (znany błąd gnome-photos na Flathubie).
 - Ręcznie: przycisk „Wybierz katalog…”.
@@ -117,7 +119,7 @@ Oraz:
 - **Szybkie rozpoznanie już zaimportowanych przy skanie karty** bez czytania całych plików, po kluczu ujęcia w tabeli zdjęć na dysku (D46): zdjęcie — rodzaj, rozmiar, EXIF `DateTimeOriginal` z ułamkiem sekundy, model aparatu; film — rodzaj, rozmiar, czas `mvhd` w UTC. Plik z datą tylko z czasu modyfikacji nie ma klucza i nie jest rozpoznawany. To ocena po kluczu, bez porównania treści; pewność daje suma przy kopiowaniu (D33).
 - Duplikat rozpoznawany po treści, nie po nazwie (licznik plików w Lumixie się zeruje).
 - **Przeglądanie zdjęć na dysku** w tle przy każdym starcie (D49), żeby rozpoznawać zdjęcia zgrane wcześniej innymi programami: katalog Obrazy i każdy katalog docelowy z dziennika; tylko nagłówki plików, z `O_NOATIME`, bez zapisu w przeglądanych katalogach; potem tylko pliki nowe i zmienione; pauza w trakcie importu i w trybie oszczędzania energii.
-- Widok Dziennik (D50): lista importów bez limitu, szczegóły w układzie podsumowania z błędami, ostrzeżeniami, pominiętymi i porzuconymi, stan przeglądania zdjęć na dysku. „Dokończ” dokańcza dokładnie ten przerwany import, „Spróbuj ponownie N plików” ponawia pliki, których nie udało się skopiować, z wynikiem w tym samym imporcie; oba po porównaniu z kartą jak przy wznowieniu, tylko gdy źródło jest dostępne i nie trwa inny import. „Otwórz w Plikach” otwiera katalog docelowy (D51).
+- Widok Dziennik (D50): lista importów bez limitu, szczegóły w układzie podsumowania z błędami, ostrzeżeniami, pominiętymi i porzuconymi, stan przeglądania zdjęć na dysku. „Dokończ” dokańcza dokładnie ten przerwany import, „Ponów N plików” ponawia pliki, których nie udało się skopiować, z wynikiem w tym samym imporcie; oba po porównaniu z kartą jak przy wznowieniu, tylko gdy źródło jest dostępne i nie trwa inny import. „Otwórz w Plikach” otwiera katalog docelowy (D51).
 
 ### 4.8. Usuwanie z karty — bramka
 Przycisk **„Usuń N plików z karty”** jest aktywny tylko, gdy jednocześnie (D56), dla całego importu:
@@ -143,7 +145,8 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - Przed wysyłką: sprawdzenie, które pliki serwer już ma (po SHA-1) — tych nie wysyła; pliku z kosza serwera nie wysyła ani nie przywraca (D54).
 - Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
 - Kolejka w bazie, wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu; czeka w trakcie importu, przy oszczędzaniu energii i w sieci mierzonej (D52).
-- Klucz tylko w pęku kluczy; adres `http://` tylko w sieci lokalnej; certyfikaty tylko z magazynu systemu, bez omijania błędów (D53).
+- Zmiana adresu serwera albo klucza w trakcie wysyłki: przebieg kończy bieżący plik i staje, a następny rusza z nowymi ustawieniami; po zmianie adresu na inny pliki, które czekały na dotychczasowy, czekają na nowy. Import, którego pliki czekają na koniec trwającego przebiegu, mówi „Czeka w kolejce” (D78).
+- Klucz tylko w bazie kluczy; adres `http://` tylko w sieci lokalnej; certyfikaty tylko z magazynu systemu, bez omijania błędów (D53).
 - Postęp w oknie, błędy w dzienniku.
 - Wysyłane są wyłącznie pliki w stanie `verified`. Ustawienie „wysyłaj automatycznie po imporcie” oznacza: po weryfikacji kopii (D28).
 - Wysyłka idzie z kopii w katalogu docelowym, nie z karty; kartę można wyjąć po zakończeniu importu. Sidecar .xmp brany jest z tego samego katalogu.
@@ -205,7 +208,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd ostatnio zweryfikowanego zdjęcia, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
 - **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, jedną linią liczby, których nie mówi nagłówek ani listy, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
 - **Preferencje** (D64): Ogólne (katalog docelowy, próg sesji, „Importuj RAW”, powiadomienia), Nazwy (wzorce, licznik), Metadane (szablon .xmp), Immich, Karta (wysuwanie, usuwanie dopiero po wysłaniu, automatyczny import).
-- **Zmień nazwy**: wybór plików lub katalogu, „Preset”, pole wzorca z listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
+- **Zmień nazwy**: wybór plików lub katalogu, „Gotowy wzorzec”, pole wzorca z listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik** (D50): lista importów (od M6 także zmian nazw), szczegóły importu, stan przeglądania zdjęć na dysku w trakcie.
 
 Makiety (11 ekranów, jasny i ciemny motyw) leżą w `docs/makiety/` (pliki `.html` i `.png`; mapowanie elementów na widżety libadwaita i odstępstwa w `docs/makiety/README.md`). Przed każdym krokiem interfejsu makiety są czytane i oglądane.
@@ -252,11 +255,10 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1–M7 (D16–D76). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me. Strona pokazuje kroki jeden naraz, bez filmu, i sekcję o Immichu; obraz na początku README prowadzi na stronę.
-- **W 0.2.1:** pytanie przy zamykaniu w trakcie zmiany nazw (D75); Tailscale i `.home.arpa` (D76); import automatyczny po przerwanym usuwaniu; baner Dziennika; liczenie zmiany nazw; błędy bez numerów; dostępność.
-- **Gałęzie:** tylko `main`.
-- **Otwarte** (w notatkach roboczych autora): na 0.3.0 kolejka drugiej karty i kolejka wysyłki po zmianie serwera.
-- **Potem:** stały ślad niewyjaśnionego „mount removed” karty testowej w tour.
-- **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku.
+- **W toku, 0.3.0:** kolejka drugiej karty przy imporcie automatycznym i baner karty sprzed startu (D77); wysyłka po zmianie adresu albo klucza i „Czeka w kolejce” (D78); napis bramki przy kopii zmienionej; teksty strony i README.
+- **Gałęzie:** `main` i `0.3.0`.
+- **Potem:** korekta zegara aparatu; kadry strony bez nagrania; ślad „mount removed” karty testowej w tour.
+- **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; dwie karty w dwóch czytnikach naraz.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
@@ -285,7 +287,7 @@ Na tabelach z M2 (D34):
 4. Wygląd już zaimportowanych w siatce i nagłówku sesji, odróżniony od przygaszenia odznaczonych ujęć (D20).
 5. Przeglądanie zdjęć na dysku w tle (D49); w teście obciążeniowym wariant ze zmianami plików w trakcie przeglądania.
 6. Widok Dziennik według makiety 07 (D50).
-7. „Dokończ”, „Spróbuj ponownie” i „Otwórz w Plikach” z Dziennika (D51).
+7. „Dokończ”, „Ponów” i „Otwórz w Plikach” z Dziennika (D51).
 
 **Test:** ponowne włożenie tej samej karty — wszystko oznaczone jako już zaimportowane i odznaczone; zdjęcia zgrane wcześniej digiKamem też rozpoznane; bramka usuwania liczy tylko pliki z sumami z tego importu (D47). Przegląd wyglądu wg 5.1.
 
@@ -299,7 +301,7 @@ Przed M4, bo M4 potrzebuje okna na stronę „Immich” (D64):
 **Test:** zmiana każdego ustawienia widoczna od razu w panelu importu i w liście ujęć, bez ponownego uruchomienia; wartości domyślne nie zmieniają zachowania. Przegląd wyglądu wg 5.1.
 
 ### M4 — Immich
-1. Strona „Immich” w Preferencjach: adres, klucz w pęku kluczy, „Sprawdź połączenie” (D53).
+1. Strona „Immich” w Preferencjach: adres, klucz w bazie kluczy, „Sprawdź połączenie” (D53).
 2. Klient HTTP i fałszywy serwer do testów, bez okna.
 3. Kolejka w bazie i wątek wysyłki: pytanie o duplikaty, ponowienia, pauzy, kosz (D52, D54).
 4. Panel importu („Wyślij do Immicha”) i podsumowanie z „Wyślij teraz” (D55).
@@ -321,7 +323,7 @@ Przed M4, bo M4 potrzebuje okna na stronę „Immich” (D64):
 1. Wspólny silnik wzorców: dodatkowe tokeny, modyfikatory, tryby licznika, znajdź i zamień (D60).
 2. Plan zmian jako czysta funkcja, z kompletami plików i konfliktami (D60, D61).
 3. Zmiana dwufazowa, zapis w bazie, cofanie, cofnięcie przerwanej operacji przy starcie (D62).
-4. Ekran „Zmień nazwy”: wybór plików i katalogu, „Preset”, tabela podglądu, zapamiętane ustawienia.
+4. Ekran „Zmień nazwy”: wybór plików i katalogu, „Gotowy wzorzec”, tabela podglądu, zapamiętane ustawienia.
 5. Dziennik zmian nazw, ścieżki w dzienniku importu i w tabeli zdjęć na dysku (D63).
 6. Opcja „Uporządkuj też katalogi”, otwieranie plików z Plików.
 
