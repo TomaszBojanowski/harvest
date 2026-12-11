@@ -113,12 +113,6 @@ fn show_about(app: &adw::Application) {
         // Translators: your name and email, one translator per line.
         .translator_credits(gettext("translator-credits"))
         .build();
-    dialog.add_other_app(
-        "me.bojanowski.Kadr",
-        "Kadr",
-        &gettext("Browse and organize your photos"),
-    );
-    dialog.set_other_apps_title(&gettext("Other Apps by the Author"));
     dialog.present(app.active_window().as_ref());
 }
 

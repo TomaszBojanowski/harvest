@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 00:25+0100\n"
-"PO-Revision-Date: 2026-12-11 17:51+0100\n"
+"POT-Creation-Date: 2026-12-11 17:52+0100\n"
+"PO-Revision-Date: 2026-12-11 18:46+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -590,14 +590,6 @@ msgstr "Angielski i polski"
 #: src/application.rs:114
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
-
-#: src/application.rs:119
-msgid "Browse and organize your photos"
-msgstr "Przeglądanie i porządkowanie zdjęć"
-
-#: src/application.rs:121
-msgid "Other Apps by the Author"
-msgstr "Inne programy autora"
 
 #: src/ui/gate-card.ui:16
 msgid "Free Up Space on the Card"

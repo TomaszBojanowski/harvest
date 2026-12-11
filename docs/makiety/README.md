@@ -200,5 +200,5 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Karta”, ka
 - Sesja „Bez daty” na końcu listy: ujęcia bez żadnego czasu, także bez daty pliku.
 - Pusty stan (brak karty): `AdwStatusPage` z ikoną `media-flash-symbolic`, tytuł „Włóż kartę aparatu”, opis „Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog.”, przycisk „Wybierz katalog…”.
 - Skróty: `AdwShortcutsDialog` z `shortcuts-dialog.ui` — Ctrl+I import, Ctrl+A zaznacz wszystko, Ctrl+Shift+A odznacz, Ctrl+E wysuń kartę, Ctrl+Z cofnij zmianę nazw, Ctrl+, preferencje; na liście ujęć strzałki, Home/End, PgUp/PgDn, Spacja (ujęcie), Shift+Spacja (zakres od ostatnio przełączonego), Ctrl+Spacja (sesja).
-- Okno „O programie”: `AdwAboutDialog` z `other-apps-title` „Inne programy autora” → Kadr; pozostałe programy dojdą, gdy dostaną identyfikator AppStream.
+- Okno „O programie”: `AdwAboutDialog`, bez sekcji innych programów autora.
 - Wąskie okno (< 900 px): boczny panel chowa się (`AdwOverlaySplitView` collapsed, przycisk w nagłówku), panel importu staje się `AdwBottomSheet`; przy 360 px 3 kafelki w rzędzie.
