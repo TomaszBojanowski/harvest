@@ -443,8 +443,11 @@ impl HarvestWindow {
         }
     }
 
+    /// A toast with `title` as it is: names of cards and folders may have
+    /// the marks of markup in them.
     fn toast(&self, title: &str) {
-        self.imp().toast_overlay.add_toast(adw::Toast::new(title));
+        let toast = adw::Toast::builder().title(title).use_markup(false).build();
+        self.imp().toast_overlay.add_toast(toast);
     }
 
     fn settings(&self) -> &gio::Settings {

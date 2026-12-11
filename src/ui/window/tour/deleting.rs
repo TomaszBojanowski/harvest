@@ -83,10 +83,28 @@ impl Tour {
         found
     }
 
+    /// A toast shows the name of a card as it is, also with the marks of
+    /// markup in it.
+    async fn toast_keeps_marks(&self) {
+        let text = "Card R&D <1> can be removed";
+        self.imp().toast_overlay.dismiss_all();
+        self.window.toast(text);
+        let shown = until(WAIT, || self.toast_texts().iter().any(|t| t == text)).await;
+        self.check(
+            shown,
+            &format!(
+                "a toast shows a name with & and < as it is: {:?}",
+                self.toast_texts()
+            ),
+        );
+        self.imp().toast_overlay.dismiss_all();
+    }
+
     pub(super) async fn deleting(&self) {
         let (Some(card), Some(folder)) = (self.card.clone(), self.folder.clone()) else {
             return;
         };
+        self.toast_keeps_marks().await;
         let Some(row) = self.in_sidebar(&Target::Source(card.clone())).await else {
             return;
         };
