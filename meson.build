@@ -53,7 +53,7 @@ subdir('po')
 subdir('src')
 
 # Checks of the source tree; each script says what it checks.
-foreach check : ['versions', 'screenshots', 'gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status', 'pl_spaces', 'plain_pub', 'hidden_cards', 'real_card', 'flatpak_manifests', 'description', 'website']
+foreach check : ['versions', 'screenshots', 'gettext_extract', 'resources', 'options', 'history', 'spdx', 'work_status', 'pl_spaces', 'plain_pub', 'hidden_cards', 'own_home', 'real_card', 'flatpak_manifests', 'description', 'website']
   test(check.replace('_', '-'), python,
     args: [meson.project_source_root() / 'tests' / check + '.py', meson.project_source_root()],
     env: strict,

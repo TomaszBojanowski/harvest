@@ -26,16 +26,20 @@ commit=$(git rev-parse --short HEAD)
 out=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/zrzuty/$commit
 mkdir -p "$out"
 
-# The app gets folders of its own: the thumbnails and the settings of the
-# person running it stay as they are.
-# Only the names of the folders of the user (Obrazy, Pictures) come along.
+# The app gets a home and folders of its own: the pictures folder, the
+# database, the thumbnails and the settings of the person running it stay
+# as they are, unread. Only the names of the folders under the home of that
+# person (Obrazy, Pictures) come along, and stand under the home of the app.
 home=$(mktemp -d)
 xvfb=
 trap '[ -z "$xvfb" ] || kill "$xvfb"; rm -rf "$home"' EXIT
-mkdir -p "$home/config/gtk-4.0" "$home/runtime"
+mkdir -p "$home/home" "$home/config/gtk-4.0" "$home/runtime"
 chmod 700 "$home/runtime"
 dirs=${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs
-[ -f "$dirs" ] && cp "$dirs" "$home/config/"
+if [ -f "$dirs" ]; then
+    # shellcheck disable=SC2016 # the text of the file, not a variable
+    grep '^XDG_[A-Z]*_DIR="\$HOME/' "$dirs" > "$home/config/user-dirs.dirs" || true
+fi
 layout=$(gsettings get org.gnome.desktop.wm.preferences button-layout 2> /dev/null |
     tr -d "'" | sed 's/^appmenu//') || layout=
 printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
@@ -45,6 +49,7 @@ printf '%s\n' '<busconfig>' '  <type>session</type>' '  <listen>unix:tmpdir=/tmp
     '    <allow send_destination="*" eavesdrop="true"/>' '    <allow eavesdrop="true"/>' \
     '    <allow own="*"/>' '  </policy>' '</busconfig>' > "$home/bus.conf"
 export XDG_CACHE_HOME="$home/cache" XDG_CONFIG_HOME="$home/config" GSETTINGS_BACKEND=memory
+export XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state"
 export XDG_RUNTIME_DIR="$home/runtime" GDK_BACKEND=x11 ADW_DISABLE_PORTAL=1 GDK_DEBUG=no-portals
 unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 
@@ -71,7 +76,8 @@ ninja -C build > /dev/null
 shot() {
     for _ in 1 2 3 4 5; do
         # shellcheck disable=SC2016 # the variables of the inner shell
-        if HARVEST_DEBUG_VIEW=$1 HARVEST_DEBUG_SIZE=$2 ADW_DEBUG_COLOR_SCHEME=$3 \
+        # The home of the app only: ninja and cargo above keep that of the person.
+        if HOME="$home/home" HARVEST_DEBUG_VIEW=$1 HARVEST_DEBUG_SIZE=$2 ADW_DEBUG_COLOR_SCHEME=$3 \
             HARVEST_DEBUG_SCREENSHOT="$4" unshare --user --map-root-user --mount sh -c '
                 . ./build-aux/hide-cards.sh
                 exec unshare --user --map-user="$1" --map-group="$2" \
