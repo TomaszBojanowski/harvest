@@ -302,7 +302,7 @@ msgid ""
 "as the camera wrote them: nothing is converted, rotated or modified."
 msgstr ""
 "Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów "
-"i sprawdza każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, "
+"i porównuje każdą kopię z plikiem na karcie. Pliki zostają dokładnie takie, "
 "jakie zapisał aparat: nic nie jest konwertowane, obracane ani zmieniane."
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:11
@@ -327,7 +327,7 @@ msgstr ""
 "także gdy Harvest zmienił im nazwy, a import przerwany wyjęciem karty można "
 "dokończyć od miejsca, w którym stanął, gdy karta wróci. Katalogi i nazwy "
 "plików powstają ze wzorca z datą wykonania zdjęcia, a plik poboczny XMP może "
-"nieść autora, prawa autorskie, słowa kluczowe i miejsce."
+"zawierać autora, prawa autorskie, słowa kluczowe i miejsce."
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:13
 msgid ""
@@ -479,7 +479,7 @@ msgid ""
 "cleanly, and the import can be finished later"
 msgstr ""
 "Pełny dysk albo miejsce docelowe, w którym nie można zapisywać, zatrzymują "
-"import czysto, a import można potem dokończyć"
+"import bez szkody dla plików, a import można potem dokończyć"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:92
 msgid ""
@@ -576,7 +576,7 @@ msgstr ""
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:120
 msgid "Optional import when a card is inserted"
-msgstr "Import po włożeniu karty, jeśli się tego chce"
+msgstr "Opcjonalny import po włożeniu karty"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:121
 msgid "Rename photos on disk with a preview and undo"
