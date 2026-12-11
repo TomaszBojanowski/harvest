@@ -161,8 +161,7 @@ spare card, is the only exception.
   is 90% of the speed at which the card can be read.
 - Importing to an NFS or SMB share.
 - A card that digiKam works with at the same time.
-- A Kdenlive slideshow from the preset made for it, and renaming in a
-  folder that Kadr is watching.
+- A Kdenlive slideshow from the preset made for it.
 - The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak;
   their thumbnails were tried in the sandbox.
 
