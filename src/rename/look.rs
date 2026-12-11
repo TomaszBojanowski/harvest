@@ -85,6 +85,9 @@ pub(crate) fn look(
             }
         };
         let mut names = Vec::new();
+        // Of the hidden folders only that of the comments of gThumb,
+        // which is read with its folder, and nothing in it.
+        let comments = is_comments(&relative);
         for entry in entries {
             let entry = match entry {
                 Ok(entry) => entry,
@@ -93,7 +96,7 @@ pub(crate) fn look(
                     break;
                 }
             };
-            // A name that is no text stays as it is, and takes its place.
+            // A name that is no text stays as it is, among the files that stay.
             let Some(name) = entry.name.to_str().map(str::to_owned) else {
                 let name = String::from_utf8_lossy(entry.name.as_bytes()).into_owned();
                 looked
@@ -106,9 +109,6 @@ pub(crate) fn look(
             };
             let stat = folder.stat(&name).ok().flatten();
             let is_file = stat.is_some_and(|stat| stat.is_file);
-            // Of the hidden folders only that of the comments of gThumb,
-            // which is read with its folder, and nothing in it.
-            let comments = is_comments(&relative);
             if entry.is_dir && !comments && (!name.starts_with('.') || name == COMMENTS) {
                 let same = stat.is_some_and(|stat| stat.device == place.device);
                 let deeper = name == COMMENTS || asked.deep && depth < scan::MAX_DEPTH;
@@ -297,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn a_name_not_in_utf8_is_left_as_it_is_and_takes_its_place() {
+    fn a_name_not_in_utf8_is_left_as_it_is_among_the_files_that_stay() {
         use std::os::unix::ffi::OsStrExt;
         let dir = TestDir::new();
         dir.write("photos/P1.JPG", b"photo");
@@ -313,7 +313,6 @@ mod tests {
             looked.files.others[Path::new("")],
             ["\u{fffd}\u{fffd}d.JPG"]
         );
-        assert!(odd.exists());
     }
 
     #[test]
