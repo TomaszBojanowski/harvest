@@ -194,7 +194,6 @@ impl HarvestWindow {
     /// The import of the new shots of `source`, with the latest settings
     /// and without names of sessions.
     pub(super) fn start_import_of(&self, source: &Source, list: &ShotList) {
-        self.forget_ejecting();
         let settings = self.settings();
         let request = Request {
             pattern: settings.string("path-pattern").into(),

@@ -160,8 +160,9 @@ impl HarvestWindow {
             }
         };
         // What deletions broken off left is being settled, also because
-        // of this card: it is imported once that is written down.
-        if read.is_some() && self.settles() {
+        // of this card: it is imported once that is written down. A card
+        // that is to go by itself is ejected first.
+        if read.is_some() && (self.settles() || self.ejects_after().is_some()) {
             return;
         }
         imp.auto_import.queue.borrow_mut().remove(path);

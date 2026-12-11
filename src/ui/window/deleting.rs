@@ -134,7 +134,12 @@ impl HarvestWindow {
         let turn = deleting.turn.get() + 1;
         deleting.turn.set(turn);
         let in_log = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
-        let mut imports: Vec<i64> = self.summary_import().into_iter().chain(in_log).collect();
+        // Also the import whose card goes by itself once its gate is known.
+        let mut imports: Vec<i64> = (self.summary_import().into_iter())
+            .chain(in_log)
+            .chain(self.ejects_after())
+            .collect();
+        imports.sort_unstable();
         imports.dedup();
         let listings: Vec<ImportListing> = (imports.into_iter())
             .filter_map(|import| self.listed_import(import))
@@ -185,9 +190,7 @@ impl HarvestWindow {
                 }
                 drop(all);
                 window.show_gate(import);
-                if let Some(gate) = gate {
-                    window.eject_once_known(import, &gate, source);
-                }
+                window.eject_once_known(import, gate.as_ref(), source);
             });
         }
     }

@@ -124,6 +124,7 @@ impl Tour {
         self.waits_for_the_deletion(first, second).await;
         self.turned_off_meanwhile(first, second).await;
         self.named_with_marks(first, second).await;
+        self.ejects_before_the_next(first, second).await;
         self.waits_for_the_summary(first, second).await;
         let off = settings.set_boolean("auto-import", false);
         self.goes(second);
@@ -415,6 +416,54 @@ impl Tour {
         }
         go_on();
         self.leave_summary().await;
+    }
+
+    /// With "Eject the Card Automatically" on, and a gate that does not
+    /// hold the card back (the files wait for an upload), the first card is
+    /// tried to be ejected before the second has its turn; the second is
+    /// imported all the same.
+    async fn ejects_before_the_next(&self, first: &Source, second: &Source) {
+        let settings = self.window.settings().clone();
+        let set = settings.set_boolean("eject-after-import", true).is_ok()
+            && settings.set_boolean("delete-after-upload", true).is_ok();
+        self.goes(second);
+        until(WAIT, || self.shows(first) && self.page() == "files").await;
+        let imports = self.imports();
+        self.imp().toast_overlay.dismiss_all();
+        self.held_import().await;
+        self.comes(second);
+        let waits = self.banner_of(second).await;
+        self.choose(first).await;
+        let next = let_until(|| self.imports_from(second)).await;
+        let texts = [
+            format!("Card {} can be removed", first.name),
+            format!("Card {} Cannot Be Ejected", first.name),
+            format!("Kartę {} można wyjąć", first.name),
+            format!("Karty {} nie można wysunąć", first.name),
+        ];
+        let tried = until(WAIT, || {
+            self.toast_texts().iter().any(|t| texts.contains(t))
+        })
+        .await;
+        self.check(
+            set && says(waits.as_ref(), FOR_THE_IMPORT) && tried,
+            &format!(
+                "the first card is tried to be ejected before the next has its turn: {:?}",
+                self.toast_texts()
+            ),
+        );
+        self.check(
+            next && self.imports() == imports + 2,
+            "and the card that waited is imported all the same",
+        );
+        go_on();
+        until(WAIT, || !self.window.import_is_running()).await;
+        let off = settings.set_boolean("eject-after-import", false).is_ok()
+            && settings.set_boolean("delete-after-upload", false).is_ok();
+        self.check(off, "the settings are put back");
+        self.imp().toast_overlay.dismiss_all();
+        self.leave_summary().await;
+        self.choose(first).await;
     }
 
     /// An import of the first card with an error ends with its summary:

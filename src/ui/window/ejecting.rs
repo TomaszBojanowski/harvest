@@ -276,15 +276,24 @@ impl HarvestWindow {
         self.imp().ejecting.after.set(None);
     }
 
-    /// The gate of `import` is known now.
-    pub(super) fn eject_once_known(&self, import: i64, gate: &Gate, card: Option<Source>) {
+    /// The import whose card goes by itself once its gate is known, also
+    /// when its summary made way for a card that waited (D77).
+    pub(super) fn ejects_after(&self) -> Option<i64> {
+        self.imp().ejecting.after.get()
+    }
+
+    /// The gate of `import` is known now, or could not be read: its card
+    /// goes, unless the gate holds it back; then a card that waited for
+    /// that has its turn.
+    pub(super) fn eject_once_known(&self, import: i64, gate: Option<&Gate>, card: Option<Source>) {
         if self.imp().ejecting.after.get() != Some(import) {
             return;
         }
         self.imp().ejecting.after.set(None);
-        if let Some(card) = card.filter(|_| goes_by_itself(gate)) {
+        if let Some(card) = card.filter(|_| gate.is_some_and(goes_by_itself)) {
             self.eject(card, false);
         }
+        self.import_next();
     }
 }
 
