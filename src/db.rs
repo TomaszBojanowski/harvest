@@ -1012,16 +1012,15 @@ impl Database {
     }
 
     /// The file is on its card as planned after all (D73): it is no more
-    /// changed, and one left out for that with `issue` goes back to be
-    /// copied.
-    pub(crate) fn restore_changed(&self, file: i64, issue: &str) -> Result<(), DbError> {
+    /// changed, and one left out as changed goes back to be copied.
+    pub(crate) fn restore_changed(&self, file: i64) -> Result<(), DbError> {
         self.change(
             file,
             "UPDATE files SET source_changed = 0,
                 state = CASE WHEN state = 'error' AND error = ?2 THEN 'pending' ELSE state END,
                 error = CASE WHEN state = 'error' AND error = ?2 THEN NULL ELSE error END
              WHERE id = ?1",
-            params![file, issue],
+            params![file, crate::import::ISSUE_CHANGED],
         )
     }
 

@@ -1565,7 +1565,7 @@ pub(crate) fn recheck_changed<F: Fs>(
     for record in &same {
         reopened |=
             record.state == FileState::Error && record.error.as_deref() == Some(ISSUE_CHANGED);
-        database.restore_changed(record.id, ISSUE_CHANGED)?;
+        database.restore_changed(record.id)?;
     }
     if reopened {
         database.set_import_state(import, ImportState::Interrupted, unix_now())?;
