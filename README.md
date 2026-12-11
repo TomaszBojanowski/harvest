@@ -23,7 +23,7 @@ Photos you have already imported are recognized and left unselected, also
 after Harvest has renamed them, and an import interrupted by removing the
 card can be finished where it stopped once the card is back. Folders and
 file names follow a pattern based on the date each photo was taken, and an
-XMP sidecar can carry the author, copyright, keywords and place.
+XMP sidecar can carry the author, copyright, keywords, place and description.
 
 After an import, Harvest can free up space on the card once every file has
 a verified copy, and eject the card. It can also start importing as soon as
@@ -140,6 +140,8 @@ spare card, is the only exception.
 
 - Harvest reads cards in a card reader and folders you choose. Cameras and
   phones connected by a USB cable (PTP, MTP, iPhone) are not supported yet.
+- On a card whose files belong to another user, reading the files updates
+  their access times; only the file owner can prevent that.
 - Harvest never writes to a photo: no rotation, no conversion and no
   metadata in the file. The metadata template goes into an XMP sidecar.
 - When renaming, the date a photo was taken comes from the photo itself
