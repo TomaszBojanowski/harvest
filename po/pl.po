@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-11 00:22+0100\n"
-"PO-Revision-Date: 2026-12-11 17:32+0100\n"
+"PO-Revision-Date: 2026-12-11 17:51+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -246,7 +246,7 @@ msgstr "Gotowy wzorzec zmiany nazw"
 
 #: data/me.bojanowski.Harvest.gschema.xml:119
 msgid "The preset of the names of renamed files used last."
-msgstr "Ostatnio użyty preset nazw przy zmianie nazw plików."
+msgstr "Ostatnio użyty gotowy wzorzec nazw przy zmianie nazw plików."
 
 #: data/me.bojanowski.Harvest.gschema.xml:123
 msgid "Custom pattern for renaming"
@@ -348,8 +348,8 @@ msgid ""
 msgstr ""
 "Zdjęciom już na dysku można zmienić nazwy według daty wykonania. Każda nowa "
 "nazwa jest widoczna, zanim cokolwiek się zmieni, katalogi można uporządkować "
-"tym samym wzorcem, a zmianę nazw można cofnąć. Preset daje nazwy, które "
-"w Kdenlive układają pokaz slajdów w kolejności wykonania zdjęć."
+"tym samym wzorcem, a zmianę nazw można cofnąć. Gotowy wzorzec daje nazwy, "
+"które w Kdenlive układają pokaz slajdów w kolejności wykonania zdjęć."
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:40
 msgid "Photos on a card, with already imported ones marked"
@@ -1416,7 +1416,7 @@ msgstr "Podgląd: {path}"
 
 #: src/ui/path_preview.rs:136
 msgid "Enter a pattern"
-msgstr "Należy wpisać wzorzec"
+msgstr "Proszę podać wzorzec"
 
 #. Translators: {token} is what was typed between the braces.
 #: src/ui/path_preview.rs:139
@@ -1600,7 +1600,7 @@ msgstr "Nie można zapisać klucza w bazie kluczy"
 
 #: src/ui/preferences/immich.rs:284
 msgid "Enter the API key"
-msgstr "Podaj klucz API"
+msgstr "Proszę podać klucz API"
 
 #: src/ui/preferences/immich.rs:291
 #, rust-format
@@ -1637,7 +1637,7 @@ msgstr "Połączono"
 
 #: src/ui/preferences/immich.rs:339
 msgid "Enter the address of the server"
-msgstr "Podaj adres serwera"
+msgstr "Proszę podać adres serwera"
 
 #: src/ui/preferences/immich.rs:340
 msgid "This is not an address of a server"
