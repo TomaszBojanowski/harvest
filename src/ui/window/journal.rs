@@ -241,6 +241,21 @@ impl HarvestWindow {
         true
     }
 
+    /// The position of the import `import` in the list of the Log, where
+    /// renames are listed between the imports.
+    pub(super) fn journal_position_of(&self, import: i64) -> Option<u32> {
+        let model = self.imp().journal_list.model()?;
+        (0..model.n_items()).find(|&position| {
+            model
+                .item(position)
+                .and_downcast::<glib::BoxedAnyObject>()
+                .is_some_and(|o| {
+                    o.try_borrow::<JournalRow>()
+                        .is_ok_and(|row| row.id() == import)
+                })
+        })
+    }
+
     /// Shows the details of the import at `position` of the list.
     pub(crate) fn open_import_at(&self, position: u32) {
         let imp = self.imp();

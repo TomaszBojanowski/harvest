@@ -1284,6 +1284,7 @@ impl Tour {
         })
         .await;
         self.check(listed, "the rename is the first row of the Log");
+        self.import_under_a_rename_is_shown().await;
         self.log_page_takes_focus(0, "rename", "the details of a rename")
             .await;
         let _ = imp
@@ -1327,6 +1328,34 @@ impl Tour {
             || self.rename_page().is_mapped(),
             |m| *m,
         )
+        .await;
+    }
+
+    /// A notification of an import listed under a newer rename shows that
+    /// import, not the row at its place among the imports alone.
+    async fn import_under_a_rename_is_shown(&self) {
+        let imp = self.imp();
+        let import = self.window.with_database(|db| db.latest_import());
+        let (Some(Ok(Some(import))), Some(app)) = (import, self.window.application()) else {
+            return;
+        };
+        app.activate_action("show-import", Some(&import.to_variant()));
+        let shown = until(WAIT, || {
+            imp.journal_view.visible_page_tag().as_deref() == Some("details")
+                && imp.journal_shown.borrow().as_ref().map(|i| i.id) == Some(import)
+        })
+        .await;
+        self.check(
+            shown,
+            &format!(
+                "a notification of the import under the rename shows that import: {:?}",
+                imp.journal_shown.borrow().as_ref().map(|i| i.id)
+            ),
+        );
+        self.window.journal_back();
+        until(WAIT, || {
+            imp.journal_view.visible_page_tag().as_deref() == Some("imports")
+        })
         .await;
     }
 

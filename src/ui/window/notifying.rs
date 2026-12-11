@@ -79,8 +79,7 @@ impl HarvestWindow {
             return;
         }
         imp.view_stack.set_visible_child_name("log");
-        let position = (imp.journal_rows.borrow().iter()).position(|row| row.id() == import);
-        if let Some(position) = position.and_then(|p| u32::try_from(p).ok()) {
+        if let Some(position) = self.journal_position_of(import) {
             self.open_import_at(position);
         } else {
             glib::g_message!("harvest", "no import {import} to show");
