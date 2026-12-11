@@ -27,13 +27,16 @@ use crate::sources::Source;
 use crate::ui::count;
 use crate::ui::import_panel::badly_named_text;
 
+mod queue;
+use queue::Queue;
+
 /// The cards inserted.
 #[derive(Default)]
 pub(crate) struct AutoImport {
     /// The card the system started the app for, until it is found.
     opened: RefCell<Option<PathBuf>>,
     /// The cards whose new shots are imported once they are read.
-    waiting: RefCell<HashSet<PathBuf>>,
+    waiting: RefCell<Queue>,
     /// The cards inserted that were looked at already: once is enough, also
     /// when the system tells of one that the app found by itself.
     known: RefCell<HashSet<PathBuf>>,
@@ -154,16 +157,9 @@ impl HarvestWindow {
     }
 
     /// The cards that waited for the settling of deletions broken off are
-    /// imported, now that it is over.
+    /// imported, now that it is over: the one inserted first.
     pub(super) fn import_waiting(&self) {
-        let waiting: Vec<PathBuf> = self
-            .imp()
-            .auto_import
-            .waiting
-            .borrow()
-            .iter()
-            .cloned()
-            .collect();
+        let waiting = self.imp().auto_import.waiting.borrow().cards().to_vec();
         for path in waiting {
             self.import_by_itself(&path);
         }
