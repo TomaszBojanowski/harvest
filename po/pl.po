@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 23:11+0100\n"
+"POT-Creation-Date: 2026-12-12 00:11+0100\n"
 "PO-Revision-Date: 2026-12-12 00:05+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -2534,29 +2534,44 @@ msgstr "Plik jest za duży dla serwera"
 msgid "Immich refused the file"
 msgstr "Immich odrzucił plik"
 
+#. / The import `import` from the card `card` ended without problems and
+#. / made way for a card that waited, so its summary is not shown: a
+#. / toast says so, and its button shows the import in the Log (D77).
+#. Translators: {card} is the name of a card; its summary is not
+#. shown, the import of the next card starts.
+#: src/ui/window/auto_import.rs:236
+#, rust-format
+msgid "Import from {card} finished"
+msgstr "Zakończono import z karty {card}"
+
+#. Translators: the button of that toast, which shows the import in the Log.
+#: src/ui/window/auto_import.rs:241
+msgid "_Show"
+msgstr "_Pokaż"
+
 #. Translators: {why} is a whole sentence.
-#: src/ui/window/auto_import.rs:258
+#: src/ui/window/auto_import.rs:283
 #, rust-format
 msgid "Not imported automatically. {why}"
 msgstr "Import nie ruszył automatycznie. {why}"
 
-#: src/ui/window/auto_import.rs:302
+#: src/ui/window/auto_import.rs:327
 msgid "Waiting for the current import to finish"
 msgstr "Czeka na koniec trwającego importu"
 
-#: src/ui/window/auto_import.rs:303
+#: src/ui/window/auto_import.rs:328
 msgid "Waiting for the current deletion to finish"
 msgstr "Czeka na koniec trwającego usuwania"
 
-#: src/ui/window/auto_import.rs:304
+#: src/ui/window/auto_import.rs:329
 msgid "Waiting for the import summary to be closed"
 msgstr "Czeka na zamknięcie podsumowania importu"
 
-#: src/ui/window/auto_import.rs:310
+#: src/ui/window/auto_import.rs:335
 msgid "An earlier import from this card is not finished."
 msgstr "Wcześniejszy import z tej karty nie jest dokończony."
 
-#: src/ui/window/auto_import.rs:312
+#: src/ui/window/auto_import.rs:337
 #, rust-format
 msgid "{n} file has 0 bytes, usually a sign of a damaged card."
 msgid_plural "{n} files have 0 bytes, usually a sign of a damaged card."

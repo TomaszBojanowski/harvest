@@ -522,7 +522,7 @@ impl HarvestWindow {
             .announce(&told, gtk::AccessibleAnnouncementPriority::Medium);
         #[cfg(debug_assertions)]
         imp.announced.borrow_mut().push(told);
-        self.cards_after_import(&root, makes_way);
+        self.cards_after_import(&root, makes_way, import, &source);
     }
 
     /// The import whose summary is shown.

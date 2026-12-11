@@ -203,7 +203,13 @@ impl HarvestWindow {
     /// waiting, one that goes on `at_once` makes way for the first of them:
     /// its summary is left, and is in the Log. After any other they wait
     /// until its summary is closed (D77).
-    pub(super) fn cards_after_import(&self, source: &Path, at_once: bool) {
+    pub(super) fn cards_after_import(
+        &self,
+        source: &Path,
+        at_once: bool,
+        import: i64,
+        label: &str,
+    ) {
         let queue = &self.imp().auto_import.queue;
         // The one imported from has no import to wait for.
         queue.borrow_mut().remove(source);
@@ -213,11 +219,30 @@ impl HarvestWindow {
         }
         if at_once {
             self.leave_summary_to_cards();
+            self.toast_finished(import, label);
             self.import_next();
         } else {
             // They say what they wait for now.
             self.update_content();
         }
+    }
+
+    /// The import `import` from the card `card` ended without problems and
+    /// made way for a card that waited, so its summary is not shown: a
+    /// toast says so, and its button shows the import in the Log (D77).
+    fn toast_finished(&self, import: i64, card: &str) {
+        // Translators: {card} is the name of a card; its summary is not
+        // shown, the import of the next card starts.
+        let title = gettext("Import from {card} finished").replace("{card}", card);
+        let toast = adw::Toast::builder()
+            .title(title)
+            .use_markup(false)
+            // Translators: the button of that toast, which shows the import in the Log.
+            .button_label(gettext("_Show"))
+            .action_name("app.show-import")
+            .action_target(&import.to_variant())
+            .build();
+        self.imp().toast_overlay.add_toast(toast);
     }
 
     /// A deletion ended, `clean` when it deleted all it was to: the cards

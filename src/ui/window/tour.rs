@@ -273,6 +273,8 @@ enum Target {
     /// “Undo” of the toast after a rename, and the button that closes it.
     ToastUndo,
     ToastDismiss,
+    /// “Show” of the toast of an import that made way for a card (D77).
+    ToastShow,
     EjectCard,
     /// “Open in Files” on the summary.
     OpenCopies,

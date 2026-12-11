@@ -7,7 +7,7 @@
 # no source at all, and with a large card made of copies of the test card,
 # alone, which the tour scrolls through; at 1200 and 360 px, in English and
 # in Polish. Two more runs, in English and in Polish, have two copies of
-# the test card, LUMIX and EOS_DIGITAL, for a card inserted during an
+# the test card, LUMIX and R&D, for a card inserted during an
 # import or a deletion, which waits for its turn (D77), and one closes
 # the window during a rename and stops it (D75). Fails when a check of the
 # tour fails (also when something expected is missing, or something that
@@ -293,7 +293,8 @@ tour() {
     case $sources in
         cards)
             card=LUMIX
-            second=EOS_DIGITAL
+            # With the marks of markup in its name, as a card may have.
+            second='R&D'
             mode=two-cards
             ;;
         rename)

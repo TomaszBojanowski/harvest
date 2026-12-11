@@ -29,6 +29,14 @@ pub(super) const FOR_THE_SUMMARY: [&str; 2] = [
     "Czeka na zamknięcie podsumowania importu",
 ];
 
+/// The toast of an import that made way for the card that waited.
+fn finished(card: &str) -> [String; 2] {
+    [
+        format!("Import from {card} finished"),
+        format!("Zakończono import z\u{a0}karty {card}"),
+    ]
+}
+
 /// `banner` is one of `texts`.
 pub(super) fn says(banner: Option<&String>, texts: [&str; 2]) -> bool {
     banner.is_some_and(|banner| texts.contains(&banner.as_str()))
@@ -115,6 +123,7 @@ impl Tour {
         self.taken_away_meanwhile(first, second).await;
         self.waits_for_the_deletion(first, second).await;
         self.turned_off_meanwhile(first, second).await;
+        self.named_with_marks(first, second).await;
         self.waits_for_the_summary(first, second).await;
         let off = settings.set_boolean("auto-import", false);
         self.goes(second);
@@ -142,12 +151,19 @@ impl Tour {
                 && self.imports() == imports + 1,
             &format!("a card inserted during an import waits for its end, and says so: {banner:?}"),
         );
+        let import = self.window.with_database(|db| db.latest_import());
         // Held again once the import of the second runs.
         let next = let_until(|| self.imports_from(second)).await;
         self.check(
             next && self.shows(second) && self.page() == "progress",
             "after an import without problems the card that waited is imported by itself",
         );
+        if let Some(Ok(Some(import))) = import {
+            self.shows_the_import_that_made_way(&first.name, import)
+                .await;
+        } else {
+            self.check(false, "the import of the first card is in the Log");
+        }
         go_on();
         self.leave_summary().await;
         let states = self.import_states();
@@ -157,6 +173,55 @@ impl Tour {
                 && self.banner().is_none(),
             &format!("both imports came to their end, and the card says no more: {states:?}"),
         );
+    }
+
+    /// The toast of the import from `card`, whose summary made way, names the
+    /// card; its button shows that import in the Log, with its gate.
+    async fn shows_the_import_that_made_way(&self, card: &str, import: i64) {
+        let imp = self.imp();
+        let texts = finished(card);
+        let told = until(WAIT, || {
+            self.toast_texts().iter().any(|t| texts.contains(t))
+        })
+        .await;
+        self.check(
+            told,
+            &format!(
+                "a toast says that the import from {card} finished: {:?}",
+                self.toast_texts()
+            ),
+        );
+        self.survey("the import of the card that waited, with the toast", || {
+            self.current_targets(&[Target::ToastShow, Target::ToastDismiss])
+        })
+        .await;
+        let button = find_all::<gtk::Button>(imp.toast_overlay.upcast_ref())
+            .into_iter()
+            .find(|b| b.action_name().as_deref() == Some("app.show-import"));
+        if let Some(button) = button {
+            button.emit_clicked();
+        }
+        self.expect(
+            "its button shows the details of that import in the Log, with its gate",
+            || {
+                (
+                    self.view(),
+                    imp.journal_view.visible_page_tag().map(|t| t.to_string()),
+                    imp.journal_shown.borrow().as_ref().map(|i| i.id),
+                    imp.journal_summary.gate_card().is_mapped(),
+                )
+            },
+            |(view, page, shown, gate)| {
+                view.as_deref() == Some("log")
+                    && page.as_deref() == Some("details")
+                    && *shown == Some(import)
+                    && *gate
+            },
+        )
+        .await;
+        self.window.journal_back();
+        self.window.show_view("import");
+        imp.toast_overlay.dismiss_all();
     }
 
     /// The window is at the Log when the import of the first card ends: the
@@ -327,6 +392,28 @@ impl Tour {
             "and is not imported after the end, also with the setting on again",
         );
         self.choose(first).await;
+        self.leave_summary().await;
+    }
+
+    /// The import from the second card, named with the marks of markup,
+    /// makes way for the first: the toast names it as it is.
+    async fn named_with_marks(&self, first: &Source, second: &Source) {
+        self.choose(second).await;
+        until(WAIT, || self.page() == "files").await;
+        self.goes(first);
+        self.held_import().await;
+        let import = self.window.with_database(|db| db.latest_import());
+        self.comes(first);
+        let next = let_until(|| self.imports_from(first)).await;
+        self.check(
+            next && second.name.contains('&'),
+            &format!("{} makes way for {}", second.name, first.name),
+        );
+        if let Some(Ok(Some(import))) = import {
+            self.shows_the_import_that_made_way(&second.name, import)
+                .await;
+        }
+        go_on();
         self.leave_summary().await;
     }
 

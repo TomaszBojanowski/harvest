@@ -391,6 +391,7 @@ impl Tour {
             .and_then(|a| a.action_name());
         Some(match action.as_deref() {
             Some("win.undo-rename-id") => Target::ToastUndo,
+            Some("app.show-import") => Target::ToastShow,
             _ => Target::ToastDismiss,
         })
     }
