@@ -53,9 +53,7 @@ echo "harvest: the app ended with $status" >> "$WORK/log"
 exit $status
 RUN
 cat > "$WORK/hidden.sh" << 'HIDDEN'
-mount -t tmpfs tmpfs /run/media
-if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
-if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+. "$repo/build-aux/hide-cards.sh"
 mkdir -p "/run/media/$3/LUMIX"
 mount -t ramfs LUMIX "/run/media/$3/LUMIX"
 cp -R "$4/DCIM" "/run/media/$3/LUMIX/"

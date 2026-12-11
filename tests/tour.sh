@@ -79,6 +79,8 @@ trap 'for x in "$work"/*.xvfb "$work"/immich.pid; do [ -f "$x" ] && kill "$(cat 
 
 # One server for every run: it keeps nothing.
 tests=$(cd "$(dirname "$0")" && pwd)
+hide_cards=$tests/../build-aux/hide-cards.sh
+export hide_cards
 python3 -I "$tests/fake_immich.py" "${HARVEST_TOUR_IMMICH_SECONDS:-0}" > "$work/immich" &
 echo $! > "$work/immich.pid"
 for _ in $(seq 100); do
@@ -183,9 +185,7 @@ if [ -n "${HARVEST_TOUR_STRESS_CARD:-}" ]; then
     mkdir "$at.card"
     mount --bind "$HARVEST_TOUR_STRESS_CARD" "$at.card"
 fi
-mount -t tmpfs tmpfs /run/media
-if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
-if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+. "$hide_cards"
 if [ -n "$card" ]; then
     mkdir -p "/run/media/$user/$card"
     if [ -n "${HARVEST_TOUR_STRESS_CARD:-}" ]; then

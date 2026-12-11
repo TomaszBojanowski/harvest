@@ -328,9 +328,7 @@ status=0
         unshare --user --map-root-user --mount sh -c '
             uid=$1 gid=$2
             shift 2
-            mount -t tmpfs tmpfs /run/media
-            if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
-            if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+            . ../build-aux/hide-cards.sh
             exec unshare --user --map-user="$uid" --map-group="$gid" "$@"' \
         sh "$(id -u)" "$(id -g)" dbus-run-session --config-file="$work/bus.conf" -- "$work/run.sh"
 ) > "$work/harvest.log" 2>&1 || status=$?

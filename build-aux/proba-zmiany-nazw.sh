@@ -428,9 +428,7 @@ if [ -n "$auto" ]; then
         GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="$PWD/build/data" \
         HARVEST_LOCALEDIR="$PWD/build/po" HARVEST_DEBUG_RENAME="$copy" \
         HARVEST_DEBUG_TOUR=rename-trial HARVEST_TOUR_OPEN="$work/home/Pictures/other/P1000001.JPG" \
-        timeout 3600 unshare --user --map-root-user --mount sh -c 'mount -t tmpfs tmpfs /run/media
-            if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
-            if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+        timeout 3600 unshare --user --map-root-user --mount sh -c '. ./build-aux/hide-cards.sh
             exec unshare --user --map-user="$1" --map-group="$2" dbus-run-session --config-file="$3" -- "$4"' \
         sh "$(id -u)" "$(id -g)" "$work/bus.conf" "$PWD/build/src/harvest" > "$work/log" 2>&1 &
     program=$!
@@ -457,9 +455,7 @@ else
         GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="$PWD/build/data" \
         HARVEST_LOCALEDIR="$PWD/build/po" ADW_DEBUG_COLOR_SCHEME="$scheme" \
         HARVEST_DEBUG_RENAME="$copy" \
-        unshare --user --map-root-user --mount sh -c 'mount -t tmpfs tmpfs /run/media
-            if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
-            if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+        unshare --user --map-root-user --mount sh -c '. ./build-aux/hide-cards.sh
             cd "$4" || exit 1
             exec unshare --user --map-user="$1" --map-group="$2" dbus-run-session --config-file="$3" -- "$5"' \
         sh "$(id -u)" "$(id -g)" "$work/bus.conf" "$PWD/build" "$work/run.sh" \

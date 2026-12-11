@@ -73,9 +73,7 @@ shot() {
         # shellcheck disable=SC2016 # the variables of the inner shell
         if HARVEST_DEBUG_VIEW=$1 HARVEST_DEBUG_SIZE=$2 ADW_DEBUG_COLOR_SCHEME=$3 \
             HARVEST_DEBUG_SCREENSHOT="$4" unshare --user --map-root-user --mount sh -c '
-                mount -t tmpfs tmpfs /run/media
-                if [ -d /media ]; then mount -t tmpfs tmpfs /media; fi
-                if [ -d /run/mount ]; then mount -t tmpfs tmpfs /run/mount; fi
+                . ./build-aux/hide-cards.sh
                 exec unshare --user --map-user="$1" --map-group="$2" \
                     dbus-run-session --config-file="$3" -- meson devenv -C build ./src/harvest' \
             sh "$(id -u)" "$(id -g)" "$home/bus.conf" 2>&1 | grep -q "screenshot saved"; then

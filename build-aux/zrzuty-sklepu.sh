@@ -243,9 +243,7 @@ for trusted in /etc/pki/tls/certs /etc/pki/ca-trust/extracted/pem/directory-hash
 done
 bundle=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
 [ -f "$bundle" ] && mount --bind "$work/ca.pem" "$bundle"
-mount -t tmpfs tmpfs /run/media
-[ -d /media ] && mount -t tmpfs tmpfs /media
-[ -d /run/mount ] && mount -t tmpfs tmpfs /run/mount
+. "$repo/build-aux/hide-cards.sh"
 mkdir -p "/run/media/$user/LUMIX"
 fuse2fs -o rw "$card.img" "/run/media/$user/LUMIX"
 rm -f "$HOME/immich" "$HOME/proxy" "$HOME/secrets"
