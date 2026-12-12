@@ -359,6 +359,8 @@
                                                  imported by themselves (D59). -->
                                             <child>
                                               <object class="AdwBanner" id="auto_banner">
+                                                <!-- libadwaita 1.10 has it off, whatever its description says. -->
+                                                <property name="use-markup">True</property>
                                                 <property name="visible">False</property>
                                               </object>
                                             </child>
@@ -463,6 +465,8 @@
                                         <!-- Why the Log cannot be read, when it cannot. -->
                                         <child>
                                           <object class="AdwBanner" id="journal_banner">
+                                            <!-- libadwaita 1.10 has it off, whatever its description says. -->
+                                            <property name="use-markup">True</property>
                                             <property name="visible">False</property>
                                           </object>
                                         </child>

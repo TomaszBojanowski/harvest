@@ -124,7 +124,7 @@ impl Tour {
         until(WAIT, || self.page() == "files").await;
         let imports = self.imports();
         self.held_import().await;
-        let name = glib::markup_escape_text(&first.name);
+        let name = &first.name;
         let texts = [
             format!("New photos on {name}"),
             format!("Nowe zdjęcia na karcie {name}"),

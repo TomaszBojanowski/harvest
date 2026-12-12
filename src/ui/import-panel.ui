@@ -39,6 +39,8 @@
             </child>
             <child type="top">
               <object class="AdwBanner" id="warning_banner">
+                <!-- libadwaita 1.10 has it off, whatever its description says. -->
+                <property name="use-markup">True</property>
                 <property name="visible">False</property>
               </object>
             </child>

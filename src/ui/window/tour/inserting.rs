@@ -12,6 +12,16 @@ use super::*;
 use crate::sources::Source;
 use crate::volumes;
 
+/// What `banner` says once it is shown: the text a person reads, without
+/// the markup of its title.
+pub(super) fn shown_banner(banner: &adw::Banner) -> Option<String> {
+    let shown = banner.is_mapped() && banner.is_revealed();
+    let label = find_all::<gtk::Label>(banner.upcast_ref()).into_iter();
+    shown
+        .then(|| label.map(|label| label.text().to_string()).next())
+        .flatten()
+}
+
 impl Tour {
     fn card_source(&self) -> Option<Source> {
         (self.imp().sources.borrow().iter())
@@ -29,9 +39,9 @@ impl Tour {
             .volume_event(volumes::Event::Added(card.clone()));
     }
 
+    /// What the banner over the shots says, as it reads.
     pub(super) fn banner(&self) -> Option<String> {
-        let banner = &self.imp().auto_banner;
-        (banner.is_mapped() && banner.is_revealed()).then(|| banner.title().to_string())
+        shown_banner(&self.imp().auto_banner)
     }
 
     pub(super) fn imports(&self) -> usize {
@@ -46,8 +56,8 @@ impl Tour {
         let imports = self.imports();
         let without = self.banner_of(card).await;
         let on = settings.set_boolean("auto-import", true);
-        // The title is markup, with the name escaped.
-        let name = glib::markup_escape_text(&card.name);
+        // As it reads, with the marks of its name.
+        let name = &card.name;
         let texts = [
             format!("New photos on {name}"),
             format!("Nowe zdjęcia na karcie {name}"),
@@ -108,6 +118,21 @@ impl Tour {
             &format!("{what}, nothing is imported by itself: {banner}"),
         );
         banner
+    }
+
+    /// The import panel warns of the empty file too, with its name as it is.
+    async fn warned_of_the_empty_file(&self) {
+        self.activate("win.import");
+        let panel = self.window.import_panel();
+        let warning = || shown_banner(&panel.imp().warning_banner);
+        until(WAIT, || warning().is_some()).await;
+        let told = warning().unwrap_or_default();
+        self.check(
+            told.contains("R&D.JPG"),
+            &format!("the import panel names the empty file as it is: {told:?}"),
+        );
+        self.window.close_import();
+        until(WAIT, || !self.window.import_is_open()).await;
     }
 
     /// Two cards: with the import by itself on, the second waits for its
@@ -245,10 +270,11 @@ impl Tour {
             .await;
         let back = settings.set_string("path-pattern", &pattern);
         self.check(back.is_ok(), "the pattern is put back");
-        let empty = root.join("DCIM/100TEST/P1000009.JPG");
+        let empty = root.join("DCIM/100TEST/R&D.JPG");
         let made = std::fs::write(&empty, b"");
         self.check(made.is_ok(), "there is an empty file on the card");
         self.refused(&card, "with an empty file", &one).await;
+        self.warned_of_the_empty_file().await;
         let gone = std::fs::remove_file(&empty);
         self.check(gone.is_ok(), "the empty file is gone");
         self.busy(&card, &folder).await;
