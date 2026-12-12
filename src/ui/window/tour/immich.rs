@@ -1106,8 +1106,9 @@ impl Tour {
         dialog
     }
 
-    /// The key of the server stops working while files go; a new key saved
-    /// in the preferences, with them open, lets the rest go (D78).
+    /// The key of the server stops working while files go; a new key typed
+    /// in the preferences is stored only once it is applied, and then, with
+    /// them open, lets the rest go (D78).
     async fn key_changed_while_uploading(&self, server: &str) {
         let revoked = format!("{server}/revoked-{}/slow", std::process::id());
         self.set_server(&revoked, "good-key").await;
@@ -1128,7 +1129,29 @@ impl Tour {
         let Some(dialog) = self.open_immich().await else {
             return;
         };
-        dialog.imp().key_row.set_text("plain-key");
+        // Typed letter by letter, the key is stored only once it is
+        // applied: until then the keyring has the old one, and nothing goes.
+        let row = &dialog.imp().key_row;
+        let focused = row.grab_focus();
+        row.delete_text(0, -1);
+        let mut kept = true;
+        for letter in "plain-key".chars() {
+            let mut end = row.text().chars().count() as i32;
+            row.insert_text(&letter.to_string(), &mut end);
+            pause(5).await;
+            kept &= self.went(import).0 == 2;
+        }
+        // What a change would store is stored in the next turns of the loop.
+        pause(500).await;
+        let stored = match Address::parse(&revoked) {
+            Ok(address) => keyring::load(&address).await,
+            Err(_) => Ok(None),
+        };
+        let old = matches!(&stored, Ok(Some(key)) if key.secret() == "good-key");
+        self.check(
+            focused && kept && old && self.went(import).0 == 2,
+            "a key typed in is not stored before it is applied, and nothing goes meanwhile",
+        );
         self.press(&dialog.imp().check_row);
         let rest = until(WAIT, || self.went(import).0 == 5).await;
         let on = self.on_account(&revoked, import).await;
