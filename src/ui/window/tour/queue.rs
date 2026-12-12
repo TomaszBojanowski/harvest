@@ -155,9 +155,14 @@ impl Tour {
         let import = self.window.with_database(|db| db.latest_import());
         // Held again once the import of the second runs.
         let next = let_until(|| self.imports_from(second)).await;
+        // Its screen comes with the start of the import, held at its first read.
+        let shown = until(WAIT, || self.shows(second) && self.page() == "progress").await;
         self.check(
-            next && self.shows(second) && self.page() == "progress",
-            "after an import without problems the card that waited is imported by itself",
+            next && shown,
+            &format!(
+                "after an import without problems the card that waited is imported by itself: {}",
+                self.page()
+            ),
         );
         if let Some(Ok(Some(import))) = import {
             self.shows_the_import_that_made_way(&first.name, import)
