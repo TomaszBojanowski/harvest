@@ -68,6 +68,8 @@ pub(crate) enum Event {
 /// Where a pass tells how it goes, and what stops it.
 pub(crate) struct Reporter<'a> {
     stop: &'a AtomicBool,
+    /// Set, the pass ends after the file under way (D78).
+    ends: Option<&'a AtomicBool>,
     tell: &'a dyn Fn(Event),
     started: Instant,
     bytes: Cell<u64>,
@@ -81,6 +83,7 @@ impl<'a> Reporter<'a> {
         let now = Instant::now();
         Self {
             stop,
+            ends: None,
             tell,
             started: now,
             bytes: Cell::new(0),
@@ -88,6 +91,18 @@ impl<'a> Reporter<'a> {
             of_file: Cell::new(0),
             told: Cell::new(now),
         }
+    }
+
+    /// The pass ends after the file under way once `ends` is set: the
+    /// server or its key changed (D78).
+    pub(crate) fn ending(mut self, ends: &'a AtomicBool) -> Self {
+        self.ends = Some(ends);
+        self
+    }
+
+    /// It is told to stop, or to end before the next file.
+    fn ends(&self) -> bool {
+        self.stops() || self.ends.is_some_and(|ends| ends.load(Ordering::Relaxed))
     }
 
     /// The file `file` is under way from now on.
@@ -288,7 +303,7 @@ fn upload_portion(
     now: i64,
     pass: &mut Pass,
 ) -> Result<Option<Ended>, DbError> {
-    if reporter.stops() {
+    if reporter.ends() {
         return Ok(Some(Ended::Stopped));
     }
     let sums: Vec<&str> = portion.iter().map(|u| u.sha1.as_str()).collect();
@@ -297,7 +312,7 @@ fn upload_portion(
         Err(error) => return Ok(Some(ended_by(error))),
     };
     for (upload, known) in portion.iter().zip(known) {
-        if reporter.stops() {
+        if reporter.ends() {
             return Ok(Some(Ended::Stopped));
         }
         reporter.begin(upload.file);
@@ -499,6 +514,7 @@ pub(crate) fn start(
     server: Address,
     key: ApiKey,
     stop: Arc<AtomicBool>,
+    ends: Arc<AtomicBool>,
 ) -> async_channel::Receiver<Event> {
     let (sender, receiver) = async_channel::unbounded();
     // As std::thread::spawn, with a name.
@@ -507,7 +523,7 @@ pub(crate) fn start(
         let client = Client::new(server.clone(), key);
         // The window may be gone.
         let tell = |event| drop(sender.send_blocking(event));
-        let reporter = Reporter::new(&stop, &tell);
+        let reporter = Reporter::new(&stop, &tell).ending(&ends);
         let pass = Database::open(&database)
             .and_then(|db| run(&db, &client, &server, &reporter, crate::import::unix_now()));
         tell(Event::Over(pass));

@@ -252,6 +252,26 @@ impl Database {
         Ok(uploads)
     }
 
+    /// The address of the server changed from `old` to `new` (D78): the
+    /// files that waited for `old` wait for `new`, their tries forgotten,
+    /// and their imports go there. Files uploaded already stay as they were.
+    pub(crate) fn move_waiting(&self, old: &str, new: &str) -> Result<(), DbError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "UPDATE imports SET upload_server = ?2
+             WHERE id IN (SELECT f.import_id FROM uploads u JOIN files f ON f.id = u.file_id
+                          WHERE u.server = ?1 AND u.state = 'waiting')",
+            params![old, new],
+        )?;
+        transaction.execute(
+            "UPDATE uploads SET server = ?2, tries = 0, tried_at = NULL
+             WHERE server = ?1 AND state = 'waiting'",
+            params![old, new],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// The verified files of `import` wait to go to `to`, also those deleted
     /// from the card since, whose copies are on disk, and those that failed
     /// or waited for another server too (D55).
@@ -476,6 +496,55 @@ mod tests {
         let copy = verified("2026/e.JPG", "ee", false, None);
         database.mark_verified(file, &copy).unwrap();
         assert_eq!(database.waiting_for(SERVER).unwrap(), 2);
+    }
+
+    /// The address changed: what waited for the old one waits for the new
+    /// one, without its tries, and its import goes there; what was uploaded
+    /// stays noted for the old one.
+    #[test]
+    fn the_files_that_waited_for_a_changed_address_wait_for_the_new_one() {
+        let dir = TestDir::new();
+        let mut database = database(&dir);
+        let names = ["a.JPG", "b.JPG", "c.JPG"];
+        let plan = |_| names.iter().map(|name| file(0, name)).collect();
+        let id = database
+            .plan_import(&to_server(Some(OLD)), 0, plan)
+            .unwrap();
+        let files = database.files(id).unwrap();
+        for (file, target) in files.iter().zip(["2026/a.JPG", "2026/b.JPG", "2026/c.JPG"]) {
+            let copy = verified(target, target, false, None);
+            database.mark_verified(file.id, &copy).unwrap();
+        }
+        let sent = Uploaded {
+            asset: "asset-1",
+            already: false,
+            trashed: false,
+        };
+        database.upload_done(OLD, files[0].id, &sent).unwrap();
+        database.upload_tried(OLD, files[1].id, 77).unwrap();
+        database.move_waiting(OLD, SERVER).unwrap();
+        let waiting = database.waiting_uploads(SERVER).unwrap();
+        let moved: Vec<(i64, usize, Option<i64>)> = (waiting.iter())
+            .map(|u| (u.file, u.tries, u.tried_at))
+            .collect();
+        assert_eq!(moved, [(files[1].id, 0, None), (files[2].id, 0, None)]);
+        assert!(database.waiting_uploads(OLD).unwrap().is_empty());
+        let server: String = (database.connection)
+            .query_row(
+                "SELECT upload_server FROM imports WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(server, SERVER);
+        let done: String = (database.connection)
+            .query_row(
+                "SELECT server FROM uploads WHERE file_id = ?1",
+                [files[0].id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(done, OLD);
     }
 
     /// The wait and the verification are one transaction: without the one

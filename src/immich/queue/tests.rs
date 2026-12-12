@@ -672,6 +672,26 @@ fn a_pass_told_to_stop_breaks_off_the_file_under_way() {
     assert_eq!(queue.on_server(), ["a.MP4", "b.JPG"]);
 }
 
+/// Told to end after its file, as when the server or its key changes
+/// (D78), a pass finishes the file under way and takes no other.
+#[test]
+fn a_pass_told_to_end_finishes_its_file_and_takes_no_other() {
+    let queue = Queue::new(&[("a.MP4", 40_000_000), ("b.JPG", 10), ("c.JPG", 11)]);
+    let ends = Arc::new(AtomicBool::new(false));
+    // Once the first bytes came, long before the last.
+    queue
+        .server
+        .fail_at(UPLOAD, Fault::Stops(ends.clone(), 1000));
+    let address = queue.server.address();
+    let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
+    let stop = AtomicBool::new(false);
+    let reporter = Reporter::new(&stop, &|_| {}).ending(&ends);
+    let pass = run(&queue.database(), &client, &address, &reporter, 0).unwrap();
+    assert_eq!(pass.ended, Ended::Stopped, "{pass:?}");
+    assert_eq!(queue.states(), ["done", "waiting", "waiting"]);
+    assert_eq!(queue.on_server(), ["a.MP4"]);
+}
+
 /// More files than are asked about at once.
 #[test]
 fn a_long_queue_goes_in_portions() {

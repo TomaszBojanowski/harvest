@@ -76,7 +76,7 @@ unshare --user --map-root-user --mount true 2> /dev/null || skip "no user namesp
 
 work=$(mktemp -d)
 # shellcheck disable=SC2154 # set in the trap
-trap 'for x in "$work"/*.xvfb "$work"/immich.pid; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work"' EXIT
+trap 'for x in "$work"/*.xvfb "$work"/immich*.pid; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work"' EXIT
 
 # One server for every run: it keeps nothing.
 tests=$(cd "$(dirname "$0")" && pwd)
@@ -88,9 +88,19 @@ for _ in $(seq 100); do
     [ -s "$work/immich" ] && break
     sleep 0.05
 done
+# A second one, on a port of its own, for a server whose address changes
+# while files are uploaded (D78).
+port=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 -I "$tests/fake_immich.py" --port "$port" "${HARVEST_TOUR_IMMICH_SECONDS:-0}" \
+    > "$work/immich-second" &
+echo $! > "$work/immich-second.pid"
+for _ in $(seq 100); do
+    [ -s "$work/immich" ] && [ -s "$work/immich-second" ] && break
+    sleep 0.05
+done
 # A server that does not start is a failure, not a missing tool.
-if ! [ -s "$work/immich" ]; then
-    echo "the Immich server of the tests did not start"
+if ! [ -s "$work/immich" ] || ! [ -s "$work/immich-second" ]; then
+    echo "the Immich servers of the tests did not start"
     exit 1
 fi
 
@@ -362,6 +372,7 @@ tour() {
         HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR="$mode" \
         HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" HARVEST_TOUR_SECOND_CARD="$second" \
         HARVEST_TOUR_FOLDERS="$at" HARVEST_TOUR_ORIGINALS="$from" HARVEST_TOUR_IMMICH="$(cat "$work/immich")" \
+        HARVEST_TOUR_IMMICH_SECOND="$(cat "$work/immich-second")" \
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
         "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \

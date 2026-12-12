@@ -6,8 +6,8 @@
 # also upload, but fill no album, any other key is refused. It remembers the
 # sums of the files it took and its albums, nothing else; an address with
 # a path, as in …/other, has files of its own, and one as in …/slow takes its
-# time. One as in …/revoked refuses its key from the third upload on, as
-# after the key was deleted.
+# time. One as in …/revoked refuses "good-key" from the third upload on,
+# as after that key was deleted, and takes another key.
 # With SECONDS each upload takes that long, read at a steady pace, so that
 # the app sees the bytes of a file go as from a slower server, and the
 # files NAME are too large.
@@ -50,7 +50,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def revoked(self):
         """The key of a …/revoked account after two uploads."""
-        return "/revoked" in self.account and uploads.get(self.account, 0) >= 2
+        return (
+            "/revoked" in self.account
+            and uploads.get(self.account, 0) >= 2
+            and self.headers.get("x-api-key") == "good-key"
+        )
 
     def may(self, permission):
         """Whether the key has the permission; otherwise the refusal."""

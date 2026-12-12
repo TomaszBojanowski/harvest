@@ -25,6 +25,15 @@ impl HarvestWindow {
                 ),
             );
         }
+        self.remember_server();
+        self.settings().connect_changed(
+            Some("immich-server"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.server_changed()
+            ),
+        );
         self.settings().connect_changed(
             Some("auto-import"),
             glib::clone!(
@@ -51,6 +60,12 @@ impl HarvestWindow {
         dialog.set_visible_page_name(page);
         dialog.present(Some(self));
         self.update_preferences();
+        // A key saved acts at once, also with the dialog open (D78).
+        dialog.imp().key_saved.replace(Some(Box::new(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move || window.end_pass_after_file()
+        ))));
         // The server or its key may be another one now.
         dialog.connect_closed(glib::clone!(
             #[weak(rename_to = window)]

@@ -96,6 +96,8 @@ mod imp {
         /// The person typed the key in the field; otherwise it is the one
         /// of the keyring.
         pub(crate) key_typed: Cell<bool>,
+        /// Called once a key is saved in the keyring or taken out of it.
+        pub(crate) key_saved: RefCell<Option<Box<dyn Fn()>>>,
         pub(crate) settings: OnceCell<gio::Settings>,
         /// The rows of the saved patterns.
         pub(crate) pattern_rows: RefCell<Vec<adw::ActionRow>>,

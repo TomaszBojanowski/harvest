@@ -34,6 +34,13 @@ const REFRESH: Duration = Duration::from_millis(200);
 pub(crate) struct Uploading {
     /// Set, it stops the pass under way.
     stop: RefCell<Option<Arc<AtomicBool>>>,
+    /// Set, the pass under way ends after its file (D78).
+    ends: RefCell<Option<Arc<AtomicBool>>>,
+    /// The address of the server in the settings, as it was last.
+    server: RefCell<Option<String>>,
+    /// The files that wait for the first address go to the second once the
+    /// pass under way has ended: its file under way goes to the first.
+    moving: RefCell<Option<(String, String)>>,
     /// A pass was asked for while one was under way: it may not know of all
     /// the files, nor of another server.
     again: Cell<bool>,
@@ -176,6 +183,63 @@ impl HarvestWindow {
         self.upload();
     }
 
+    /// A pass is under way (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(super) fn uploads_run(&self) -> bool {
+        self.imp().uploading.stop.borrow().is_some()
+    }
+
+    /// The address of the server in the settings now.
+    pub(super) fn remember_server(&self) {
+        let server = self.immich_server().map(|s| s.as_str().to_owned());
+        self.imp().uploading.server.replace(server);
+    }
+
+    /// The address of the server changed in the settings (D78): what
+    /// waited for the old one waits for the new one, and the pass under way
+    /// ends after its file. Without an address nothing is moved, and an
+    /// address set later takes over nothing.
+    pub(super) fn server_changed(&self) {
+        let new = self.immich_server().map(|s| s.as_str().to_owned());
+        let old = self.imp().uploading.server.replace(new.clone());
+        if old == new {
+            return;
+        }
+        if let (Some(old), Some(new)) = (old, new) {
+            let uploading = &self.imp().uploading;
+            // Changed again before the pass ended: from the first address.
+            let from = (uploading.moving.take()).map_or(old, |(from, _)| from);
+            uploading
+                .moving
+                .replace((from != new).then_some((from, new)));
+            if uploading.stop.borrow().is_none() {
+                self.move_waiting();
+            }
+        }
+        self.end_pass_after_file();
+    }
+
+    /// The files that waited for the address before wait for the new one.
+    fn move_waiting(&self) {
+        let Some((old, new)) = self.imp().uploading.moving.take() else {
+            return;
+        };
+        let moved = self.with_database(|db| db.move_waiting(&old, &new));
+        if let Some(Err(e)) = moved {
+            glib::g_warning!("harvest", "cannot change the uploads: {e}");
+        }
+    }
+
+    /// The server or its key changed: the pass under way ends after its
+    /// file, and the next one goes with the new settings (D78).
+    pub(super) fn end_pass_after_file(&self) {
+        let uploading = &self.imp().uploading;
+        if let Some(ends) = uploading.ends.borrow().as_ref() {
+            ends.store(true, Ordering::Relaxed);
+        }
+        self.upload_again();
+    }
+
     /// The uploads wait for the end of an import, for power or for another
     /// network.
     fn uploads_wait(&self) -> Option<Wait> {
@@ -254,7 +318,9 @@ impl HarvestWindow {
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
+        let ends = Arc::new(AtomicBool::new(false));
         imp.uploading.stop.replace(Some(stop.clone()));
+        imp.uploading.ends.replace(Some(ends.clone()));
         self.set_upload_status(Status::Running { speed: None });
         // Weak, so that an upload does not keep the window.
         let window = self.downgrade();
@@ -265,7 +331,7 @@ impl HarvestWindow {
             let _working = working;
             let key = keyring::load(&server).await;
             let events = match key {
-                Ok(Some(key)) => queue::start(db::default_path(), server, key, stop),
+                Ok(Some(key)) => queue::start(db::default_path(), server, key, stop, ends),
                 failed => {
                     if let Some(window) = window.upgrade() {
                         window.upload_without_key(match failed {
@@ -314,6 +380,8 @@ impl HarvestWindow {
     fn upload_without_key(&self, status: Status) {
         glib::g_message!("harvest", "Immich: no key: {status:?}");
         self.imp().uploading.stop.replace(None);
+        self.imp().uploading.ends.replace(None);
+        self.move_waiting();
         self.set_upload_status(status);
         if self.imp().uploading.again.replace(false) {
             self.upload();
@@ -324,6 +392,8 @@ impl HarvestWindow {
     fn uploaded(&self, pass: Result<Pass, DbError>) {
         let uploading = &self.imp().uploading;
         uploading.stop.replace(None);
+        uploading.ends.replace(None);
+        self.move_waiting();
         uploading.under_way.set((0, 0));
         uploading.imports.replace(None);
         let pass = match pass {

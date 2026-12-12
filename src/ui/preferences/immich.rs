@@ -198,6 +198,9 @@ impl Preferences {
             Ok(()) => {
                 // From now on it is the one of the keyring.
                 self.imp().key_typed.set(false);
+                if let Some(saved) = self.imp().key_saved.borrow().as_ref() {
+                    saved();
+                }
                 key
             }
             Err(e) => {

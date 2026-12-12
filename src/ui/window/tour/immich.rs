@@ -315,6 +315,8 @@ impl Tour {
         self.uploads_in_log(&server).await;
         self.upload_paused(&server).await;
         self.upload_asked_meanwhile(&server).await;
+        self.address_changed_while_uploading(&server).await;
+        self.key_changed_while_uploading(&server).await;
         settings.reset("immich-auto");
         settings.reset("immich-server");
         let forgotten = match Address::parse(&server) {
@@ -889,6 +891,120 @@ impl Tour {
     fn latest(&self) -> i64 {
         let latest = self.window.with_database(|db| db.latest_import());
         latest.and_then(Result::ok).flatten().unwrap_or(0)
+    }
+
+    /// Which of the copies of `import` the account at `account` has.
+    async fn on_account(&self, account: &str, import: i64) -> Vec<bool> {
+        let files = self.window.with_database(|db| db.files(import));
+        let sums: Vec<String> = (files.and_then(Result::ok).unwrap_or_default().into_iter())
+            .filter_map(|file| file.sha1)
+            .collect();
+        let (Ok(address), Some(key)) = (Address::parse(account), ApiKey::new("plain-key")) else {
+            return Vec::new();
+        };
+        let known = gio::spawn_blocking(move || {
+            let sums: Vec<&str> = sums.iter().map(String::as_str).collect();
+            Client::new(address, key).known(&sums)
+        });
+        match known.await {
+            Ok(Ok(known)) => (known.iter())
+                .map(|k| matches!(k, Known::There { .. }))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The address changes while the files of an import go (D78): the pass
+    /// ends after the file under way, and the rest goes to the new address,
+    /// none to both.
+    async fn address_changed_while_uploading(&self, server: &str) {
+        let Some(second) = var("HARVEST_TOUR_IMMICH_SECOND") else {
+            self.check(false, "there is a second Immich server for the tour");
+            return;
+        };
+        let account = format!("slow-moved-{}", std::process::id());
+        let old = format!("{server}/{account}");
+        let new = format!("{second}/{account}");
+        let stored = match (Address::parse(&new), ApiKey::new("good-key")) {
+            (Ok(address), Some(key)) => keyring::store(&address, &key).await.is_ok(),
+            _ => false,
+        };
+        self.set_server(&old, "good-key").await;
+        let import = self.latest();
+        // Its files went to another server before: they go again.
+        let forgotten = self.window.with_database(|db| db.forget_uploads(import));
+        self.check(
+            matches!(forgotten, Some(Ok(()))),
+            "the uploads of the import are forgotten",
+        );
+        self.window.upload_now(import);
+        let some = until(WAIT, || self.went(import).0 >= 1).await;
+        let (before, all) = self.went(import);
+        let set = self.window.settings().set_string("immich-server", &new);
+        let over = until(WAIT, || self.went(import).0 == all).await;
+        let on_old = self.on_account(&old, import).await;
+        let on_new = self.on_account(&new, import).await;
+        let old_has = on_old.iter().filter(|there| **there).count() as u64;
+        let both = on_old
+            .iter()
+            .zip(&on_new)
+            .filter(|(a, b)| **a && **b)
+            .count();
+        let either = on_old
+            .iter()
+            .zip(&on_new)
+            .filter(|(a, b)| **a || **b)
+            .count() as u64;
+        self.check(
+            stored && some && set.is_ok() && over && all == 5,
+            &format!("the files of an import go while the address changes: {before} of {all}"),
+        );
+        self.check(
+            (before..=before + 1).contains(&old_has) && old_has < all && both == 0 && either == all,
+            &format!(
+                "the old address got the files up to the one under way, the new one the rest, none both: {on_old:?} {on_new:?} ({before} went before)"
+            ),
+        );
+    }
+
+    /// The key of the server stops working while files go; a new key saved
+    /// in the preferences, with them open, lets the rest go (D78).
+    async fn key_changed_while_uploading(&self, server: &str) {
+        let revoked = format!("{server}/revoked-{}/slow", std::process::id());
+        self.set_server(&revoked, "good-key").await;
+        let import = self.latest();
+        // Its files went to another server before: they go again.
+        let forgotten = self.window.with_database(|db| db.forget_uploads(import));
+        self.check(
+            matches!(forgotten, Some(Ok(()))),
+            "the uploads of the import are forgotten",
+        );
+        self.window.upload_now(import);
+        let two = until(WAIT, || self.went(import).0 == 2).await;
+        // The third is refused with the key.
+        let stuck = until(WAIT, || {
+            self.uploads().iter().any(|state| state == "waiting") && !self.window.uploads_run()
+        })
+        .await;
+        self.window.show_preferences("immich");
+        let opened = until(WAIT, || self.window.visible_dialog().is_some()).await;
+        let Some(dialog) = self.window.visible_dialog().and_downcast::<Preferences>() else {
+            self.check(false, "the preferences are open");
+            return;
+        };
+        dialog.imp().key_row.set_text("plain-key");
+        self.press(&dialog.imp().check_row);
+        let rest = until(WAIT, || self.went(import).0 == 5).await;
+        let on = self.on_account(&revoked, import).await;
+        self.check(
+            two && stuck && opened && rest && on.iter().all(|there| *there),
+            &format!(
+                "with the key refused the rest waits, and a new key saved with the preferences open lets it go: {:?}",
+                self.uploads()
+            ),
+        );
+        dialog.close();
+        until(WAIT, || self.window.visible_dialog().is_none()).await;
     }
 
     /// The files of `import` that went, and all that are to go.
