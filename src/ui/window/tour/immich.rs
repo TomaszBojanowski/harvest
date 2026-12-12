@@ -914,9 +914,11 @@ impl Tour {
         }
     }
 
-    /// The address changes while the files of an import go (D78): the pass
-    /// ends after the file under way, and the rest goes to the new address,
-    /// none to both.
+    /// The address changes while the files of an import go (D78). Typed in
+    /// the preferences it is saved only once it is applied, with Enter, and
+    /// the pass goes on meanwhile; then the pass ends after the file under
+    /// way, and the rest goes to the new address, none to both. Typed and
+    /// left without applying it, it is not saved.
     async fn address_changed_while_uploading(&self, server: &str) {
         let Some(second) = var("HARVEST_TOUR_IMMICH_SECOND") else {
             self.check(false, "there is a second Immich server for the tour");
@@ -939,8 +941,35 @@ impl Tour {
         );
         self.window.upload_now(import);
         let some = until(WAIT, || self.went(import).0 >= 1).await;
+        let Some(dialog) = self.open_immich().await else {
+            return;
+        };
+        let row = &dialog.imp().server_row;
+        // Typed letter by letter, the address is saved only once it is
+        // applied: the pass goes on meanwhile.
+        let mut kept = true;
+        // Typed in by a person: the field has the focus.
+        let focused = row.grab_focus();
+        row.delete_text(0, -1);
+        for letter in new.chars() {
+            let mut end = row.text().chars().count() as i32;
+            row.insert_text(&letter.to_string(), &mut end);
+            pause(5).await;
+            kept &= self.window.settings().string("immich-server") == old;
+        }
+        let ran = self.window.uploads_run();
+        self.check(
+            focused && kept && ran,
+            "an address typed in is not saved before it is applied, and the files go on",
+        );
         let (before, all) = self.went(import);
-        let set = self.window.settings().set_string("immich-server", &new);
+        let applied = enter(row);
+        let set = until(WAIT, || {
+            self.window.settings().string("immich-server") == new
+        })
+        .await;
+        dialog.close();
+        until(WAIT, || self.window.visible_dialog().is_none()).await;
         let over = until(WAIT, || self.went(import).0 == all).await;
         let on_old = self.on_account(&old, import).await;
         let on_new = self.on_account(&new, import).await;
@@ -956,7 +985,7 @@ impl Tour {
             .filter(|(a, b)| **a || **b)
             .count() as u64;
         self.check(
-            stored && some && set.is_ok() && over && all == 5,
+            stored && some && applied && set && over && all == 5,
             &format!("the files of an import go while the address changes: {before} of {all}"),
         );
         self.check(
@@ -965,6 +994,29 @@ impl Tour {
                 "the old address got the files up to the one under way, the new one the rest, none both: {on_old:?} {on_new:?} ({before} went before)"
             ),
         );
+        // Typed and left without applying it, it is not saved.
+        let Some(dialog) = self.open_immich().await else {
+            return;
+        };
+        let row = &dialog.imp().server_row;
+        row.set_text(&old);
+        dialog.close();
+        until(WAIT, || self.window.visible_dialog().is_none()).await;
+        // What closing would save is saved in the next turns of the loop.
+        pause(500).await;
+        self.check(
+            self.window.settings().string("immich-server") == new,
+            "an address typed in and not applied is not saved when the preferences close",
+        );
+    }
+
+    /// Opens the Immich page of the preferences.
+    async fn open_immich(&self) -> Option<Preferences> {
+        self.window.show_preferences("immich");
+        until(WAIT, || self.window.visible_dialog().is_some()).await;
+        let dialog = self.window.visible_dialog().and_downcast::<Preferences>();
+        self.check(dialog.is_some(), "the preferences are open");
+        dialog
     }
 
     /// The key of the server stops working while files go; a new key saved
@@ -986,10 +1038,7 @@ impl Tour {
             self.uploads().iter().any(|state| state == "waiting") && !self.window.uploads_run()
         })
         .await;
-        self.window.show_preferences("immich");
-        let opened = until(WAIT, || self.window.visible_dialog().is_some()).await;
-        let Some(dialog) = self.window.visible_dialog().and_downcast::<Preferences>() else {
-            self.check(false, "the preferences are open");
+        let Some(dialog) = self.open_immich().await else {
             return;
         };
         dialog.imp().key_row.set_text("plain-key");
@@ -997,7 +1046,7 @@ impl Tour {
         let rest = until(WAIT, || self.went(import).0 == 5).await;
         let on = self.on_account(&revoked, import).await;
         self.check(
-            two && stuck && opened && rest && on.iter().all(|there| *there),
+            two && stuck && rest && on.iter().all(|there| *there),
             &format!(
                 "with the key refused the rest waits, and a new key saved with the preferences open lets it go: {:?}",
                 self.uploads()
@@ -1128,6 +1177,13 @@ fn upload_texts(summary: &ImportSummary) -> (String, String) {
     }
     let subtitle = row.subtitle().unwrap_or_default();
     (row.title().to_string(), subtitle.to_string())
+}
+
+/// Enter in the field of `row`, which applies what is typed in it.
+fn enter(row: &adw::EntryRow) -> bool {
+    let text = row.delegate().and_downcast::<gtk::Text>();
+    text.inspect(|text| text.emit_by_name::<()>("activate", &[]))
+        .is_some()
 }
 
 /// Waits up to WAIT ms for the keyring to have no key for `address`.
