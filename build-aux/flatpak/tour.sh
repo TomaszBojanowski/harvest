@@ -34,12 +34,17 @@ Xvfb -displayfd 3 -screen 0 3840x2400x24 -nolisten tcp 3> "$WORK/display" 2> /de
 xvfb=$!
 python3 -I "$repo/tests/fake_immich.py" > "$WORK/immich" &
 immich=$!
-trap 'kill $xvfb $immich 2> /dev/null || true' EXIT
+# A second one, on a port of its own, for a server whose address changes
+# while files are uploaded (D78).
+port=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 -I "$repo/tests/fake_immich.py" --port "$port" > "$WORK/immich-second" &
+second=$!
+trap 'kill $xvfb $immich $second 2> /dev/null || true' EXIT
 for _ in $(seq 100); do
-    [ -s "$WORK/display" ] && [ -s "$WORK/immich" ] && break
+    [ -s "$WORK/display" ] && [ -s "$WORK/immich" ] && [ -s "$WORK/immich-second" ] && break
     sleep 0.1
 done
-if ! [ -s "$WORK/display" ] || ! [ -s "$WORK/immich" ]; then
+if ! [ -s "$WORK/display" ] || ! [ -s "$WORK/immich" ] || ! [ -s "$WORK/immich-second" ]; then
     echo "Xvfb or the Immich server did not start"
     exit 1
 fi
@@ -75,7 +80,8 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$WORK/displa
     --env=HARVEST_DEBUG_SIZE=1210x810 --env=HARVEST_DEBUG_TOUR=1 \
     --env=HARVEST_DEBUG_FOLDERS="$repo/tests/fixtures/karta" --env=HARVEST_TOUR_CARD=LUMIX \
     --env=HARVEST_TOUR_PORTAL="$WORK/portal" \
-    --env=HARVEST_TOUR_IMMICH="$(cat "$WORK/immich")" $id || status=$?
+    --env=HARVEST_TOUR_IMMICH="$(cat "$WORK/immich")" \
+    --env=HARVEST_TOUR_IMMICH_SECOND="$(cat "$WORK/immich-second")" $id || status=$?
 grep "FAILED\|tour failed" "$WORK/log" || true
 grep -E -- '-(WARNING|CRITICAL|ERROR) \*\*' "$WORK/log" && status=1
 grep -rlE "good-key|plain-key" "$WORK/home/.var" && status=1
