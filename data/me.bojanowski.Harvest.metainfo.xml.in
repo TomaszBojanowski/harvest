@@ -64,6 +64,18 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.3.0" date="2026-12-12">
+      <description>
+        <ul>
+          <li>With automatic import on, a card inserted during an import or a deletion waits for its turn and is then imported by itself; a notification in the window says that the import before it finished and can show it in the Log</li>
+          <li>A card that was in the reader before Harvest started offers its new photos in a banner, with a button that imports them</li>
+          <li>Files whose upload waits behind another import say “Waiting in queue” instead of showing an upload that has not started</li>
+          <li>A new Immich server address or API key takes effect during an upload once the file being sent is done: the remaining files go to the new server, and none goes to both</li>
+          <li>The notification of an import opens that import in the Log also when a later rename is listed above it</li>
+          <li>A card with an ampersand or angle brackets in its name is named correctly in notifications in the window</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-11">
       <description>
         <ul>
