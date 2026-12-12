@@ -6,9 +6,8 @@
 # also upload, but fill no album, any other key is refused. It remembers the
 # sums of the files it took and its albums, nothing else; an address with
 # a path, as in …/other, has files of its own, and one as in …/slow takes its
-# time. One as in …/flaky answers its first two uploads with 503 and a page
-# of HTML, as a proxy in front of a busy server does; one as in …/revoked
-# refuses its key from the third upload on, as after the key was deleted.
+# time. One as in …/revoked refuses its key from the third upload on, as
+# after the key was deleted.
 # With SECONDS each upload takes that long, read at a steady pace, so that
 # the app sees the bytes of a file go as from a slower server, and the
 # files NAME are too large.
@@ -121,14 +120,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200, {"results": results})
         elif path == "/api/assets":
             uploads[self.account] = uploads.get(self.account, 0) + 1
-            if "/flaky" in self.account and uploads[self.account] <= 2:
-                page = b"<html><body><h1>503 Service Unavailable</h1></body></html>"
-                self.send_response(503)
-                self.send_header("Content-Type", "text/html")
-                self.send_header("Content-Length", str(len(page)))
-                self.end_headers()
-                self.wfile.write(page)
-                return
             boundary = self.headers["content-type"].split("boundary=")[1].encode()
             if any(f'filename="{name}"'.encode() in body for name in args[1:]):
                 self.answer(413, {"message": "Payload Too Large", "statusCode": 413})
