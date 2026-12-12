@@ -316,6 +316,7 @@ impl Tour {
         self.upload_paused(&server).await;
         self.upload_asked_meanwhile(&server).await;
         self.address_changed_while_uploading(&server).await;
+        self.server_removed_while_uploading(&server).await;
         self.key_changed_while_uploading(&server).await;
         settings.reset("immich-auto");
         settings.reset("immich-server");
@@ -1008,6 +1009,92 @@ impl Tour {
             self.window.settings().string("immich-server") == new,
             "an address typed in and not applied is not saved when the preferences close",
         );
+    }
+
+    /// The server is disconnected while the files of an import go (D78):
+    /// the file under way ends, the pass stops, and the files say that no
+    /// server is set. An address set later takes over none of them.
+    async fn server_removed_while_uploading(&self, server: &str) {
+        let Some(second) = var("HARVEST_TOUR_IMMICH_SECOND") else {
+            self.check(false, "there is a second Immich server for the tour");
+            return;
+        };
+        let account = format!("slow-removed-{}", std::process::id());
+        let old = format!("{server}/{account}");
+        let later = format!("{second}/{account}");
+        self.set_server(&old, "good-key").await;
+        let import = self.latest();
+        let forgotten = self.window.with_database(|db| db.forget_uploads(import));
+        self.check(
+            matches!(forgotten, Some(Ok(()))),
+            "the uploads of the import are forgotten",
+        );
+        self.window.upload_now(import);
+        let some = until(WAIT, || self.went(import).0 >= 1).await;
+        let Some(dialog) = self.open_immich().await else {
+            return;
+        };
+        let (before, all) = self.went(import);
+        self.press(&dialog.imp().disconnect_row);
+        let stopped = until(WAIT, || !self.window.uploads_run()).await;
+        pause(500).await;
+        let (after, _) = self.went(import);
+        let on_old = self.on_account(&old, import).await;
+        let old_has = on_old.iter().filter(|there| **there).count() as u64;
+        self.check(
+            some && stopped && (before..=before + 1).contains(&after) && after < all && old_has == after,
+            &format!(
+                "disconnected while files go, the server gets the file under way and the pass stops: {before} then {after} of {all}, {on_old:?}"
+            ),
+        );
+        dialog.close();
+        until(WAIT, || self.window.visible_dialog().is_none()).await;
+        let details = self.imp().journal_summary.get();
+        self.open_latest().await;
+        let texts = ["No Immich server is set", "Nie ustawiono serwera Immich"];
+        let told = until(WAIT, || texts.contains(&upload_texts(&details).1.as_str())).await;
+        self.check(
+            told,
+            &format!(
+                "the files that wait say that no server is set: {:?}",
+                upload_texts(&details)
+            ),
+        );
+        // Typed in and applied later, the address of another server.
+        let Some(dialog) = self.open_immich().await else {
+            return;
+        };
+        let row = &dialog.imp().server_row;
+        let focused = row.grab_focus();
+        row.set_text(&later);
+        let applied = enter(row)
+            && until(WAIT, || {
+                self.window.settings().string("immich-server") == later
+            })
+            .await;
+        dialog.close();
+        until(WAIT, || self.window.visible_dialog().is_none()).await;
+        pause(500).await;
+        let on_later = self.on_account(&later, import).await;
+        let texts = [
+            format!("They wait for {old}"),
+            format!("Czekają na serwer {old}"),
+        ];
+        let still = until(WAIT, || texts.contains(&upload_texts(&details).1)).await;
+        self.check(
+            focused
+                && applied
+                && still
+                && self.went(import).0 == after
+                && !on_later.iter().any(|there| *there)
+                && !self.window.uploads_run(),
+            &format!(
+                "a server set later takes over none of the files: {:?} {on_later:?} {:?}",
+                self.went(import),
+                upload_texts(&details)
+            ),
+        );
+        self.window.show_view("import");
     }
 
     /// Opens the Immich page of the preferences.
