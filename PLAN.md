@@ -255,7 +255,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1–M7 (D16–D76). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me. Strona pokazuje kroki jeden naraz, bez filmu, i sekcję o Immichu; obraz na początku README prowadzi na stronę.
-- **W toku, 0.3.0:** kolejka drugiej karty przy imporcie automatycznym i baner karty sprzed startu (D77); wysyłka po zmianie adresu albo klucza i „Czeka w kolejce” (D78); napis bramki przy kopii zmienionej; teksty strony i README.
+- **W 0.3.0:** kolejka drugiej karty i baner karty sprzed startu (D77); wysyłka po zmianie adresu albo klucza i „Czeka w kolejce” (D78); napis bramki przy kopii zmienionej; teksty strony i README; dwa błędy powiadomień.
 - **Gałęzie:** `main` i `0.3.0`.
 - **Potem:** korekta zegara aparatu; kadry strony bez nagrania; ślad „mount removed” karty testowej w tour.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; dwie karty w dwóch czytnikach naraz.
