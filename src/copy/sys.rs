@@ -19,9 +19,11 @@ const MSDOS_SUPER_MAGIC: i64 = 0x4d44;
 const EXFAT_SUPER_MAGIC: i64 = 0x2011_BAB0;
 /// `f_type` of ramfs, from `linux/magic.h`.
 pub(crate) const RAMFS_MAGIC: i64 = 0x8584_58F6;
+/// `f_type` of tmpfs, from `linux/magic.h`.
+const TMPFS_MAGIC: i64 = 0x0102_1994;
 /// File systems that keep a time to the nanosecond: ext2/3/4, btrfs, XFS,
 /// tmpfs and ramfs.
-const EXACT_TIME: [i64; 5] = [0xEF53, 0x9123_683E, 0x5846_5342, 0x0102_1994, RAMFS_MAGIC];
+const EXACT_TIME: [i64; 5] = [0xEF53, 0x9123_683E, 0x5846_5342, TMPFS_MAGIC, RAMFS_MAGIC];
 
 fn c_path(path: &Path) -> io::Result<CString> {
     CString::new(path.as_os_str().as_bytes())
@@ -113,6 +115,15 @@ pub(crate) fn file_system_type(file: &File) -> io::Result<i64> {
     checked(unsafe { libc::fstatfs(file.as_raw_fd(), stat.as_mut_ptr()) })?;
     // SAFETY: fstatfs succeeded, so it filled the buffer.
     Ok(unsafe { stat.assume_init() }.f_type)
+}
+
+/// What is at `path` is only in the memory of the sandbox, gone once the app
+/// closes: on tmpfs, where the root is on one too. A folder of the computer
+/// the sandbox has no access to is such a one: at its path the sandbox has
+/// an empty folder of its own, or lets the app make it.
+pub(crate) fn is_in_sandbox_memory(path: &Path) -> io::Result<bool> {
+    let on_tmpfs = |path| file_system_type(&File::open(path)?).map(|kind| kind == TMPFS_MAGIC);
+    Ok(on_tmpfs(Path::new("/"))? && on_tmpfs(path)?)
 }
 
 /// What the system tells of the file system of `file`.

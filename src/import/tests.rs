@@ -3082,3 +3082,75 @@ fn a_file_named_outside_utf8_is_not_offered_again_in_the_log() {
     let listing = listed.iter().find(|l| l.id == id).unwrap();
     assert_eq!(listing.to_try_again, 0, "the Log offers to try it again");
 }
+
+/// How an import ended, without its events on the way.
+fn last_event(events: &async_channel::Receiver<Event>) -> Event {
+    let mut last = None;
+    while let Ok(event) = events.recv_blocking() {
+        last = Some(event);
+    }
+    last.expect("an import ends with an event")
+}
+
+/// The copies would be gone with the sandbox: nothing starts, nothing is
+/// written and nothing gets into the Log.
+#[test]
+#[ignore = "needs a root in memory: tests/sandbox-memory.sh"]
+fn no_import_starts_into_the_memory_of_a_sandbox() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000)]);
+    let destination = dir.path().join("Pictures");
+    let request = request(&card, &destination, "{YYYY}/{name}{ext}");
+    // Also with the folder made there before.
+    for made in [false, true] {
+        if made {
+            fs::create_dir(&destination).unwrap();
+        }
+        let path = dir.path().join("db/harvest.sqlite3");
+        let stop = Arc::new(AtomicBool::new(false));
+        let last = last_event(&start(RealFs, request.clone(), path, stop));
+        assert!(
+            matches!(&last, Event::Refused(Refused::Destination(e)) if e.raw_os_error() == Some(libc::EACCES)),
+            "{last:?}"
+        );
+        assert!(tree(&destination).is_empty());
+        assert!(database(&dir).imports().unwrap().is_empty());
+    }
+}
+
+/// The access to the destination was taken away since the import stopped:
+/// it waits as it was, and can be ended.
+#[test]
+#[ignore = "needs a root in memory: tests/sandbox-memory.sh"]
+fn no_import_goes_on_into_the_memory_of_a_sandbox() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000), ("P2.JPG", 1000)]);
+    let destination = dir.path().join("Pictures");
+    let request = request(&card, &destination, "{name}{ext}");
+    let patterns = Patterns::parse(&request.pattern, None).unwrap();
+    let mut db = database(&dir);
+    let id = plan(&mut db, &request, &patterns, 1).unwrap();
+    let unfinished = || {
+        db.unfinished_import("card", Some("1234-ABCD"), "LUMIX", "")
+            .unwrap()
+    };
+    let comparison = compare_with_source(&RealFs, &db, &unfinished().unwrap(), &card.root).unwrap();
+    let go_on = |how| {
+        let path = dir.path().join("db/harvest.sqlite3");
+        let stop = Arc::new(AtomicBool::new(false));
+        let root = card.root.clone();
+        last_event(&resume(RealFs, comparison.clone(), root, how, path, stop))
+    };
+    let last = go_on(Resume::Finish);
+    assert!(
+        matches!(&last, Event::Refused(Refused::Destination(e)) if e.raw_os_error() == Some(libc::EACCES)),
+        "{last:?}"
+    );
+    assert!(tree(&destination).is_empty());
+    let files = db.files(id).unwrap();
+    assert!(files.iter().all(|f| f.state == FileState::Pending));
+    assert_eq!(unfinished().map(|u| u.id), Some(id));
+    let last = go_on(Resume::End);
+    assert!(matches!(last, Event::Finished { .. }), "{last:?}");
+    assert_eq!(unfinished().map(|u| u.id), None);
+}

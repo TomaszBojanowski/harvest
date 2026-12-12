@@ -215,6 +215,17 @@ pub(crate) fn existing_folder(path: &Path) -> Option<&Path> {
     path.ancestors().find(|p| p.is_dir())
 }
 
+/// The [`existing_folder`] of `destination`, where copies last: one that is
+/// only in the memory of the sandbox is a folder it has no access to.
+fn lasting_folder(destination: &Path) -> Result<&Path, Refused> {
+    let refused = |code| Refused::Destination(io::Error::from_raw_os_error(code));
+    let folder = existing_folder(destination).ok_or_else(|| refused(libc::ENOENT))?;
+    if copy::is_in_sandbox_memory(folder).map_err(Refused::Destination)? {
+        return Err(refused(libc::EACCES));
+    }
+    Ok(folder)
+}
+
 fn all_files(request: &Request) -> impl Iterator<Item = &MediaFile> {
     request.shots.iter().flat_map(|s| &s.files)
 }
@@ -232,8 +243,7 @@ pub(crate) fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refuse
     if unnamed > 0 {
         return Err(Refused::SessionsWithoutName(unnamed));
     }
-    let folder = existing_folder(&request.destination)
-        .ok_or_else(|| Refused::Destination(io::Error::from_raw_os_error(libc::ENOENT)))?;
+    let folder = lasting_folder(&request.destination)?;
     // Both checks make files of their own there: not for an import that is
     // going to find everything in place and write nothing.
     let writes = !all_in_place(&patterns, request);
@@ -1664,6 +1674,12 @@ pub(crate) fn resume<F: Fs + Send + 'static>(
     stop: Arc<AtomicBool>,
 ) -> async_channel::Receiver<Event> {
     on_thread(move |report| {
+        // Nothing is noted then: the import waits as it was.
+        if how == Resume::Finish
+            && let Err(refused) = lasting_folder(&comparison.destination)
+        {
+            return Event::Refused(refused);
+        }
         ended(Database::open(&database).and_then(|database| {
             apply_comparison(&database, &comparison)?;
             let import = comparison.import;

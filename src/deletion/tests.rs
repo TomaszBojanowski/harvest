@@ -1339,3 +1339,20 @@ fn files_deleted_from_the_card_can_still_be_uploaded() {
     let uploads = database.uploads_of(import.id).unwrap();
     assert_eq!((uploads.waiting, uploads.others), (3, 0));
 }
+
+/// Copies that would be gone with the sandbox are no copies: whole and of
+/// the time of their verification, they open no gate.
+#[test]
+#[ignore = "needs a root in memory: tests/sandbox-memory.sh"]
+fn copies_in_the_memory_of_a_sandbox_close_the_gate() {
+    let import = Import::new(&THREE);
+    assert!(import.copies_whole());
+    let closed = Gate::Closed(vec![Unmet::CopiesMissing(3)]);
+    assert_eq!(import.gate(), closed);
+    let refused = import.run_with(&RealSteps, &AtomicBool::new(false));
+    assert!(
+        matches!(&refused, Err(Refused::Gate(gate)) if *gate == closed),
+        "{refused:?}"
+    );
+    assert_eq!(import.left_on_card(), THREE);
+}

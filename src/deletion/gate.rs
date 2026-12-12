@@ -21,7 +21,7 @@ pub(crate) struct FileFacts {
     /// The file on the card was gone or changed (D40).
     pub(crate) source_changed: bool,
     /// The copy is a plain file of the size and time of its verification,
-    /// not on the card itself.
+    /// not on the card itself, nor in the memory of a sandbox.
     pub(crate) copy_in_place: bool,
     /// What is in its place on the card is not the file of the plan.
     pub(crate) stays: bool,

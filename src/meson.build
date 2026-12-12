@@ -50,6 +50,15 @@ test(
   timeout: 600,
 )
 
+# The folders of the tests on a root in memory, as in a sandbox.
+test(
+  'sandbox-memory',
+  find_program(meson.project_source_root() / 'tests' / 'sandbox-memory.sh'),
+  args: [cargo, cargo_options],
+  env: cargo_env + ['HARVEST_TESTS_STRICT=1'],
+  timeout: 600,
+)
+
 test(
   'keyring',
   find_program(meson.project_source_root() / 'tests' / 'keyring.sh'),

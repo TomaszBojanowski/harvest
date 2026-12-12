@@ -31,7 +31,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha1::{Digest, Sha1};
 
-pub(crate) use sys::{RAMFS_MAGIC, file_system_type, statvfs, time_resolution_ns};
+pub(crate) use sys::{
+    RAMFS_MAGIC, file_system_type, is_in_sandbox_memory, statvfs, time_resolution_ns,
+};
 
 /// How much is read and written at a time.
 pub(crate) const CHUNK: usize = 4 * 1024 * 1024;

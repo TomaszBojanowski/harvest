@@ -317,13 +317,18 @@ fn stays(file: &CardFile, root: Option<&OpenCard>) -> bool {
 }
 
 /// The copy of `file` when it is in its place: a plain file of the size and
-/// time of its verification, not on the card itself.
+/// time of its verification, not on the card itself, nor in the memory of
+/// the sandbox, where it would be gone once the app closes.
 fn copy_in_place(file: &CardFile, root: Option<&OpenCard>) -> Option<(u64, u64)> {
     let meta = fs::symlink_metadata(&file.copy).ok()?;
     let as_verified = meta.is_file()
         && meta.len() == file.size
         && crate::on_disk::mtime_ns(&meta).is_some_and(|t| Some(t) == file.copy_mtime_ns);
     if !as_verified {
+        return None;
+    }
+    // Where that cannot be told, it is not taken for a copy.
+    if copy::is_in_sandbox_memory(&file.copy).unwrap_or(true) {
         return None;
     }
     let copy = file.copy.canonicalize().ok()?;
