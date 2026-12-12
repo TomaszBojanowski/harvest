@@ -113,6 +113,54 @@ impl Tour {
         view.map(|name| name.to_string())
     }
 
+    /// The first card, in before the start too, offers its new shots during
+    /// an import from the second: clicked, its button puts it in the queue,
+    /// and it says that it waits for the end of the import; after an import
+    /// without problems it is imported at once (D77).
+    pub(super) async fn offered_during_an_import(&self, first: &Source, second: &Source) {
+        let settings = self.window.settings().clone();
+        let on = settings.set_boolean("auto-import", true);
+        self.choose(second).await;
+        until(WAIT, || self.page() == "files").await;
+        let imports = self.imports();
+        self.held_import().await;
+        let name = glib::markup_escape_text(&first.name);
+        let texts = [
+            format!("New photos on {name}"),
+            format!("Nowe zdjęcia na karcie {name}"),
+        ];
+        let offered = self.banner_of(first).await;
+        self.click_banner();
+        let waits = until(WAIT, || says(self.banner().as_ref(), FOR_THE_IMPORT)).await;
+        self.check(
+            on.is_ok()
+                && offered.as_ref().is_some_and(|banner| texts.contains(banner))
+                && waits
+                && self.imports_from(second)
+                && self.imports() == imports + 1,
+            &format!(
+                "clicked during an import, the banner of a card in before the start says that it waits: {offered:?} then {:?}",
+                self.banner()
+            ),
+        );
+        let next = let_until(|| self.imports_from(first)).await;
+        self.check(
+            next,
+            "after the import without problems that card is imported by itself",
+        );
+        go_on();
+        self.leave_summary().await;
+        let states = self.import_states();
+        self.check(
+            states.len() == imports + 2
+                && states.iter().all(|s| *s == ImportState::Finished)
+                && self.banner().is_none(),
+            &format!("both imports came to their end, and the card says no more: {states:?}"),
+        );
+        let off = settings.set_boolean("auto-import", false);
+        self.check(off.is_ok(), "the setting is off again");
+    }
+
     /// Both cards are in, the first shown with its shots, and nothing runs.
     pub(super) async fn cards_wait(&self, first: &Source, second: &Source) {
         let settings = self.window.settings().clone();

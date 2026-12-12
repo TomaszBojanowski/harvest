@@ -69,13 +69,7 @@ impl Tour {
             self.import_targets(&[])
         })
         .await;
-        let banner = &self.imp().auto_banner;
-        let button = find_all::<gtk::Button>(banner.upcast_ref())
-            .into_iter()
-            .find(|b| b.is_mapped());
-        if let Some(button) = button {
-            button.emit_clicked();
-        }
+        self.click_banner();
         self.expect(
             "its button imports the new shots, and the banner goes",
             || (self.imports(), self.banner()),
@@ -86,6 +80,17 @@ impl Tour {
         self.leave_summary().await;
         let off = settings.set_boolean("auto-import", false);
         self.check(off.is_ok(), "the setting is off again");
+    }
+
+    /// Clicks the button of the banner over the shots.
+    pub(super) fn click_banner(&self) {
+        let banner = &self.imp().auto_banner;
+        let button = find_all::<gtk::Button>(banner.upcast_ref())
+            .into_iter()
+            .find(|b| b.is_mapped());
+        if let Some(button) = button {
+            button.emit_clicked();
+        }
     }
 
     /// The card is put back, and nothing is imported, with a reason that is
@@ -130,6 +135,7 @@ impl Tour {
             return;
         };
         self.offered_at_start(&second).await;
+        self.offered_during_an_import(&first, &second).await;
         // The second is away until the import runs.
         if let Some(mount) = second.mount().cloned() {
             self.window.volume_event(volumes::Event::Removed(mount));
