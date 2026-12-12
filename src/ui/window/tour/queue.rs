@@ -168,6 +168,7 @@ impl Tour {
         self.check(on.is_ok(), "new shots are to be imported by themselves");
         self.goes_on_at_once(first, second).await;
         self.goes_on_behind_the_log(first, second).await;
+        self.unreadable_in_its_turn(first, second).await;
         self.taken_away_meanwhile(first, second).await;
         self.waits_for_the_deletion(first, second).await;
         self.turned_off_meanwhile(first, second).await;
@@ -315,6 +316,51 @@ impl Tour {
         );
         self.window.show_view("import");
         self.leave_summary().await;
+    }
+
+    /// The second card cannot be read when its turn comes, as a card that
+    /// fails: its folder of photos is away. Its page says so, nothing is
+    /// imported, and it waits no more: read once it can be, it is not
+    /// imported by itself.
+    async fn unreadable_in_its_turn(&self, first: &Source, second: &Source) {
+        self.goes(second);
+        until(WAIT, || self.shows(first) && self.page() == "files").await;
+        let imports = self.imports();
+        let photos = second.path.join("DCIM");
+        let aside = second.path.join("DCIM.aside");
+        let away = std::fs::rename(&photos, &aside).is_ok();
+        self.held_import().await;
+        self.comes(second);
+        go_on();
+        let told = until(WAIT, || {
+            self.shows(second) && self.page() == "failed" && !self.window.import_is_running()
+        })
+        .await;
+        pause(300).await;
+        let title = self.imp().failed_page.title();
+        self.check(
+            away && told
+                && self.imports() == imports + 1
+                && ["Cannot Read Card", "Nie można odczytać karty"].contains(&title.as_str()),
+            &format!(
+                "a card that cannot be read in its turn says so, and nothing is imported from it: {} {title}",
+                self.page()
+            ),
+        );
+        let back = std::fs::rename(&aside, &photos).is_ok();
+        self.window.card_changed(&second.path);
+        let read = until(WAIT, || self.shows(second) && self.page() == "files").await;
+        pause(500).await;
+        self.check(
+            back && read
+                && self.imports() == imports + 1
+                && !self.window.import_is_running()
+                && self.banner().is_none(),
+            &format!(
+                "read once it can be, it waits no more and is not imported by itself: {:?}",
+                self.banner()
+            ),
+        );
     }
 
     /// Taken away while it waits, the second card is not imported: the

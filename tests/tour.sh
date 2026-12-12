@@ -411,7 +411,9 @@ tour() {
         problems="$problems the notifications are not two, taken back;"
         cat "$home/notifications"
     fi
-    grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' "$home/log" &&
+    # But the one of the card R&D, which the tour makes unreadable.
+    grep -Ev -- '-WARNING \*\*: [0-9:.]+: cannot scan /.*/R&D/DCIM: ' "$home/log" |
+        grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' &&
         problems="$problems warnings of GTK or GLib;"
     grep -q '^harvest: tour done$' "$home/log" ||
         problems="$problems the tour did not pass;"
