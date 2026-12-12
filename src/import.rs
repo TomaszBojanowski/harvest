@@ -174,6 +174,9 @@ pub(crate) enum Refused {
     TooLargeForFat(Vec<String>),
     /// The destination can refuse to replace a file in no way (D39).
     CannotKeepFiles,
+    /// The sandbox has no access to this destination: what is there is only
+    /// in its memory.
+    NoAccess(PathBuf),
     Destination(io::Error),
 }
 
@@ -218,10 +221,10 @@ pub(crate) fn existing_folder(path: &Path) -> Option<&Path> {
 /// The [`existing_folder`] of `destination`, where copies last: one that is
 /// only in the memory of the sandbox is a folder it has no access to.
 fn lasting_folder(destination: &Path) -> Result<&Path, Refused> {
-    let refused = |code| Refused::Destination(io::Error::from_raw_os_error(code));
-    let folder = existing_folder(destination).ok_or_else(|| refused(libc::ENOENT))?;
+    let folder = existing_folder(destination)
+        .ok_or_else(|| Refused::Destination(io::Error::from_raw_os_error(libc::ENOENT)))?;
     if copy::is_in_sandbox_memory(folder).map_err(Refused::Destination)? {
-        return Err(refused(libc::EACCES));
+        return Err(Refused::NoAccess(destination.to_owned()));
     }
     Ok(folder)
 }

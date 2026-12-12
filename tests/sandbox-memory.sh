@@ -22,23 +22,17 @@ mkdir "$work/root"
 cargo=$1
 shift
 status=0
+here=$(cd "$(dirname "$0")" && pwd)
+export here
 # shellcheck disable=SC2016 # the variables of the inner shell
-unshare --user --map-root-user --mount sh -c '
+memory_root="$work/root" unshare --user --map-root-user --mount sh -c '
     set -eu
-    root=$1 here=$2
-    shift 2
-    mount -t tmpfs tmpfs "$root"
-    for entry in /*; do
-        if [ -L "$entry" ]; then
-            cp -P "$entry" "$root$entry"
-        elif [ -d "$entry" ]; then
-            mkdir "$root$entry"
-            mount --rbind "$entry" "$root$entry"
-        fi
-    done
-    mkdir "$root/memory"
-    exec chroot "$root" /usr/bin/env -C "$here" TMPDIR=/memory "$@"
-' sh "$work/root" "$PWD" "$cargo" test "$@" -- --ignored of_a_sandbox > "$work/out" 2>&1 || status=$?
+    from=$PWD
+    . "$here/memory-root.sh"
+    mkdir /memory
+    cd "$from"
+    TMPDIR=/memory exec "$@"
+' sh "$cargo" test "$@" -- --ignored of_a_sandbox > "$work/out" 2>&1 || status=$?
 cat "$work/out"
 grep -q "3 passed" "$work/out" || status=1
 exit $status

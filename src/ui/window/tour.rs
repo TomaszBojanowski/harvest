@@ -58,6 +58,7 @@
 mod deleting;
 mod immich;
 mod inserting;
+mod no_access;
 mod preferences;
 mod queue;
 mod renaming;

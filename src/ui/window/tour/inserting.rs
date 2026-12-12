@@ -105,7 +105,7 @@ impl Tour {
 
     /// The card is put back, and nothing is imported, with a reason that is
     /// not `before`; the reason.
-    async fn refused(&self, card: &Source, what: &str, before: &str) -> String {
+    pub(super) async fn refused(&self, card: &Source, what: &str, before: &str) -> String {
         let imports = self.imports();
         self.insert_again(card).await;
         let told = until(WAIT, || {
@@ -173,6 +173,7 @@ impl Tour {
             },
         )
         .await;
+        self.no_access(&first).await;
         self.cards_wait(&first, &second).await;
         self.activate("win.select-all");
         hold();

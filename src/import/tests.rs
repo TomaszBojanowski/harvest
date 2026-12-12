@@ -3110,7 +3110,7 @@ fn no_import_starts_into_the_memory_of_a_sandbox() {
         let stop = Arc::new(AtomicBool::new(false));
         let last = last_event(&start(RealFs, request.clone(), path, stop));
         assert!(
-            matches!(&last, Event::Refused(Refused::Destination(e)) if e.raw_os_error() == Some(libc::EACCES)),
+            matches!(&last, Event::Refused(Refused::NoAccess(path)) if *path == destination),
             "{last:?}"
         );
         assert!(tree(&destination).is_empty());
@@ -3143,7 +3143,7 @@ fn no_import_goes_on_into_the_memory_of_a_sandbox() {
     };
     let last = go_on(Resume::Finish);
     assert!(
-        matches!(&last, Event::Refused(Refused::Destination(e)) if e.raw_os_error() == Some(libc::EACCES)),
+        matches!(&last, Event::Refused(Refused::NoAccess(path)) if *path == destination),
         "{last:?}"
     );
     assert!(tree(&destination).is_empty());

@@ -1002,6 +1002,14 @@ pub(super) fn refused_text(refused: &Refused) -> String {
         Refused::CannotKeepFiles => {
             gettext("The destination cannot refuse to overwrite a file, so nothing was copied.")
         }
+        Refused::NoAccess(path) => {
+            gettext(
+                // Translators: in Flatpak; {path} is the destination folder,
+                // such as “~/Pictures”.
+                "Harvest has no access to {path}. The copies would be gone once it closes, so nothing was imported. Choose the destination folder again, or allow Harvest to access it.",
+            )
+            .replace("{path}", &sources::display_path(path, &glib::home_dir()))
+        }
         Refused::Destination(e) => {
             // Translators: {reason} is an error of the system.
             gettext("Cannot use the destination: {reason}").replace("{reason}", &system_said(e))

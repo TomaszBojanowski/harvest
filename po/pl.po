@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 01:28+0100\n"
+"POT-Creation-Date: 2026-12-12 18:57+0100\n"
 "PO-Revision-Date: 2026-12-12 00:05+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -648,7 +648,7 @@ msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
 msgid "Free Up Space on the Card"
 msgstr "Zwolnij miejsce na karcie"
 
-#: src/ui/gate-card.ui:86 src/ui/import-panel.ui:243
+#: src/ui/gate-card.ui:86 src/ui/import-panel.ui:245
 #: src/ui/import-progress.ui:106 src/ui/import_progress.rs:251
 #: src/ui/preferences.rs:334 src/ui/rename-page.ui:185
 #: src/ui/window/deleting.rs:252
@@ -899,85 +899,85 @@ msgstr "Immich odrzucił żądanie"
 msgid "Close"
 msgstr "Zamknij"
 
-#: src/ui/import-panel.ui:49 src/ui/preferences.ui:17 src/ui/window.ui:290
+#: src/ui/import-panel.ui:51 src/ui/preferences.ui:17 src/ui/window.ui:290
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
-#: src/ui/import-panel.ui:52 src/ui/preferences.ui:20
+#: src/ui/import-panel.ui:54 src/ui/preferences.ui:20
 msgid "Folder"
 msgstr "Katalog"
 
-#: src/ui/import-panel.ui:55 src/ui/rename-page.ui:234
+#: src/ui/import-panel.ui:57 src/ui/rename-page.ui:234
 msgid "C_hange…"
 msgstr "Z_mień…"
 
-#: src/ui/import-panel.ui:67 src/ui/import-panel.ui:78 src/ui/preferences.ui:95
+#: src/ui/import-panel.ui:69 src/ui/import-panel.ui:80 src/ui/preferences.ui:95
 msgid "Path Pattern"
 msgstr "Wzorzec ścieżki"
 
-#: src/ui/import-panel.ui:87
+#: src/ui/import-panel.ui:89
 msgid "Date"
 msgstr "Data"
 
-#: src/ui/import-panel.ui:93
+#: src/ui/import-panel.ui:95
 msgid "Session"
 msgstr "Sesja"
 
-#: src/ui/import-panel.ui:99 src/ui/preferences.ui:142
+#: src/ui/import-panel.ui:101 src/ui/preferences.ui:142
 #: src/ui/rename-page.ui:422
 msgid "Counter"
 msgstr "Licznik"
 
 #. Translators: a preset of the names of renamed files: a pattern
 #. typed by hand, as the chip of the import panel.
-#: src/ui/import-panel.ui:105 src/ui/rename_page.rs:112
+#: src/ui/import-panel.ui:107 src/ui/rename_page.rs:112
 msgid "Custom"
 msgstr "Własny"
 
-#: src/ui/import-panel.ui:120 src/ui/preferences.ui:129
+#: src/ui/import-panel.ui:122 src/ui/preferences.ui:129
 msgid "Saved Patterns"
 msgstr "Zapisane wzorce"
 
 #. Translators: before the names of the saved patterns.
-#: src/ui/import-panel.ui:131
+#: src/ui/import-panel.ui:133
 msgid "Saved:"
 msgstr "Zapisane:"
 
-#: src/ui/import-panel.ui:145 src/ui/rename-page.ui:304
+#: src/ui/import-panel.ui:147 src/ui/rename-page.ui:304
 #: src/ui/rename-page.ui:315 src/ui/rename-page.ui:329
 msgid "Pattern"
 msgstr "Wzorzec"
 
-#: src/ui/import-panel.ui:158
+#: src/ui/import-panel.ui:160
 msgid "Session Names"
 msgstr "Nazwy sesji"
 
-#: src/ui/import-panel.ui:165 src/ui/preferences.ui:183
+#: src/ui/import-panel.ui:167 src/ui/preferences.ui:183
 msgid "Add Metadata From the Template"
 msgstr "Dodaj metadane z szablonu"
 
-#: src/ui/import-panel.ui:166 src/ui/preferences.ui:184
+#: src/ui/import-panel.ui:168 src/ui/preferences.ui:184
 msgid "Written to an XMP sidecar next to each photo, which stays as it is"
 msgstr ""
 "Zapisywane w pliku pobocznym XMP obok zdjęcia, które pozostaje bez zmian"
 
-#: src/ui/import-panel.ui:170
+#: src/ui/import-panel.ui:172
 msgid "Edit the Template"
 msgstr "Modyfikuj szablon"
 
-#: src/ui/import-panel.ui:185
+#: src/ui/import-panel.ui:187
 msgid "After Copying"
 msgstr "Po skopiowaniu"
 
-#: src/ui/import-panel.ui:188
+#: src/ui/import-panel.ui:190
 msgid "Upload to Immich"
 msgstr "Wyślij do Immicha"
 
-#: src/ui/import-panel.ui:194
+#: src/ui/import-panel.ui:196
 msgid "Eject the Card"
 msgstr "Wysuń kartę"
 
-#: src/ui/import-panel.ui:195 src/ui/preferences.ui:346
+#: src/ui/import-panel.ui:197 src/ui/preferences.ui:346
 msgid ""
 "After an import without errors; with files that can be deleted from the "
 "card, once they are or with “Done”"
@@ -985,11 +985,11 @@ msgstr ""
 "Po imporcie bez błędów; gdy pliki można usunąć z karty, po ich usunięciu "
 "albo po „Gotowe”"
 
-#: src/ui/import-panel.ui:202
+#: src/ui/import-panel.ui:204
 msgid "Every copy is verified with a checksum."
 msgstr "Każda kopia jest sprawdzana sumą kontrolną."
 
-#: src/ui/import-panel.ui:232
+#: src/ui/import-panel.ui:234
 msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
@@ -1174,7 +1174,7 @@ msgstr "_Dokończ import"
 msgid "_Eject Card"
 msgstr "_Wysuń kartę"
 
-#: src/ui/import-summary.ui:219 src/ui/window.ui:636
+#: src/ui/import-summary.ui:219 src/ui/window.ui:640
 msgid "_Open in Files"
 msgstr "_Otwórz w Plikach"
 
@@ -1930,7 +1930,7 @@ msgstr "Pokaż w_szystkie"
 msgid "Reading the Folder"
 msgstr "Odczytywanie katalogu"
 
-#: src/ui/rename-page.ui:100 src/ui/window.ui:415
+#: src/ui/rename-page.ui:100 src/ui/window.ui:417
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
@@ -1938,7 +1938,7 @@ msgstr "Brak zdjęć i filmów"
 msgid "Name Pattern"
 msgstr "Wzorzec nazwy"
 
-#: src/ui/rename-page.ui:223 src/ui/window.ui:439 src/ui/window.ui:566
+#: src/ui/rename-page.ui:223 src/ui/window.ui:441 src/ui/window.ui:570
 msgid "Rename"
 msgstr "Zmień nazwy"
 
@@ -3064,8 +3064,21 @@ msgstr ""
 "Miejsce docelowe nie chroni plików przed nadpisaniem, więc niczego nie "
 "skopiowano."
 
+#. Translators: in Flatpak; {path} is the destination folder,
+#. such as “~/Pictures”.
+#: src/ui/window/job.rs:1009
+#, rust-format
+msgid ""
+"Harvest has no access to {path}. The copies would be gone once it closes, so "
+"nothing was imported. Choose the destination folder again, or allow Harvest "
+"to access it."
+msgstr ""
+"Harvest nie ma dostępu do katalogu {path}. Kopie zniknęłyby po zamknięciu "
+"programu, więc nic nie zaimportowano. Wybierz miejsce docelowe jeszcze raz "
+"albo zezwól Harvest na dostęp do niego."
+
 #. Translators: {reason} is an error of the system.
-#: src/ui/window/job.rs:1007
+#: src/ui/window/job.rs:1015
 #, rust-format
 msgid "Cannot use the destination: {reason}"
 msgstr "Nie można użyć miejsca docelowego: {reason}"
@@ -3421,7 +3434,7 @@ msgstr "Odznacz wszystko"
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:259 src/ui/window.ui:655
+#: src/ui/window.ui:259 src/ui/window.ui:659
 msgid "Import"
 msgstr "Import"
 
@@ -3441,18 +3454,18 @@ msgstr "Włóż kartę aparatu"
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:449 src/ui/window.ui:459
+#: src/ui/window.ui:451 src/ui/window.ui:461
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:525
+#: src/ui/window.ui:529
 msgid "The Log Is Empty"
 msgstr "Dziennik jest pusty"
 
-#: src/ui/window.ui:526
+#: src/ui/window.ui:530
 msgid "Imports and renames will appear here."
 msgstr "Tutaj pojawią się importy i zmiany nazw."
 
-#: src/ui/window.ui:624
+#: src/ui/window.ui:628
 msgid "_Undo Rename"
 msgstr "_Cofnij zmianę nazw"

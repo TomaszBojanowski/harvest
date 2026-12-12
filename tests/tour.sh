@@ -8,7 +8,9 @@
 # alone, which the tour scrolls through; at 1200 and 360 px, in English and
 # in Polish. Two more runs, in English and in Polish, have two copies of
 # the test card, LUMIX and R&D, for a card inserted during an
-# import or a deletion, which waits for its turn (D77), and one closes
+# import or a deletion, which waits for its turn (D77); their root is in
+# memory, as in a Flatpak, for a destination it has no access to, and their
+# pictures are on the disk, in the folder the tests run in. One more closes
 # the window during a rename and stops it (D75). Fails when a check of the
 # tour fails (also when something expected is missing, or something that
 # can be clicked has no expectation), when the app does not finish the
@@ -75,13 +77,16 @@ unshare --user --map-root-user --mount true 2> /dev/null || skip "no user namesp
 [ -d /run/media ] || skip "no /run/media"
 
 work=$(mktemp -d)
+# The pictures of the runs with a root in memory: on a disk, as /tmp may not
+# be.
+disk=$(mktemp -d "$PWD/.tour-XXXXXX")
 # shellcheck disable=SC2154 # set in the trap
-trap 'for x in "$work"/*.xvfb "$work"/immich*.pid; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work"' EXIT
+trap 'for x in "$work"/*.xvfb "$work"/immich*.pid; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work" "$disk"' EXIT
 
 # One server for every run: it keeps nothing.
 tests=$(cd "$(dirname "$0")" && pwd)
 hide_cards=$tests/../build-aux/hide-cards.sh
-export hide_cards
+export hide_cards tests
 python3 -I "$tests/fake_immich.py" "${HARVEST_TOUR_IMMICH_SECONDS:-0}" > "$work/immich" &
 echo $! > "$work/immich.pid"
 for _ in $(seq 100); do
@@ -187,7 +192,8 @@ fi
 # Run as root of a user namespace: hides the mounts of the computer, mounts
 # the card CARD (when not empty) with the DCIM folder of FROM, keeping the
 # times of its files with KEEP=--preserve=timestamps, and the folders of
-# FOLDERS (when not empty) on ramfs in AT, then runs the rest as the user.
+# FOLDERS (when not empty) on ramfs in AT, puts the root in memory when there
+# is a folder for it in $memory_root, then runs the rest as the user.
 # shellcheck disable=SC2016 # the variables of the inner shell
 namespace='
 card=$1 from=$2 keep=$3 folders=$4 at=$5 uid=$6 gid=$7 user=$8
@@ -216,6 +222,7 @@ if [ -n "$folders" ]; then
     mount -t ramfs folders "$at"
     cp -R "$folders/." "$at/"
 fi
+if [ -n "$memory_root" ]; then . "$tests/memory-root.sh"; fi
 # The app runs in /: a folder chooser of GTK makes the bar of the path of
 # the folder it runs in first, and closed while that is under way GTK 4.24
 # crashes (GTK#8534); / has one place.
@@ -299,13 +306,14 @@ tour() {
     started=$(date +%s%N)
     home=$work/$name
     card='' second='' folders='' from=$fixtures/karta keep=
-    mode=1 removed='' at='' limit=120
+    mode=1 removed='' at='' limit=120 memory=''
     case $sources in
         cards)
             card=LUMIX
             # With the marks of markup in its name, as a card may have.
             second='R&D'
             mode=two-cards
+            memory=$home/root
             ;;
         rename)
             mode=rename-close
@@ -333,6 +341,10 @@ tour() {
     mkdir -p "$home/runtime" "$home/config/gtk-4.0" "$home/data" "$home/cache" "$home/state" \
         "$home/Pictures"
     chmod 700 "$home/runtime"
+    if [ -n "$memory" ]; then
+        mkdir -p "$memory" "$disk/$name"
+        printf 'XDG_PICTURES_DIR="%s"\n' "$disk/$name" > "$home/config/user-dirs.dirs"
+    fi
     # The font of a GNOME session (Adwaita Sans 11) and its buttons of the
     # window (only "close"): without a session GTK on X11 takes "Sans 10"
     # and adds the buttons to minimize and maximize.
@@ -373,6 +385,7 @@ tour() {
         HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" HARVEST_TOUR_SECOND_CARD="$second" \
         HARVEST_TOUR_FOLDERS="$at" HARVEST_TOUR_ORIGINALS="$from" HARVEST_TOUR_IMMICH="$(cat "$work/immich")" \
         HARVEST_TOUR_IMMICH_SECOND="$(cat "$work/immich-second")" \
+        memory_root="$memory" \
         unshare --user --map-root-user --mount sh -c "$namespace" sh \
         "$card" "$from" "$keep" "$removed" "$at" "$(id -u)" "$(id -g)" "$(id -un)" \
         dbus-run-session --config-file="$work/bus.conf" -- \
