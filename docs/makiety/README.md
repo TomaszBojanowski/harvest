@@ -194,6 +194,7 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Karta”, ka
 ## Czego na makietach nie ma, a ma być w programie
 
 - Automatyczny import, który nie ruszył (D59): `AdwBanner` nad ujęciami karty, „Import nie ruszył automatycznie. …” z powodem, bez przycisku; znika, gdy import karty ruszy albo karta zostanie wyjęta.
+- Karta, która była w czytniku przed uruchomieniem programu (D77), przy włączonym imporcie automatycznym i z nowymi ujęciami: ten sam `AdwBanner`, „Nowe zdjęcia na karcie LUMIX” z przyciskiem „Importuj” (skrót działa: przycisk `AdwBanner` podkreśla literę); znika po starcie importu karty i po jej wyjęciu.
 - Karta czekająca w kolejce na import automatyczny (D77): ten sam `AdwBanner`, „Czeka na koniec trwającego importu”, „Czeka na koniec trwającego usuwania” albo „Czeka na zamknięcie podsumowania importu”, bez przycisku; znika, gdy karta ma swoją kolej albo zostanie wyjęta.
 - Powiadomienia (§4.10): `GNotification` o końcu importu, usuwania i o wysuniętej karcie, gdy okno nie jest aktywne; kliknięcie pokazuje podsumowanie albo szczegóły importu w Dzienniku.
 - Pytanie przy zamykaniu okna w trakcie importu (D38): `AdwAlertDialog` „Czy przerwać import?”, „Przerwij i zamknij” (`destructive`), „Kontynuuj import”.

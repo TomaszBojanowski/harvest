@@ -285,6 +285,9 @@ mod imp {
             klass.install_action("win.import", None, |window, _, _| {
                 window.open_import();
             });
+            klass.install_action("win.import-new", None, |window, _, _| {
+                window.import_new_of_shown();
+            });
             klass.install_action("win.close-import", None, |window, _, _| {
                 window.close_import();
             });

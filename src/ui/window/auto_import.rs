@@ -44,6 +44,9 @@ pub(crate) struct AutoImport {
     known: RefCell<HashSet<PathBuf>>,
     /// Why the new shots of a card were not imported.
     refused: RefCell<HashMap<PathBuf, String>>,
+    /// The cards that were in before the app started, but the one it was
+    /// started for, until an import of them starts or they are removed.
+    at_start: RefCell<HashSet<PathBuf>>,
 }
 
 /// Why nothing is imported by itself.
@@ -67,6 +70,7 @@ impl HarvestWindow {
         let listed = (self.imp().sources.borrow().iter())
             .any(|e| e.source.is_card() && e.source.path == card);
         if listed {
+            self.imp().auto_import.at_start.borrow_mut().remove(&card);
             self.show_source_at(&card);
             self.card_inserted(&card);
         } else if self.imp().ready.get() {
@@ -82,6 +86,26 @@ impl HarvestWindow {
         if let Some(path) = self.imp().auto_import.opened.take() {
             self.open_card(&path);
         }
+    }
+
+    /// The card at `path` was found before the window was ready.
+    pub(super) fn found_at_start(&self, path: &Path) {
+        (self.imp().auto_import.at_start.borrow_mut()).insert(path.to_owned());
+    }
+
+    /// “Import” of the banner of a card that was in before the app started:
+    /// its new shots are imported as by themselves now, in its turn (D77).
+    pub(super) fn import_new_of_shown(&self) {
+        let Some(path) = self.shown_source().map(|source| source.path) else {
+            return;
+        };
+        let auto = &self.imp().auto_import;
+        auto.at_start.borrow_mut().remove(&path);
+        auto.refused.borrow_mut().remove(&path);
+        auto.known.borrow_mut().insert(path.clone());
+        auto.queue.borrow_mut().insert(path);
+        self.import_next();
+        self.update_content();
     }
 
     /// The card at `path` was inserted: its new shots are imported in its
@@ -105,6 +129,7 @@ impl HarvestWindow {
         auto.queue.borrow_mut().remove(path);
         auto.known.borrow_mut().remove(path);
         auto.refused.borrow_mut().remove(path);
+        auto.at_start.borrow_mut().remove(path);
     }
 
     /// The setting changed: turned off, no card waits to be imported by
@@ -112,8 +137,9 @@ impl HarvestWindow {
     pub(super) fn auto_import_changed(&self) {
         if !self.settings().boolean("auto-import") {
             self.imp().auto_import.queue.borrow_mut().clear();
-            self.update_content();
         }
+        // A card in before the start offers its new shots, or no more.
+        self.update_content();
     }
 
     /// What the window is at, for the cards that wait.
@@ -290,6 +316,7 @@ impl HarvestWindow {
     /// An import of the card at `path` started: there is nothing to say.
     pub(super) fn forget_refusal(&self, path: &Path) {
         self.imp().auto_import.refused.borrow_mut().remove(path);
+        self.imp().auto_import.at_start.borrow_mut().remove(path);
     }
 
     /// The banner over the shots of the source at `path`: why its new shots
@@ -302,13 +329,55 @@ impl HarvestWindow {
             let wait = auto.queue.borrow().wait_of(path, self.doing());
             wait.map(wait_text)
         });
+        let offered = text.is_none()
+            && offers(
+                self.settings().boolean("auto-import"),
+                auto.at_start.borrow().contains(path),
+                self.new_shots_of(path),
+                self.job_source().is_some_and(|(source, _)| source == path),
+            );
+        let text = text.or_else(|| offered.then(|| self.new_photos_text(path)));
         // Hidden, not only folded: a screen reader would read its text.
         banner.set_visible(text.is_some());
         banner.set_revealed(text.is_some());
         if let Some(text) = text {
             banner.set_title(&glib::markup_escape_text(&text));
         }
+        // Translators: the button of the banner of a card that was in the
+        // reader before the app started; it imports its new shots.
+        let button = offered.then(|| gettext("_Import"));
+        banner.set_button_label(button.as_deref());
+        banner.set_action_name(offered.then_some("win.import-new"));
     }
+
+    /// The new shots of the source at `path`, as it was read.
+    fn new_shots_of(&self, path: &Path) -> usize {
+        let sources = self.imp().sources.borrow();
+        let entry = sources.iter().find(|e| e.source.path == path);
+        match entry.and_then(|e| e.scan.as_ref()) {
+            Some(Scan::Done { list, .. }) => list.shots().iter().filter(|s| !s.imported()).count(),
+            _ => 0,
+        }
+    }
+
+    /// “New photos on LUMIX”, with the name of the card as the sidebar has it.
+    fn new_photos_text(&self, path: &Path) -> String {
+        let sources = self.imp().sources.borrow();
+        let name = (sources.iter().find(|e| e.source.path == path))
+            .map(|e| e.source.name.clone())
+            .unwrap_or_default();
+        // Translators: the title of a banner over the shots of a card that
+        // was in the reader before the app started; {card} is its name.
+        gettext("New photos on {card}").replace("{card}", &name)
+    }
+}
+
+/// A card gets the banner that offers to import its new shots (D77): with
+/// the import by itself on, when it was in before the app started and is
+/// not the one it was started for (`at_start`), has new shots, and is not
+/// being imported.
+fn offers(auto_import: bool, at_start: bool, new_shots: usize, importing: bool) -> bool {
+    auto_import && at_start && new_shots > 0 && !importing
 }
 
 /// What has to be asked before an import, the first of it.
@@ -373,6 +442,21 @@ mod tests {
             assert!(!texts[..n].contains(text), "{text}");
         }
         assert!(texts[3].contains(name), "{}", texts[3]);
+    }
+
+    /// The banner that offers the new shots of a card that was in before
+    /// the start: only with the setting on, for such a card, with new
+    /// shots, and not while it is imported.
+    #[test]
+    fn a_card_in_before_the_start_is_offered_only_with_new_shots() {
+        assert!(offers(true, true, 3, false));
+        assert!(!offers(false, true, 3, false), "the setting is off");
+        assert!(
+            !offers(true, false, 3, false),
+            "not in before the start, or opened for"
+        );
+        assert!(!offers(true, true, 0, false), "no new shot");
+        assert!(!offers(true, true, 3, true), "its import is under way");
     }
 
     #[test]

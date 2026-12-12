@@ -155,8 +155,11 @@ impl HarvestWindow {
                         self.show_item(Some(&item));
                     }
                     self.card_inserted(&path);
-                } else if imp.current.borrow().is_none() {
-                    self.show_item(Some(&item));
+                } else {
+                    self.found_at_start(&path);
+                    if imp.current.borrow().is_none() {
+                        self.show_item(Some(&item));
+                    }
                 }
             }
             Event::Removed(mount) => self.remove_card(&mount),

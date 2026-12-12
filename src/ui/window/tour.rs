@@ -275,6 +275,8 @@ enum Target {
     ToastDismiss,
     /// “Show” of the toast of an import that made way for a card (D77).
     ToastShow,
+    /// “Import” of the banner of a card that was in before the start (D77).
+    BannerImport,
     EjectCard,
     /// “Open in Files” on the summary.
     OpenCopies,
@@ -3170,6 +3172,10 @@ impl Tour {
     fn clickable_target(&self, widget: &gtk::Widget) -> Option<Target> {
         if is_link(widget) {
             Some(Target::TokensLink)
+        } else if widget == self.imp().auto_banner.upcast_ref::<gtk::Widget>()
+            || widget.is_ancestor(&*self.imp().auto_banner)
+        {
+            Some(Target::BannerImport)
         } else {
             self.target(widget)
         }
@@ -3350,6 +3356,10 @@ impl Tour {
         }
         if self.page() == "empty" {
             targets.push(Target::EmptyChooseFolder);
+        }
+        let banner = &imp.auto_banner;
+        if banner.is_mapped() && banner.is_revealed() && banner.button_label().is_some() {
+            targets.push(Target::BannerImport);
         }
         if self.page() == "files" {
             targets.push(Target::Tile);

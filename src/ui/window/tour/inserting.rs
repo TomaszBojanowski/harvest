@@ -38,6 +38,56 @@ impl Tour {
         self.import_states().len()
     }
 
+    /// Both cards were in before the start: with the import by itself on,
+    /// the second, named with the marks of markup, offers its new shots in
+    /// a banner, and nothing is imported until its button is clicked.
+    async fn offered_at_start(&self, card: &Source) {
+        let settings = self.window.settings().clone();
+        let imports = self.imports();
+        let without = self.banner_of(card).await;
+        let on = settings.set_boolean("auto-import", true);
+        // The title is markup, with the name escaped.
+        let name = glib::markup_escape_text(&card.name);
+        let texts = [
+            format!("New photos on {name}"),
+            format!("Nowe zdjęcia na karcie {name}"),
+        ];
+        let told = until(WAIT, || {
+            self.banner().is_some_and(|banner| texts.contains(&banner))
+        })
+        .await;
+        pause(500).await;
+        self.check(
+            without.is_none() && on.is_ok() && told && self.imports() == imports,
+            &format!(
+                "a card in before the start offers its new shots, without an import: {:?} then {:?}",
+                without,
+                self.banner()
+            ),
+        );
+        self.survey("the shots of a card in before the start", || {
+            self.import_targets(&[])
+        })
+        .await;
+        let banner = &self.imp().auto_banner;
+        let button = find_all::<gtk::Button>(banner.upcast_ref())
+            .into_iter()
+            .find(|b| b.is_mapped());
+        if let Some(button) = button {
+            button.emit_clicked();
+        }
+        self.expect(
+            "its button imports the new shots, and the banner goes",
+            || (self.imports(), self.banner()),
+            |(n, banner)| *n == imports + 1 && banner.is_none(),
+        )
+        .await;
+        until(WAIT, || self.page() == "summary").await;
+        self.leave_summary().await;
+        let off = settings.set_boolean("auto-import", false);
+        self.check(off.is_ok(), "the setting is off again");
+    }
+
     /// The card is put back, and nothing is imported, with a reason that is
     /// not `before`; the reason.
     async fn refused(&self, card: &Source, what: &str, before: &str) -> String {
@@ -79,6 +129,7 @@ impl Tour {
             self.finish();
             return;
         };
+        self.offered_at_start(&second).await;
         // The second is away until the import runs.
         if let Some(mount) = second.mount().cloned() {
             self.window.volume_event(volumes::Event::Removed(mount));
