@@ -9,7 +9,10 @@
 # it, into the installation of trials in ~/.cache/harvest/flatpak/user, and
 # runs it with a home and folders of XDG of its own in
 # ~/.cache/harvest/proby-0.3.0: its settings, database, key and copies are
-# there. The installed
+# there. The sandbox has the pictures folder of that home only because
+# user-dirs.dirs names it: without that, the copies would go to a folder in
+# the memory of the sandbox and be gone with the window, so the script makes
+# sure first that the sandbox sees the folder on the disk. The installed
 # me.bojanowski.Harvest, its settings and its Log stay as they are. Before
 # each of the four trials it says what to do and what is to be seen, starts
 # the app and, once its window is closed, asks whether it worked; the answers
@@ -38,6 +41,7 @@ app=me.bojanowski.Harvest.Devel
 ref=$app//test
 repo=$cache/flatpak/repo
 trial=$cache/proby-0.3.0
+home=$trial/home
 report=$cache/raporty/proby-0.3.0.md
 # The installation of trials; the runtime comes from the installation of the
 # user, which is only read.
@@ -81,11 +85,15 @@ ask() {
     printf -- '- %s, %s: %s\n' "$(date '+%F %T')" "$1" "$result" >> "$report"
 }
 
-# run: the app of the trials until its window is closed, with the home and
-# the folders of XDG of the trials; in the sandbox they are under
-# $trial/home/.var/app/$app.
+# in_home COMMAND...: with the home and the folders of XDG of the trials; in
+# the sandbox they are under $home/.var/app/$app.
+in_home() {
+    HOME=$home XDG_CONFIG_HOME=$home/.config XDG_DATA_HOME=$home/.local/share \
+        XDG_CACHE_HOME=$home/.cache XDG_STATE_HOME=$home/.local/state "$@"
+}
+
+# run: the app of the trials until its window is closed.
 run() {
-    home=$trial/home
     if [ -n "$dry" ]; then
         say "  $ HOME=$home XDG_CONFIG_HOME=$home/.config XDG_DATA_HOME=$home/.local/share" \
             "    XDG_CACHE_HOME=$home/.cache XDG_STATE_HOME=$home/.local/state flatpak run --user $ref"
@@ -93,9 +101,33 @@ run() {
     fi
     printf 'Enter uruchamia Harvest (Devel); po próbie zamknij jego okno. '
     read -r _ || true
-    HOME=$home XDG_CONFIG_HOME=$home/.config XDG_DATA_HOME=$home/.local/share \
-        XDG_CACHE_HOME=$home/.cache XDG_STATE_HOME=$home/.local/state \
-        flatpak run --user "$ref" || true
+    in_home flatpak run --user "$ref" || true
+}
+
+# pictures: the destination of the trials, on the disk and seen by the
+# sandbox; it ends the script when the sandbox does not see it.
+pictures() {
+    dirs=$home/.config/user-dirs.dirs seen=$home/Pictures/.proba
+    if [ -n "$dry" ]; then
+        say "  $ mkdir -p $home/Pictures $home/.config" \
+            "  $ echo 'XDG_PICTURES_DIR=\"\$HOME/Pictures\"' > $dirs" \
+            "  $ touch $seen" \
+            "  $ flatpak run --user --command=test $ref -e $seen    (z HOME i XDG jak niżej; bez tego koniec)" \
+            "  $ rm $seen"
+        return
+    fi
+    mkdir -p "$home/Pictures" "$home/.config"
+    # shellcheck disable=SC2016 # $HOME stays as it is in user-dirs.dirs
+    echo 'XDG_PICTURES_DIR="$HOME/Pictures"' > "$dirs"
+    touch "$seen"
+    sees=1
+    in_home flatpak run --user --command=test "$ref" -e "$seen" || sees=
+    rm "$seen"
+    if [ -z "$sees" ]; then
+        say "Piaskownica nie widzi $home/Pictures z dysku: kopie znikłyby" \
+            "po zamknięciu programu. Prób nie ma, dopóki to nie działa." >&2
+        exit 1
+    fi
 }
 
 if [ "$(id -u)" = 0 ]; then
@@ -133,7 +165,8 @@ if [ -z "$dry" ]; then
 else
     say "  $ flatpak --user info --show-commit $ref"
 fi
-step mkdir -p "$trial/home/Pictures" "$(dirname "$report")"
+pictures
+step mkdir -p "$(dirname "$report")"
 if [ -z "$dry" ] && ! [ -f "$report" ]; then
     printf '# Próby 0.3.0 na sprzęcie autora\n\n' > "$report"
 fi
@@ -143,7 +176,8 @@ if [ -z "$dry" ]; then
 fi
 
 say "" \
-    "Kopie trafiają do $trial/home/Pictures, nie do ~/Obrazy." \
+    "Kopie trafiają na dysk, do $home/Pictures, nie do ~/Obrazy." \
+    "Miejsce docelowe w panelu pokazuje „~/Pictures” i tyle wolnego, ile ma dysk domowy." \
     "Jeśli pulpit po włożeniu karty uruchomi Twój zainstalowany Harvest, zamknij go," \
     "zanim cokolwiek zaimportuje (albo na czas prób ustaw sam w Ustawieniach → Nośniki" \
     "wymienne „Pytaj, co zrobić”); skrypt tych ustawień nie zmienia." \
