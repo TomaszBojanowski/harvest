@@ -154,8 +154,13 @@ impl Tour {
             self.check(false, "a folder chooser opens");
             return;
         };
-        // Not before the bar of its path is made (GTK#8534).
-        until(WAIT, || path_made(dialog.upcast_ref())).await;
+        // It opens at the destination, which is not there: GTK goes to the
+        // nearest folder that is, and would leave one set before that. Then
+        // the bar of its path is made (GTK#8534).
+        until(WAIT, || {
+            dialog.current_folder().is_some() && path_made(dialog.upcast_ref())
+        })
+        .await;
         let file = gio::File::for_path(folder);
         let set = dialog.set_current_folder(Some(&file));
         let there = until(WAIT, || {
