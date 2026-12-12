@@ -952,10 +952,12 @@ impl Tour {
         // Typed in by a person: the field has the focus.
         let focused = row.grab_focus();
         row.delete_text(0, -1);
+        // Each letter in a turn of the loop of its own, quickly enough for
+        // files to be left once it is typed, also on a slow computer.
         for letter in new.chars() {
             let mut end = row.text().chars().count() as i32;
             row.insert_text(&letter.to_string(), &mut end);
-            pause(5).await;
+            pause(0).await;
             kept &= self.window.settings().string("immich-server") == old;
         }
         let ran = self.window.uploads_run();
