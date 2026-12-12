@@ -67,6 +67,7 @@
     <release version="0.3.0" date="2026-12-12">
       <description>
         <ul>
+          <li>An import no longer starts into a folder the Flatpak has no access to: the copies were only in memory and were gone once Harvest closed, while the files could already be deleted from the card</li>
           <li>With automatic import on, a card inserted during an import or a deletion waits for its turn and is then imported by itself; a notification in the window says that the import before it finished and can show it in the Log</li>
           <li>A card that was in the reader before Harvest started offers its new photos in a banner, with a button that imports them</li>
           <li>Files whose upload waits behind another import say “Waiting in queue” instead of showing an upload that has not started</li>
