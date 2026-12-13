@@ -4,7 +4,7 @@
   <a href="https://harvest.bojanowski.me">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="website/animation/harvest-still-dark.webp">
-      <img src="website/animation/harvest-still.webp" width="800" alt="Harvest with the card LUMIX: the new photo of June 13 selected at the top, under it that of June 14 grey and marked “Imported already”, then those of June 15 selected and that of November 28 imported already, and the button Import 8 Files. It leads to the website.">
+      <img src="website/animation/harvest-still.webp" width="800" alt="The Import view with a card: new photos are selected, those imported before are grey and marked “Imported already”. The button below says Import 8 Files. It leads to the website.">
     </picture>
   </a>
 </p>
@@ -37,7 +37,11 @@ pattern, and a rename can be undone. A preset produces names that keep a
 Kdenlive slideshow in the order the photos were taken.
 
 The comments that gThumb keeps in `.comments` go with the photos when they
-are renamed.
+are renamed. So do the RAW file and the XMP sidecar of a photo, and a rename
+that was interrupted is undone at the next start.
+
+When automatic import is on, a card inserted during another import waits for
+its turn and is then imported by itself.
 
 Website, with the steps from the card to the server: <https://harvest.bojanowski.me>
 
@@ -112,8 +116,8 @@ deleting the files of an import, after a question, once each of them has a
 copy on the disk that was read back and has the sum read from the card. The
 portals cannot give that: a card is not chosen in a dialog, it is found when
 it is inserted. Nothing else is written to a card: its files are opened for
-reading only and without a change of their times of access, and none is
-made, renamed or changed there.
+reading only and, where the system allows it, without a change of their
+times of access, and none is made, renamed or changed there.
 
 The limits of the sandbox are under [Known limits](#known-limits).
 
@@ -151,27 +155,28 @@ spare card, is the only exception.
   was last modified. Dates in XMP sidecars are not used.
 - A corrected camera clock is only used by Harvest: Immich and other apps show
   the time the camera wrote.
+- When renaming, a corrected clock moves only the photos; videos keep the time
+  of the camera. On import videos are moved too, when all the photos on the
+  card are from one camera.
+- The clock is corrected for a model of camera: two cameras of the same model
+  share the correction.
 - The Flatpak keeps a database of its own, so its Log starts empty and does
   not know the imports made by another installation.
 - In the Flatpak, a folder chosen through the portal gets new access times
   on its subfolders, though not on its files.
-- The Flatpak trusts only the certificates of its runtime: an Immich server
-  with a certificate from a private certificate authority, added to the
-  system, is not trusted.
+- The Flatpak cannot connect to an Immich server whose certificate comes from
+  your own certificate authority, even if you added it to the system.
+- An Immich server can be reached over `http://` only in the local network or
+  over Tailscale; anywhere else it needs `https://`.
 - Immich 3.4.2 does not show the author or the place of an XMP sidecar
   uploaded with a photo; it shows the place from the GPS data of the photo.
 
 ## Not yet tried on real hardware
 
-- The speed of an import from a UHS-II card has not been measured; the aim
-  is 90% of the speed at which the card can be read.
-- Importing to an NFS or SMB share.
-- A card that digiKam works with at the same time.
-- A Kdenlive slideshow from the preset made for it.
-- The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak;
-  their thumbnails were tried in the sandbox.
-- Changing the Immich server during an upload, the banner of a card that was in
-  the reader before Harvest started, and a card with an ampersand in its name.
+- Importing to a network share (NFS, SMB).
+- A Kdenlive slide show with the names of its preset.
+- Deleting from the card after Harvest regained access to the destination
+  folder.
 
 ## How Harvest is developed
 
