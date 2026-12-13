@@ -166,6 +166,8 @@ spare card, is the only exception.
 - A Kdenlive slideshow from the preset made for it.
 - The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak;
   their thumbnails were tried in the sandbox.
+- Changing the Immich server during an upload, the banner of a card that was in
+  the reader before Harvest started, and a card with an ampersand in its name.
 
 ## How Harvest is developed
 
