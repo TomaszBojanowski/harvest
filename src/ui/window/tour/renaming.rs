@@ -1212,6 +1212,7 @@ impl Tour {
         let imp = self.imp();
         // With the shadow on X11, as it is set back.
         let (width, height) = self.window.default_size();
+        let shadow = width - self.window.width();
         let bar = imp
             .undo_rename_button
             .ancestor(adw::HeaderBar::static_type());
@@ -1255,7 +1256,9 @@ impl Tour {
                     )
                 },
                 |(now, undo, parts)| {
-                    (wide - 20..=wide).contains(now)
+                    // The width asked for, not one on its way there: asked
+                    // for another meanwhile, the window would not take it.
+                    *now == wide - shadow
                         && *undo
                         && parts.windows(2).all(|two| two[0].1 <= two[1].0)
                 },
