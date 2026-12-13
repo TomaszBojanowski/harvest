@@ -38,10 +38,10 @@
 # rename and log. The screenshots of the website come from them by
 # build-aux/zrzuty-strony.sh.
 #
-# With MOVIE=1 it records one run instead (below, by "MOVIE=1"), with the
-# days 2 and 4 imported first unless IMPORTED_DAYS says otherwise: the run
-# starts at the top of the list, with a day of new photos above one
-# imported already.
+# With STEPS=1 the windows are those of the steps of the website instead
+# (below, by "STEPS=1"), for build-aux/kadry-strony.sh, with the days 2 and
+# 4 imported first unless IMPORTED_DAYS says otherwise: at the top of the
+# list is a day of new photos above one imported already.
 #
 # Usage: build-aux/zrzuty-sklepu.sh FOLDER OUT
 set -eu
@@ -77,7 +77,7 @@ COPY
 
 # The card: names of a Lumix, dates in sessions; in card-first the photos
 # of the days of IMPORTED_DAYS imported first.
-if [ -n "${MOVIE:-}" ]; then
+if [ -n "${STEPS:-}" ]; then
     IMPORTED_DAYS=${IMPORTED_DAYS:-2 4}
 fi
 export IMPORTED_DAYS="${IMPORTED_DAYS:-1 2}"
@@ -267,12 +267,9 @@ umount "/run/media/$user/LUMIX"
 exit $status
 INSIDE
 
-# The pointer of the X server rests in the middle of its screen: for a
-# recorded run the screen is larger, so that it rests outside the window and
-# no button looks pointed at.
-screen=1920x1200
-[ -z "${MOVIE:-}" ] || screen=3840x2400
-Xvfb -displayfd 3 -screen 0 "${screen}x24" -nolisten tcp 3> "$work/display" 2> /dev/null &
+# The pointer of the X server rests in the middle of its screen: one this
+# large has it outside the window, so that no button looks pointed at.
+Xvfb -displayfd 3 -screen 0 3840x2400x24 -nolisten tcp 3> "$work/display" 2> /dev/null &
 xvfb=$!
 trap 'kill $xvfb 2> /dev/null || true' EXIT
 for _ in $(seq 100); do
@@ -306,7 +303,9 @@ run() {
     home=$(home_of "$root")
     mkdir -p "$home/.config/gtk-4.0" "$home/.config/glib-2.0/settings" "$home/$folder" "$root/runtime"
     chmod 700 "$root/runtime"
+    # Without animations: no photo or page is caught half way to another.
     printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' 'gtk-decoration-layout=:close' \
+        'gtk-enable-animations=false' \
         > "$home/.config/gtk-4.0/settings.ini"
     printf 'XDG_PICTURES_DIR="$HOME/%s"\n' "$folder" > "$home/.config/user-dirs.dirs"
     env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u LANGUAGE ${language:+"LANGUAGE=$language"} \
@@ -351,44 +350,36 @@ again() {
     keys true
 }
 again
-# MOVIE=1: instead of the screenshots, one run recorded by the app itself
-# (HARVEST_DEBUG_FILM, src/application.rs: each frame it paints, with the
-# time of the frame) into OUT/filmSUFFIX and OUT/filmSUFFIX.times, from
-# which build-aux/kadry-strony.sh takes the frames of the website. The
-# card is in from the start; two seconds on each stage, so that a visitor
-# can read the window: the photos of the card, the import panel, the
-# import (slowed down to about four seconds), the summary while the
-# server of the tests takes each file in 0.4 s, the gate opened, the
-# question, and the files deleted from the card.
-if [ -n "${MOVIE:-}" ]; then
-    film=$out/film$suffix
-    rm -f "$film" "$film.times"
-    # The card from inside the cache of the run, where a debug build may
-    # delete (src/guard.rs): the same image, linked there.
-    mkdir -p "$live/cache/harvest"
-    ln -f "$work/card.img" "$live/cache/harvest/card.img"
-    run "$live" live/cache/harvest/card 21 \
-        "pause=1500,win.import,pause=1700,win.start-import,pause=9400,win.delete-from-card(int64 2),pause=2000,response=delete" \
-        0.4 "$work/movie-end.png" HARVEST_DEBUG_FILM="$film" \
-        HARVEST_DEBUG_IMPORT_DELAY="${IMPORT_DELAY:-120}"
-    echo "$film: $(wc -l < "$film.times") frames"
-    exit 0
-fi
 raw=$work/raw
 mkdir -p "$raw"
-run "$live" card 6 "" 0 "$raw/card.png" HARVEST_DEBUG_SCROLL="${SCROLL:-1}"
-again
-run "$live" card 14 "$import,pause=4000" 2 "$raw/uploading.png"
-again
-run "$live" card 16 "$import" 0 "$raw/free-space.png"
-# The files of that import to rename, then renamed, and the Log. (An
-# import opened in the Log is its summary again, without a list of files
-# when nothing went wrong.)
-pictures=$(home_of "$live")/$folder
-year=$(ls "$pictures" | sort | tail -n 1)
-run "$live" card 6 "" 0 "$raw/rename.png" HARVEST_DEBUG_RENAME="$pictures/$year"
-run "$live" card 12 "pause=3000,rename.run" 0 "$raw/log.png" \
-    HARVEST_DEBUG_RENAME="$pictures/$year" HARVEST_DEBUG_LOG=list
+if [ -n "${STEPS:-}" ]; then
+    # STEPS=1: the photos of the card, the import under way (slowed down to
+    # about four seconds), the summary while the server of the tests takes
+    # each file in 0.4 s, and the deletion offered once they are there.
+    shots="harvest-still import upload free-space"
+    run "$live" card 6 "" 0 "$raw/harvest-still.png"
+    again
+    run "$live" card 5 "$import" 0.4 "$raw/import.png" HARVEST_DEBUG_IMPORT_DELAY=120
+    again
+    run "$live" card 5 "$import" 0.4 "$raw/upload.png"
+    again
+    run "$live" card 12 "$import" 0.4 "$raw/free-space.png"
+else
+    shots="card uploading free-space rename log"
+    run "$live" card 6 "" 0 "$raw/card.png" HARVEST_DEBUG_SCROLL="${SCROLL:-1}"
+    again
+    run "$live" card 14 "$import,pause=4000" 2 "$raw/uploading.png"
+    again
+    run "$live" card 16 "$import" 0 "$raw/free-space.png"
+    # The files of that import to rename, then renamed, and the Log. (An
+    # import opened in the Log is its summary again, without a list of files
+    # when nothing went wrong.)
+    pictures=$(home_of "$live")/$folder
+    year=$(ls "$pictures" | sort | tail -n 1)
+    run "$live" card 6 "" 0 "$raw/rename.png" HARVEST_DEBUG_RENAME="$pictures/$year"
+    run "$live" card 12 "pause=3000,rename.run" 0 "$raw/log.png" \
+        HARVEST_DEBUG_RENAME="$pictures/$year" HARVEST_DEBUG_LOG=list
+fi
 
 # finish NAME: the window with corners of 15 px, as libadwaita has them,
 # and a shadow 32 px around it (NAME.png).
@@ -409,7 +400,7 @@ finish() {
     magick "$work/framed.png" "$work/shadow.png" -compose DstOver -composite "$out/$1$suffix.png"
 }
 missing=
-for shot in card uploading free-space rename log; do
+for shot in $shots; do
     if [ -s "$raw/$shot.png" ]; then
         finish "$shot"
         echo "$out/$shot$suffix.png"

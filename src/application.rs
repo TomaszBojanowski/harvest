@@ -60,8 +60,6 @@ fn show_window(app: &adw::Application) -> Option<HarvestWindow> {
     window.upload_afresh();
     #[cfg(debug_assertions)]
     debug::screenshot(app, &window);
-    #[cfg(debug_assertions)]
-    debug::film(&window);
     Some(window)
 }
 
@@ -321,54 +319,5 @@ pub(crate) mod debug {
             },
             None => eprintln!("harvest: nothing to render"),
         }
-    }
-
-    /// `HARVEST_DEBUG_FILM=/path/film`: each frame the window paints is
-    /// drawn again and its pixels added to that file as they are (BGRA,
-    /// premultiplied, row by row), and the time of the frame on the clock
-    /// of the frames, in microseconds, and its width and height to
-    /// `/path/film.times`, a line each. Nothing is written while nothing
-    /// changes. `build-aux/kadry-strony.sh` takes the frames of the steps
-    /// of the website from it.
-    pub(crate) fn film(window: &HarvestWindow) {
-        use std::io::Write;
-        let Some(path) = var("HARVEST_DEBUG_FILM") else {
-            return;
-        };
-        let open = |path: &str| {
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-        };
-        let (frames, times) = match (open(&path), open(&format!("{path}.times"))) {
-            (Ok(frames), Ok(times)) => (frames, times),
-            (Err(e), _) | (_, Err(e)) => {
-                eprintln!("harvest: cannot film to {path}: {e}");
-                return;
-            }
-        };
-        let Some(clock) = window.frame_clock() else {
-            eprintln!("harvest: no clock of the frames to film by");
-            return;
-        };
-        let window: gtk::Window = window.clone().upcast();
-        let pixels = std::cell::RefCell::new(Vec::new());
-        clock.connect_after_paint(move |clock| {
-            let Some(texture) = render(&window) else {
-                return;
-            };
-            let (width, height) = (texture.width() as usize, texture.height() as usize);
-            let mut pixels = pixels.borrow_mut();
-            pixels.resize(width * height * 4, 0);
-            texture.download(&mut pixels, width * 4);
-            let line = format!("{} {width} {height}\n", clock.frame_time());
-            if let Err(e) = (&frames)
-                .write_all(&pixels)
-                .and_then(|()| (&times).write_all(line.as_bytes()))
-            {
-                eprintln!("harvest: cannot film to {path}: {e}");
-            }
-        });
     }
 }
