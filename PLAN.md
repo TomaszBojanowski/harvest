@@ -184,7 +184,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - Rozszerzenia ujednolicane opcjonalnie do małych liter (`.JPG` → `.jpg`).
 
 **Data wykonania**
-- Kolejność źródeł: EXIF `DateTimeOriginal` → data z kontenera MP4/MOV → data z sidecara .xmp → czas modyfikacji pliku.
+- Kolejność źródeł: EXIF `DateTimeOriginal` → data z kontenera MP4/MOV → czas modyfikacji pliku.
 - Pliki, dla których użyto czasu modyfikacji, są wyraźnie oznaczone w podglądzie.
 - Dwa zdjęcia z tą samą sekundą (seria) rozróżniane ułamkiem sekundy, a gdy go brak — przyrostkiem `-1`, `-2`.
 
