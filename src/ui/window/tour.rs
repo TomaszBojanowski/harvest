@@ -2609,6 +2609,7 @@ impl Tour {
         let shown = until(WAIT, || !self.ordered_tiles().is_empty()).await;
         self.check(shown, "the large card shows tiles");
         self.first_header().await;
+        self.drawn_at_a_breakpoint().await;
         // Every third shot cleared: tiles from the pool change their state.
         let n = list.shots().len();
         let cleared: Vec<usize> = (0..n).step_by(3).collect();
@@ -2709,6 +2710,54 @@ impl Tour {
             |(value, first)| *value == adjustment.lower() && *first,
         )
         .await;
+    }
+
+    /// The window gets higher and goes across the 900 sp of its breakpoint
+    /// at once, which draws it right after its layout: the rows that come
+    /// into view have their thumbnails in memory and show them. A tile that
+    /// was not laid out with its thumbnail would not be drawn, and GTK would
+    /// warn of it, which fails the run.
+    async fn drawn_at_a_breakpoint(&self) {
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        let (width, height) = self.window.default_size();
+        let size = || (self.window.width(), self.window.height());
+        let shadow = (width - size().0, height - size().1);
+        let columns = list.columns();
+        let seen = || {
+            let tiles = self.ordered_tiles();
+            let pictures = tiles.iter().filter(|t| t.has_texture()).count();
+            (size(), tiles.len(), pictures)
+        };
+        let mut shown = Vec::new();
+        // High with its thumbnails, low, then high and wider.
+        for asked in [(900, 900), (900, 400), (901, 900)] {
+            self.window
+                .set_default_size(asked.0 + shadow.0, asked.1 + shadow.1);
+            self.expect(
+                &format!("at {asked:?} px the tiles show their thumbnails"),
+                seen,
+                |(now, tiles, pictures)| *now == asked && *tiles > 0 && tiles == pictures,
+            )
+            .await;
+            // The sizes of the tiles settle.
+            pause(2 * SETTLE).await;
+            shown.push(seen().1);
+        }
+        self.check(
+            shown[1] < shown[2],
+            &format!("rows come into view as the window gets higher: {shown:?} tiles"),
+        );
+        self.window.set_default_size(width, height);
+        self.expect(
+            "the rows have their number of tiles again",
+            || (size(), list.columns()),
+            |now| *now == ((width - shadow.0, height - shadow.1), columns),
+        )
+        .await;
+        self.at_start("after the window went across a breakpoint")
+            .await;
     }
 
     /// The list is at its start, and the header of the first session is

@@ -130,15 +130,23 @@ mod imp {
             let rtl = obj.direction() == gtk::TextDirection::Rtl;
             let columns = obj.columns();
             let tiles = self.tiles.borrow();
-            for (tile, (x, w)) in tiles.iter().zip(slots(width, columns, rtl)) {
+            let places = slots(width, columns, rtl);
+            let lay_out = |tile: &Tile, (x, w): &(i32, i32)| {
                 // Measured before it is allocated, a tile new in the row too.
-                tile.measure(gtk::Orientation::Vertical, w);
-                tile.size_allocate(&gtk::Allocation::new(x, 0, w, height), -1);
+                tile.measure(gtk::Orientation::Vertical, *w);
+                tile.size_allocate(&gtk::Allocation::new(*x, 0, *w, height), -1);
+            };
+            for (tile, place) in tiles.iter().zip(&places) {
+                lay_out(tile, place);
             }
             if self.fresh.take() {
-                for tile in tiles.iter() {
+                for (tile, place) in tiles.iter().zip(&places) {
                     if let Some(key) = tile.key() {
                         self.pool().loader.request(&key, tile);
+                        // A thumbnail in memory shows at once, and the tile
+                        // is laid out with it now: a breakpoint of the window
+                        // draws the rows before the next layout.
+                        lay_out(tile, place);
                     }
                 }
             }
