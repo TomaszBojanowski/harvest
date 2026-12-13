@@ -71,6 +71,9 @@
           <li>The files of an earlier import can be deleted from the card again once Harvest has its access to the destination folder back</li>
           <li>The banner that says Harvest has no access to the destination folder is shorter and fits a narrow window</li>
           <li>The line about uploads over the Log no longer shows the numbers of the upload before</li>
+          <li>The view switcher is in the middle of the header bar, with icons, and the main menu is on the right</li>
+          <li>Opening another folder in the Rename view no longer leaves the names of the files before in the list</li>
+          <li>Photos and buttons are no longer cut off in a window of medium width</li>
         </ul>
       </description>
     </release>
