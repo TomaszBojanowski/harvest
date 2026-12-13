@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Publishes website/ on GitHub Pages (https://harvest.bojanowski.me)
-# after changes on main. The custom domain is set in the repository
-# settings; website/CNAME names it as well. Actions are pinned to commits.
+# Publishes website/ of main on GitHub Pages (https://harvest.bojanowski.me),
+# only when started by hand: `gh workflow run website.yml --ref main`. At a
+# release that is right after its Flatpak is in the repository, so that the
+# website never names a version that cannot be installed yet. The custom
+# domain is set in the repository settings; website/CNAME names it as well.
+# Actions are pinned to commits.
 name: Website
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "website/**"
-      - ".github/workflows/website.yml"
   workflow_dispatch:
 
 permissions:
