@@ -57,7 +57,8 @@ fn import_of(dir: &TestDir, server: &FakeImmich, files: &[(&str, usize)]) -> i64
                 size: *size as u64,
                 mtime_ns: 0,
                 taken: Some("2026-10-25 09:05:12.25".to_owned()),
-                shift: 0,
+                // With the clock of its camera corrected by a day.
+                shift: if name.starts_with("next") { 86_400 } else { 0 },
                 camera: None,
                 key: None,
                 target_path: (*name).to_owned(),
@@ -296,6 +297,22 @@ fn each_file_is_added_to_its_album() {
     assert_eq!(queue.server.requests().len(), requests);
     let server = queue.server.address();
     assert_eq!(queue.database().left_for(server.as_str()).unwrap(), 0);
+}
+
+/// The date in the name of an album is that of the folder of the copy: with
+/// the clock of the camera corrected (D79).
+#[test]
+fn the_album_goes_by_the_corrected_clock() {
+    let queue = Queue::new(&[("a.JPG", 400), ("next.JPG", 500)]);
+    queue.to_album("{date}");
+    assert_eq!(queue.pass().added, 2);
+    let mut albums: Vec<_> = queue.albums();
+    albums.sort();
+    let expected = [
+        ("2026-10-25".to_owned(), vec!["a.JPG".to_owned()]),
+        ("2026-10-26".to_owned(), vec!["next.JPG".to_owned()]),
+    ];
+    assert_eq!(albums, expected);
 }
 
 /// The album of the account with just this name, the oldest of several.

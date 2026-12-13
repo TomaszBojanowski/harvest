@@ -28,7 +28,10 @@ pub(crate) struct ForAlbum {
     pub(crate) asset: String,
     /// The name of the album, with its tokens.
     pub(crate) album: String,
+    /// As the camera wrote it, and the seconds its clock is corrected by
+    /// (D79).
     pub(crate) taken: Option<String>,
+    pub(crate) shift: i64,
     pub(crate) mtime_ns: i64,
     pub(crate) session: Option<String>,
 }
@@ -340,7 +343,8 @@ impl Database {
     /// The files on `server` that are not in their album yet.
     pub(crate) fn files_for_albums(&self, server: &str) -> Result<Vec<ForAlbum>, DbError> {
         let mut query = self.connection.prepare(
-            "SELECT f.id, u.asset_id, i.upload_album, f.taken, f.mtime_ns, f.session
+            "SELECT f.id, u.asset_id, i.upload_album, f.taken, f.mtime_ns, f.session,
+                f.shift
              FROM uploads u JOIN files f ON f.id = u.file_id
                 JOIN imports i ON i.id = f.import_id
              WHERE u.server = ?1 AND u.state = 'done' AND u.trashed = 0 AND u.in_album = 0
@@ -355,6 +359,7 @@ impl Database {
                 taken: row.get(3)?,
                 mtime_ns: row.get(4)?,
                 session: row.get(5)?,
+                shift: row.get(6)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -730,6 +735,7 @@ mod tests {
             asset: "asset-1".to_owned(),
             album: "{date}".to_owned(),
             taken: Some("2026-10-25 09:05:12".to_owned()),
+            shift: 0,
             mtime_ns: 1_790_000_000_000_000_001,
             session: None,
         };

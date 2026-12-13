@@ -388,7 +388,8 @@ fn album_of(file: &ForAlbum) -> Option<String> {
         .taken
         .as_deref()
         .and_then(|t| t.get(..19))
-        .and_then(|t| LocalTime::from_exif(&t.replace('-', ":"), None));
+        .and_then(|t| LocalTime::from_exif(&t.replace('-', ":"), None))
+        .map(|t| t.shifted(file.shift).unwrap_or(t));
     let time = match taken {
         Some(time) => time,
         // As the photo is sorted into sessions without one.
