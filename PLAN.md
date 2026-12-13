@@ -81,6 +81,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Zapisywane szablony (presety) wzorców.
 - **Licznik ciągły**: nie zeruje się między importami; trzymany w bazie i rezerwowany w tej samej transakcji co plan importu. Preferencje pokazują go i zmieniają, także w dół, z ostrzeżeniem, i czytają z bazy; tam jest też liczba cyfr (D35, D67).
 - Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie). Na kartach z exFAT/FAT czas modyfikacji jest przesunięty o strefę czasową (system plików nie zapisuje strefy; na karcie z Lumixa S5II +2 h względem EXIF), więc to tylko ostateczny fallback.
+- **Korekta zegara aparatu** (D79): w Preferencjach przesunięcie dla modelu z EXIF, np. `+00:01:30`, dodawane do czasu zdjęć z tego aparatu w katalogach, nazwach, sesjach, podglądzie i nazwie albumu; plik i EXIF się nie zmieniają. Filmy ze źródła, w którym wszystkie zdjęcia są z jednego aparatu, dostają jego przesunięcie.
 - Czas z daty pliku jest używany bez korekty. Na kartach exFAT może być przesunięty o różnicę strefy czasowej, więc plik bez daty w metadanych może trafić do innej sesji; jest oznaczony „~”. Korekta przesunięcia wejdzie, gdy pojawi się rzeczywista karta z takimi plikami (D27).
 - Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
 - **Oczyszczanie nazw** działa zawsze, niezależnie od systemu plików celu: znaki niedozwolone na FAT oraz kropki i spacje na końcu nazw (D39).
@@ -114,7 +115,7 @@ Oraz:
 
 ### 4.7. Dziennik importów i duplikaty
 - Tabela importów: data, źródło (etykieta i UUID woluminu), liczba plików, wynik.
-- Tabela plików: ścieżka na karcie, ścieżka docelowa, rozmiar, SHA-1, data zdjęcia, stan (`pending` / `copied` / `verified` / `uploaded` / `deleted_from_card` / `error`), komunikat błędu.
+- Tabela plików: ścieżka na karcie, ścieżka docelowa, rozmiar, SHA-1, data zdjęcia z aparatu, przesunięcie zegara w sekundach (D79), stan (`pending` / `copied` / `verified` / `uploaded` / `deleted_from_card` / `error`), komunikat błędu.
 - Tabela zdjęć na dysku: ścieżka, rozmiar, czas modyfikacji, rodzaj, klucz ujęcia, SHA-1 (gdy znana z importu).
 - **Szybkie rozpoznanie już zaimportowanych przy skanie karty** bez czytania całych plików, po kluczu ujęcia w tabeli zdjęć na dysku (D46): zdjęcie — rodzaj, rozmiar, EXIF `DateTimeOriginal` z ułamkiem sekundy, model aparatu; film — rodzaj, rozmiar, czas `mvhd` w UTC. Plik z datą tylko z czasu modyfikacji nie ma klucza i nie jest rozpoznawany. To ocena po kluczu, bez porównania treści; pewność daje suma przy kopiowaniu (D33).
 - Duplikat rozpoznawany po treści, nie po nazwie (licznik plików w Lumixie się zeruje).
@@ -173,9 +174,9 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - Gotowe presety (wbudowane, nie do usunięcia; użytkownik może dodawać własne):
   - **Data i godzina** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}`
   - **Data, sesja, licznik** — `{date}_{session}_{counter}{ext|lower}`
-  - **Do pokazu slajdów (Kdenlive)** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}` z licznikiem „od 1 w katalogu”, 4 cyfry, rozszerzenia małymi literami. Cel: nazwy sortujące się bajt po bajcie zgodnie z czasem wykonania, bo producent `qimage`/`pixbuf` w MLT układa sekwencję obrazów przez `strcmp` po nazwach plików (nie naturalnie, z rozróżnianiem wielkości liter), a Kdenlive filtruje po jednym rozszerzeniu. Preset działa dla mieszanki aparatów (Lumix `P102xxxx.JPG` + iPhone `IMG_xxxx.jpg`), bo porządek bierze z daty EXIF, nie z nazwy aparatu; licznik rozstrzyga serie z tej samej sekundy. W opisie presetu w UI ostrzeżenie: zegary obu aparatów muszą być zgodne; HEIC z iPhone'a trzeba wcześniej wyeksportować do JPEG (Kdenlive go nie wczyta).
+  - **Do pokazu slajdów (Kdenlive)** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}` z licznikiem „od 1 w katalogu”, 4 cyfry, rozszerzenia małymi literami. Cel: nazwy sortujące się bajt po bajcie zgodnie z czasem wykonania, bo producent `qimage`/`pixbuf` w MLT układa sekwencję obrazów przez `strcmp` po nazwach plików (nie naturalnie, z rozróżnianiem wielkości liter), a Kdenlive filtruje po jednym rozszerzeniu. Preset działa dla mieszanki aparatów (Lumix `P102xxxx.JPG` + iPhone `IMG_xxxx.jpg`), bo porządek bierze z daty EXIF, nie z nazwy aparatu; licznik rozstrzyga serie z tej samej sekundy. W opisie presetu w UI ostrzeżenie: zegary obu aparatów muszą być zgodne albo poprawione w Preferencjach; HEIC z iPhone'a trzeba wcześniej wyeksportować do JPEG (Kdenlive go nie wczyta).
   - **Oryginalna nazwa z aparatu** — przywraca nazwę zapisaną w dzienniku importu (tylko dla plików, które przeszły przez importer).
-- Później (poza wersją 1): korekta czasu dla jednego aparatu (np. „Lumix +00:01:30”), gdy zegary się rozjeżdżają.
+- Zdjęcia aparatu z poprawionym zegarem mają czas poprawiony (4.4, D79), według ustawienia z tej chwili, nie z importu; uwaga w tabeli mówi, które to pliki. Filmy nie są przesuwane.
 - Dodatkowe tokeny: `{num}` — sama część liczbowa oryginalnej nazwy (np. `1234` z `P1001234.JPG`), `{w}` — dzień tygodnia, `{subsec}` — ułamek sekundy, `{folder}` — nazwa katalogu nadrzędnego, `{exif:Klucz}` — dowolne pole EXIF.
 - Modyfikatory tokenów: wielkie/małe litery, wycinek znaków, wartość domyślna gdy pole puste, np. `{camera|lower}`, `{name|1:4}`, `{session|default:bez-nazwy}`.
 - Licznik w trzech trybach: ciągły (jak w imporcie), od 1 w każdym katalogu, od 1 w każdym dniu; ustawialny start, krok i liczba cyfr.
@@ -207,7 +208,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, „Dodaj metadane z szablonu” (D66), przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
 - **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd ostatnio zweryfikowanego zdjęcia, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
 - **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, jedną linią liczby, których nie mówi nagłówek ani listy, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
-- **Preferencje** (D64): Ogólne (katalog docelowy, próg sesji, „Importuj RAW”, powiadomienia), Nazwy (wzorce, licznik), Metadane (szablon .xmp), Immich, Karta (wysuwanie, usuwanie dopiero po wysłaniu, automatyczny import).
+- **Preferencje** (D64): Ogólne (katalog docelowy, próg sesji, zegar aparatu, „Importuj RAW”, powiadomienia), Nazwy (wzorce, licznik), Metadane (szablon .xmp), Immich, Karta (wysuwanie, usuwanie dopiero po wysłaniu, automatyczny import).
 - **Zmień nazwy**: wybór plików lub katalogu, „Gotowy wzorzec”, pole wzorca z listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik** (D50): lista importów (od M6 także zmian nazw), szczegóły importu, stan przeglądania zdjęć na dysku w trakcie.
 
@@ -230,7 +231,7 @@ Widżety z najnowszych wydań, które mają być użyte (zamiast składania z Gt
 | Element programu | Widżet | Od wersji |
 |---|---|---|
 | Boczny panel źródeł (karty, katalogi, miejsce docelowe) z sekcjami, licznikami w sufiksie i upuszczaniem katalogu z Plików na listę | `AdwSidebar` w `AdwOverlaySplitView` (chowany przy wąskim oknie), `prefix`/`suffix` | 1.9 / 1.10 |
-| Przełącznik Import · Zmień nazwy · Dziennik w pasku nagłówka | `AdwInlineViewSwitcher` + `AdwViewStack` | 1.7 |
+| Przełącznik Import · Zmień nazwy · Dziennik na środku paska nagłówka, na dole do 600 px (D80) | `AdwViewSwitcher` i `AdwViewSwitcherBar` + `AdwViewStack` | 1.0 |
 | Pasek nagłówka i dolny pasek z przyciskiem „Importuj” | `AdwToolbarView` (styl `raised` dla dolnego paska) | 1.4 |
 | Panel importu i tryb „Zmień nazwy” (ustawienia obok treści) | `AdwOverlaySplitView`; przy wąskim oknie `AdwBottomSheet` | 1.4 / 1.6 |
 | Presety wzorca w panelu importu, tryby licznika, filtr typów | `AdwToggleGroup` | 1.7 |
@@ -254,10 +255,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D78). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 13 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W 0.3.0:** odmowa importu do katalogu, do którego Flatpak nie ma dostępu; kolejka drugiej karty i baner karty sprzed startu (D77); wysyłka po zmianie adresu albo klucza i „Czeka w kolejce” (D78); napis bramki; błędy powiadomień i banerów.
-- **Gałęzie:** tylko `main`.
-- **Potem:** korekta zegara aparatu; kadry strony bez nagrania; ślad „mount removed” karty testowej w tour.
+- **Zrobione:** M1–M7 (D16–D80). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 13 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **W toku, 0.4.0:** korekta zegara aparatu (D79); przełącznik widoków na środku paska (D80); kadry strony bez nagrania; bramka po przywróceniu dostępu do celu; krótszy baner; liczby wysyłki nad Dziennikiem.
+- **Gałęzie:** `main`, `0.4.0`.
+- **Potem:** ślad „mount removed” karty testowej w tour.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”.
 
 ### M1 — okno i podgląd karty
@@ -267,7 +268,7 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 4. Siatka miniatur z podglądów osadzonych i pierwszej klatki filmu.
 5. Grupowanie w sesje po przerwach, zaznaczanie, pasek wolnego miejsca.
 
-**Test:** włożenie karty z Lumixa otwiera okno, miniatury i grupy pokazują się w kilka sekund, interfejs płynny. Przegląd wyglądu wg 5.1: AdwSidebar z sekcjami, AdwInlineViewSwitcher, zero własnego CSS, zwężenie okna do 360 px nie psuje układu.
+**Test:** włożenie karty z Lumixa otwiera okno, miniatury i grupy pokazują się w kilka sekund, interfejs płynny. Przegląd wyglądu wg 5.1: AdwSidebar z sekcjami, AdwViewSwitcher, zero własnego CSS, zwężenie okna do 360 px nie psuje układu.
 
 ### M2 — silnik kopiowania
 1. Wzorzec ścieżki z tokenami, podgląd na żywo, presety, licznik ciągły. Silnik wzorców od początku jako osobny moduł, niezależny od importu (użyje go M6).
