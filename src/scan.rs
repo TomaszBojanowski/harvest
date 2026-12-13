@@ -44,8 +44,36 @@ pub(crate) enum DateSource {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Taken {
+    /// With the clock of the camera corrected, when it is (D79).
     pub(crate) time: LocalTime,
     pub(crate) source: DateSource,
+    /// How it was corrected.
+    pub(crate) shift: Option<Shift>,
+}
+
+/// The correction of the clock of a camera in one time (`clock_shift.rs`).
+#[derive(Clone, Debug)]
+pub(crate) struct Shift {
+    /// In seconds.
+    pub(crate) by: i64,
+    /// The time as the camera wrote it.
+    pub(crate) camera_time: LocalTime,
+}
+
+impl Taken {
+    /// `time` as the camera or the file has it.
+    pub(crate) fn new(time: LocalTime, source: DateSource) -> Self {
+        Self {
+            time,
+            source,
+            shift: None,
+        }
+    }
+
+    /// The time as the camera wrote it, whatever it is corrected by.
+    pub(crate) fn camera_time(&self) -> &LocalTime {
+        self.shift.as_ref().map_or(&self.time, |s| &s.camera_time)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -168,7 +196,7 @@ fn run(root: &Path, database: Option<&Path>, stop: &AtomicBool, tx: &async_chann
     {
         glib::g_warning!("harvest", "cannot tell the shots imported already: {e}");
     }
-    files.sort_by(|a, b| by_time(a, b).then_with(|| a.path.cmp(&b.path)));
+    in_order(&mut files);
     glib::g_debug!(
         "harvest",
         "scanned {} in {:.1} s: {} photos and videos, {} other files, {} unreadable",
@@ -218,6 +246,11 @@ impl Head {
             self.movie.as_ref().and_then(|h| h.created),
         )
     }
+}
+
+/// Puts `files` in the order they were taken, those without a time last.
+pub(crate) fn in_order(files: &mut [MediaFile]) {
+    files.sort_by(|a, b| by_time(a, b).then_with(|| a.path.cmp(&b.path)));
 }
 
 fn by_time(a: &MediaFile, b: &MediaFile) -> std::cmp::Ordering {
@@ -333,17 +366,11 @@ pub(crate) fn time_of(
     zone: &glib::TimeZone,
 ) -> Option<Taken> {
     let own = match found.kind {
-        Kind::Photo | Kind::Raw => exif.map(|time| Taken {
-            time,
-            source: DateSource::Exif,
-        }),
+        Kind::Photo | Kind::Raw => exif.map(|time| Taken::new(time, DateSource::Exif)),
         Kind::Video => header
             .and_then(|h| h.created)
             .and_then(|secs| LocalTime::from_unix(secs, zone))
-            .map(|time| Taken {
-                time,
-                source: DateSource::Video,
-            }),
+            .map(|time| Taken::new(time, DateSource::Video)),
     };
     own.or_else(|| {
         let modified = found.modified?;
@@ -351,10 +378,10 @@ pub(crate) fn time_of(
             Ok(d) => i64::try_from(d.as_secs()).ok()?,
             Err(e) => -i64::try_from(e.duration().as_secs()).ok()?,
         };
-        Some(Taken {
-            time: LocalTime::from_unix(secs, zone)?,
-            source: DateSource::Modified,
-        })
+        Some(Taken::new(
+            LocalTime::from_unix(secs, zone)?,
+            DateSource::Modified,
+        ))
     })
 }
 

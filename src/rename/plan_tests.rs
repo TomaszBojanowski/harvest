@@ -6,7 +6,7 @@ const NOON: &str = "2026:03:05 12:00:00";
 
 fn taken(exif: &str, subsec: Option<&str>, source: DateSource) -> Option<Taken> {
     let time = LocalTime::from_exif(exif, subsec)?;
-    Some(Taken { time, source })
+    Some(Taken::new(time, source))
 }
 
 /// A folder of files that are nowhere.

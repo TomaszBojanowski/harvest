@@ -9,6 +9,7 @@ use gtk::glib;
 
 use super::HarvestWindow;
 use super::sidebar::space_text;
+use crate::clock_shift::Shifts;
 use crate::db::DbError;
 use crate::sources;
 use crate::ui::preferences::Preferences;
@@ -47,6 +48,11 @@ impl HarvestWindow {
     /// The RAW files of RAW+JPEG pairs are imported (D65).
     pub(super) fn imports_raw(&self) -> bool {
         self.settings().boolean("import-raw")
+    }
+
+    /// The corrections of the clocks of the cameras (D79).
+    pub(super) fn clock_shifts(&self) -> Shifts {
+        Shifts::of_settings(self.settings())
     }
 
     /// The longest break inside a session, in seconds (D21).

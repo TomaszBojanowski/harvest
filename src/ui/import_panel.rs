@@ -848,10 +848,10 @@ mod tests {
             kind: Kind::Photo,
             size: 1,
             mtime_ns: 0,
-            taken: Some(Taken {
-                time: LocalTime::from_exif("2026:10:25 09:05:12", None).unwrap(),
-                source: DateSource::Exif,
-            }),
+            taken: Some(Taken::new(
+                LocalTime::from_exif("2026:10:25 09:05:12", None).unwrap(),
+                DateSource::Exif,
+            )),
             camera: Some("DC-S5M2".to_owned()),
             duration: None,
             key: None,

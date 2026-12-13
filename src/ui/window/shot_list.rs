@@ -851,10 +851,10 @@ mod tests {
             kind,
             size,
             mtime_ns: 0,
-            taken: Some(Taken {
-                time: LocalTime::from_exif(time, None).unwrap(),
+            taken: Some(Taken::new(
+                LocalTime::from_exif(time, None).unwrap(),
                 source,
-            }),
+            )),
             camera: None,
             duration: None,
             key: None,

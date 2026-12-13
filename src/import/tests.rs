@@ -15,6 +15,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use sha1::{Digest, Sha1};
 
 use super::*;
+use crate::clock_shift::Shifts;
 use crate::copy::{CHUNK, RealFs};
 use crate::dates::LocalTime;
 use crate::db::DiskFile;
@@ -73,10 +74,7 @@ fn card(dir: &TestDir, files: &[(&str, usize)]) -> Card {
             mtime_ns: i128::from(mtime),
             key: on_disk::key(kind, *size as u64, Some(&time), Some("DC-S5M2"), None),
             on_disk: OnDisk::New,
-            taken: Some(Taken {
-                time,
-                source: DateSource::Exif,
-            }),
+            taken: Some(Taken::new(time, DateSource::Exif)),
             camera: Some("DC-S5M2".to_owned()),
             duration: None,
         });
@@ -3059,6 +3057,45 @@ fn a_file_found_on_disk_already_gets_no_sidecar() {
     // The copy of the user stays as it is, with nothing next to it.
     assert!(files.iter().any(|f| f == "P1.JPG.xmp"), "{files:?}");
     assert!(!files.iter().any(|f| f == "P2.JPG.xmp"), "{files:?}");
+}
+
+/// With the clock of the camera corrected (D79) the copies go by the
+/// corrected time; their bytes and the keys of their shots are the same,
+/// and the Log has the time of the camera and the shift.
+#[test]
+fn a_corrected_clock_moves_the_copies_and_nothing_else() {
+    let pattern = "{date}/{HH}{mm}{ss}_{name}{ext}";
+    let imported = |shifts: &Shifts| {
+        let dir = TestDir::new();
+        let mut card = card(&dir, &[("P1.JPG", 1000), ("P1.RW2", 3000)]);
+        shifts.correct_source(&mut card.files);
+        let destination = dir.path().join("out");
+        let request = request(&card, &destination, pattern);
+        let mut db = database(&dir);
+        let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+        assert_eq!(outcome.verified, 2, "{outcome:?}");
+        let files = db.files(id).unwrap();
+        let sums: Vec<_> = files.iter().map(|f| f.sha1.clone()).collect();
+        let on_disk = db.photos_on_disk().unwrap();
+        let keys: Vec<_> = on_disk.into_iter().map(|f| f.key).collect();
+        (tree(&destination), sums, keys, db.times_of(id).unwrap())
+    };
+    let day = 23 * 3_600 + 59 * 60;
+    let (paths, sums, keys, times) = imported(&Shifts::new([("DC-S5M2".to_owned(), day)]));
+    let (plain_paths, plain_sums, plain_keys, plain_times) = imported(&Shifts::default());
+    let has = |paths: &[String], path: &str| paths.iter().any(|p| p == path);
+    assert!(
+        has(&paths, "2026-10-26/090412_P1.JPG") && has(&paths, "2026-10-26/090412_P1.RW2"),
+        "{paths:?}"
+    );
+    assert!(
+        has(&plain_paths, "2026-10-25/090512_P1.JPG"),
+        "{plain_paths:?}"
+    );
+    assert_eq!((sums, keys), (plain_sums, plain_keys));
+    let camera_time = || Some("2026-10-25 09:05:12".to_owned());
+    assert_eq!(times, [(camera_time(), day), (camera_time(), day)]);
+    assert_eq!(plain_times, [(camera_time(), 0), (camera_time(), 0)]);
 }
 
 /// A file whose name is not in UTF-8 is not copied, and the Log does not

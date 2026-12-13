@@ -57,6 +57,7 @@ fn import_of(dir: &TestDir, server: &FakeImmich, files: &[(&str, usize)]) -> i64
                 size: *size as u64,
                 mtime_ns: 0,
                 taken: Some("2026-10-25 09:05:12.25".to_owned()),
+                shift: 0,
                 camera: None,
                 key: None,
                 target_path: (*name).to_owned(),

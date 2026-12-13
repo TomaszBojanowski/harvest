@@ -4,6 +4,7 @@
 
 mod application;
 mod at;
+mod clock_shift;
 mod config;
 mod copy;
 mod dates;

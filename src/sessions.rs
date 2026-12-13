@@ -12,7 +12,6 @@
 
 use std::ops::Range;
 
-use crate::dates::LocalTime;
 use crate::shots::Shot;
 
 /// The most tiles in a row, as on the mockup.
@@ -37,7 +36,7 @@ pub(crate) struct Row {
 /// The sessions of `shots`, which are in the order they were taken, those
 /// without a time last. A break of more than `pause` seconds starts one.
 pub(crate) fn sessions(shots: &[Shot], pause: i64) -> Vec<Session> {
-    let time = |i: usize| shots[i].main.taken.as_ref().map(|t| clock_seconds(&t.time));
+    let time = |i: usize| shots[i].main.taken.as_ref().map(|t| t.time.clock_seconds());
     let mut sessions: Vec<Session> = Vec::new();
     for i in 0..shots.len() {
         let starts = match (i.checked_sub(1).map(time), time(i)) {
@@ -123,31 +122,13 @@ pub(crate) fn columns(width: i32, tile: i32) -> usize {
     fit.clamp(1, MAX_COLUMNS)
 }
 
-/// The seconds of the clock of the camera since a day long ago: only the
-/// difference of two of them counts.
-fn clock_seconds(t: &LocalTime) -> i64 {
-    let days = days_from_civil(i64::from(t.year), i64::from(t.month), i64::from(t.day));
-    days * 86_400 + i64::from(t.hour) * 3_600 + i64::from(t.minute) * 60 + i64::from(t.second)
-}
-
-/// The number of the day of a date of the Gregorian calendar, 1 January
-/// 1970 being 0 (the algorithm of Howard Hinnant).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let month_from_march = (month + 9) % 12;
-    let day_of_year = (153 * month_from_march + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
     use std::time::Instant;
 
     use super::*;
+    use crate::dates::LocalTime;
     use crate::on_disk::OnDisk;
     use crate::scan::{DateSource, Kind, MediaFile, Taken};
     use crate::shots;
@@ -159,10 +140,8 @@ mod tests {
             kind,
             size: 1,
             mtime_ns: 0,
-            taken: time.map(|t| Taken {
-                time: LocalTime::from_exif(t, None).unwrap(),
-                source: DateSource::Exif,
-            }),
+            taken: time
+                .map(|t| Taken::new(LocalTime::from_exif(t, None).unwrap(), DateSource::Exif)),
             camera: None,
             duration: None,
             key: None,

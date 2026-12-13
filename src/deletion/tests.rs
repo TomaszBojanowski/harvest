@@ -83,6 +83,7 @@ impl Import {
                         mtime_ns: mtime(&card.join(&source)),
                         source_path: source,
                         taken: None,
+                        shift: 0,
                         camera: None,
                         key: None,
                         target_path: (*name).to_owned(),

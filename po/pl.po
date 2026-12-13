@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 00:17+0100\n"
-"PO-Revision-Date: 2026-12-13 08:52+0100\n"
+"POT-Creation-Date: 2026-12-13 09:01+0100\n"
+"PO-Revision-Date: 2026-12-13 09:06+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -121,47 +121,51 @@ msgid ""
 msgstr ""
 "Dłuższa przerwa między kolejnymi ujęciami, w minutach, zaczyna nową sesję."
 
-#: data/me.bojanowski.Harvest.gschema.xml:49
+#: data/me.bojanowski.Harvest.gschema.xml:50
+msgid "Camera Clock"
+msgstr "Zegar aparatu"
+
+#: data/me.bojanowski.Harvest.gschema.xml:54
 msgid "Write the metadata template"
 msgstr "Zapisywanie szablonu metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:50
+#: data/me.bojanowski.Harvest.gschema.xml:55
 msgid "Whether imported photos get an XMP sidecar with the template."
 msgstr "Czy importowane zdjęcia dostają plik poboczny XMP z szablonem."
 
-#: data/me.bojanowski.Harvest.gschema.xml:54
+#: data/me.bojanowski.Harvest.gschema.xml:59
 msgid "Author in the metadata template"
 msgstr "Autor w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:58
+#: data/me.bojanowski.Harvest.gschema.xml:63
 msgid "Copyright in the metadata template"
 msgstr "Prawa autorskie w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:62
+#: data/me.bojanowski.Harvest.gschema.xml:67
 msgid "Keywords in the metadata template"
 msgstr "Słowa kluczowe w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:63
+#: data/me.bojanowski.Harvest.gschema.xml:68
 msgid "Separated by commas."
 msgstr "Rozdzielone przecinkami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:67
+#: data/me.bojanowski.Harvest.gschema.xml:72
 msgid "Place in the metadata template"
 msgstr "Miejsce w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:71
+#: data/me.bojanowski.Harvest.gschema.xml:76
 msgid "Description in the metadata template"
 msgstr "Opis w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:72
+#: data/me.bojanowski.Harvest.gschema.xml:77
 msgid "May have {session}, the name of the session of the photo."
 msgstr "Może zawierać {session}, czyli nazwę sesji zdjęcia."
 
-#: data/me.bojanowski.Harvest.gschema.xml:76
+#: data/me.bojanowski.Harvest.gschema.xml:81
 msgid "Immich server"
 msgstr "Serwer Immich"
 
-#: data/me.bojanowski.Harvest.gschema.xml:77
+#: data/me.bojanowski.Harvest.gschema.xml:82
 msgid ""
 "The address of the Immich server to upload to, without “/api”. Empty means "
 "none. The key is in the keyring."
@@ -169,11 +173,11 @@ msgstr ""
 "Adres serwera Immich, na który są wysyłane pliki, bez „/api”. Pusty oznacza "
 "brak serwera. Klucz jest w bazie kluczy."
 
-#: data/me.bojanowski.Harvest.gschema.xml:81
+#: data/me.bojanowski.Harvest.gschema.xml:86
 msgid "Immich album"
 msgstr "Album w Immichu"
 
-#: data/me.bojanowski.Harvest.gschema.xml:82
+#: data/me.bojanowski.Harvest.gschema.xml:87
 msgid ""
 "The name of the album the uploaded files are added to, with the tokens "
 "{session}, {date} and {YYYY}. Empty means none."
@@ -181,21 +185,21 @@ msgstr ""
 "Nazwa albumu, do którego trafiają wysłane pliki, z tokenami {session}, "
 "{date} i {YYYY}. Pusta oznacza brak albumu."
 
-#: data/me.bojanowski.Harvest.gschema.xml:86
+#: data/me.bojanowski.Harvest.gschema.xml:91
 msgid "Upload to Immich after an import"
 msgstr "Wysyłka do Immicha po imporcie"
 
-#: data/me.bojanowski.Harvest.gschema.xml:87
+#: data/me.bojanowski.Harvest.gschema.xml:92
 msgid ""
 "Whether the files of an import are uploaded to the Immich server once they "
 "are verified."
 msgstr "Czy pliki importu są wysyłane na serwer Immich po sprawdzeniu kopii."
 
-#: data/me.bojanowski.Harvest.gschema.xml:91
+#: data/me.bojanowski.Harvest.gschema.xml:96
 msgid "Eject the card after an import"
 msgstr "Wysuwanie karty po imporcie"
 
-#: data/me.bojanowski.Harvest.gschema.xml:92
+#: data/me.bojanowski.Harvest.gschema.xml:97
 msgid ""
 "Whether the card is ejected after an import without errors and warnings. Not "
 "while its files can be deleted from it and none was."
@@ -203,11 +207,11 @@ msgstr ""
 "Czy karta jest wysuwana po imporcie bez błędów i ostrzeżeń. Nie wtedy, gdy "
 "można usunąć z niej pliki i żadnego jeszcze nie usunięto."
 
-#: data/me.bojanowski.Harvest.gschema.xml:96
+#: data/me.bojanowski.Harvest.gschema.xml:101
 msgid "Delete from a card only after the upload"
 msgstr "Usuwanie z karty dopiero po wysłaniu"
 
-#: data/me.bojanowski.Harvest.gschema.xml:97
+#: data/me.bojanowski.Harvest.gschema.xml:102
 msgid ""
 "Whether the files of an import can be deleted from its card only once each "
 "of them is on the Immich server."
@@ -215,11 +219,11 @@ msgstr ""
 "Czy pliki z importu można usunąć z karty dopiero wtedy, gdy każdy z nich "
 "jest na serwerze Immich."
 
-#: data/me.bojanowski.Harvest.gschema.xml:101
+#: data/me.bojanowski.Harvest.gschema.xml:106
 msgid "Import automatically from an inserted card"
 msgstr "Automatyczny import z włożonej karty"
 
-#: data/me.bojanowski.Harvest.gschema.xml:102
+#: data/me.bojanowski.Harvest.gschema.xml:107
 msgid ""
 "Whether the new shots of a card are imported when it is inserted, if there "
 "is nothing to ask. Nothing is ever deleted."
@@ -227,11 +231,11 @@ msgstr ""
 "Czy nowe ujęcia z karty są importowane po jej włożeniu, jeśli nie trzeba "
 "o nic pytać. Nic nie jest nigdy usuwane."
 
-#: data/me.bojanowski.Harvest.gschema.xml:106
+#: data/me.bojanowski.Harvest.gschema.xml:111
 msgid "Notify when the window is not active"
 msgstr "Powiadomienia, gdy okno nie jest aktywne"
 
-#: data/me.bojanowski.Harvest.gschema.xml:107
+#: data/me.bojanowski.Harvest.gschema.xml:112
 msgid ""
 "Whether the end of an import or of a deletion, an ejected card and an upload "
 "that stopped are told by a notification when the window is not the active "
@@ -240,58 +244,58 @@ msgstr ""
 "Czy koniec importu albo usuwania, wysunięcie karty i zatrzymanie wysyłki są "
 "ogłaszane powiadomieniem, gdy okno nie jest aktywne."
 
-#: data/me.bojanowski.Harvest.gschema.xml:118
+#: data/me.bojanowski.Harvest.gschema.xml:123
 msgid "Preset of renaming"
 msgstr "Gotowy wzorzec zmiany nazw"
 
-#: data/me.bojanowski.Harvest.gschema.xml:119
+#: data/me.bojanowski.Harvest.gschema.xml:124
 msgid "The preset of the names of renamed files used last."
 msgstr "Ostatnio użyty gotowy wzorzec nazw przy zmianie nazw plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:123
+#: data/me.bojanowski.Harvest.gschema.xml:128
 msgid "Custom pattern for renaming"
 msgstr "Własny wzorzec zmiany nazw"
 
-#: data/me.bojanowski.Harvest.gschema.xml:124
+#: data/me.bojanowski.Harvest.gschema.xml:129
 msgid "The custom pattern for renaming files."
 msgstr "Własny wzorzec nazw przy zmianie nazw plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:128
+#: data/me.bojanowski.Harvest.gschema.xml:133
 msgid "Rename in subfolders"
 msgstr "Zmiana nazw w podkatalogach"
 
-#: data/me.bojanowski.Harvest.gschema.xml:129
+#: data/me.bojanowski.Harvest.gschema.xml:134
 msgid "Whether files in subfolders are renamed too."
 msgstr "Czy zmieniać nazwy także plików w podkatalogach wybranego katalogu."
 
-#: data/me.bojanowski.Harvest.gschema.xml:133
+#: data/me.bojanowski.Harvest.gschema.xml:138
 msgid "Remove emptied folders"
 msgstr "Usuwanie opróżnionych katalogów"
 
-#: data/me.bojanowski.Harvest.gschema.xml:134
+#: data/me.bojanowski.Harvest.gschema.xml:139
 msgid ""
 "Whether the folders that arranging files emptied are removed after renaming."
 msgstr ""
 "Czy po zmianie nazw usuwać katalogi opróżnione przez porządkowanie plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:138
+#: data/me.bojanowski.Harvest.gschema.xml:143
 msgid "Folders to import from"
 msgstr "Katalogi do importowania"
 
-#: data/me.bojanowski.Harvest.gschema.xml:139
+#: data/me.bojanowski.Harvest.gschema.xml:144
 msgid "Folders chosen to import from, listed in the sidebar under the cards."
 msgstr ""
 "Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:143
+#: data/me.bojanowski.Harvest.gschema.xml:148
 msgid "Window width"
 msgstr "Szerokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:147
+#: data/me.bojanowski.Harvest.gschema.xml:152
 msgid "Window height"
 msgstr "Wysokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:151
+#: data/me.bojanowski.Harvest.gschema.xml:156
 msgid "Window maximized"
 msgstr "Zmaksymalizowane okno"
 
@@ -1739,7 +1743,7 @@ msgstr "Numery od {n} mogły być już użyte"
 #. / The name of a session in the example of a path.
 #. Translators: in the example of a path, where the name of a session
 #. goes.
-#: src/ui/preferences.rs:429
+#: src/ui/preferences.rs:427
 msgid "Session name"
 msgstr "Nazwa sesji"
 
@@ -2144,7 +2148,7 @@ msgid "A file with this name exists"
 msgstr "Plik o tej nazwie już jest"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1579 src/ui/window/content.rs:667
+#: src/ui/rename_page.rs:1579 src/ui/window/content.rs:669
 msgid "No date"
 msgstr "Brak daty"
 
@@ -2750,45 +2754,45 @@ msgstr "%H∶%M∶%S"
 
 #. Translators: on a RAW+JPEG pair whose RAW file the preferences
 #. leave on the card.
-#: src/ui/window/content.rs:494
+#: src/ui/window/content.rs:496
 msgid "The RAW file will not be imported"
 msgstr "RAW nie będzie importowany"
 
 #. Translators: on a photo or video imported before; {path} is
 #. its copy.
-#: src/ui/window/content.rs:522
+#: src/ui/window/content.rs:524
 #, rust-format
 msgid "Imported already: {path}"
 msgstr "Już zaimportowane: {path}"
 
-#: src/ui/window/content.rs:526
+#: src/ui/window/content.rs:528
 #, rust-format
 msgid "Imported before, but the copy {path} is gone"
 msgstr "Zaimportowane wcześniej, ale kopii {path} już nie ma"
 
-#: src/ui/window/content.rs:531
+#: src/ui/window/content.rs:533
 #, rust-format
 msgid "RAW missing, only {path} is on disk"
 msgstr "Brakuje RAW, na dysku jest tylko {path}"
 
-#: src/ui/window/content.rs:536
+#: src/ui/window/content.rs:538
 #, rust-format
 msgid "JPG missing, only {path} is on disk"
 msgstr "Brakuje JPG, na dysku jest tylko {path}"
 
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:558
+#: src/ui/window/content.rs:560
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:564
+#: src/ui/window/content.rs:566
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:568
+#: src/ui/window/content.rs:570
 msgid "video"
 msgstr "film"
 
@@ -2796,7 +2800,7 @@ msgstr "film"
 #. the last two with two digits; as in GNOME, in Polish
 #. “{hours}∶{minutes}∶{seconds}”, with U+2236 RATIO instead of both
 #. colons.
-#: src/ui/window/content.rs:612
+#: src/ui/window/content.rs:614
 #, rust-format
 msgid "{hours}:{minutes}:{seconds}"
 msgstr "{hours}∶{minutes}∶{seconds}"
@@ -2804,21 +2808,21 @@ msgstr "{hours}∶{minutes}∶{seconds}"
 #. Translators: how long a video is, in minutes and seconds, the
 #. seconds with two digits; as in GNOME, in Polish
 #. “{minutes}∶{seconds}”, with U+2236 RATIO instead of the colon.
-#: src/ui/window/content.rs:617
+#: src/ui/window/content.rs:619
 #, rust-format
 msgid "{minutes}:{seconds}"
 msgstr "{minutes}∶{seconds}"
 
-#: src/ui/window/content.rs:630
+#: src/ui/window/content.rs:632
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:632
+#: src/ui/window/content.rs:634
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:639
+#: src/ui/window/content.rs:641
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -2828,12 +2832,12 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:664
+#: src/ui/window/content.rs:666
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:696
+#: src/ui/window/content.rs:698
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -2843,7 +2847,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:703
+#: src/ui/window/content.rs:705
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -2851,7 +2855,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:714
+#: src/ui/window/content.rs:716
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -2859,7 +2863,7 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:727
+#: src/ui/window/content.rs:729
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -2867,7 +2871,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:738
+#: src/ui/window/content.rs:740
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -2875,19 +2879,19 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:773
+#: src/ui/window/content.rs:775
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:774
+#: src/ui/window/content.rs:776
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:778
+#: src/ui/window/content.rs:780
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:780
+#: src/ui/window/content.rs:782
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 

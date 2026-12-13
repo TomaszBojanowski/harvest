@@ -523,7 +523,12 @@ pub(crate) fn plan(
                         .mtime_ns
                         .clamp(i128::from(i64::MIN), i128::from(i64::MAX))
                         as i64,
-                    taken: file.taken.as_ref().map(|t| t.time.iso()),
+                    taken: file.taken.as_ref().map(|t| t.camera_time().iso()),
+                    shift: file
+                        .taken
+                        .as_ref()
+                        .and_then(|t| t.shift.as_ref())
+                        .map_or(0, |s| s.by),
                     camera: file.camera.clone(),
                     key: file.key.clone(),
                     target_path: target.to_string_lossy().into_owned(),

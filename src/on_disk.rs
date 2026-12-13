@@ -697,6 +697,7 @@ mod tests {
                     size: 1000,
                     mtime_ns: 0,
                     taken: None,
+                    shift: 0,
                     camera: None,
                     key: None,
                     target_path: "P1.JPG".to_owned(),

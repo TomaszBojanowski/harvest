@@ -74,6 +74,38 @@ impl LocalTime {
         })
     }
 
+    /// The clock `seconds` later, or earlier when they are negative: over
+    /// midnight, the end of a month and a leap day, with no time zone. The
+    /// fraction stays. `None` outside the years of four digits.
+    pub(crate) fn shifted(&self, seconds: i64) -> Option<Self> {
+        let all = self.clock_seconds().checked_add(seconds)?;
+        let (year, month, day) = civil_from_days(all.div_euclid(86_400))?;
+        let of_day = all.rem_euclid(86_400);
+        Some(Self {
+            year,
+            month,
+            day,
+            hour: (of_day / 3_600) as u8,
+            minute: (of_day / 60 % 60) as u8,
+            second: (of_day % 60) as u8,
+            subsec: self.subsec.clone(),
+        })
+    }
+
+    /// The seconds of the clock since a day long ago: only the difference
+    /// of two of them counts.
+    pub(crate) fn clock_seconds(&self) -> i64 {
+        let days = days_from_civil(
+            i64::from(self.year),
+            i64::from(self.month),
+            i64::from(self.day),
+        );
+        days * 86_400
+            + i64::from(self.hour) * 3_600
+            + i64::from(self.minute) * 60
+            + i64::from(self.second)
+    }
+
     fn is_valid(&self) -> bool {
         self.year > 0
             && (1..=12).contains(&self.month)
@@ -127,6 +159,40 @@ impl LocalTime {
         }
         s
     }
+}
+
+/// The number of the day of a date of the Gregorian calendar, 1 January
+/// 1970 being 0 (the algorithm of Howard Hinnant).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let month_from_march = (month + 9) % 12;
+    let day_of_year = (153 * month_from_march + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// The year, the month and the day `days` after the first of January 1970,
+/// in the years of four digits (the inverse of [`days_from_civil`]).
+fn civil_from_days(days: i64) -> Option<(i32, u8, u8)> {
+    // The years start in March, so that a leap day is the last of one; an
+    // era is 400 of them.
+    let days = days.checked_add(719_468)?;
+    let era = days.div_euclid(146_097);
+    let of_era = days.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (1..=9999).contains(&year).then_some(())?;
+    Some((i32::try_from(year).ok()?, month as u8, day as u8))
 }
 
 /// The digits of EXIF `SubSecTime*`, at most nine of them.
@@ -228,6 +294,55 @@ mod tests {
         assert_eq!(at(Some("5")), at(Some("500")));
         let later = LocalTime::from_exif("2026:10:07 20:03:05", None).unwrap();
         assert!(at(Some("999")) < later);
+    }
+
+    #[test]
+    fn a_shifted_clock_goes_by_the_calendar() {
+        let shifted = |from: &str, by: i64| {
+            LocalTime::from_exif(from, Some("832"))
+                .unwrap()
+                .shifted(by)
+                .map(|t| t.iso())
+        };
+        for (from, by, to) in [
+            ("2026:10:25 09:05:12", 90, "2026-10-25 09:06:42.832"),
+            // The hour a zone has twice on this day is no more than an hour.
+            ("2026:10:25 01:30:00", 7_200, "2026-10-25 03:30:00.832"),
+            ("2026:12:31 23:59:30", 60, "2027-01-01 00:00:30.832"),
+            ("2027:01:01 00:00:30", -60, "2026-12-31 23:59:30.832"),
+            ("2024:02:28 23:30:00", 3_600, "2024-02-29 00:30:00.832"),
+            ("2026:02:28 23:30:00", 3_600, "2026-03-01 00:30:00.832"),
+            ("2024:03:01 00:00:00", -1, "2024-02-29 23:59:59.832"),
+            ("2100:02:28 12:00:00", 86_400, "2100-03-01 12:00:00.832"),
+            // A clock that went back to its first day: 98 689 hours.
+            (
+                "2015:01:01 00:00:00",
+                355_280_400,
+                "2026-04-05 01:00:00.832",
+            ),
+            // As EXIF may have a leap second.
+            ("2016:12:31 23:59:60", 1, "2017-01-01 00:00:01.832"),
+        ] {
+            assert_eq!(shifted(from, by).as_deref(), Some(to), "{from} {by}");
+        }
+        for by in [i64::MAX, i64::MIN, 300_000_000_000, -70_000_000_000] {
+            assert_eq!(shifted("2026:10:25 09:05:12", by), None, "{by}");
+        }
+    }
+
+    /// Every day of 800 years and back: no day is left out or comes twice.
+    #[test]
+    fn each_day_of_the_calendar_follows_another() {
+        let mut day = LocalTime::from_exif("1900:01:01 12:00:00", None).unwrap();
+        let date = |t: &LocalTime| (t.year, t.month, t.day);
+        for _ in 0..2 * 146_097 {
+            let next = day.shifted(86_400).unwrap();
+            assert!(date(&next) > date(&day), "{} {}", day.iso(), next.iso());
+            assert_eq!(next.clock_seconds() - day.clock_seconds(), 86_400);
+            assert_eq!(next.shifted(-86_400), Some(day));
+            day = next;
+        }
+        assert_eq!(day.iso(), "2700-01-01 12:00:00");
     }
 
     #[test]

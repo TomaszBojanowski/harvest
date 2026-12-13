@@ -258,7 +258,8 @@ impl HarvestWindow {
                         *t = Some(total);
                     }
                 }
-                Event::Finished(Ok(contents)) => {
+                Event::Finished(Ok(mut contents)) => {
+                    self.clock_shifts().correct_source(&mut contents.files);
                     let previous = match entry.scan.take() {
                         Some(Scan::Running { previous, .. }) => previous,
                         _ => None,
@@ -438,6 +439,7 @@ impl HarvestWindow {
             if let Some(files) = files {
                 contents.files = files;
             }
+            self.clock_shifts().correct_source(&mut contents.files);
             let shots = shots::shots(&contents.files, self.imports_raw());
             let new = Rc::new(ShotList::again(shots, self.session_break(), old));
             *list = new.clone();

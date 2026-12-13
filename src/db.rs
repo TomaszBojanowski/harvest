@@ -32,7 +32,7 @@ pub(crate) use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 15] = [
+const MIGRATIONS: [&str; 16] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -168,6 +168,9 @@ const MIGRATIONS: [&str; 15] = [
         made INTEGER NOT NULL,
         PRIMARY KEY (rename_id, path)
     ) WITHOUT ROWID;",
+    // The seconds the clock of its camera was corrected by when the file was
+    // imported (D79); its path goes by the time taken and these.
+    "ALTER TABLE files ADD COLUMN shift INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -317,7 +320,10 @@ pub(crate) struct NewFile {
     pub(crate) source_path: String,
     pub(crate) size: u64,
     pub(crate) mtime_ns: i64,
+    /// As the camera wrote it.
     pub(crate) taken: Option<String>,
+    /// The seconds its clock is corrected by (D79).
+    pub(crate) shift: i64,
     pub(crate) camera: Option<String>,
     /// The key of its shot (D46).
     pub(crate) key: Option<String>,
@@ -515,8 +521,8 @@ impl Database {
         {
             let mut insert = transaction.prepare(
                 "INSERT INTO files (import_id, position, shot, source_path, size, mtime_ns,
-                    taken, camera, key, target_path, session, state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'pending')",
+                    taken, camera, key, target_path, session, shift, state)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'pending')",
             )?;
             for (position, file) in files(first.cast_unsigned()).iter().enumerate() {
                 insert.execute(params![
@@ -531,6 +537,7 @@ impl Database {
                     file.key,
                     file.target_path,
                     file.session,
+                    file.shift,
                 ])?;
             }
         }
@@ -544,6 +551,16 @@ impl Database {
         Ok(self
             .connection
             .query_row("SELECT max(id) FROM imports", [], |row| row.get(0))?)
+    }
+
+    /// The time of the camera and the shift of each file of an import, in
+    /// the order of its plan (tests).
+    #[cfg(test)]
+    pub(crate) fn times_of(&self, import: i64) -> Result<Vec<(Option<String>, i64)>, DbError> {
+        let mut query = (self.connection)
+            .prepare("SELECT taken, shift FROM files WHERE import_id = ?1 ORDER BY position")?;
+        let rows = query.query_map([import], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// The files of an import, in the order of its plan.
@@ -1205,6 +1222,7 @@ mod tests {
             size: 1000,
             mtime_ns: 1_790_000_000_000_000_001,
             taken: Some("2026-10-25 09:05:12".to_owned()),
+            shift: 0,
             camera: Some("DC-S5M2".to_owned()),
             key: Some(format!("photo 1000 2026-10-25 09:05:12 DC-S5M2 {name}")),
             target_path: format!("2026/{name}"),
@@ -1378,6 +1396,35 @@ mod tests {
         assert_eq!(resumed, [false, true, false]);
         let took: Vec<_> = database.imports().unwrap().iter().map(|i| i.took).collect();
         assert_eq!(took, [None, None, Some(60)]);
+    }
+
+    /// Nothing imported before the clocks could be corrected was (D79).
+    #[test]
+    fn a_database_of_version_15_has_no_corrected_clock() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        {
+            let mut connection = Connection::open(&path).unwrap();
+            migrate(&mut connection, &MIGRATIONS[..15]).unwrap();
+            connection
+                .execute_batch(
+                    "INSERT INTO imports (id, started_at, source_kind, source_label,
+                        source_path, destination, pattern, state)
+                     VALUES (1, 1, 'card', 'LUMIX', '/m/LUMIX', '/home/u/Obrazy', 'p', 'finished');
+                     INSERT INTO files (import_id, position, shot, source_path, size, mtime_ns,
+                        taken, camera, target_path, sha1, state)
+                     VALUES (1, 0, 0, 'a.JPG', 10, 5, '2026-10-25 09:05:12', 'DC-S5M2',
+                            '2026/a.JPG', 'aa', 'verified'),
+                        (1, 1, 1, 'b.JPG', 20, 5, NULL, NULL, '2026/b.JPG', 'bb', 'verified');",
+                )
+                .unwrap();
+        }
+        let database = Database::open(&path).unwrap();
+        assert_eq!(user_version(&database.connection), MIGRATIONS.len() as i64);
+        assert_eq!(
+            database.times_of(1).unwrap(),
+            [(Some("2026-10-25 09:05:12".to_owned()), 0), (None, 0)]
+        );
     }
 
     #[test]

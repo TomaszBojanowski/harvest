@@ -389,6 +389,7 @@ mod tests {
             size: 4,
             mtime_ns: 1,
             taken: None,
+            shift: 0,
             camera: None,
             key: None,
             target_path: "2026-03-05.jpg".to_owned(),

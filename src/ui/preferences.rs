@@ -411,10 +411,8 @@ fn example(kind: Kind) -> MediaFile {
         kind,
         size: 0,
         mtime_ns: 0,
-        taken: LocalTime::from_exif("2026:10:25 09:05:12", None).map(|time| Taken {
-            time,
-            source: DateSource::Exif,
-        }),
+        taken: LocalTime::from_exif("2026:10:25 09:05:12", None)
+            .map(|time| Taken::new(time, DateSource::Exif)),
         camera: Some("DC-S5M2".to_owned()),
         duration: None,
         key: None,

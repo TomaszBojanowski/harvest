@@ -44,6 +44,11 @@
       <summary>Break between sessions</summary>
       <description>A longer break between one shot and the next, in minutes, starts a session.</description>
     </key>
+    <!-- The shift of the clock of each camera in seconds, by its model. -->
+    <key name="clock-shifts" type="a{sx}">
+      <default>{}</default>
+      <summary>Camera Clock</summary>
+    </key>
     <key name="template-enabled" type="b">
       <default>false</default>
       <summary>Write the metadata template</summary>
