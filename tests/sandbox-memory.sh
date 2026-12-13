@@ -34,5 +34,5 @@ memory_root="$work/root" unshare --user --map-root-user --mount sh -c '
     TMPDIR=/memory exec "$@"
 ' sh "$cargo" test "$@" -- --ignored of_a_sandbox > "$work/out" 2>&1 || status=$?
 cat "$work/out"
-grep -q "3 passed" "$work/out" || status=1
+grep -q "4 passed" "$work/out" || status=1
 exit $status

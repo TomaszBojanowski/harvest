@@ -26,8 +26,10 @@ use std::time::Instant;
 
 use gtk::glib;
 
+use crate::copy::is_in_sandbox_memory;
 use crate::dates::LocalTime;
 use crate::db::{Database, DbError, DiskFile};
+use crate::import::existing_folder;
 use crate::metadata;
 use crate::scan::{self, Head, Kind, MediaFile};
 
@@ -260,7 +262,7 @@ fn outermost(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
 /// told of each file whose header is read, and `progress` how many files
 /// of about how many are done. A file gone from the disk is taken away
 /// only after a whole pass of its root, and not when it was in a folder
-/// that could not be read.
+/// that could not be read or that the sandbox has no access to.
 fn look_through(
     database: &mut Database,
     roots: &[PathBuf],
@@ -347,6 +349,7 @@ fn look_through(
                         .unreadable
                         .iter()
                         .any(|(unreadable, _)| Path::new(path).starts_with(unreadable))
+                    && !is_out_of_reach(Path::new(path))
             })
             .map(|(path, (_, mtime_ns))| (path, mtime_ns))
             .collect();
@@ -354,6 +357,13 @@ fn look_through(
     }
     progress(tally.found, estimate.max(tally.found));
     Ok(tally)
+}
+
+/// The sandbox has no access to where the file at `path` was: it has an
+/// empty folder of its own there, which does not tell whether the file is
+/// on the disk. Where that cannot be told either, the file is not gone.
+fn is_out_of_reach(path: &Path) -> bool {
+    existing_folder(path).is_none_or(|folder| is_in_sandbox_memory(folder).unwrap_or(true))
 }
 
 #[cfg(test)]
@@ -665,12 +675,9 @@ mod tests {
         assert_eq!(pass(&mut database, &root).read, 1);
     }
 
-    #[test]
-    fn a_sum_from_an_import_stays_while_the_file_does() {
-        let dir = TestDir::new();
-        let root = dir.path().join("Obrazy");
-        let copy = dir.write("Obrazy/P1.JPG", &[7; 1000]);
-        let mut database = database(&dir);
+    /// Writes down an import that verified the file at `copy`, in `root`,
+    /// with the sum `aa`.
+    fn verified(database: &mut Database, root: &Path, copy: &Path) {
         let import = NewImport {
             started_at: 1,
             source_kind: "card",
@@ -697,23 +704,25 @@ mod tests {
                 }]
             })
             .unwrap();
-        let file = database.files(id).unwrap()[0].id;
-        let noted = |database: &Database| {
-            database
-                .mark_verified(
-                    file,
-                    &Verified {
-                        target_path: "P1.JPG",
-                        copy: &copy,
-                        mtime_ns: mtime_ns(&fs::metadata(&copy).unwrap()),
-                        sha1: "aa",
-                        duplicate: false,
-                        warning: None,
-                    },
-                )
-                .unwrap();
+        let verified = Verified {
+            target_path: "P1.JPG",
+            copy,
+            mtime_ns: mtime_ns(&fs::metadata(copy).unwrap()),
+            sha1: "aa",
+            duplicate: false,
+            warning: None,
         };
-        noted(&database);
+        let file = database.files(id).unwrap()[0].id;
+        database.mark_verified(file, &verified).unwrap();
+    }
+
+    #[test]
+    fn a_sum_from_an_import_stays_while_the_file_does() {
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let copy = dir.write("Obrazy/P1.JPG", &[7; 1000]);
+        let mut database = database(&dir);
+        verified(&mut database, &root, &copy);
         let sum = |database: &Database| database.photos_on_disk().unwrap()[0].sha1.clone();
         pass(&mut database, &root);
         assert_eq!(sum(&database).as_deref(), Some("aa"));
@@ -727,6 +736,30 @@ mod tests {
             .unwrap();
         assert_eq!(pass(&mut database, &root).read, 1);
         assert_eq!(sum(&database), None);
+    }
+
+    /// The access to the folder was taken away: the sandbox has an empty
+    /// one in its memory there, and says nothing of the files on the disk.
+    #[test]
+    #[ignore = "needs a root in memory: tests/sandbox-memory.sh"]
+    fn the_sums_stay_with_an_empty_folder_in_the_memory_of_a_sandbox() {
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let copy = dir.write("Obrazy/P1.JPG", &[7; 1000]);
+        let time = fs::metadata(&copy).unwrap().modified().unwrap();
+        let mut database = database(&dir);
+        verified(&mut database, &root, &copy);
+        let known = database.photos_on_disk().unwrap();
+        fs::remove_file(&copy).unwrap();
+        assert_eq!(pass(&mut database, &root).gone, 0);
+        assert_eq!(database.photos_on_disk().unwrap(), known);
+
+        // With the access back the copy is there, with its sum.
+        dir.write("Obrazy/P1.JPG", &[7; 1000]);
+        let file = File::options().write(true).open(&copy).unwrap();
+        file.set_modified(time).unwrap();
+        assert_eq!(pass(&mut database, &root).read, 0);
+        assert_eq!(database.photos_on_disk().unwrap(), known);
     }
 
     #[test]
