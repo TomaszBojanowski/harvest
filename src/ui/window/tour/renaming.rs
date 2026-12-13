@@ -21,6 +21,7 @@ use gtk::glib;
 use sha1::{Digest, Sha1};
 
 use super::{SETTLE, Target, Tour, WAIT, find_all, next_frame, pause, until, write_at};
+use crate::clock_shift::Shifts;
 use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
 use crate::ui::rename_page::{LEFT, Preset, RenamePage, choose_folder_title, comment_note};
 
@@ -474,6 +475,7 @@ impl Tour {
             "the folder to rename in is made in the cache of the tour",
         );
         let before = sums(&folder);
+        self.while_a_plan_is_made().await;
         self.window.open_for_renaming(folder.clone(), None);
         let rows = until(WAIT, || self.shown_rename_rows().len() == KITS).await;
         self.check(
@@ -491,7 +493,8 @@ impl Tour {
         .await;
         self.survey("the Rename view with a folder", || self.rename_targets(&[]))
             .await;
-        self.checks_named_by_their_files();
+        self.checks_named_by_their_files().await;
+        self.window.settings().reset("clock-shifts");
         // The original names have no pattern to edit.
         let page = self.rename_page().imp();
         let preset = page.preset_row.selected();
@@ -702,27 +705,51 @@ impl Tour {
     }
 
     /// Each check box of the table is named by the file of its row.
-    fn checks_named_by_their_files(&self) {
-        let names: Vec<String> = (self.shown_rename_rows().into_iter())
-            .map(|row| crate::ui::rename_page::rename_check_label(&row.old))
-            .collect();
+    async fn checks_named_by_their_files(&self) {
         // The table in a wide window, the list in a narrow one.
         let page = self.rename_page().imp();
-        let checks: Vec<gtk::CheckButton> = [page.table.upcast_ref(), page.list.upcast_ref()]
-            .into_iter()
-            .flat_map(find_all::<gtk::CheckButton>)
-            .filter(|c| c.is_mapped())
-            .collect();
-        let named = checks.iter().all(|check| {
-            (names.iter()).any(|n| super::accessible_is(check, gtk::AccessibleProperty::Label, n))
-        });
-        self.check(
-            !checks.is_empty() && named,
-            &format!(
-                "each check box of the table is named by its file: {}",
-                checks.len()
-            ),
-        );
+        let seen = || {
+            let names: Vec<String> = (self.shown_rename_rows().into_iter())
+                .map(|row| crate::ui::rename_page::rename_check_label(&row.old))
+                .collect();
+            let checks: Vec<gtk::CheckButton> = [page.table.upcast_ref(), page.list.upcast_ref()]
+                .into_iter()
+                .flat_map(find_all::<gtk::CheckButton>)
+                .filter(|c| c.is_mapped())
+                .collect();
+            let named = (checks.iter())
+                .filter(|check| {
+                    let is = |n| super::accessible_is(*check, gtk::AccessibleProperty::Label, n);
+                    names.iter().any(|n| is(n))
+                })
+                .count();
+            (checks.len(), named, names)
+        };
+        self.expect(
+            "each check box of the table is named by its file",
+            seen,
+            |(checks, named, _)| *checks > 0 && named == checks,
+        )
+        .await;
+    }
+
+    /// Returns while the plan of the folder shown is being made, for a
+    /// clock that was corrected: what is opened then is another folder, and
+    /// that plan is not to be shown in it.
+    async fn while_a_plan_is_made(&self) {
+        let page = self.rename_page().imp();
+        let planned = page.state.borrow().planned;
+        let settings = self.window.settings().clone();
+        Shifts::new([("X100V".to_owned(), 1)]).save(&settings);
+        let start = std::time::Instant::now();
+        let made = || {
+            let state = page.state.borrow();
+            state.planned > planned && state.plan_timer.is_none() && state.shown != state.planned
+        };
+        while !made() && start.elapsed().as_millis() < u128::from(WAIT) {
+            pause(0).await;
+        }
+        self.check(made(), "a plan of the folder before is being made");
     }
 
     /// The question asked on closing the window, once it is shown.

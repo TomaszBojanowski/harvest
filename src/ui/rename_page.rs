@@ -647,6 +647,8 @@ impl RenamePage {
             }
             state.looked = None;
             state.plan = None;
+            // A plan on its way is of the folder before.
+            state.planned += 1;
             state.selected.clear();
             state.cameras.clear();
             state.rows.clear();
