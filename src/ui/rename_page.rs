@@ -981,7 +981,6 @@ impl RenamePage {
             imp.warning_box.set_visible(false);
             return;
         }
-        imp.count_label.set_visible(!self.is_narrow());
         let plan = state.plan.clone();
         let (files, moves, problems, of_file) = plan.as_ref().map_or((0, 0, 0, 0), |plan| {
             let selected = plan.kits.iter().filter(|k| k.selected);
@@ -994,6 +993,9 @@ impl RenamePage {
             (files, plan.files(), plan.problems(), of_file)
         });
         imp.count_label.set_label(&count_text(files));
+        // The button has the same number, unless some files stay as they are.
+        imp.count_label
+            .set_visible(!self.is_narrow() && files != moves);
         let busy = state.importing.is_some();
         let (warning, level) = if problems > 0 && self.is_narrow() {
             (conflicts_text(problems), Level::Error)

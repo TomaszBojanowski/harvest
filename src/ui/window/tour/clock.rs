@@ -30,6 +30,8 @@ impl Tour {
             self.check(false, "the shots are shown for the clock of the camera");
             return;
         }
+        self.marks_apart().await;
+        self.headers_in_a_line().await;
         let Some(dialog) = self.open_general().await else {
             return;
         };

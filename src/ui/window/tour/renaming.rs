@@ -510,6 +510,23 @@ impl Tour {
             self.chooser("Change… of the Rename view", &choose_folder_title())
                 .await;
         }
+        let page = self.rename_page().imp();
+        self.expect(
+            "the number of files is told once, on the button",
+            || {
+                let button = page.rename_button.label().unwrap_or_default().to_string();
+                (button, page.count_label.is_visible())
+            },
+            // In a narrow window neither has room for it.
+            |(button, beside)| {
+                if self.window.width() > 600 {
+                    button.contains(|c: char| c.is_ascii_digit()) != *beside
+                } else {
+                    !beside
+                }
+            },
+        )
+        .await;
         self.rename_panel_over_the_files().await;
         self.checks_named_by_their_files().await;
         self.window.settings().reset("clock-shifts");

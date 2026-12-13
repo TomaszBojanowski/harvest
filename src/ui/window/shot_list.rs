@@ -22,7 +22,7 @@ use gtk::{gdk, gio, glib};
 
 use super::HarvestWindow;
 use super::clock::{capitalized, clock_text, day_text};
-use super::content::{Scan, key_of, shots_text};
+use super::content::{Scan, key_of, short_shots_text, shots_text};
 use super::rows::{self, ROW_MARGIN, TilePool};
 use super::selecting::show_mixed;
 use crate::dates::LocalTime;
@@ -608,8 +608,8 @@ fn show_late(check: &gtk::CheckButton) {
 }
 
 /// The header of a session: the check box of its shots, its date, then
-/// its hours, its shots and their size, which go under the date when they
-/// do not fit beside it.
+/// its hours and its shots, which go under the date when they do not fit
+/// beside it. The RAW files and the size are in the tooltip (D83).
 fn header_factory() -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
@@ -707,7 +707,8 @@ fn header_factory() -> gtk::SignalListItemFactory {
             label.set_label(&title_text);
         }
         if let Some(label) = detail.downcast_ref::<gtk::Label>() {
-            label.set_label(&detail_text);
+            label.set_label(&session_summary(shots));
+            label.set_tooltip_text(Some(&detail_text));
         }
         if let Some(label) = detail.next_sibling() {
             label.set_visible(all_imported);
@@ -785,20 +786,25 @@ fn hours_text(shots: &[Shot]) -> Option<String> {
     }
 }
 
+/// “07:52–11:18 · 96 photos, 2 videos · 3 imported already”: the hours,
+/// from the date of a file marked “~” (PLAN.md 4.4), the shots (D83), and
+/// how many of them were imported before when some were (D46); when all
+/// were, the header says so on its own.
+fn session_summary(shots: &[Shot]) -> String {
+    session_text(shots, vec![short_shots_text(shots)])
+}
+
 /// “07:52–11:18 · 96 photos (12 with RAW), 2 videos · 11.2 GB · 3 imported
-/// already”: the hours, from the date of a file marked “~” (PLAN.md 4.4),
-/// the shots (D29), the size of their files, and how many of them were
-/// imported before when some were (D46); when all were, the header says
-/// so on its own.
+/// already”: the same with the RAW files and the size, for the tooltip and
+/// a screen reader.
 fn session_detail(shots: &[Shot]) -> String {
-    let mut parts: Vec<String> = hours_text(shots).into_iter().collect();
-    parts.push(shots_text(shots));
-    let size: u64 = shots
-        .iter()
-        .flat_map(|s| std::iter::once(&s.main).chain(s.raw.as_ref()))
-        .map(|f| f.size)
-        .sum();
-    parts.push(glib::format_size(size).to_string());
+    let size: u64 = shots.iter().flat_map(Shot::files).map(|f| f.size).sum();
+    let size = glib::format_size(size).to_string();
+    session_text(shots, vec![shots_text(shots), size])
+}
+
+fn session_text(shots: &[Shot], counted: Vec<String>) -> String {
+    let mut parts: Vec<String> = hours_text(shots).into_iter().chain(counted).collect();
     let imported = shots.iter().filter(|s| s.imported()).count();
     if imported > 0 && imported < shots.len() {
         // Translators: in the header of a session, how many of its photos
@@ -906,6 +912,7 @@ mod tests {
             session_detail(&shots[..1]),
             "07:52 · 1 photo (1 with RAW) · 3.0\u{a0}MB"
         );
+        assert_eq!(session_summary(&shots), "07:52–~11:18 · 2 photos, 1 video");
     }
 
     /// The header counts the shots imported before when some are; when all
@@ -927,6 +934,10 @@ mod tests {
         assert_eq!(
             session_detail(&shots),
             "07:52–07:54 · 3 photos · 3.0\u{a0}MB · 2 imported already"
+        );
+        assert_eq!(
+            session_summary(&shots),
+            "07:52–07:54 · 3 photos · 2 imported already"
         );
         assert_eq!(
             session_detail(&shots[..2]),

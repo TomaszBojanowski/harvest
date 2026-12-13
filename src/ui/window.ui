@@ -87,6 +87,9 @@
           <!-- The import panel comes over the window from the side, in a
                narrow window from the bottom (window/import.rs). -->
           <object class="AdwBottomSheet" id="import_sheet">
+            <!-- It would go across the title of the panel, which has a button
+                 to close it. -->
+            <property name="show-drag-handle">False</property>
             <property name="content">
               <object class="AdwOverlaySplitView" id="import_split">
                 <property name="sidebar-position">end</property>

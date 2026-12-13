@@ -36,6 +36,11 @@ use gtk::{gdk, glib, graphene};
 
 use crate::thumbs::ThumbKey;
 
+/// From the edge of a tile to what is over its picture: small enough for
+/// the mark, “RAW+JPG”, “~10:05” and the check box to be apart on a tile of
+/// a window 360 px wide.
+const OVER: i32 = 4;
+
 /// The narrowest tile the list makes, without its margins: three fit in
 /// 360 px.
 const MIN_WIDTH: i32 = 100;
@@ -123,7 +128,7 @@ pub(crate) struct TileContent {
     pub(crate) time: Option<String>,
     /// The time is only when the file was modified (PLAN.md 4.4).
     pub(crate) modified: bool,
-    /// “RAW+JPG”, “MP4 · 0:42”.
+    /// “RAW+JPG”, “▶ 0:42”.
     pub(crate) badge: Option<String>,
     pub(crate) tooltip: String,
     /// “P1034126.JPG, 10:08, photo RAW+JPG”, for a screen reader.
@@ -266,8 +271,8 @@ mod imp {
             self.time_box.add_css_class("osd");
             self.time_box.set_halign(gtk::Align::Start);
             self.time_box.set_valign(gtk::Align::End);
-            self.time_box.set_margin_start(6);
-            self.time_box.set_margin_bottom(6);
+            self.time_box.set_margin_start(OVER);
+            self.time_box.set_margin_bottom(OVER);
             self.overlay.add_overlay(&self.time_box);
 
             label(&self.badge, Some("caption"));
@@ -275,24 +280,23 @@ mod imp {
             self.badge_box.add_css_class("osd");
             self.badge_box.set_halign(gtk::Align::End);
             self.badge_box.set_valign(gtk::Align::Start);
-            self.badge_box.set_margin_end(6);
-            self.badge_box.set_margin_top(6);
+            self.badge_box.set_margin_end(OVER);
+            self.badge_box.set_margin_top(OVER);
             self.overlay.add_overlay(&self.badge_box);
 
             // The corner the badge, the time and the check box leave free.
-            self.mark
-                .set_icon_name(Some("document-open-recent-symbolic"));
+            self.mark.set_icon_name(Some("folder-download-symbolic"));
             self.mark.set_pixel_size(16);
-            self.mark.set_margin_start(4);
-            self.mark.set_margin_end(4);
-            self.mark.set_margin_top(4);
-            self.mark.set_margin_bottom(4);
+            self.mark.set_margin_start(2);
+            self.mark.set_margin_end(2);
+            self.mark.set_margin_top(2);
+            self.mark.set_margin_bottom(2);
             self.mark_box.append(&self.mark);
             self.mark_box.add_css_class("osd");
             self.mark_box.set_halign(gtk::Align::Start);
             self.mark_box.set_valign(gtk::Align::Start);
-            self.mark_box.set_margin_start(6);
-            self.mark_box.set_margin_top(6);
+            self.mark_box.set_margin_start(OVER);
+            self.mark_box.set_margin_top(OVER);
             self.mark_box.set_visible(false);
             self.overlay.add_overlay(&self.mark_box);
 
@@ -302,8 +306,8 @@ mod imp {
             self.check.set_focusable(false);
             self.check.set_halign(gtk::Align::End);
             self.check.set_valign(gtk::Align::End);
-            self.check.set_margin_end(6);
-            self.check.set_margin_bottom(6);
+            self.check.set_margin_end(OVER);
+            self.check.set_margin_bottom(OVER);
             self.overlay.add_overlay(&self.check);
 
             self.overlay.set_parent(&*obj);
@@ -514,6 +518,19 @@ impl Tile {
         imp.texture_bounds.set(Some(bounds));
         #[cfg(debug_assertions)]
         imp.texture_of.replace(imp.key.borrow().clone());
+    }
+
+    /// What is over the picture: the time, the badge, the mark of a shot the
+    /// photos on disk know and the check box (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(crate) fn over_the_picture(&self) -> [gtk::Widget; 4] {
+        let imp = self.imp();
+        [
+            imp.time_box.clone().upcast(),
+            imp.badge_box.clone().upcast(),
+            imp.mark_box.clone().upcast(),
+            imp.check.clone().upcast(),
+        ]
     }
 
     /// What the tile shows, but its picture (debug builds, for the tour).

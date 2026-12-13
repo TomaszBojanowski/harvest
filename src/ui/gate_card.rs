@@ -96,6 +96,8 @@ pub(crate) struct GateFacts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mark {
     Good,
+    /// On its way: the upload (D83 has it apart from what went wrong).
+    Waiting,
     Warning,
     Note,
 }
@@ -267,6 +269,7 @@ impl GateCard {
 fn row_widget(row: &Row) -> adw::ActionRow {
     let (icon, class) = match row.mark {
         Mark::Good => ("object-select-symbolic", "success"),
+        Mark::Waiting => ("content-loading-symbolic", "dimmed"),
         Mark::Warning => ("dialog-warning-symbolic", "warning"),
         Mark::Note => ("action-unavailable-symbolic", "dimmed"),
     };
@@ -481,7 +484,11 @@ fn rows(facts: &GateFacts) -> Vec<Row> {
             for unmet in unmet {
                 if !stopped.is_some_and(|s| s.says(*unmet)) {
                     let reason = unmet_text(*unmet, &facts.card);
-                    rows.push(row(Mark::Warning, reason, String::new()));
+                    let mark = match unmet {
+                        Unmet::NotUploaded(_) => Mark::Waiting,
+                        _ => Mark::Warning,
+                    };
+                    rows.push(row(mark, reason, String::new()));
                 }
             }
             0
@@ -642,12 +649,13 @@ mod tests {
     fn a_closed_gate_says_only_what_is_not_met() {
         let unmet = vec![Unmet::Failed(2), Unmet::CardAway, Unmet::NotUploaded(12)];
         let facts = facts(Gate::Closed(unmet));
+        // The upload is on its way, no warning (D83).
         let rows = [
-            "2 files were not copied",
-            "Insert card LUMIX",
-            "12 files wait for their upload to Immich",
+            (Mark::Warning, "2 files were not copied"),
+            (Mark::Warning, "Insert card LUMIX"),
+            (Mark::Waiting, "12 files wait for their upload to Immich"),
         ]
-        .map(|text| (Mark::Warning, text.to_owned()));
+        .map(|(mark, text)| (mark, text.to_owned()));
         assert_eq!(texts(&facts), rows);
         let button = delete(&facts).unwrap();
         assert_eq!(button.off.as_deref(), Some("2 files were not copied"));

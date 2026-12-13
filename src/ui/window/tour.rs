@@ -97,7 +97,7 @@ const SHOTS: usize = 4;
 /// the time of its file, the time of the copy.
 const SESSIONS: usize = 2;
 const RAW_BADGE: &str = "RAW+JPG";
-const VIDEO_BADGE: &str = "MP4 · ";
+const VIDEO_BADGE: &str = "\u{25B6} 0:0";
 /// How long a change of the window takes to show: its layout and drawing.
 const SETTLE: u64 = 150;
 /// The longest wait for what the tour is about to check to show, in
@@ -759,6 +759,82 @@ impl Tour {
             l.iter().filter(|t| t.starts_with('~')).count() == 1
         })
         .await;
+    }
+
+    /// The time, the badge, the mark and the check box of each tile are
+    /// apart, on a video imported already too (D83).
+    async fn marks_apart(&self) {
+        let seen = || -> Vec<(bool, Vec<String>)> {
+            (self.ordered_tiles().iter())
+                .map(|tile| {
+                    let over: Vec<_> = (tile.over_the_picture().iter())
+                        .filter(|w| w.is_mapped())
+                        .filter_map(|w| {
+                            let at = w.compute_bounds(tile)?;
+                            // A check box has a margin of its own around
+                            // the circle that is drawn.
+                            let round = if w.is::<gtk::CheckButton>() { 5.0 } else { 0.0 };
+                            Some(at.inset_r(round, round))
+                        })
+                        .collect();
+                    let mut together = Vec::new();
+                    for (i, one) in over.iter().enumerate() {
+                        for other in &over[i + 1..] {
+                            if one.intersection(other).is_some() {
+                                together.push(format!("{one:?} {other:?}"));
+                            }
+                        }
+                    }
+                    (over.len() == 4, together)
+                })
+                .collect()
+        };
+        self.expect(
+            "what is over the picture of each tile is apart, and one has all four",
+            seen,
+            |tiles| tiles.iter().any(|(all, _)| *all) && tiles.iter().all(|(_, t)| t.is_empty()),
+        )
+        .await;
+    }
+
+    /// In a window of 800 px the header of a session is one line (D83).
+    async fn headers_in_a_line(&self) {
+        let (width, height) = self.window.default_size();
+        if self.window.width() <= 900 {
+            return;
+        }
+        self.window.set_default_size(800, height);
+        let list = self.imp().shot_list.upcast_ref::<gtk::Widget>();
+        self.expect(
+            "the headers of the sessions are one line each at 800 px",
+            || -> (bool, Vec<Vec<(String, f32)>>) {
+                let headers = find_all::<adw::WrapBox>(list);
+                let lines = (headers.iter())
+                    .map(|header| {
+                        (find_all::<gtk::Label>(header.upcast_ref()).iter())
+                            .filter(|label| label.is_mapped())
+                            .filter_map(|label| {
+                                let at = label.compute_bounds(header)?;
+                                let middle = at.y() + at.height() / 2.0;
+                                Some((label.label().to_string(), middle))
+                            })
+                            .collect()
+                    })
+                    .collect();
+                (self.imp().split_view.is_collapsed(), lines)
+            },
+            |(narrow, headers)| {
+                *narrow
+                    && !headers.is_empty()
+                    && (headers.iter()).all(|labels| {
+                        labels.len() > 1
+                            && labels.iter().all(|(_, y)| (y - labels[0].1).abs() < 4.0)
+                    })
+            },
+        )
+        .await;
+        self.window.set_default_size(width, height);
+        until(WAIT, || !self.imp().split_view.is_collapsed()).await;
     }
 
     /// Photos of the source copied to the pictures folder are found when the
@@ -1437,6 +1513,7 @@ impl Tour {
 
         self.fits_at_every_size("import with its panel").await;
         self.crosses_the_width().await;
+        self.title_of_the_panel().await;
 
         let closers: Vec<_> = found
             .iter()
@@ -2412,6 +2489,31 @@ impl Tour {
             !self.window.import_is_running() && self.page() == "files",
             "\"Not Now\" leaves the shots as they were",
         );
+    }
+
+    /// Nothing is drawn over the title of the import panel, in the sheet of a
+    /// window up to 900 sp too, whose handle would be (D82).
+    async fn title_of_the_panel(&self) {
+        let panel = self.window.import_panel().upcast_ref::<gtk::Widget>();
+        let sheet = self.imp().import_sheet.upcast_ref::<gtk::Widget>();
+        let place = |widget: &gtk::Widget| widget.compute_bounds(&self.window);
+        self.expect(
+            "nothing is over the title of the import panel",
+            || {
+                let title = (find_all::<adw::WindowTitle>(panel).first())
+                    .and_then(|title| place(title.upcast_ref()));
+                let handles: Vec<_> = (named(sheet, "drag-handle").iter())
+                    .filter_map(place)
+                    .collect();
+                (title, handles)
+            },
+            |(title, handles)| {
+                title.is_some_and(|title| {
+                    title.width() > 0.0 && handles.iter().all(|h| h.intersection(&title).is_none())
+                })
+            },
+        )
+        .await;
     }
 
     /// The panel stays open when the window goes across the 900 sp where it
@@ -5013,6 +5115,22 @@ fn find_all<W: IsA<gtk::Widget>>(root: &gtk::Widget) -> Vec<W> {
             }
         }
         child = widget.next_sibling();
+    }
+    found
+}
+
+/// The widgets shown under `root` with `name` in the style sheets.
+fn named(root: &gtk::Widget, name: &str) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if widget.is_mapped() {
+            found.extend(named(&widget, name));
+            if widget.css_name() == name {
+                found.push(widget);
+            }
+        }
     }
     found
 }

@@ -597,17 +597,17 @@ pub(super) fn key_of(file: &MediaFile) -> ThumbKey {
     }
 }
 
-/// “MP4 · 0:42”: the kind of file and how long it is.
+/// “▶ 0:42”: a video, and how long it is (D83); “MP4” when it does not say.
 fn video_badge(file: &MediaFile) -> String {
-    let ext = file
-        .path
-        .extension()
-        .map(|e| e.to_string_lossy().to_uppercase())
-        .unwrap_or_default();
-    match file.duration {
-        Some(seconds) => format!("{ext} · {}", duration_text(seconds)),
-        None => ext,
-    }
+    let extension = || {
+        file.path
+            .extension()
+            .map(|e| e.to_string_lossy().to_uppercase())
+            .unwrap_or_default()
+    };
+    (file.duration).map_or_else(extension, |seconds| {
+        format!("\u{25B6} {}", duration_text(seconds))
+    })
 }
 
 /// `0:42`, `12:05`, `1:02:03`, with the colon of the language.
@@ -616,14 +616,11 @@ fn duration_text(seconds: f64) -> String {
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
     let text = if h > 0 {
         // Translators: how long a video is, in hours, minutes and seconds,
-        // the last two with two digits; as in GNOME, in Polish
-        // “{hours}∶{minutes}∶{seconds}”, with U+2236 RATIO instead of both
-        // colons.
+        // the last two with two digits.
         gettext("{hours}:{minutes}:{seconds}").replace("{hours}", &h.to_string())
     } else {
         // Translators: how long a video is, in minutes and seconds, the
-        // seconds with two digits; as in GNOME, in Polish
-        // “{minutes}∶{seconds}”, with U+2236 RATIO instead of the colon.
+        // seconds with two digits.
         gettext("{minutes}:{seconds}")
     };
     let minutes = if h > 0 {
@@ -694,12 +691,21 @@ fn summary_text(contents: &Contents, list: &ShotList) -> String {
 /// “590 photos (53 with RAW), 10 videos”: the shots, not the files (D29);
 /// a RAW file with or without its JPEG is a photo with RAW.
 pub(super) fn shots_text(shots: &[Shot]) -> String {
-    let videos = shots.iter().filter(|s| s.main.kind == Kind::Video).count();
-    let photos = shots.len() - videos;
     let with_raw = shots
         .iter()
         .filter(|s| s.raw.is_some() || s.main.kind == Kind::Raw)
         .count();
+    counted_text(shots, with_raw)
+}
+
+/// “590 photos, 10 videos”, for the header of a session (D83).
+pub(super) fn short_shots_text(shots: &[Shot]) -> String {
+    counted_text(shots, 0)
+}
+
+fn counted_text(shots: &[Shot], with_raw: usize) -> String {
+    let videos = shots.iter().filter(|s| s.main.kind == Kind::Video).count();
+    let photos = shots.len() - videos;
     let mut parts = Vec::new();
     if photos > 0 {
         let mut text =
@@ -878,5 +884,25 @@ mod tests {
         assert_eq!(duration_text(42.0), "0:42");
         assert_eq!(duration_text(725.4), "12:05");
         assert_eq!(duration_text(3723.0), "1:02:03");
+    }
+
+    /// The badge is short enough for a tile of a window of 360 px (D83).
+    #[test]
+    fn the_badge_of_a_video_is_how_long_it_is() {
+        let video = |duration| MediaFile {
+            path: PathBuf::from("/card/DCIM/P1.MP4"),
+            name: "P1.MP4".to_owned(),
+            kind: Kind::Video,
+            size: 1,
+            mtime_ns: 0,
+            taken: None,
+            camera: None,
+            duration,
+            key: None,
+            on_disk: OnDisk::New,
+        };
+        assert_eq!(video_badge(&video(Some(42.4))), "\u{25B6} 0:42");
+        assert_eq!(video_badge(&video(Some(3723.0))), "\u{25B6} 1:02:03");
+        assert_eq!(video_badge(&video(None)), "MP4");
     }
 }
