@@ -15,7 +15,8 @@ use crate::sources::Source;
 /// Where the sandbox has nothing; with a mark of markup in its name.
 const NO_ACCESS: &str = "/no-access/R&D";
 
-/// What is said of it, in English and in Polish.
+/// What is said of it when an import is started by hand, in English and in
+/// Polish; the banner of a card says it in fewer words.
 fn told() -> [String; 2] {
     [
         format!(
@@ -54,14 +55,23 @@ impl Tour {
             .refused(card, "to a folder there is no access to", "")
             .await;
         // As it reads, with the mark in the path.
-        let [english, polish] = told();
         let texts = [
-            format!("Not imported automatically. {english}"),
-            format!("Import nie ruszył automatycznie. {polish}"),
+            format!(
+                "Not imported automatically. Harvest has no access to {NO_ACCESS}: choose the destination folder again."
+            ),
+            format!(
+                "Import nie ruszył automatycznie. Harvest nie ma dostępu do katalogu {NO_ACCESS}: wybierz miejsce docelowe jeszcze raz."
+            ),
         ];
+        let label = find_all::<gtk::Label>(self.imp().auto_banner.upcast_ref())
+            .into_iter()
+            .find(|label| label.label().contains("/no-access/"));
+        let whole = label.is_some_and(|l| l.is_mapped() && !l.layout().is_ellipsized());
         self.check(
-            texts.contains(&banner),
-            &format!("the banner says that there is no access, and what to do: {banner:?}"),
+            texts.contains(&banner) && whole,
+            &format!(
+                "the banner says that there is no access, and what to do, whole ({whole}): {banner:?}"
+            ),
         );
         self.check(
             !Path::new(NO_ACCESS).exists(),

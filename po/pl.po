@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 19:11+0100\n"
-"PO-Revision-Date: 2026-12-12 00:05+0100\n"
+"POT-Creation-Date: 2026-12-13 00:17+0100\n"
+"PO-Revision-Date: 2026-12-13 08:52+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -2613,41 +2613,50 @@ msgid "_Show"
 msgstr "_Pokaż"
 
 #. Translators: {why} is a whole sentence.
-#: src/ui/window/auto_import.rs:310
+#: src/ui/window/auto_import.rs:314
 #, rust-format
 msgid "Not imported automatically. {why}"
 msgstr "Import nie ruszył automatycznie. {why}"
 
 #. Translators: the button of the banner of a card that was in the
 #. reader before the app started; it imports its new shots.
-#: src/ui/window/auto_import.rs:348
+#: src/ui/window/auto_import.rs:352
 msgid "_Import"
 msgstr "_Importuj"
 
 #. Translators: the title of a banner over the shots of a card that
 #. was in the reader before the app started; {card} is its name.
-#: src/ui/window/auto_import.rs:371
+#: src/ui/window/auto_import.rs:375
 #, rust-format
 msgid "New photos on {card}"
 msgstr "Nowe zdjęcia na karcie {card}"
 
-#: src/ui/window/auto_import.rs:397
+#: src/ui/window/auto_import.rs:401
 msgid "Waiting for the current import to finish"
 msgstr "Czeka na koniec trwającego importu"
 
-#: src/ui/window/auto_import.rs:398
+#: src/ui/window/auto_import.rs:402
 msgid "Waiting for the current deletion to finish"
 msgstr "Czeka na koniec trwającego usuwania"
 
-#: src/ui/window/auto_import.rs:399
+#: src/ui/window/auto_import.rs:403
 msgid "Waiting for the import summary to be closed"
 msgstr "Czeka na zamknięcie podsumowania importu"
 
-#: src/ui/window/auto_import.rs:405
+#. Translators: in Flatpak, after “Not imported automatically.”;
+#. {path} is the destination folder, such as “~/Pictures”.
+#: src/ui/window/auto_import.rs:413
+#, rust-format
+msgid "Harvest has no access to {path}: choose the destination folder again."
+msgstr ""
+"Harvest nie ma dostępu do katalogu {path}: wybierz miejsce docelowe jeszcze "
+"raz."
+
+#: src/ui/window/auto_import.rs:423
 msgid "An earlier import from this card is not finished."
 msgstr "Wcześniejszy import z tej karty nie jest dokończony."
 
-#: src/ui/window/auto_import.rs:407
+#: src/ui/window/auto_import.rs:425
 #, rust-format
 msgid "{n} file has 0 bytes, usually a sign of a damaged card."
 msgid_plural "{n} files have 0 bytes, usually a sign of a damaged card."

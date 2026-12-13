@@ -24,7 +24,7 @@ use super::job::refused_text;
 use super::shot_list::ShotList;
 use crate::import::{Refused, badly_named_files, empty_files};
 use crate::portal;
-use crate::sources::Source;
+use crate::sources::{self, Source};
 use crate::ui::count;
 use crate::ui::import_panel::badly_named_text;
 
@@ -301,7 +301,11 @@ impl HarvestWindow {
 
     /// The engine did not start the import of the card at `path`.
     pub(super) fn auto_import_refused(&self, path: &Path, refused: &Refused) {
-        self.refuse_to_import(path, &refused_text(refused));
+        let why = match refused {
+            Refused::NoAccess(destination) => no_access_text(destination),
+            refused => refused_text(refused),
+        };
+        self.refuse_to_import(path, &why);
     }
 
     fn refuse_to_import(&self, path: &Path, why: &str) {
@@ -398,6 +402,20 @@ fn wait_text(wait: Wait) -> String {
         Wait::Deletion => gettext("Waiting for the current deletion to finish"),
         Wait::Summary => gettext("Waiting for the import summary to be closed"),
     }
+}
+
+/// What the banner of a card says of a destination the sandbox has no access
+/// to: in a narrow window it has room for three lines.
+fn no_access_text(destination: &Path) -> String {
+    gettext(
+        // Translators: in Flatpak, after “Not imported automatically.”;
+        // {path} is the destination folder, such as “~/Pictures”.
+        "Harvest has no access to {path}: choose the destination folder again.",
+    )
+    .replace(
+        "{path}",
+        &sources::display_path(destination, &glib::home_dir()),
+    )
 }
 
 fn asks_text(asks: Asks) -> String {
