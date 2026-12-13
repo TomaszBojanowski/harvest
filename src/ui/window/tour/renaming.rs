@@ -467,6 +467,7 @@ impl Tour {
                     .await;
             }
         }
+        self.rename_by_the_clock().await;
         let (folder, made) = rename_folder();
         self.check(
             made,
@@ -518,6 +519,103 @@ impl Tour {
         self.opened_during_a_rename(&folder, &before).await;
         self.closed_during_a_rename(&folder, &before).await;
         self.check(sums(&folder) == before, "the files are as they were");
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// The clock of the camera is corrected while a folder is shown (D79):
+    /// the new name and the date of its photo follow at once and the row
+    /// says so, the video stays; renamed, the photo has the name of the
+    /// corrected time, and the undo takes it back.
+    async fn rename_by_the_clock(&self) {
+        let folder = glib::user_cache_dir().join("harvest/tour-clock");
+        let card = super::var("FIXTURES").map(|f| PathBuf::from(f).join("karta/DCIM/100TEST"));
+        let made = card.is_some_and(|card| {
+            fs::create_dir_all(&folder).is_ok()
+                && ["P1000001.JPG", "P1000003.MP4"]
+                    .iter()
+                    .all(|name| fs::copy(card.join(name), folder.join(name)).is_ok())
+        });
+        self.check(made, "a photo and a video of the test card are in a folder");
+        let before = sums(&folder);
+        self.window.open_for_renaming(folder.clone(), None);
+        let page = self.rename_page();
+        page.imp().preset_row.set_selected(Preset::DateTime.index());
+        // Each with its new name and whether it says that a clock is
+        // corrected, by its old name.
+        let rows = || -> BTreeMap<String, (Option<String>, bool)> {
+            (self.shown_rename_rows().into_iter())
+                .map(|row| {
+                    let notes = row.notes_text();
+                    let told = ["Clock of DC-S5M2 shifted by", "Zegar DC-S5M2 przesunięty o"];
+                    let told =
+                        told.iter().any(|told| notes.contains(told)) && notes.contains("+00:01:30");
+                    (row.old, (row.new, told))
+                })
+                .collect()
+        };
+        let are = |photo: &str, told: bool| {
+            BTreeMap::from([
+                (
+                    "P1000001.JPG".to_owned(),
+                    (Some(format!("2026-10-25_{photo}.jpg")), told),
+                ),
+                (
+                    "P1000003.MP4".to_owned(),
+                    (Some("2026-10-25_091000.mp4".to_owned()), false),
+                ),
+            ])
+        };
+        self.expect("the new names are of the camera", rows, |rows| {
+            *rows == are("100000", false)
+        })
+        .await;
+        self.window.show_preferences("general");
+        until(WAIT, || self.window.open_preferences().is_some()).await;
+        let clock = self.window.open_preferences().and_then(|dialog| {
+            let rows = dialog.imp().clock_rows.borrow();
+            rows.iter()
+                .find(|row| row.title().ends_with(" DC-S5M2"))
+                .cloned()
+        });
+        self.check(
+            clock.is_some(),
+            "the preferences have the camera of the folder",
+        );
+        if let Some(clock) = &clock {
+            clock.set_text("+00:01:30");
+        }
+        self.expect(
+            "the new name of the photo is by the corrected clock, and the row says so; the video stays",
+            rows,
+            |rows| *rows == are("100130", true),
+        )
+        .await;
+        if let Some(dialog) = self.window.visible_dialog() {
+            dialog.close();
+        }
+        until(WAIT, || self.window.visible_dialog().is_none()).await;
+        let ready = until(WAIT, || page.imp().rename_button.is_sensitive()).await;
+        page.activate_action("rename.run", None).ok();
+        let done = self.renamed().await;
+        let after = sums(&folder);
+        let names: Vec<&String> = after.keys().collect();
+        self.check(
+            ready
+                && done
+                && names == ["2026-10-25_091000.mp4", "2026-10-25_100130.jpg"]
+                && contents(&after) == contents(&before),
+            &format!("the files have those names and the same contents: {names:?}"),
+        );
+        self.background_over("the undo").await;
+        WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+        let back = until(WAIT, || sums(&folder) == before).await;
+        self.check(back, "the undo gives them their old names");
+        self.window.settings().reset("clock-shifts");
+        self.expect("the new names are of the camera again", rows, |rows| {
+            *rows == are("100000", false)
+        })
+        .await;
+        self.imp().toast_overlay.dismiss_all();
         let _ = fs::remove_dir_all(&folder);
     }
 

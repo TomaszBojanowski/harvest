@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use gtk::glib;
 
+use crate::clock_shift::Shifts;
 use crate::copy::RealFs;
 use crate::db::Database;
 use crate::import::unix_now;
@@ -76,6 +77,8 @@ pub(super) struct Wish {
     pub(crate) kinds: Kinds,
     pub(crate) photos: String,
     pub(crate) videos: String,
+    /// The clocks of the cameras, as they are corrected now (D79).
+    pub(crate) shifts: Shifts,
 }
 
 /// The kinds of files that are renamed.
@@ -109,6 +112,7 @@ pub(super) fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan
     let mut files = looked.files.clone();
     drop(looked);
     selected_as_wished(&mut files, wish);
+    files.correct_clocks(&wish.shifts);
     let mut counter = wish.counter;
     if wish.continuous {
         counter.start = Database::open(database)

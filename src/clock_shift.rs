@@ -106,7 +106,7 @@ impl Shifts {
     /// Corrects `taken`, the time of a file from `camera`, from what the
     /// camera wrote: whatever it was corrected by before does not count.
     /// The date of the file is not a time of the camera (D27).
-    fn correct(&self, taken: &mut Taken, camera: Option<&str>) {
+    pub(crate) fn correct(&self, taken: &mut Taken, camera: Option<&str>) {
         if let Some(shift) = taken.shift.take() {
             taken.time = shift.camera_time;
         }

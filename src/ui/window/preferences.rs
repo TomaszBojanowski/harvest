@@ -87,7 +87,8 @@ impl HarvestWindow {
     }
 
     /// Shows the cameras whose clocks can be corrected in `dialog` (D79):
-    /// those of the photos imported before and of the source shown.
+    /// those of the photos imported before, of the source shown and of the
+    /// folder in the Rename view.
     pub(super) fn show_cameras(&self, dialog: &Preferences) {
         let imported = self.with_database(|db| db.cameras());
         let imported = match imported {
@@ -102,6 +103,7 @@ impl HarvestWindow {
         let shown = shown.iter().flat_map(|list| list.shots());
         let cameras = (shown.filter_map(|shot| shot.main.camera.clone()))
             .chain(imported)
+            .chain(self.imp().rename_page.cameras())
             .collect();
         dialog.show_cameras(cameras);
     }

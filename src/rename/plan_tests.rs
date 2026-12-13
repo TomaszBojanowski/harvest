@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::clock_shift::Shifts;
 
 const NOON: &str = "2026:03:05 12:00:00";
 
@@ -387,6 +388,54 @@ fn the_names_of_a_slide_show_sort_as_the_photos_were_taken() {
     let by_date: Vec<&str> = taken_at.iter().map(|(_, path)| path.as_str()).collect();
     assert_eq!(by_name, by_date);
     assert!(plan.moves.iter().all(|m| m.new.ends_with(".jpg")));
+}
+
+/// The clock of one camera is corrected (D79): its photos go among those
+/// of the other as they were taken, and say so. A video stays, also one
+/// that would name the camera, and so does the date of a file.
+#[test]
+fn the_photos_of_a_corrected_clock_go_among_the_others() {
+    let mut dir = Dir::new();
+    dir.media("L1.JPG", "2026:03:05 23:58:00");
+    dir.media("L1.RW2", "2026:03:05 23:58:00");
+    dir.media("L2.JPG", "2026:03:05 23:59:30");
+    dir.media("I1.HEIC", "2026:03:05 23:59:00").camera = "iPhone 15".to_owned();
+    let video = dir.media("V1.MP4", "2026:03:05 23:59:00");
+    video.taken.as_mut().unwrap().source = DateSource::Video;
+    let copied = dir.media("M1.JPG", "2026:03:05 23:59:00");
+    copied.taken.as_mut().unwrap().source = DateSource::Modified;
+    let pattern = "{date}_{counter}{ext|lower}";
+    let by = |dir: &Dir, seconds| {
+        let shifts = Shifts::new([("DC-S5M2".to_owned(), seconds)]);
+        let mut files = dir.0.clone();
+        files.correct_clocks(&shifts);
+        let mut asked = asked(pattern);
+        asked.counter.count = Count::InDay;
+        plan(&files, &asked)
+    };
+    assert_eq!(
+        moves(&by(&dir, 90)),
+        [
+            "I1.HEIC -> 2026-03-05_0001.heic",
+            "L1.JPG -> 2026-03-05_0004.jpg",
+            "L1.RW2 -> 2026-03-05_0004.rw2",
+            "L2.JPG -> 2026-03-06_0001.jpg",
+            "M1.JPG -> 2026-03-05_0002.jpg",
+            "V1.MP4 -> 2026-03-05_0003.mp4",
+        ]
+    );
+    let shifted = |plan: &Plan| -> Vec<String> {
+        let kits = plan
+            .kits
+            .iter()
+            .filter(|k| k.notes.contains(&Note::Shifted));
+        let mut names: Vec<String> = kits.map(|k| dir.0.files[k.files[0]].name.clone()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(shifted(&by(&dir, 90)), ["L1.JPG", "L2.JPG"]);
+    assert!(shifted(&by(&dir, 0)).is_empty());
+    assert_eq!(moves(&by(&dir, 0))[0], "I1.HEIC -> 2026-03-05_0002.heic");
 }
 
 #[test]

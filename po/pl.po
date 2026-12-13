@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 09:07+0100\n"
-"PO-Revision-Date: 2026-12-13 09:16+0100\n"
+"POT-Creation-Date: 2026-12-13 09:33+0100\n"
+"PO-Revision-Date: 2026-12-13 09:39+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -1045,14 +1045,14 @@ msgstr "Za mało miejsca na dysku"
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
 #: src/ui/import_panel.rs:750 src/ui/preferences.ui:106
-#: src/ui/rename-page.ui:258 src/ui/rename_page.rs:812 src/ui/window/job.rs:373
+#: src/ui/rename-page.ui:258 src/ui/rename_page.rs:834 src/ui/window/job.rs:373
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
 #: src/ui/import_panel.rs:754 src/ui/preferences.ui:122
-#: src/ui/rename-page.ui:264 src/ui/rename_page.rs:813 src/ui/window/job.rs:374
+#: src/ui/rename-page.ui:264 src/ui/rename_page.rs:835 src/ui/window/job.rs:374
 msgid "Videos"
 msgstr "Filmy"
 
@@ -1333,7 +1333,7 @@ msgstr[0] "Ponów {n} pli_k"
 msgstr[1] "Ponów {n} pli_ki"
 msgstr[2] "Ponów {n} pli_ków"
 
-#: src/ui/import_summary.rs:813 src/ui/rename_page.rs:1788
+#: src/ui/import_summary.rs:813 src/ui/rename_page.rs:1815
 #: src/ui/window/bar.rs:121 src/ui/window/journal.rs:652
 #: src/ui/window/journal.rs:725
 #, rust-format
@@ -1472,7 +1472,7 @@ msgid "Preview"
 msgstr "Podgląd"
 
 #. Translators: a link under the pattern of a path.
-#: src/ui/path_preview.rs:63 src/ui/rename_page.rs:359
+#: src/ui/path_preview.rs:63 src/ui/rename_page.rs:361
 msgid "list of tokens"
 msgstr "lista tokenów"
 
@@ -2096,175 +2096,177 @@ msgstr "Do pokazu slajdów (Kdenlive)"
 msgid "Original from the Camera"
 msgstr "Oryginalna z aparatu"
 
-#: src/ui/rename_page.rs:727
+#: src/ui/rename_page.rs:749
 msgid ""
 "The names sort as the photos were taken, also from several cameras. Their "
-"clocks must agree; HEIC photos are to be exported to JPEG first. Above 9999 "
-"files in a folder the counter has five digits."
+"clocks must agree or be corrected in Preferences; HEIC photos are to be "
+"exported to JPEG first. Above 9999 files in a folder the counter has five "
+"digits."
 msgstr ""
 "Nazwy układają się w kolejności wykonania, także przy zdjęciach z kilku "
-"aparatów. Zegary aparatów muszą być zgodne; zdjęcia HEIC trzeba wcześniej "
-"wyeksportować do JPEG. Ponad 9999 plików w katalogu licznik ma pięć cyfr."
+"aparatów. Zegary aparatów muszą być zgodne albo poprawione w Preferencjach; "
+"zdjęcia HEIC trzeba wcześniej wyeksportować do JPEG. Ponad 9999 plików "
+"w katalogu licznik ma pięć cyfr."
 
-#: src/ui/rename_page.rs:731
+#: src/ui/rename_page.rs:753
 msgid "The names the files had on the card, as the log of imports has them."
 msgstr "Nazwy, które pliki miały na karcie, według Dziennika."
 
 #. Translators: under the pattern of renaming, as
 #. “Example: 2024-08-17_073012.jpg”.
-#: src/ui/rename_page.rs:950
+#: src/ui/rename_page.rs:973
 #, rust-format
 msgid "Example: {name}"
 msgstr "Przykład: {name}"
 
-#: src/ui/rename_page.rs:998
+#: src/ui/rename_page.rs:1021
 msgid "An import into this folder is in progress"
 msgstr "Trwa import do tego katalogu"
 
-#: src/ui/rename_page.rs:1015
+#: src/ui/rename_page.rs:1038
 msgid "_Rename…"
 msgstr "Zmień _nazwy…"
 
-#: src/ui/rename_page.rs:1128
+#: src/ui/rename_page.rs:1151
 msgid "Files in this location cannot be renamed"
 msgstr "W tym miejscu nie można zmieniać nazw plików"
 
-#: src/ui/rename_page.rs:1178
+#: src/ui/rename_page.rs:1201
 msgid "Only the files that cannot get their new names"
 msgstr "Tylko pliki, które nie mogą dostać nowej nazwy"
 
-#: src/ui/rename_page.rs:1179
+#: src/ui/rename_page.rs:1202
 msgid "Only the files with a note"
 msgstr "Tylko pliki z uwagą"
 
-#: src/ui/rename_page.rs:1180
+#: src/ui/rename_page.rs:1203
 msgid "Only the files that stay as they are"
 msgstr "Tylko pliki bez zmian"
 
-#: src/ui/rename_page.rs:1257
+#: src/ui/rename_page.rs:1280
 msgid "Current Name"
 msgstr "Obecna nazwa"
 
-#: src/ui/rename_page.rs:1264
+#: src/ui/rename_page.rs:1287
 msgid "New Name"
 msgstr "Nowa nazwa"
 
-#: src/ui/rename_page.rs:1275
+#: src/ui/rename_page.rs:1298
 msgid "Taken"
 msgstr "Data wykonania"
 
 #. Translators: the title of a column of the table of renaming.
-#: src/ui/rename_page.rs:1281
+#: src/ui/rename_page.rs:1304
 msgid "Notes"
 msgstr "Uwagi"
 
-#: src/ui/rename_page.rs:1380
+#: src/ui/rename_page.rs:1403
 msgid "Show only these"
 msgstr "Pokaż tylko te"
 
 #. / The name of the check box of the row of `name`.
 #. Translators: read by a screen reader at the check box of a file.
-#: src/ui/rename_page.rs:1483
+#: src/ui/rename_page.rs:1506
 #, rust-format
 msgid "Rename {name}"
 msgstr "Zmień nazwę {name}"
 
-#: src/ui/rename_page.rs:1576
+#: src/ui/rename_page.rs:1599
 msgid "A file with this name exists"
 msgstr "Plik o tej nazwie już jest"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1579 src/ui/window/content.rs:676
+#: src/ui/rename_page.rs:1602 src/ui/window/content.rs:676
 msgid "No date"
 msgstr "Brak daty"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1581
+#: src/ui/rename_page.rs:1604
 msgid "Name not allowed"
 msgstr "Niedozwolona nazwa"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1587
+#: src/ui/rename_page.rs:1610
 msgid "Unchanged"
 msgstr "Bez zmian"
 
 #. Translators: a note of the table of renaming: the date is that
 #. of the file.
-#: src/ui/rename_page.rs:1590
+#: src/ui/rename_page.rs:1613
 msgid "date of the file"
 msgstr "data z pliku"
 
 #. Translators: a note of the table of renaming: the name on the
 #. card is not known.
-#: src/ui/rename_page.rs:1594
+#: src/ui/rename_page.rs:1621
 msgid "Not in the log"
 msgstr "Brak w Dzienniku"
 
-#: src/ui/rename_page.rs:1603
+#: src/ui/rename_page.rs:1630
 msgid "no date"
 msgstr "bez daty"
 
-#: src/ui/rename_page.rs:1658
+#: src/ui/rename_page.rs:1685
 msgid "This is the card of a camera. Files on a card are not renamed."
 msgstr "To karta aparatu. Nazwy plików na karcie nie są zmieniane."
 
-#: src/ui/rename_page.rs:1662
+#: src/ui/rename_page.rs:1689
 #, rust-format
 msgid "The folder cannot be opened: {reason}"
 msgstr "Nie można otworzyć katalogu: {reason}"
 
-#: src/ui/rename_page.rs:1674 src/ui/rename_page.rs:1710
+#: src/ui/rename_page.rs:1701 src/ui/rename_page.rs:1737
 #, rust-format
 msgid "The log cannot be written: {reason}"
 msgstr "Nie można zapisać dziennika: {reason}"
 
 #. Translators: renaming stopped when asked to.
-#: src/ui/rename_page.rs:1686
+#: src/ui/rename_page.rs:1713
 msgid "Renaming stopped"
 msgstr "Zmiana nazw została przerwana"
 
-#: src/ui/rename_page.rs:1689
+#: src/ui/rename_page.rs:1716
 #, rust-format
 msgid "{name} has changed: the preview is made again"
 msgstr "Plik {name} się zmienił: podgląd jest tworzony od nowa"
 
-#: src/ui/rename_page.rs:1691
+#: src/ui/rename_page.rs:1718
 msgid "Another rename is in progress in this folder"
 msgstr "W tym katalogu trwa inna zmiana nazw"
 
-#: src/ui/rename_page.rs:1693
+#: src/ui/rename_page.rs:1720
 msgid "An import used the numbers of the counter: the preview is made again"
 msgstr "Import wykorzystał numery licznika: podgląd jest tworzony od nowa"
 
-#: src/ui/rename_page.rs:1696
+#: src/ui/rename_page.rs:1723
 msgid "This file system could replace files: nothing is renamed on it"
 msgstr ""
 "Ten system plików mógłby zastąpić pliki, więc nazwy nie zostały zmienione"
 
 #. Translators: {name} is a file, {reason} what the system said.
-#: src/ui/rename_page.rs:1699
+#: src/ui/rename_page.rs:1726
 #, rust-format
 msgid "{name} cannot be renamed: {reason}"
 msgstr "Nie można zmienić nazwy pliku {name}: {reason}"
 
-#: src/ui/rename_page.rs:1704
+#: src/ui/rename_page.rs:1731
 #, rust-format
 msgid "{name} cannot be renamed: the folder cannot be written to ({error})"
 msgstr ""
 "Nie można zmienić nazwy pliku {name}, bo w katalogu nie można zapisywać "
 "({error})"
 
-#: src/ui/rename_page.rs:1712
+#: src/ui/rename_page.rs:1739
 msgid "Nothing to rename"
 msgstr "Nie ma nic do zmiany"
 
 #. Translators: after renaming failed.
-#: src/ui/rename_page.rs:1717
+#: src/ui/rename_page.rs:1744
 msgid "What was renamed is undone at the next start."
 msgstr ""
 "To, co zostało zmienione, zostanie cofnięte przy następnym uruchomieniu."
 
-#: src/ui/rename_page.rs:1721
+#: src/ui/rename_page.rs:1748
 #, rust-format
 msgid "All files but {n} have their old names."
 msgid_plural "All files but {n} have their old names."
@@ -2273,11 +2275,11 @@ msgstr[1] "Wszystkie pliki mają stare nazwy poza {n}."
 msgstr[2] "Wszystkie pliki mają stare nazwy poza {n}."
 
 #. Translators: after renaming failed.
-#: src/ui/rename_page.rs:1728
+#: src/ui/rename_page.rs:1755
 msgid "Every file has its old name."
 msgstr "Wszystkie pliki mają stare nazwy."
 
-#: src/ui/rename_page.rs:1742
+#: src/ui/rename_page.rs:1769
 msgid "Rename Files in a Folder"
 msgstr "Zmiana nazw plików w katalogu"
 
@@ -2285,12 +2287,12 @@ msgstr "Zmiana nazw plików w katalogu"
 #. / extensions of the files that go with its photo.
 #. Translators: a note of the table of renaming: after the extensions of
 #. the files that go with a photo, its comment in gThumb goes with it too.
-#: src/ui/rename_page.rs:1750
+#: src/ui/rename_page.rs:1777
 msgid "gThumb comment"
 msgstr "komentarz gThumb"
 
 #. Translators: while a folder is read for renaming.
-#: src/ui/rename_page.rs:1756 src/ui/window/journal.rs:648
+#: src/ui/rename_page.rs:1783 src/ui/window/journal.rs:648
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
@@ -2299,7 +2301,7 @@ msgstr[1] "{done} z {n} plików"
 msgstr[2] "{done} z {n} plików"
 
 #. Translators: the photos and videos of a folder to rename in.
-#: src/ui/rename_page.rs:1765
+#: src/ui/rename_page.rs:1792
 #, rust-format
 msgid "{n} photo or video"
 msgid_plural "{n} photos and videos"
@@ -2309,7 +2311,7 @@ msgstr[2] "{n} zdjęć lub filmów"
 
 #. Translators: under the folder to rename in: files that are no photos
 #. or videos, which go with one or stay.
-#: src/ui/rename_page.rs:1782
+#: src/ui/rename_page.rs:1809
 #, rust-format
 msgid "Skipped {n} other file."
 msgid_plural "Skipped {n} other files."
@@ -2318,7 +2320,7 @@ msgstr[1] "Pominięto {n} inne pliki."
 msgstr[2] "Pominięto {n} innych plików."
 
 #. Translators: in the bar while files are renamed.
-#: src/ui/rename_page.rs:1794
+#: src/ui/rename_page.rs:1821
 #, rust-format
 msgid "Renaming: {done} of {n}"
 msgid_plural "Renaming: {done} of {n}"
@@ -2326,7 +2328,7 @@ msgstr[0] "Zmienianie nazw: {done} z {n}"
 msgstr[1] "Zmienianie nazw: {done} z {n}"
 msgstr[2] "Zmienianie nazw: {done} z {n}"
 
-#: src/ui/rename_page.rs:1803
+#: src/ui/rename_page.rs:1830
 #, rust-format
 msgid "{n} file cannot get its new name. Deselect it or change the pattern."
 msgid_plural ""
@@ -2339,7 +2341,7 @@ msgstr[2] ""
 "{n} plików nie może dostać nowej nazwy. Odznacz je albo zmień wzorzec."
 
 #. Translators: in the bar of renaming in a narrow window.
-#: src/ui/rename_page.rs:1814
+#: src/ui/rename_page.rs:1841
 #, rust-format
 msgid "{n} conflict"
 msgid_plural "{n} conflicts"
@@ -2347,7 +2349,7 @@ msgstr[0] "{n} konflikt"
 msgstr[1] "{n} konflikty"
 msgstr[2] "{n} konfliktów"
 
-#: src/ui/rename_page.rs:1821
+#: src/ui/rename_page.rs:1848
 #, rust-format
 msgid "{n} file has the date of the file"
 msgid_plural "{n} files have the date of the file"
@@ -2356,12 +2358,12 @@ msgstr[1] "{n} pliki mają datę z pliku"
 msgstr[2] "{n} plików ma datę z pliku"
 
 #. Translators: the button that renames files, with nothing to rename.
-#: src/ui/rename_page.rs:1831
+#: src/ui/rename_page.rs:1858
 msgid "_Rename"
 msgstr "Zmień _nazwy"
 
 #. Translators: the button that renames files.
-#: src/ui/rename_page.rs:1835
+#: src/ui/rename_page.rs:1862
 #, rust-format
 msgid "_Rename {n} File"
 msgid_plural "_Rename {n} Files"

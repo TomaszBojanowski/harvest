@@ -19,7 +19,7 @@ mod work;
 pub(crate) use work::LEFT;
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,6 +30,7 @@ use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
+use crate::clock_shift::Shifts;
 use crate::config;
 use crate::pattern::split;
 use crate::rename::CannotOpen;
@@ -39,10 +40,9 @@ use crate::rename::replace::Replace;
 use crate::rename::run::Done;
 use crate::scan::DateSource;
 use crate::thumbs::ThumbKey;
-use crate::ui::count;
 use crate::ui::path_preview::error_text;
 use crate::ui::preview::Preview;
-use crate::ui::system_said;
+use crate::ui::{count, shift_text, system_said};
 pub(super) use row::{Level, RenameRow, RowData};
 pub(super) use work::Kinds;
 use work::{Told, Wish};
@@ -322,6 +322,8 @@ pub(crate) struct State {
     pub(crate) progress: (usize, usize),
     /// An import goes into this folder.
     pub(crate) importing: Option<PathBuf>,
+    /// The cameras of the photos found, whatever is shown of them.
+    pub(crate) cameras: BTreeSet<String>,
     /// Only the rows with notes of this level are shown.
     pub(crate) only: Option<Level>,
 }
@@ -461,6 +463,15 @@ impl RenamePage {
             move |_| page.plan_later()
         ));
 
+        settings.connect_changed(
+            Some("clock-shifts"),
+            glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |_, _| page.plan_later()
+            ),
+        );
+
         self.setup_rows();
         self.setup_drop();
         self.place_panel();
@@ -597,6 +608,11 @@ impl RenamePage {
         Some(root.file_name()?.to_string_lossy().into_owned())
     }
 
+    /// The cameras of the photos in the folder shown.
+    pub(crate) fn cameras(&self) -> BTreeSet<String> {
+        self.imp().state.borrow().cameras.clone()
+    }
+
     /// The folder shown, when one is.
     pub(crate) fn root(&self) -> Option<PathBuf> {
         let state = self.imp().state.borrow();
@@ -632,6 +648,7 @@ impl RenamePage {
             state.looked = None;
             state.plan = None;
             state.selected.clear();
+            state.cameras.clear();
             state.rows.clear();
             state.only = None;
         }
@@ -690,6 +707,11 @@ impl RenamePage {
         imp.skipped_label.set_label(&skipped);
         imp.skipped_label.set_visible(!skipped.is_empty());
         let none = looked.shown.is_empty();
+        imp.state.borrow_mut().cameras = (looked.files.files.iter())
+            .filter_map(|file| file.media.as_ref())
+            .map(|media| media.camera.clone())
+            .filter(|camera| !camera.is_empty())
+            .collect();
         imp.state.borrow_mut().looked = Some(Arc::new(Mutex::new(looked)));
         if none {
             imp.files_stack.set_visible_child_name("none");
@@ -724,7 +746,7 @@ impl RenamePage {
         let note = match preset {
             // Translators: the note under the preset for Kdenlive.
             Preset::SlideShow => gettext(
-                "The names sort as the photos were taken, also from several cameras. Their clocks must agree; HEIC photos are to be exported to JPEG first. Above 9999 files in a folder the counter has five digits.",
+                "The names sort as the photos were taken, also from several cameras. Their clocks must agree or be corrected in Preferences; HEIC photos are to be exported to JPEG first. Above 9999 files in a folder the counter has five digits.",
             ),
             // Translators: the note under the preset of the names on the card.
             Preset::Original => {
@@ -811,6 +833,7 @@ impl RenamePage {
             kinds,
             photos: gettext("Photos"),
             videos: gettext("Videos"),
+            shifts: Shifts::of_settings(self.settings()),
         })
     }
 
@@ -1588,6 +1611,10 @@ fn row_data(looked: &Looked, kit: &Kit) -> RowData {
             // Translators: a note of the table of renaming: the date is that
             // of the file.
             Note::DateOfFile => (gettext("date of the file"), Level::Warning),
+            Note::Shifted => match kit.taken.as_ref().and_then(|t| t.shift.as_ref()) {
+                Some(shift) => (shift_text(&shift.camera, shift.by), Level::Quiet),
+                None => continue,
+            },
             Note::Suffix(n) => (format!("-{n}"), Level::Quiet),
             // Translators: a note of the table of renaming: the name on the
             // card is not known.
@@ -1598,7 +1625,7 @@ fn row_data(looked: &Looked, kit: &Kit) -> RowData {
         notes.push((format!("+ {}", others.join(", ")), Level::Quiet));
     }
     notes.sort_by_key(|(_, level)| std::cmp::Reverse(*level));
-    let taken = media.and_then(|m| m.taken.as_ref());
+    let taken = kit.taken.as_ref();
     let date = taken.map_or_else(
         || gettext("no date"),
         |taken| {

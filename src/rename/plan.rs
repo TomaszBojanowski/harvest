@@ -21,6 +21,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::replace::Replace;
+use crate::clock_shift::Shifts;
 use crate::dates::LocalTime;
 use crate::pattern::{Fields, Pattern, clean_name, split};
 use crate::scan::{DateSource, Kind, Taken};
@@ -78,6 +79,22 @@ pub(crate) struct Files {
     pub(crate) place: String,
 }
 
+impl Files {
+    /// Corrects the times of the photos by the clocks of their cameras, as
+    /// `shifts` says now and not as at their import, so that an import with
+    /// a wrong shift can be put right (D79). The videos stay: a folder may
+    /// have those of several cameras.
+    pub(crate) fn correct_clocks(&mut self, shifts: &Shifts) {
+        for media in self.files.iter_mut().filter_map(|f| f.media.as_mut()) {
+            if media.kind != Kind::Video
+                && let Some(taken) = &mut media.taken
+            {
+                shifts.correct(taken, Some(&media.camera));
+            }
+        }
+    }
+}
+
 /// Where the counter starts again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Count {
@@ -124,6 +141,8 @@ pub(crate) enum Note {
     Unchanged,
     /// Its date is that of the file.
     DateOfFile,
+    /// The clock of its camera is corrected (D79).
+    Shifted,
     /// `-1`: another one selected has the name.
     Suffix(usize),
     /// Its name on the card is not known.
@@ -148,6 +167,8 @@ pub(crate) struct Kit {
     pub(crate) new_folder: PathBuf,
     /// Its files, the main one first, by their places in [`Files::files`].
     pub(crate) files: Vec<usize>,
+    /// When the main one was taken.
+    pub(crate) taken: Option<Taken>,
     /// Their new names, as they are where nothing changes.
     pub(crate) names: Vec<String>,
     pub(crate) selected: bool,
@@ -531,6 +552,7 @@ pub(crate) fn plan(found: &Files, asked: &Asked) -> Plan {
             folder: group.folder.clone(),
             new_folder: group.folder.clone(),
             files: group.files.iter().map(|(i, _)| *i).collect(),
+            taken: media.and_then(|m| m.taken.clone()),
             names: group
                 .files
                 .iter()
@@ -545,6 +567,9 @@ pub(crate) fn plan(found: &Files, asked: &Asked) -> Plan {
         let of_pattern = matches!(asked.naming, Naming::Pattern(_));
         if of_pattern && taken.is_some_and(|t| t.source == DateSource::Modified) {
             kit.notes.push(Note::DateOfFile);
+        }
+        if of_pattern && taken.is_some_and(|t| t.shift.is_some()) {
+            kit.notes.push(Note::Shifted);
         }
         let mut want = None;
         if kit.selected {
