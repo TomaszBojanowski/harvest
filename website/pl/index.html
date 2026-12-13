@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://harvest.bojanowski.me/screenshots/0.4.0/card.png">
 <meta property="og:image:width" content="1264">
 <meta property="og:image:height" content="864">
-<meta property="og:image:alt" content="Zdjęcia z karty aparatu w Harvest, według dni, z oznaczonymi zaimportowanymi wcześniej.">
+<meta property="og:image:alt" content="Zdjęcia z karty aparatu w Harvest, w sesjach, z oznaczonymi zaimportowanymi wcześniej.">
 <meta property="og:locale" content="pl_PL">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="color-scheme" content="light dark">
@@ -64,7 +64,7 @@
 <input type="radio" name="step" id="pick-3">
 <label id="step-3" for="pick-3"><span class="number">3</span> <span class="name">Wysłane do Immicha</span></label>
 <input type="radio" name="step" id="pick-4">
-<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Karta zwolniona</span></label>
+<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Miejsce zwolnione</span></label>
 </fieldset>
 <div class="panels">
 <div class="panel panel-1">
@@ -73,25 +73,25 @@
 <div class="zoomable">
 <picture>
 <source srcset="../animation/harvest-still-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../animation/harvest-still-pl.webp" width="1400" height="929" alt="Widok Import z kartą LUMIX: u góry zaznaczone nowe zdjęcie z 13 czerwca, pod nim szare zdjęcie z 14 czerwca z oznaczeniem „Już zaimportowane”, dalej zaznaczone zdjęcia z 15 czerwca i już zaimportowane z 28 listopada, i przycisk Importuj 8 plików.">
+<img src="../animation/harvest-still-pl.webp" width="1400" height="929" alt="Widok Import z kartą: nowe zdjęcia są zaznaczone, a zaimportowane wcześniej szare, z napisem „Już zaimportowane”. Na dole przycisk „Importuj 8 plików”.">
 </picture>
 <a class="zoom-file" href="../animation/harvest-still-pl.webp" aria-labelledby="caption-card"></a>
 <button class="zoom" type="button" popovertarget="zoom-card" aria-labelledby="caption-card"></button>
 </div>
-<figcaption id="caption-card">Zdjęcia na karcie, zaimportowane wcześniej oznaczone</figcaption>
+<figcaption id="caption-card">Zdjęcia na karcie; te zaimportowane wcześniej są oznaczone</figcaption>
 <dialog class="zoom-view" id="zoom-card" popover aria-labelledby="zoom-caption-card">
 <button class="zoom-close" type="button" popovertarget="zoom-card" popovertargetaction="hide" aria-label="Zamknij">×</button>
 <button class="zoom-shade" type="button" popovertarget="zoom-card" popovertargetaction="hide" tabindex="-1" aria-hidden="true"></button>
 <picture>
 <source srcset="../animation/harvest-still-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../animation/harvest-still-pl.webp" width="1400" height="929" alt="Widok Import z kartą LUMIX: u góry zaznaczone nowe zdjęcie z 13 czerwca, pod nim szare zdjęcie z 14 czerwca z oznaczeniem „Już zaimportowane”, dalej zaznaczone zdjęcia z 15 czerwca i już zaimportowane z 28 listopada, i przycisk Importuj 8 plików.">
+<img src="../animation/harvest-still-pl.webp" width="1400" height="929" alt="Widok Import z kartą: nowe zdjęcia są zaznaczone, a zaimportowane wcześniej szare, z napisem „Już zaimportowane”. Na dole przycisk „Importuj 8 plików”.">
 </picture>
-<p id="zoom-caption-card">Zdjęcia na karcie, zaimportowane wcześniej oznaczone</p>
+<p id="zoom-caption-card">Zdjęcia na karcie; te zaimportowane wcześniej są oznaczone</p>
 </dialog>
 </figure>
 <div class="step-text">
-<p>Po włożeniu karty Harvest pokazuje jej zdjęcia i filmy według dni i zaznacza nowe.</p>
-<p class="guards">Zdjęcia zaimportowane wcześniej są oznaczone i niezaznaczone, także gdy Harvest zmienił im nazwy.</p>
+<p>Po włożeniu karty Harvest pokazuje jej zdjęcia i filmy w sesjach, z nową po każdej dłuższej przerwie w fotografowaniu, i zaznacza te, których jeszcze nie ma na dysku.</p>
+<p class="guards">Zdjęcia zaimportowane wcześniej mają oznaczenie i nie są zaznaczone, także gdy Harvest zmienił im nazwy.</p>
 </div>
 </div>
 <div class="panel panel-2">
@@ -100,7 +100,7 @@
 <div class="zoomable">
 <picture>
 <source srcset="../animation/import-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../animation/import-pl.webp" width="1400" height="929" loading="lazy" alt="Import 8 plików z karty LUMIX w toku: kopiowane zdjęcie, liczba skopiowanych plików, pasek postępu, skopiowane megabajty i pozostały czas.">
+<img src="../animation/import-pl.webp" width="1400" height="929" loading="lazy" alt="Import 8 plików z karty LUMIX w toku: ostatnio sprawdzone zdjęcie, liczba skopiowanych plików, pasek postępu, skopiowane megabajty i pozostały czas.">
 </picture>
 <a class="zoom-file" href="../animation/import-pl.webp" aria-labelledby="caption-import"></a>
 <button class="zoom" type="button" popovertarget="zoom-import" aria-labelledby="caption-import"></button>
@@ -111,14 +111,14 @@
 <button class="zoom-shade" type="button" popovertarget="zoom-import" popovertargetaction="hide" tabindex="-1" aria-hidden="true"></button>
 <picture>
 <source srcset="../animation/import-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../animation/import-pl.webp" width="1400" height="929" loading="lazy" alt="Import 8 plików z karty LUMIX w toku: kopiowane zdjęcie, liczba skopiowanych plików, pasek postępu, skopiowane megabajty i pozostały czas.">
+<img src="../animation/import-pl.webp" width="1400" height="929" loading="lazy" alt="Import 8 plików z karty LUMIX w toku: ostatnio sprawdzone zdjęcie, liczba skopiowanych plików, pasek postępu, skopiowane megabajty i pozostały czas.">
 </picture>
 <p id="zoom-caption-import">Każdy plik skopiowany, przeczytany z dysku i porównany</p>
 </dialog>
 </figure>
 <div class="step-text">
-<p>Każdy plik jest kopiowany jednym odczytem karty, który daje też jego sumę SHA‑1; kopia jest utrwalana na dysku, czytana z dysku jeszcze raz i musi mieć tę samą sumę.</p>
-<p class="guards">Kopia różna choćby o jeden bajt nie liczy się jako kopia: plik jest kopiowany jeszcze raz, a gdy znów się różni, import to zgłasza. Karta wyjęta w połowie nie zostawia niedokończonego pliku pod nazwą zdjęcia.</p>
+<p>Każdy plik jest czytany z karty raz i kopiowany. Potem Harvest odczytuje kopię z dysku i po sumie kontrolnej SHA‑1 sprawdza, czy jest identyczna z plikiem na karcie.</p>
+<p class="guards">Kopia, która różni się choćby jednym bajtem, jest odrzucana: Harvest kopiuje plik jeszcze raz, a gdy kopia znów się różni, zgłasza błąd. Po wyjęciu karty w połowie importu nie zostaje niedokończony plik pod nazwą zdjęcia.</p>
 </div>
 </div>
 <div class="panel panel-3">
@@ -149,7 +149,7 @@
 </div>
 </div>
 <div class="panel panel-4">
-<h3 id="step-title-4">Karta zwolniona</h3>
+<h3 id="step-title-4">Miejsce na karcie zwolnione</h3>
 <figure class="shot">
 <div class="zoomable">
 <picture>
@@ -171,8 +171,8 @@
 </dialog>
 </figure>
 <div class="step-text">
-<p>Usuwanie z karty jest dostępne dopiero, gdy każdy plik ma sprawdzoną kopię na swoim miejscu i, jeśli tak ustawisz, jest już na serwerze. Kartę wysuwa potem jedno kliknięcie albo, jeśli to włączysz, sam Harvest.</p>
-<p class="guards">Nigdy nie usuwa sam, a przed usunięciem każdego pliku jeszcze raz czyta jego kopię: niezgodna zatrzymuje usuwanie.</p>
+<p>Usuwanie z karty jest dostępne dopiero, gdy każdy plik ma sprawdzoną kopię na swoim miejscu i, jeśli tak ustawisz, jest już na serwerze. Usuwane są tylko pliki z tego importu; reszta zostaje na karcie, a Harvest nigdy jej nie formatuje. Potem kartę można wysunąć jednym kliknięciem, a po włączeniu tej opcji Harvest wysunie ją sam.</p>
+<p class="guards">Harvest nigdy nie usuwa plików sam z siebie. Tuż przed usunięciem każdego z nich jeszcze raz czyta jego kopię, a gdy ta się zmieniła, przerywa usuwanie.</p>
 </div>
 </div>
 </div>
@@ -192,32 +192,38 @@
 <h2 id="immich-title"><a class="mark" href="https://immich.app"><img src="../immich-logo.svg" alt="Immich" width="24" height="24"></a> Wysyłka do Immicha</h2>
 <ul>
 <li>Zaraz po imporcie albo później przyciskiem „Wyślij teraz” w Dzienniku, także dla importów, których pliki są już usunięte z karty.</li>
-<li>Opcjonalnie do albumu, którego nazwa może zawierać <code>{session}</code>, <code>{date}</code> i <code>{YYYY}</code>.</li>
-<li>Plik poboczny XMP jest wysyłany razem ze zdjęciem. W Immichu 3.4.2 jego słowa kluczowe stają się tagami, gdy tagi są włączone na koncie (Ustawienia konta → Funkcje → Tagi).</li>
+<li>Opcjonalnie do albumu, którego nazwa może zawierać <code>{session}</code>, <code>{date}</code> i <code>{YYYY}</code>.</li>
+<li>Plik poboczny XMP jest wysyłany razem ze zdjęciem. W Immichu 3.4.2 jego słowa kluczowe stają się etykietami, gdy etykiety są włączone na koncie (Ustawienia konta → Funkcje → Etykiety).</li>
 <li>Usuwanie z karty może poczekać, aż każdy plik będzie na serwerze.</li>
 <li>Klucz API jest przechowywany tylko w systemowej bazie kluczy.</li>
 </ul>
-<p>Wysyłka wymaga Immicha 3.0 lub nowszego i klucza API z uprawnieniem <code>asset.upload</code>, a do albumu także <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
-<p class="independent">Harvest jest niezależnym programem: niezwiązanym z projektem Immich ani z FUTO, niepopieranym ani niewspieranym przez nie. Immich i logo Immich są znakami towarowymi FUTO.</p>
+<p>Wysyłka wymaga Immicha 3.0 lub nowszego i klucza API z uprawnieniem <code>asset.upload</code>, a do albumu także <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
+<p class="independent">Harvest jest niezależnym programem: nie jest związany z projektem Immich ani z FUTO i nie jest przez nie popierany ani wspierany. Immich i logo Immich są znakami towarowymi FUTO.</p>
 </section>
 
 <section id="more" aria-labelledby="more-title">
 <h2 id="more-title">Co jeszcze</h2>
 <ul>
 <li>Katalogi i nazwy plików powstają ze wzorca: jednego z gotowych (data, sesja, licznik) albo własnego.</li>
-<li>Zegar aparatu można poprawić w Preferencjach: katalogi, nazwy i sesje idą za poprawionym czasem, a pliki się nie zmieniają.</li>
+<li>Sesji można nadać nazwę, która trafia do nazw katalogów albo plików.</li>
+<li>Zegar aparatu można poprawić w Preferencjach: katalogi, nazwy i sesje powstają według poprawionego czasu, a pliki się nie zmieniają.</li>
 <li>Plik poboczny XMP obok każdego zdjęcia może zawierać autora, prawa autorskie, słowa kluczowe, miejsce i opis z szablonu metadanych.</li>
 <li>Import przerwany wyjęciem karty można dokończyć później: wystarczy włożyć kartę z powrotem i wybrać „Dokończ import”.</li>
 <li>Import może ruszyć sam zaraz po włożeniu karty.</li>
-<li>Zdjęciom już na dysku można zmienić nazwy według daty wykonania: każda nowa nazwa jest widoczna, zanim cokolwiek się zmieni, komentarze, które zapisuje gThumb, idą za zdjęciami, a zmianę nazw można cofnąć z Dziennika.</li>
+<li>Zdjęcia, które są już na dysku, można nazwać według daty wykonania: Harvest pokazuje wszystkie nowe nazwy, zanim cokolwiek zmieni, zachowuje przy zdjęciach komentarze z gThumb, a zmianę można cofnąć z Dziennika.</li>
 <li>Dziennik przechowuje każdy import i każdą zmianę nazw.</li>
+<li>Zdjęcia zgrane wcześniej innym programem też są rozpoznawane: Harvest przegląda katalog obrazów przy każdym uruchomieniu.</li>
+<li>Harvest nigdy nie nadpisuje plików, a przed importem sprawdza, czy zmieszczą się na dysku.</li>
+<li>Gdy Flatpak nie ma dostępu do miejsca docelowego, import się nie zaczyna, więc żadna kopia nie przepadnie.</li>
+<li>Usuwanie z karty dotyczy tylko plików z jednego importu: to, czego nie zaimportowano, zostaje na karcie.</li>
+<li>Obsługiwane są pliki JPEG, HEIC, MP4 i MOV oraz RAW większości producentów aparatów, a para RAW+JPG to jedno zdjęcie; na sprzęcie Harvest jest sprawdzony z Lumixem S5II.</li>
 <li>Harvest jest dostępny po polsku i po angielsku.</li>
 </ul>
 <figure class="shot wide">
 <div class="zoomable">
 <picture>
 <source srcset="../screenshots/0.4.0/rename-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../screenshots/0.4.0/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: gotowy wzorzec Data i godzina, jego wzorzec i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
+<img src="../screenshots/0.4.0/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: gotowy wzorzec „Data i godzina”, jego zapis i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
 </picture>
 <a class="zoom-file" href="../screenshots/0.4.0/rename-pl.webp" aria-labelledby="caption-rename"></a>
 <button class="zoom" type="button" popovertarget="zoom-rename" aria-labelledby="caption-rename"></button>
@@ -228,7 +234,7 @@
 <button class="zoom-shade" type="button" popovertarget="zoom-rename" popovertargetaction="hide" tabindex="-1" aria-hidden="true"></button>
 <picture>
 <source srcset="../screenshots/0.4.0/rename-dark-pl.webp" media="(prefers-color-scheme: dark)">
-<img src="../screenshots/0.4.0/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: gotowy wzorzec Data i godzina, jego wzorzec i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
+<img src="../screenshots/0.4.0/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: gotowy wzorzec „Data i godzina”, jego zapis i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
 </picture>
 <p id="zoom-caption-rename">Nowe nazwy według daty wykonania, widoczne, zanim cokolwiek się zmieni</p>
 </dialog>
@@ -260,14 +266,14 @@
 <p>Harvest jest dostępny jako Flatpak.</p>
 <h3>Z repozytorium bojanowski.me (zalecane)</h3>
 <p>Repozytorium jest podpisane i wspólne z innymi aplikacjami autora. Aktualizacje przychodzą ze zwykłym <code>flatpak update</code>, a środowisko GNOME pochodzi z Flathuba.</p>
-<p>Przycisk „Zainstaluj” u góry pobiera plik, który otwiera się w Oprogramowaniu GNOME. Albo w terminalu:</p>
+<p>Przycisk „Zainstaluj” u góry pobiera plik, który otwiera się w aplikacji Oprogramowanie. Albo w terminalu:</p>
 <pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
 <p>Albo z repozytorium dodanym raz:</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <h3>Z pliku z wydania</h3>
-<p>Pobierz <code>me.bojanowski.Harvest.flatpak</code> z <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" hreflang="en">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
+<p>Pobierz <code>me.bojanowski.Harvest.flatpak</code> z <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" hreflang="en">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
 <pre><code>flatpak install --user me.bojanowski.Harvest.flatpak</code></pre>
 <h3>Ze źródeł</h3>
 <p>Wymaga GTK 4.24 i libadwaita 1.10 (GNOME 51) lub nowszych, gexiv2 0.16, GStreamera 1.24, libjpeg-turbo, Rusta 1.92 i Mesona.</p>
@@ -285,9 +291,9 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest nigdy nie zapisuje niczego w zdjęciu: bez obracania, bez konwersji i bez metadanych w pliku. Szablon metadanych trafia do pliku pobocznego XMP.</li>
 <li>Przy zmianie nazw data wykonania pochodzi z samego zdjęcia (z danych EXIF albo z nagłówka filmu), a gdy jej tam nie ma, z czasu ostatniej zmiany pliku. Dat z plików pobocznych XMP program nie używa.</li>
 <li>Poprawiony zegar aparatu działa tylko w Harvest: Immich i inne programy pokazują czas zapisany przez aparat.</li>
-<li>Flatpak ma własną bazę danych, więc jego Dziennik zaczyna się pusty i nie zna importów z innej instalacji.</li>
-<li>We Flatpaku katalog wybrany przez portal dostaje nowe czasy dostępu na podkatalogach, ale nie na plikach.</li>
-<li>Flatpak ufa tylko certyfikatom swojego środowiska: serwer Immich z certyfikatem prywatnego urzędu certyfikacji, dodanego do systemu, nie jest zaufany.</li>
+<li>Przy zmianie nazw poprawiony zegar przesuwa tylko zdjęcia, filmy zostają przy czasie z aparatu. Przy imporcie przesuwa też filmy, gdy wszystkie zdjęcia na karcie są z jednego aparatu.</li>
+<li>Flatpak ma własną bazę danych, więc jego Dziennik jest na początku pusty i nie zna importów z innej instalacji.</li>
+<li>Harvest z Flatpaka nie połączy się z serwerem Immich, którego certyfikat wystawił Twój własny urząd certyfikacji, nawet jeśli jest dodany do systemu.</li>
 <li>Immich 3.4.2 nie pokazuje autora ani miejsca z pliku pobocznego XMP wysłanego ze zdjęciem; pokazuje miejsce z danych GPS zdjęcia.</li>
 </ul>
 </section>
@@ -295,12 +301,9 @@ meson devenv -C build ./src/harvest</code></pre>
 <section id="untried" aria-labelledby="untried-title">
 <h2 id="untried-title">Jeszcze niesprawdzone na sprzęcie</h2>
 <ul>
-<li>Szybkość importu z karty UHS-II nie była mierzona; celem jest 90% szybkości, z jaką da się czytać kartę.</li>
-<li>Import na udział NFS albo SMB.</li>
-<li>Karta, na której w tym samym czasie pracuje digiKam.</li>
-<li>Pokaz slajdów w Kdenlive z przygotowanego do niego gotowego wzorca.</li>
-<li>Kolory zdjęć HEIC w Display P3 (z iPhone’a) we Flatpaku; ich miniatury są sprawdzone w piaskownicy.</li>
-<li>Zmiana serwera Immich w trakcie wysyłki, baner karty, która była w czytniku przed uruchomieniem Harvest, i karta z ampersandem w nazwie.</li>
+<li>Import na udział sieciowy (NFS, SMB).</li>
+<li>Pokaz slajdów w Kdenlive z nazwami z jego gotowego wzorca.</li>
+<li>Usuwanie z karty po tym, jak Harvest odzyskał dostęp do miejsca docelowego.</li>
 </ul>
 </section>
 </main>
@@ -314,7 +317,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li><a href="https://buymeacoffee.com/sojer2005" hreflang="en">Postaw kawę</a></li>
 </ul>
 <p>Ta strona jest częścią projektu Harvest i jest objęta licencją GPL-3.0-or-later; ikona licencją CC-BY-SA-4.0, a logo Immicha licencją AGPL-3.0-only, jak w repozytorium Immicha. Nie używa ciasteczek, śledzenia ani skryptów.</p>
-<p>Powstał w dużej mierze z pomocą AI.</p>
+<p>Harvest powstał w dużej mierze z pomocą AI.</p>
 </footer>
 </div>
 </body>

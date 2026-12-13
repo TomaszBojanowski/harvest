@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://harvest.bojanowski.me/screenshots/0.4.0/card.png">
 <meta property="og:image:width" content="1264">
 <meta property="og:image:height" content="864">
-<meta property="og:image:alt" content="The photos on a camera card in Harvest, by day, with those imported before marked.">
+<meta property="og:image:alt" content="The photos on a camera card in Harvest, in sessions, with those imported before marked.">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="pl_PL">
 <meta name="color-scheme" content="light dark">
@@ -64,7 +64,7 @@
 <input type="radio" name="step" id="pick-3">
 <label id="step-3" for="pick-3"><span class="number">3</span> <span class="name">Uploaded to Immich</span></label>
 <input type="radio" name="step" id="pick-4">
-<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Card freed</span></label>
+<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Space freed on the card</span></label>
 </fieldset>
 <div class="panels">
 <div class="panel panel-1">
@@ -73,7 +73,7 @@
 <div class="zoomable">
 <picture>
 <source srcset="animation/harvest-still-dark.webp" media="(prefers-color-scheme: dark)">
-<img src="animation/harvest-still.webp" width="1400" height="929" alt="The Import view with the card LUMIX: the new photo of June 13 selected at the top, under it that of June 14 grey and marked “Imported already”, then those of June 15 selected and that of November 28 imported already, and the button Import 8 Files.">
+<img src="animation/harvest-still.webp" width="1400" height="929" alt="The Import view with a card: new photos are selected, those imported before are grey and marked “Imported already”. The button below says Import 8 Files.">
 </picture>
 <a class="zoom-file" href="animation/harvest-still.webp" aria-labelledby="caption-card"></a>
 <button class="zoom" type="button" popovertarget="zoom-card" aria-labelledby="caption-card"></button>
@@ -84,13 +84,13 @@
 <button class="zoom-shade" type="button" popovertarget="zoom-card" popovertargetaction="hide" tabindex="-1" aria-hidden="true"></button>
 <picture>
 <source srcset="animation/harvest-still-dark.webp" media="(prefers-color-scheme: dark)">
-<img src="animation/harvest-still.webp" width="1400" height="929" alt="The Import view with the card LUMIX: the new photo of June 13 selected at the top, under it that of June 14 grey and marked “Imported already”, then those of June 15 selected and that of November 28 imported already, and the button Import 8 Files.">
+<img src="animation/harvest-still.webp" width="1400" height="929" alt="The Import view with a card: new photos are selected, those imported before are grey and marked “Imported already”. The button below says Import 8 Files.">
 </picture>
 <p id="zoom-caption-card">Photos on a card, with already imported ones marked</p>
 </dialog>
 </figure>
 <div class="step-text">
-<p>Insert the card: Harvest shows its photos and videos by day and selects the new ones.</p>
+<p>Insert the card: Harvest shows its photos and videos in sessions, a new one after each longer break in shooting, and selects the new ones.</p>
 <p class="guards">Photos already imported are marked and not selected, also after Harvest has renamed them.</p>
 </div>
 </div>
@@ -100,7 +100,7 @@
 <div class="zoomable">
 <picture>
 <source srcset="animation/import-dark.webp" media="(prefers-color-scheme: dark)">
-<img src="animation/import.webp" width="1400" height="929" loading="lazy" alt="The import of 8 files from the card LUMIX under way: the photo being copied, the number of files done, the progress bar, the megabytes copied and the time left.">
+<img src="animation/import.webp" width="1400" height="929" loading="lazy" alt="The import of 8 files from the card LUMIX under way: the photo verified last, the number of files done, the progress bar, the megabytes copied and the time left.">
 </picture>
 <a class="zoom-file" href="animation/import.webp" aria-labelledby="caption-import"></a>
 <button class="zoom" type="button" popovertarget="zoom-import" aria-labelledby="caption-import"></button>
@@ -111,14 +111,14 @@
 <button class="zoom-shade" type="button" popovertarget="zoom-import" popovertargetaction="hide" tabindex="-1" aria-hidden="true"></button>
 <picture>
 <source srcset="animation/import-dark.webp" media="(prefers-color-scheme: dark)">
-<img src="animation/import.webp" width="1400" height="929" loading="lazy" alt="The import of 8 files from the card LUMIX under way: the photo being copied, the number of files done, the progress bar, the megabytes copied and the time left.">
+<img src="animation/import.webp" width="1400" height="929" loading="lazy" alt="The import of 8 files from the card LUMIX under way: the photo verified last, the number of files done, the progress bar, the megabytes copied and the time left.">
 </picture>
 <p id="zoom-caption-import">Each file copied, read back from the disk and compared</p>
 </dialog>
 </figure>
 <div class="step-text">
-<p>Each file is copied in a single read of the card, which also takes its SHA‑1 sum; the copy is synced to the disk, read back from the disk and must have the same sum.</p>
-<p class="guards">A copy that differs by a single byte never counts as one: the file is copied once more, and if it differs again, the import reports it. A card pulled out halfway leaves no half-written file under a photo’s name.</p>
+<p>Each file is read from the card once and copied. Harvest then reads the copy back from the disk and checks, by its SHA‑1 checksum, that it is identical to the file on the card.</p>
+<p class="guards">A copy that differs by even one byte is rejected: the file is copied once more, and if it differs again, Harvest reports an error. If you pull the card out halfway, no half-written file is left under a photo’s name.</p>
 </div>
 </div>
 <div class="panel panel-3">
@@ -149,7 +149,7 @@
 </div>
 </div>
 <div class="panel panel-4">
-<h3 id="step-title-4">Card freed</h3>
+<h3 id="step-title-4">Space freed on the card</h3>
 <figure class="shot">
 <div class="zoomable">
 <picture>
@@ -171,8 +171,8 @@
 </dialog>
 </figure>
 <div class="step-text">
-<p>Deleting from the card is offered only when every file has a verified copy in its place and, if you choose, is on the server. The card is then ejected with one click, or by itself if you turn that on.</p>
-<p class="guards">It never deletes on its own, and before each file goes its copy is read once more: one that no longer matches stops the deletion.</p>
+<p>Deleting from the card is offered only when every file has a verified copy in its place and, if you choose, is on the server. Only the files of that import are deleted; everything else stays on the card, and Harvest never formats it. The card is then ejected with one click, or by itself if you turn that on.</p>
+<p class="guards">Harvest never deletes on its own. It reads each copy once more right before deleting the file from the card, and stops if the copy has changed.</p>
 </div>
 </div>
 </div>
@@ -205,12 +205,18 @@
 <h2 id="more-title">What else</h2>
 <ul>
 <li>Folders and file names follow a pattern: one of the presets (date, session, counter) or your own.</li>
+<li>A session can be given a name for its folders or file names.</li>
 <li>The clock of a camera can be corrected in Preferences: folders, names and sessions follow the corrected time, and the files stay as they are.</li>
 <li>An XMP sidecar next to each photo can carry the author, copyright, keywords, place and description from a metadata template.</li>
 <li>An import cut short by pulling out the card can be finished later: put the card back and choose Finish the Import.</li>
 <li>An import can start by itself when a card is inserted.</li>
 <li>Photos already on disk can be renamed by the date they were taken: every new name is shown before anything changes, the comments that gThumb keeps go with the photos, and a rename can be undone from the Log.</li>
 <li>The Log keeps every import and every rename.</li>
+<li>Photos copied earlier with another program are recognized too: Harvest looks through your pictures folder at every start.</li>
+<li>Harvest never overwrites a file, and it checks before an import that the files will fit on the disk.</li>
+<li>When the Flatpak has no access to the destination folder, the import does not start, so no copy can be lost.</li>
+<li>Deleting from the card touches only the files of one import: what you did not import stays on the card.</li>
+<li>JPEG, HEIC, MP4 and MOV files and the RAW files of most camera makers are supported, and a RAW+JPG pair is one photo; on real hardware Harvest has been tried with a Lumix S5II.</li>
 <li>Harvest is available in English and Polish.</li>
 </ul>
 <figure class="shot wide">
@@ -285,9 +291,9 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest never writes to a photo: no rotation, no conversion and no metadata in the file. The metadata template goes into an XMP sidecar.</li>
 <li>When renaming, the date a photo was taken comes from the photo itself (its EXIF data, or the header of a video), or else from the time the file was last modified. Dates in XMP sidecars are not used.</li>
 <li>A corrected camera clock is only used by Harvest: Immich and other apps show the time the camera wrote.</li>
+<li>When renaming, a corrected clock moves only the photos; videos keep the time of the camera. On import videos are moved too, when all the photos on the card are from one camera.</li>
 <li>The Flatpak keeps a database of its own, so its Log starts empty and does not know the imports made by another installation.</li>
-<li>In the Flatpak, a folder chosen through the portal gets new access times on its subfolders, though not on its files.</li>
-<li>The Flatpak trusts only the certificates of its runtime: an Immich server with a certificate from a private certificate authority, added to the system, is not trusted.</li>
+<li>The Flatpak cannot connect to an Immich server whose certificate comes from your own certificate authority, even if you added it to the system.</li>
 <li>Immich 3.4.2 does not show the author or the place of an XMP sidecar uploaded with a photo; it shows the place from the GPS data of the photo.</li>
 </ul>
 </section>
@@ -295,12 +301,9 @@ meson devenv -C build ./src/harvest</code></pre>
 <section id="untried" aria-labelledby="untried-title">
 <h2 id="untried-title">Not yet tried on real hardware</h2>
 <ul>
-<li>The speed of an import from a UHS-II card has not been measured; the aim is 90% of the speed at which the card can be read.</li>
-<li>Importing to an NFS or SMB share.</li>
-<li>A card that digiKam works with at the same time.</li>
-<li>A Kdenlive slideshow from the preset made for it.</li>
-<li>The colors of HEIC photos in Display P3 (from an iPhone) in the Flatpak; their thumbnails were tried in the sandbox.</li>
-<li>Changing the Immich server during an upload, the banner of a card that was in the reader before Harvest started, and a card with an ampersand in its name.</li>
+<li>Importing to a network share (NFS, SMB).</li>
+<li>A Kdenlive slide show with the names of its preset.</li>
+<li>Deleting from the card after Harvest regained access to the destination folder.</li>
 </ul>
 </section>
 </main>
