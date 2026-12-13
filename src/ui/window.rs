@@ -50,6 +50,10 @@ mod imp {
         #[template_child]
         pub(crate) toast_overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
+        pub(crate) title_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub(crate) view_switcher: TemplateChild<adw::ViewSwitcher>,
+        #[template_child]
         pub(crate) window_title: TemplateChild<adw::WindowTitle>,
         #[template_child]
         pub(crate) sidebar_button: TemplateChild<gtk::ToggleButton>,

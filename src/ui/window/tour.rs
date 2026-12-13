@@ -639,9 +639,47 @@ impl Tour {
         self.check(mapped, "the window is shown");
     }
 
+    /// The title stands in the middle of the header bar: in a narrow window,
+    /// and on the details of an import or a rename in the Log. Elsewhere the
+    /// view switcher does (D80).
+    fn shows_title(&self) -> bool {
+        let imp = self.imp();
+        let page = imp.journal_view.visible_page_tag();
+        let details = imp.view_stack.visible_child_name().as_deref() == Some("log")
+            && matches!(page.as_deref(), Some("details" | "rename"));
+        self.window.width() <= 600 || details
+    }
+
     /// Checks that the title of the window shows whole, once its labels are
-    /// drawn with it: not cut by an ellipsis.
+    /// drawn with it: not cut by an ellipsis. Where the view switcher stands
+    /// in its place, the name of each view shows whole, and no title.
     async fn title_is_whole(&self) -> bool {
+        if !self.shows_title() {
+            let imp = self.imp();
+            let mut views = self.view_titles();
+            views.sort();
+            let seen = || {
+                let mut labels: Vec<(String, bool)> =
+                    find_all::<gtk::Label>(imp.view_switcher.upcast_ref())
+                        .iter()
+                        .filter(|l| l.is_mapped() && l.width() > 0)
+                        .map(|l| (l.text().to_string(), l.layout().is_ellipsized()))
+                        .collect();
+                labels.sort();
+                (labels, imp.window_title.is_mapped())
+            };
+            return self
+                .expect(
+                    "the names of the views are whole in the place of the title",
+                    seen,
+                    |(labels, title)| {
+                        labels.iter().map(|(text, _)| text).eq(&views)
+                            && labels.iter().all(|(_, cut)| !cut)
+                            && !title
+                    },
+                )
+                .await;
+        }
         let labels = || -> Vec<(String, bool)> {
             find_all::<gtk::Label>(self.imp().window_title.upcast_ref())
                 .iter()
@@ -3291,7 +3329,7 @@ impl Tour {
             };
         }
         let switcher = widget
-            .ancestor(adw::InlineViewSwitcher::static_type())
+            .ancestor(adw::ViewSwitcher::static_type())
             .or_else(|| widget.ancestor(adw::ViewSwitcherBar::static_type()));
         if switcher.is_some() {
             return texts(widget).into_iter().next().map(Target::View);
@@ -3403,8 +3441,63 @@ impl Tour {
 
     fn header_targets(&self) -> Vec<Target> {
         let mut targets = vec![Target::MainMenu, Target::Close];
-        targets.extend(self.view_titles().into_iter().map(Target::View));
+        // The views are at the bottom of a narrow window; in a wide one the
+        // title of the details in the Log takes their place.
+        if self.window.width() <= 600 || !self.shows_title() {
+            targets.extend(self.view_titles().into_iter().map(Target::View));
+        }
         targets
+    }
+
+    /// The header bar is laid out as in the apps of GNOME (D80): the view
+    /// switcher, or the title, in its middle, and the main menu after it,
+    /// right before the button that closes the window.
+    async fn header_bar(&self) {
+        let imp = self.imp();
+        let bar = imp.title_stack.ancestor(adw::HeaderBar::static_type());
+        let Some(bar) = bar else {
+            self.check(false, "the window has a header bar");
+            return;
+        };
+        let place = |widget: &gtk::Widget| {
+            let bounds = widget.compute_bounds(&bar)?;
+            Some((bounds.x(), bounds.x() + bounds.width()))
+        };
+        let icon = |name: &str| {
+            find_all::<gtk::Image>(&bar)
+                .into_iter()
+                .find(|image| image.is_mapped() && image.icon_name().as_deref() == Some(name))
+                .and_then(|image| place(image.upcast_ref()))
+        };
+        let seen = || {
+            let middle: &gtk::Widget = if self.window.width() <= 600 {
+                imp.window_title.upcast_ref()
+            } else {
+                imp.view_switcher.upcast_ref()
+            };
+            (
+                middle.is_mapped(),
+                place(middle),
+                icon("open-menu-symbolic"),
+                icon("window-close-symbolic"),
+                bar.width() as f32,
+            )
+        };
+        self.expect(
+            "the views or the title are in the middle of the header bar, the menu before the buttons of the window",
+            seen,
+            |(mapped, middle, menu, close, width)| {
+                let (Some(middle), Some(menu), Some(close)) = (middle, menu, close) else {
+                    return false;
+                };
+                // Moved from the middle only where the buttons need it.
+                let off = ((middle.0 + middle.1) / 2.0 - width / 2.0).abs();
+                let off_at_most = if *width > 600.0 { 1.0 } else { 40.0 };
+                *mapped && off <= off_at_most && middle.1 <= menu.0 && menu.1 <= close.0
+                    && close.0 - menu.1 < 48.0
+            },
+        )
+        .await;
     }
 
     fn view_titles(&self) -> Vec<String> {
@@ -4053,6 +4146,7 @@ impl Tour {
     /// Each view of the switcher shows itself; the sidebar button is on
     /// the Import view only. The Import view comes last.
     async fn views(&self) {
+        self.header_bar().await;
         let titles = self.view_titles();
         let mut order: Vec<&String> = titles.iter().skip(1).collect();
         order.extend(titles.first());

@@ -518,10 +518,17 @@ impl HarvestWindow {
     }
 
     /// Shows “Back” with the details of an import, and gives the title the
-    /// window has then.
+    /// window has then. The title takes the place of the view switcher there,
+    /// as on any page with “Back”, and in a narrow window.
     pub(super) fn update_journal_header(&self) -> Option<String> {
+        let imp = self.imp();
         let title = self.journal_title();
-        self.imp().journal_back.set_visible(title.is_some());
+        imp.journal_back.set_visible(title.is_some());
+        if title.is_some() || imp.selection_menu_button.get_visible() {
+            imp.title_stack.set_visible_child(&*imp.window_title);
+        } else {
+            imp.title_stack.set_visible_child(&*imp.view_switcher);
+        }
         self.action_set_enabled("win.journal-back", title.is_some());
         title
     }

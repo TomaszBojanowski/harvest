@@ -77,14 +77,14 @@
         <setter object="undo_rename_content" property="label"></setter>
       </object>
     </child>
-    <!-- The view switcher and the title do not both fit in the header bar
-         of a narrow window: the switcher goes to the bottom. -->
+    <!-- The view switcher does not fit in the header bar of a narrow window:
+         it goes to the bottom, and the title takes its place
+         (window/journal.rs). -->
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 600sp</condition>
         <setter object="split_view" property="collapsed">True</setter>
         <setter object="import_split" property="min-sidebar-width">0</setter>
-        <setter object="view_switcher" property="visible">False</setter>
         <setter object="switcher_bar" property="reveal">True</setter>
         <setter object="selection_buttons" property="visible">False</setter>
         <setter object="selection_label" property="wrap">False</setter>
@@ -131,17 +131,12 @@
                             <property name="action-name">win.journal-back</property>
                           </object>
                         </child>
-                        <child type="start">
+                        <child type="end">
                           <object class="GtkMenuButton">
                             <property name="icon-name">open-menu-symbolic</property>
                             <property name="menu-model">primary_menu</property>
                             <property name="primary">True</property>
                             <property name="tooltip-text" translatable="yes">Main Menu</property>
-                          </object>
-                        </child>
-                        <child type="start">
-                          <object class="AdwInlineViewSwitcher" id="view_switcher">
-                            <property name="stack">view_stack</property>
                           </object>
                         </child>
                         <!-- On the Rename view, while the last rename can be
@@ -162,8 +157,21 @@
                           </object>
                         </child>
                         <property name="title-widget">
-                          <object class="AdwWindowTitle" id="window_title">
-                            <property name="title">Harvest</property>
+                          <!-- The views, or the title in a narrow window and on the
+                               details in the Log (window/journal.rs). -->
+                          <object class="GtkStack" id="title_stack">
+                            <property name="hhomogeneous">False</property>
+                            <child>
+                              <object class="AdwViewSwitcher" id="view_switcher">
+                                <property name="stack">view_stack</property>
+                                <property name="policy">wide</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwWindowTitle" id="window_title">
+                                <property name="title">Harvest</property>
+                              </object>
+                            </child>
                           </object>
                         </property>
                       </object>
