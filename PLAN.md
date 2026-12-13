@@ -61,10 +61,12 @@ Dwa mechanizmy, oba w wersji 1:
 ### 4.2. Podgląd zawartości karty
 - Miniatury z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki. Ujęcia w sesjach jako lista rzędów kafelków z nagłówkami sesji (D17).
 - **Para RAW+JPG** (JPG i RW2 o tej samej nazwie bazowej w tym samym katalogu) to w siatce jeden kafelek z plakietką „RAW+JPG”, z miniaturą z JPG. Sam RAW ma miniaturę z osadzonego podglądu JPEG (exiv2), a gdy go brak — ikonę zastępczą. Import i zmiana nazw traktują parę razem.
-- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg z Preferencji (5–720 min, domyślnie 90; D21, D64). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba ujęć (D29).
+- **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg z Preferencji (5–720 min, domyślnie 90; D21, D64). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba zdjęć i filmów oraz już zaimportowanych; RAW i rozmiar w podpowiedzi (D29, D83).
 - **„Importuj RAW”** (Preferencje, domyślnie włączone, D65): wyłączone zostawia RAW każdej pary RAW+JPG na karcie, bez dogrywania do JPG leżącego na dysku; sam RAW bez JPG jest importowany zawsze.
 - Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30), domyślnie wszystko zaznaczone (D22).
 - **Ujęcia już zaimportowane** rozpoznane po kluczu (4.7, D46): szara miniatura z ikoną w lewym górnym rogu, domyślnie odznaczone; pole wyboru zostaje, a zaznaczone ręcznie wraca do koloru i zachowuje ikonę. Klucz trafia, a kopii nie ma na miejscu: ujęcie zaznaczone, z podpowiedzią. Para RAW+JPG, z której na dysku jest tylko JPG: zaznaczona z podpowiedzią „brakuje RAW”; import dogrywa RAW, a JPG wychodzi jako duplikat, bez zapisu. Liczba już zaimportowanych jest w nagłówku sesji, nie w pasku. „Zaznacz wszystko” zaznacza też już zaimportowane, „Zaznacz tylko nowe” wraca do stanu po skanie (D48).
+- Lista źródła otwiera się na pierwszej sesji z nowym ujęciem; starsze są wyżej (D83).
+- **Duży podgląd** (D83): Enter albo podwójne kliknięcie pokazuje ujęcie w oknie dialogowym, z podglądu zapisanego w pliku (film: pierwsza klatka, bez odtwarzania); strzałki przechodzą dalej, Spacja zaznacza, Escape zamyka. Nie działa w trakcie importu z tego źródła.
 - Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
 
 ### 4.3. Nazwa sesji
@@ -81,7 +83,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Zapisywane szablony (presety) wzorców.
 - **Licznik ciągły**: nie zeruje się między importami; trzymany w bazie i rezerwowany w tej samej transakcji co plan importu. Preferencje pokazują go i zmieniają, także w dół, z ostrzeżeniem, i czytają z bazy; tam jest też liczba cyfr (D35, D67).
 - Źródło daty: zdjęcia — EXIF `DateTimeOriginal` (+ `SubSecTimeOriginal`); filmy — `mvhd creation_time` (UTC) przeliczony na czas lokalny; awaryjnie czas modyfikacji pliku (oznaczone w podglądzie). Na kartach z exFAT/FAT czas modyfikacji jest przesunięty o strefę czasową (system plików nie zapisuje strefy; na karcie z Lumixa S5II +2 h względem EXIF), więc to tylko ostateczny fallback.
-- **Korekta zegara aparatu** (D79): w Preferencjach przesunięcie dla modelu z EXIF, np. `+00:01:30`, dodawane do czasu zdjęć z tego aparatu w katalogach, nazwach, sesjach, podglądzie i nazwie albumu; plik i EXIF się nie zmieniają. Filmy ze źródła, w którym wszystkie zdjęcia są z jednego aparatu, dostają jego przesunięcie.
+- **Korekta zegara aparatu** (D79): w Preferencjach przesunięcie dla modelu z EXIF, np. `+00:01:30`, dodawane do czasu zdjęć z tego aparatu w katalogach, nazwach, sesjach, podglądzie i nazwie albumu; plik i EXIF się nie zmieniają. Model filmu jest czytany z MP4 i MOV (D81): z `udta/PANA` Panasonica, z klucza `com.apple.quicktime.model` i z `udta/©mod`. Film bez modelu dostaje przy imporcie przesunięcie, gdy wszystko z modelem w źródle jest z jednego aparatu.
 - Czas z daty pliku jest używany bez korekty. Na kartach exFAT może być przesunięty o różnicę strefy czasowej, więc plik bez daty w metadanych może trafić do innej sesji; jest oznaczony „~”. Korekta przesunięcia wejdzie, gdy pojawi się rzeczywista karta z takimi plikami (D27).
 - Kolizja: ten sam plik docelowy o innej treści → przyrostek `-1`, `-2`…; o tej samej treści → traktowany jako duplikat.
 - **Oczyszczanie nazw** działa zawsze, niezależnie od systemu plików celu: znaki niedozwolone na FAT oraz kropki i spacje na końcu nazw (D39).
@@ -176,7 +178,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
   - **Data, sesja, licznik** — `{date}_{session}_{counter}{ext|lower}`
   - **Do pokazu slajdów (Kdenlive)** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}` z licznikiem „od 1 w katalogu”, 4 cyfry, rozszerzenia małymi literami. Cel: nazwy sortujące się bajt po bajcie zgodnie z czasem wykonania, bo producent `qimage`/`pixbuf` w MLT układa sekwencję obrazów przez `strcmp` po nazwach plików (nie naturalnie, z rozróżnianiem wielkości liter), a Kdenlive filtruje po jednym rozszerzeniu. Preset działa dla mieszanki aparatów (Lumix `P102xxxx.JPG` + iPhone `IMG_xxxx.jpg`), bo porządek bierze z daty EXIF, nie z nazwy aparatu; licznik rozstrzyga serie z tej samej sekundy. W opisie presetu w UI ostrzeżenie: zegary obu aparatów muszą być zgodne albo poprawione w Preferencjach; HEIC z iPhone'a trzeba wcześniej wyeksportować do JPEG (Kdenlive go nie wczyta).
   - **Oryginalna nazwa z aparatu** — przywraca nazwę zapisaną w dzienniku importu (tylko dla plików, które przeszły przez importer).
-- Zdjęcia aparatu z poprawionym zegarem mają czas poprawiony (4.4, D79), według ustawienia z tej chwili, nie z importu; uwaga w tabeli mówi, które to pliki. Filmy nie są przesuwane.
+- Zdjęcia i filmy aparatu z poprawionym zegarem mają czas poprawiony (4.4, D79), według ustawienia z tej chwili, nie z importu; uwaga w tabeli mówi, które to pliki. Film bez modelu w pliku zostaje bez zmian (D81).
 - Dodatkowe tokeny: `{num}` — sama część liczbowa oryginalnej nazwy (np. `1234` z `P1001234.JPG`), `{w}` — dzień tygodnia, `{subsec}` — ułamek sekundy, `{folder}` — nazwa katalogu nadrzędnego, `{exif:Klucz}` — dowolne pole EXIF.
 - Modyfikatory tokenów: wielkie/małe litery, wycinek znaków, wartość domyślna gdy pole puste, np. `{camera|lower}`, `{name|1:4}`, `{session|default:bez-nazwy}`.
 - Licznik w trzech trybach: ciągły (jak w imporcie), od 1 w każdym katalogu, od 1 w każdym dniu; ustawialny start, krok i liczba cyfr.
@@ -204,12 +206,12 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 ## 5. Interfejs (szkic)
 
-- **Okno główne**: lista źródeł po lewej (karty, „Wybierz katalog…”), miniatury w sesjach po prawej, dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznacz wszystko” z menu „Zaznacz tylko nowe” (D48), „Odznacz wszystko” (D30), przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
+- **Okno główne** (D82): panel boczny od góry do dołu z własnym nagłówkiem i ikoną „Wybierz katalog…”, w nim karty, katalogi i miejsce docelowe; obok pasek z przełącznikiem widoków i menu ☰, miniatury w sesjach i dolny pasek: wolne miejsce, rozmiar zaznaczenia, „Zaznaczenie” z menu „Zaznacz wszystko”, „Zaznacz tylko nowe” i „Odznacz wszystko”, przycisk „Importuj”. W oknie do 600 sp pasek pokazuje w jednej linii tylko liczbę plików i rozmiar, bez wolnego miejsca (D41).
 - **Panel importu** (rozwijany lub boczny): katalog docelowy, wzorzec z podglądem ścieżki, nazwa sesji, „Dodaj metadane z szablonu” (D66), przełączniki „wyślij do Immicha” i „wysuń po imporcie”, szacowany czas bez podawania prędkości (D41).
 - **Ekran postępu** (D45): bez ramki, kolumna wyśrodkowana: podgląd ostatnio zweryfikowanego zdjęcia, „N z M”, źródło, pasek, rozmiar z pozostałym czasem (prędkość w podpowiedzi), błędy jedną linią, gdy są, i „Anuluj”.
 - **Ekran podsumowania** (D45): w tym samym stylu kilka miniatur z importu, wynik, jedną linią liczby, których nie mówi nagłówek ani listy, listy problemów, „Usuń z karty” (z bramką), „Wysuń kartę”, „Otwórz w Plikach”.
 - **Preferencje** (D64): Ogólne (katalog docelowy, próg sesji, zegar aparatu, „Importuj RAW”, powiadomienia), Nazwy (wzorce, licznik), Metadane (szablon .xmp), Immich, Karta (wysuwanie, usuwanie dopiero po wysłaniu, automatyczny import).
-- **Zmień nazwy**: wybór plików lub katalogu, „Gotowy wzorzec”, pole wzorca z listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
+- **Zmień nazwy**: ustawienia w panelu bocznym okna (D82), gdy katalog jest otwarty: wybór plików lub katalogu, „Gotowy wzorzec”, pole wzorca z listą tokenów, opcje licznika i „znajdź i zamień”, tabela „stara → nowa nazwa”, przycisk „Zmień nazwy” i „Cofnij”.
 - **Dziennik** (D50): lista importów (od M6 także zmian nazw), szczegóły importu, stan przeglądania zdjęć na dysku w trakcie.
 
 Makiety (11 ekranów, jasny i ciemny motyw) leżą w `docs/makiety/` (pliki `.html` i `.png`; mapowanie elementów na widżety libadwaita i odstępstwa w `docs/makiety/README.md`). Przed każdym krokiem interfejsu makiety są czytane i oglądane.
@@ -256,8 +258,8 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1–M7 (D16–D80). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W 0.4.0:** korekta zegara aparatu (D79); przełącznik widoków na środku paska (D80); kadry strony bez nagrania; bramka po przywróceniu dostępu do celu; krótszy baner; liczby wysyłki nad Dziennikiem; lista w „Zmień nazwy”; okno 600–671 px.
-- **Gałęzie:** tylko `main`.
+- **W toku, 0.5.0:** model aparatu z filmów (D81); panel boczny od góry do dołu (D82); krótsze oznaczenia i nagłówki, duży podgląd, lista od pierwszych nowych (D83).
+- **Gałęzie:** `main`, lokalnie `0.5.0`.
 - **Potem:** ślad „mount removed” karty testowej w tour.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
 
