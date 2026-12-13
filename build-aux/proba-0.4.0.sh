@@ -1,28 +1,26 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The trials of 0.3.0 by hand, on real cards and a real Immich server. The
-# author runs it; nothing else may insert the cards or reach the server.
+# The trials of 0.4.0 by hand, on a real card. The author runs it; nothing
+# else may insert the card.
 #
 # It installs the Flatpak me.bojanowski.Harvest.Devel of the branch test
 # from the repository of trials in ~/.cache/harvest/flatpak/repo, or updates
 # it, into the installation of trials in ~/.cache/harvest/flatpak/user, and
 # runs it with a home and folders of XDG of its own in
-# ~/.cache/harvest/proby-0.3.0: its settings, database, key and copies are
+# ~/.cache/harvest/proby-0.4.0: its settings, database, key and copies are
 # there. The sandbox has the pictures folder of that home only because
 # user-dirs.dirs names it: without that, the copies would go to a folder in
 # the memory of the sandbox and be gone with the window, so the script makes
 # sure first that the sandbox sees the folder on the disk. The installed
 # me.bojanowski.Harvest, its settings and its Log stay as they are. Before
-# each of the four trials it says what to do and what is to be seen, starts
-# the app and, once its window is closed, asks whether it worked; the answers
-# go with their time to ~/.cache/harvest/raporty/proby-0.3.0.md.
+# each of the three trials it says what to do and what is to be seen, starts
+# the app and, once its window is closed, asks whether it worked and for a
+# remark, whatever the answer; they go with their time to
+# ~/.cache/harvest/raporty/proby-0.4.0.md. With --dry-run it prints the steps
+# and the commands, and runs, asks and writes nothing.
 #
-# The label of a card with "&" in its name is not set here: the command is
-# only printed. With --dry-run it prints the steps and the commands, and
-# runs, asks and writes nothing.
-#
-# Usage: build-aux/proba-0.3.0.sh [--dry-run]
+# Usage: build-aux/proba-0.4.0.sh [--dry-run]
 # shellcheck disable=SC1111 # the quotation marks of Polish texts
 set -eu
 
@@ -31,7 +29,7 @@ case ${1:-} in
     --dry-run) dry=1 ;;
     '') ;;
     *)
-        echo "użycie: build-aux/proba-0.3.0.sh [--dry-run]" >&2
+        echo "użycie: build-aux/proba-0.4.0.sh [--dry-run]" >&2
         exit 2
         ;;
 esac
@@ -40,9 +38,9 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}/harvest
 app=me.bojanowski.Harvest.Devel
 ref=$app//test
 repo=$cache/flatpak/repo
-trial=$cache/proby-0.3.0
+trial=$cache/proby-0.4.0
 home=$trial/home
-report=$cache/raporty/proby-0.3.0.md
+report=$cache/raporty/proby-0.4.0.md
 # The installation of trials; the runtime comes from the installation of the
 # user, which is only read.
 export FLATPAK_USER_DIR="$cache/flatpak/user"
@@ -61,10 +59,10 @@ say() {
     printf '%s\n' "$@"
 }
 
-# ask TRIAL: whether it worked, written down with the time.
+# ask TRIAL: whether it worked, and a remark, written down with the time.
 ask() {
     if [ -n "$dry" ]; then
-        say "  (pyta „działa? [t/n]” i zapisuje odpowiedź z czasem w $report)"
+        say "  (pyta „działa? [t/n]” i o uwagę, zapisuje obie z czasem w $report)"
         return
     fi
     answer=
@@ -72,16 +70,11 @@ ask() {
         printf 'działa? [t/n] '
         read -r answer || answer=n
     done
-    note=
-    if [ "$answer" = n ]; then
-        printf 'co nie działa (jedna linia, Enter pomija): '
-        read -r note || note=
-    fi
-    if [ "$answer" = t ]; then
-        result=działa
-    else
-        result="nie działa${note:+: $note}"
-    fi
+    printf 'uwaga (jedna linia, Enter pomija): '
+    read -r note || note=
+    result=działa
+    [ "$answer" = t ] || result="nie działa"
+    result=$result${note:+. Uwaga: $note}
     printf -- '- %s, %s: %s\n' "$(date '+%F %T')" "$1" "$result" >> "$report"
 }
 
@@ -168,7 +161,7 @@ fi
 pictures
 step mkdir -p "$(dirname "$report")"
 if [ -z "$dry" ] && ! [ -f "$report" ]; then
-    printf '# Próby 0.3.0 na sprzęcie autora\n\n' > "$report"
+    printf '# Próby 0.4.0 na sprzęcie autora\n\n' > "$report"
 fi
 if [ -z "$dry" ]; then
     printf '\n## Seria %s, %s\n\n' "$(date '+%F %T')" \
@@ -181,51 +174,42 @@ say "" \
     "Jeśli pulpit po włożeniu karty uruchomi Twój zainstalowany Harvest, zamknij go," \
     "zanim cokolwiek zaimportuje (albo na czas prób ustaw sam w Ustawieniach → Nośniki" \
     "wymienne „Pytaj, co zrobić”); skrypt tych ustawień nie zmienia." \
-    "Potrzebne: dwie karty z kilkoma nowymi zdjęciami (A i B) i czytnik albo dwa."
+    "Potrzebna: karta z S5II, na której są zdjęcia i filmy z tego samego dnia." \
+    "Skrypt niczego z karty nie usuwa; nie klikaj „Usuń z karty”."
 
-say "" "== Próba 1 z 4: dwie karty naraz" \
-    "Zrób: w Preferencjach → Karta włącz „Importuj automatycznie po włożeniu karty”," \
-    "zamknij Preferencje, włóż kartę A, a w trakcie jej importu kartę B; wybierz B w panelu." \
-    "Masz zobaczyć: nad zdjęciami B baner „Czeka na koniec trwającego importu”; po końcu" \
-    "importu A powiadomienie w oknie „Zakończono import z karty A” i import B bez kliknięcia;" \
-    "„Pokaż” w tym powiadomieniu otwiera import A w Dzienniku. Potem wyjmij obie karty" \
-    "i zamknij okno."
+say "" "== Próba 1 z 3: zegar aparatu, zdjęcia i filmy z S5II" \
+    "Zrób: włóż kartę i zapamiętaj godziny kilku kolejnych zdjęć i filmów. W Preferencjach →" \
+    "Ogólne → „Zegar aparatu” wpisz przy swoim aparacie +01:00:00 (zegar w aparacie zostaw)." \
+    "Masz zobaczyć: godziny zdjęć i filmów na karcie są o godzinę późniejsze, filmy stoją" \
+    "między zdjęciami w tej samej kolejności co przedtem, a podział na sesje jest ten sam;" \
+    "podpowiedź kafelka mówi „Zegar … przesunięty o +01:00:00”." \
+    "Potem zaznacz kilka zdjęć i film i zaimportuj je." \
+    "Masz zobaczyć: to samo zdanie w podsumowaniu i w szczegółach importu w Dzienniku," \
+    "a po powrocie do karty te zdjęcia jako już zaimportowane." \
+    "Jeśli na karcie są zdjęcia także z innego aparatu, filmy się nie przesuwają: napisz" \
+    "to w uwadze. Zamknij okno."
 run
-ask "Próba 1: dwie karty naraz"
+ask "Próba 1: zegar aparatu, zdjęcia i filmy z S5II"
 
-say "" "== Próba 2 z 4: karta sprzed startu" \
-    "Zrób: przy zamkniętym oknie włóż kartę z nowymi zdjęciami (inną niż w próbie 1 albo z" \
-    "nowym zdjęciem), poczekaj, aż system ją zamontuje, dopiero potem uruchom program." \
-    "Import automatyczny jest włączony od próby 1 (ustawienia zostają w domu prób)." \
-    "Masz zobaczyć: nad jej zdjęciami baner „Nowe zdjęcia na karcie …” z przyciskiem" \
-    "„Importuj”; nic nie rusza samo. „Importuj” zaczyna import nowych zdjęć, a baner znika."
+say "" "== Próba 2 z 3: „Zmień nazwy” po zmianie zegara" \
+    "Zrób: „Zmień nazwy” → wybierz katalog z próby 1 (w ~/Pictures), gotowy wzorzec" \
+    "„Data i godzina”. Przesunięcie +01:00:00 zostało z próby 1." \
+    "Masz zobaczyć: nowe nazwy zdjęć z godziną późniejszą o godzinę i uwagę „Zegar …" \
+    "przesunięty o +01:00:00”; filmy mają godzinę z aparatu, bez uwagi." \
+    "Potem wpisz w Preferencjach z powrotem +00:00:00: nazwy wracają do godzin z aparatu," \
+    "a uwaga znika. Zmień nazwy i cofnij zmianę. Zamknij okno."
 run
-ask "Próba 2: karta sprzed startu"
+ask "Próba 2: „Zmień nazwy” po zmianie zegara"
 
-say "" "== Próba 3 z 4: zmiana adresu między https a Tailscale w trakcie wysyłki" \
-    "Zrób: Preferencje → Immich: adres https Twojego serwera, klucz API, „Sprawdź połączenie”;" \
-    "włącz „Wysyłaj automatycznie po imporcie”; zaimportuj kartę z co najmniej kilkunastoma" \
-    "nowymi zdjęciami. W trakcie wysyłki („Wysyłanie N z M”) w Preferencjach wpisz adres" \
-    "Tailscale tego samego serwera i zatwierdź go Enterem albo przyciskiem przy polu." \
-    "Potem wróć tak samo do adresu https." \
-    "Masz zobaczyć: dopóki nie zatwierdzisz, wysyłka idzie dalej; po zatwierdzeniu bieżący plik" \
-    "się kończy, a reszta idzie pod nowy adres bez kliknięcia; w Immichu każde zdjęcie raz." \
-    "Klucz zapisuje się w domu prób ($trial), nie w Twoim Harvest."
+say "" "== Próba 3 z 3: nowy pasek tytułowy" \
+    "Zrób: obejrzyj okno szerokie, zwężone do około połowy ekranu i najwęższe; przejdź" \
+    "przez Import, Zmień nazwy, Dziennik i szczegóły importu; otwórz menu ☰." \
+    "Masz zobaczyć: przełącznik z ikonami na środku, menu przed przyciskami okna; w wąskim" \
+    "oknie przełącznik na dole, a na środku tytuł; w szczegółach w Dzienniku „Wstecz”" \
+    "i tytuł; nic na nic nie nachodzi, także z przyciskiem „Cofnij ostatnią zmianę”." \
+    "Napisz w uwadze, czy brakuje Ci nazwy karty i liczby zdjęć w szerokim oknie."
 run
-ask "Próba 3: zmiana adresu https ↔ Tailscale w trakcie wysyłki"
-
-say "" "== Próba 4 z 4: karta z „&” w nazwie (gdy da się ją ustawić)" \
-    "Na karcie zapasowej, odmontowanej, ale w czytniku, nazwę ustawiasz sam," \
-    "na przykład (sprawdź urządzenie w lsblk; FAT32 albo exFAT):" \
-    "  sudo fatlabel /dev/sdX1 'R&D'" \
-    "  sudo exfatlabel /dev/sdX1 'R&D'" \
-    "Zrób: z oknem otwartym i importem automatycznym włączonym włóż tę kartę, potem drugą" \
-    "kartę w trakcie jej importu; po imporcie wysuń kartę z „&” przyciskiem w panelu." \
-    "Masz zobaczyć: „R&D” w panelu bocznym, w powiadomieniu „Zakończono import z karty R&D”" \
-    "i w powiadomieniu o wysunięciu, nigdzie „&amp;” ani pustego powiadomienia." \
-    "Gdy nie ustawisz takiej nazwy, zamknij okno i odpowiedz n z uwagą „pominięta”."
-run
-ask "Próba 4: karta z „&” w nazwie"
+ask "Próba 3: nowy pasek tytułowy"
 
 say "" "Wyniki: $report" \
     "Po próbach: rm -rf $trial"
