@@ -20,7 +20,7 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 use sha1::{Digest, Sha1};
 
-use super::{SETTLE, Target, Tour, WAIT, find_all, pause, until, write_at};
+use super::{SETTLE, Target, Tour, WAIT, find_all, next_frame, pause, until, write_at};
 use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
 use crate::ui::rename_page::{LEFT, Preset, RenamePage, choose_folder_title, comment_note};
 
@@ -1154,6 +1154,7 @@ impl Tour {
                     }
                 }
                 "header bar" => {
+                    self.header_bar_has_room().await;
                     self.imp().undo_rename_button.activate();
                 }
                 _ => {
@@ -1202,6 +1203,67 @@ impl Tour {
             self.background_over("the next rename").await;
         }
         self.imp().toast_overlay.dismiss_all();
+    }
+
+    /// With “Undo Last Rename” in the header bar, what is in it stands side
+    /// by side at every width of the window: nothing covers another thing.
+    /// Then the window has its size again.
+    async fn header_bar_has_room(&self) {
+        let imp = self.imp();
+        // With the shadow on X11, as it is set back.
+        let (width, height) = self.window.default_size();
+        let bar = imp
+            .undo_rename_button
+            .ancestor(adw::HeaderBar::static_type());
+        let Some(bar) = bar else {
+            self.check(false, "the header bar has the undo of a rename");
+            return;
+        };
+        // From where to where each of them is, by its text or its icon.
+        let parts = || -> Vec<(i32, i32, String)> {
+            let mut parts: Vec<(i32, i32, String)> = Vec::new();
+            let mut add = |widget: &gtk::Widget, name: String| {
+                if let Some(at) = widget.compute_bounds(&bar).filter(|_| widget.is_mapped()) {
+                    let from = at.x().round() as i32;
+                    parts.push((from, from + at.width().round() as i32, name));
+                }
+            };
+            for label in find_all::<gtk::Label>(&bar) {
+                if !label.label().is_empty() {
+                    add(label.upcast_ref(), label.label().to_string());
+                }
+            }
+            for image in find_all::<gtk::Image>(&bar) {
+                add(
+                    image.upcast_ref(),
+                    image.icon_name().unwrap_or_default().to_string(),
+                );
+            }
+            parts.sort();
+            parts
+        };
+        for wide in [1200, 900, 760, 700, 660, 620, 610, 500, 370] {
+            self.window.set_default_size(wide, height);
+            next_frame(&self.window).await;
+            self.expect(
+                &format!("the parts of the header bar are side by side, {wide} px wide"),
+                || {
+                    (
+                        self.window.width(),
+                        imp.undo_rename_button.is_mapped(),
+                        parts(),
+                    )
+                },
+                |(now, undo, parts)| {
+                    (wide - 20..=wide).contains(now)
+                        && *undo
+                        && parts.windows(2).all(|two| two[0].1 <= two[1].0)
+                },
+            )
+            .await;
+        }
+        self.window.set_default_size(width, height);
+        next_frame(&self.window).await;
     }
 
     /// “Arrange Folders Too”: the files go to a folder of their year, and

@@ -72,6 +72,9 @@
         <condition>max-width: 900sp</condition>
         <setter object="split_view" property="collapsed">True</setter>
         <setter object="import_split" property="min-sidebar-width">0</setter>
+        <!-- The views and the title need the room: the icon alone, with its
+             tooltip. -->
+        <setter object="undo_rename_content" property="label"></setter>
       </object>
     </child>
     <!-- The view switcher and the title do not both fit in the header bar
@@ -87,7 +90,6 @@
         <setter object="selection_label" property="wrap">False</setter>
         <setter object="selection_label" property="ellipsize">end</setter>
         <setter object="selection_menu_button" property="visible">True</setter>
-        <!-- The title needs the room: the icon alone, with its tooltip. -->
         <setter object="undo_rename_content" property="label"></setter>
       </object>
     </child>
