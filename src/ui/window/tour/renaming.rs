@@ -1182,6 +1182,7 @@ impl Tour {
                 }
                 "header bar" => {
                     self.header_bar_has_room().await;
+                    self.fits_at_every_size("rename with files").await;
                     self.imp().undo_rename_button.activate();
                 }
                 _ => {

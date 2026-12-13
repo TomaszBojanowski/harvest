@@ -306,7 +306,7 @@ tour() {
     started=$(date +%s%N)
     home=$work/$name
     card='' second='' folders='' from=$fixtures/karta keep=
-    mode=1 removed='' at='' limit=120 memory=''
+    mode=1 removed='' at='' limit=180 memory=''
     case $sources in
         cards)
             card=LUMIX
@@ -463,14 +463,16 @@ load=$(cut -d ' ' -f 1-3 /proc/loadavg)
 # rename stopped on closing; the large card at 1200 px and the test card
 # at 360 px; the test card at 1200 px; the test card at 360 px in Polish
 # and the two cards.
-polish=
+# The narrow window starts with the large card in Polish, where the bar
+# under the photos has its longest text.
+polish='' narrow='en C.UTF-8'
 if locale -a | grep -qx 'pl_PL.utf8'; then
-    polish=1
+    polish=1 narrow='pl pl_PL.UTF-8'
 else
     echo "== no Polish locale (pl_PL.UTF-8): the tour runs in English only"
     [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && failed=1
 fi
-lane "large en C.UTF-8 370x650" "none en C.UTF-8 1210x800" \
+lane "large $narrow 370x650" "none en C.UTF-8 1210x800" \
     ${polish:+"none pl pl_PL.UTF-8 370x650"} "rename en C.UTF-8 1210x800" \
     > "$work/lane-1.out" 2>&1 &
 lanes=$!

@@ -102,6 +102,8 @@ mod imp {
         #[template_child]
         pub(crate) selection_menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
+        pub(crate) switcher_bar: TemplateChild<adw::ViewSwitcherBar>,
+        #[template_child]
         pub(crate) progress_page: TemplateChild<ImportProgress>,
         #[template_child]
         pub(crate) summary_page: TemplateChild<ImportSummary>,

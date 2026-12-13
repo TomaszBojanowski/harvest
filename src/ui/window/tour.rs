@@ -12,7 +12,8 @@
 //! goes through the tiles with the keys of the list and out with Tab; it
 //! opens the import panel, goes through its presets, a pattern that cannot
 //! work and the list of tokens, and keeps it open across the width where
-//! it moves to the bottom; it imports the card into a temporary folder,
+//! it moves to the bottom; each view fits in the window at every size
+//! (`tour/sizes.rs`); it imports the card into a temporary folder,
 //! checks the copies, asks before closing, stops an import half way and
 //! finishes it, and asks about a card whose contents changed;
 //! it changes the settings of the preferences (`tour/preferences.rs`) and
@@ -63,6 +64,7 @@ mod no_access;
 mod preferences;
 mod queue;
 mod renaming;
+mod sizes;
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -551,6 +553,7 @@ impl Tour {
             self.empty().await;
             self.choosers().await;
         }
+        self.sizes().await;
         self.views().await;
         self.close().await;
     }
@@ -1457,6 +1460,7 @@ impl Tour {
         self.tokens_of(&inner.preview_row.imp().tokens_label).await;
         self.saved_choices().await;
 
+        self.fits_at_every_size("import with its panel").await;
         self.crosses_the_width().await;
 
         let closers: Vec<_> = found
@@ -3456,7 +3460,7 @@ impl Tour {
         if self.page() == "files" {
             targets.push(Target::Tile);
             targets.push(Target::SessionCheck);
-            if self.window.width() < 600 {
+            if self.window.width() <= 900 {
                 targets.push(Target::SelectionMenu);
             } else {
                 targets.push(Target::SelectAll);

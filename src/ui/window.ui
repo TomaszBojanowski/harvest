@@ -75,6 +75,10 @@
         <!-- The views and the title need the room: the icon alone, with its
              tooltip. -->
         <setter object="undo_rename_content" property="label"></setter>
+        <!-- With both buttons the bar is wider than the window can be, and
+             its text takes five lines before that: one button has them. -->
+        <setter object="selection_buttons" property="visible">False</setter>
+        <setter object="selection_menu_button" property="visible">True</setter>
       </object>
     </child>
     <!-- The view switcher does not fit in the header bar of a narrow window:
@@ -232,7 +236,7 @@
                                 </child>
                               </object>
                             </child>
-                            <!-- In a narrow window: one button with the same actions. -->
+                            <!-- Up to 900 sp: one button with the same actions. -->
                             <child>
                               <object class="GtkMenuButton" id="selection_menu_button">
                                 <property name="visible">False</property>
@@ -262,7 +266,10 @@
                       </object>
                     </child>
                     <property name="content">
+                      <!-- A view asks for its own height, not for that of the
+                           highest: the window may be 294 px high. -->
                       <object class="AdwViewStack" id="view_stack">
+                        <property name="vhomogeneous">False</property>
                         <child>
                           <object class="AdwViewStackPage">
                             <property name="name">import</property>
@@ -311,6 +318,7 @@
                                 </property>
                                 <property name="content">
                                   <object class="GtkStack" id="source_stack">
+                                    <property name="vhomogeneous">False</property>
                                     <!-- Until the cards mounted at start are found, so
                                      that the empty state does not flash. -->
                                     <child>

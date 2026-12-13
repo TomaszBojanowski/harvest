@@ -92,12 +92,11 @@ impl HarvestWindow {
             }
         }
         // A narrow window has no room for the time in the title.
-        imp.selection_menu_button
-            .connect_visible_notify(glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |_| window.update_content()
-            ));
+        imp.switcher_bar.connect_reveal_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.update_content()
+        ));
         self.show_journal();
     }
 
@@ -501,8 +500,7 @@ impl HarvestWindow {
     fn journal_title(&self) -> Option<String> {
         let imp = self.imp();
         let on_log = self.shows_view("log");
-        // Its own property: the bar around it is hidden on this view.
-        let narrow = imp.selection_menu_button.get_visible();
+        let narrow = self.is_narrow();
         let shown = imp.journal_shown.borrow();
         let rename = imp.journal_rename.borrow();
         let renamed = rename.as_ref().filter(|_| on_log).map(|r| {
@@ -524,7 +522,7 @@ impl HarvestWindow {
         let imp = self.imp();
         let title = self.journal_title();
         imp.journal_back.set_visible(title.is_some());
-        if title.is_some() || imp.selection_menu_button.get_visible() {
+        if title.is_some() || self.is_narrow() {
             imp.title_stack.set_visible_child(&*imp.window_title);
         } else {
             imp.title_stack.set_visible_child(&*imp.view_switcher);

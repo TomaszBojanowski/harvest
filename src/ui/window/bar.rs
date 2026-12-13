@@ -29,13 +29,11 @@ impl HarvestWindow {
             }
         });
         // A narrow window has no room for the number on the button.
-        self.imp()
-            .selection_menu_button
-            .connect_visible_notify(glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |_| window.update_bar()
-            ));
+        self.imp().switcher_bar.connect_reveal_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.update_bar()
+        ));
         self.action_set_enabled("win.import", false);
     }
 
@@ -53,7 +51,7 @@ impl HarvestWindow {
             return;
         };
         let (files, size) = selected_files(list.shots(), &list.selection());
-        let narrow = imp.selection_menu_button.is_visible();
+        let narrow = self.is_narrow();
         let free = imp.destination_free.get();
         imp.selection_label.set_label(&if narrow {
             narrow_bar_text(files, size)
@@ -65,6 +63,12 @@ impl HarvestWindow {
         if self.import_is_open() {
             self.update_import();
         }
+    }
+
+    /// The window is up to 600 sp wide, the views at its bottom
+    /// (window.ui).
+    pub(super) fn is_narrow(&self) -> bool {
+        self.imp().switcher_bar.reveals()
     }
 
     /// The text of the bar now (debug builds, for the tour).
@@ -79,7 +83,7 @@ impl HarvestWindow {
     pub(super) fn expected_bar_label(&self) -> Option<String> {
         let list = self.shown_list()?;
         let (files, size) = selected_files(list.shots(), &list.selection());
-        Some(if self.imp().selection_menu_button.is_visible() {
+        Some(if self.is_narrow() {
             narrow_bar_text(files, size)
         } else {
             bar_text(files, size, self.imp().destination_free.get())
