@@ -205,6 +205,7 @@
 <h2 id="more-title">Co jeszcze</h2>
 <ul>
 <li>Katalogi i nazwy plików powstają ze wzorca: jednego z gotowych (data, sesja, licznik) albo własnego.</li>
+<li>Zegar aparatu można poprawić w Preferencjach: katalogi, nazwy i sesje idą za poprawionym czasem, a pliki się nie zmieniają.</li>
 <li>Plik poboczny XMP obok każdego zdjęcia może zawierać autora, prawa autorskie, słowa kluczowe, miejsce i opis z szablonu metadanych.</li>
 <li>Import przerwany wyjęciem karty można dokończyć później: wystarczy włożyć kartę z powrotem i wybrać „Dokończ import”.</li>
 <li>Import może ruszyć sam zaraz po włożeniu karty.</li>
@@ -283,6 +284,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest czyta karty w czytniku i wybrane katalogi. Aparatów i telefonów podłączonych kablem USB (PTP, MTP, iPhone) jeszcze nie obsługuje.</li>
 <li>Harvest nigdy nie zapisuje niczego w zdjęciu: bez obracania, bez konwersji i bez metadanych w pliku. Szablon metadanych trafia do pliku pobocznego XMP.</li>
 <li>Przy zmianie nazw data wykonania pochodzi z samego zdjęcia (z danych EXIF albo z nagłówka filmu), a gdy jej tam nie ma, z czasu ostatniej zmiany pliku. Dat z plików pobocznych XMP program nie używa.</li>
+<li>Poprawiony zegar aparatu działa tylko w Harvest: Immich i inne programy pokazują czas zapisany przez aparat.</li>
 <li>Flatpak ma własną bazę danych, więc jego Dziennik zaczyna się pusty i nie zna importów z innej instalacji.</li>
 <li>We Flatpaku katalog wybrany przez portal dostaje nowe czasy dostępu na podkatalogach, ale nie na plikach.</li>
 <li>Flatpak ufa tylko certyfikatom swojego środowiska: serwer Immich z certyfikatem prywatnego urzędu certyfikacji, dodanego do systemu, nie jest zaufany.</li>

@@ -205,6 +205,7 @@
 <h2 id="more-title">What else</h2>
 <ul>
 <li>Folders and file names follow a pattern: one of the presets (date, session, counter) or your own.</li>
+<li>The clock of a camera can be corrected in Preferences: folders, names and sessions follow the corrected time, and the files stay as they are.</li>
 <li>An XMP sidecar next to each photo can carry the author, copyright, keywords, place and description from a metadata template.</li>
 <li>An import cut short by pulling out the card can be finished later: put the card back and choose Finish the Import.</li>
 <li>An import can start by itself when a card is inserted.</li>
@@ -283,6 +284,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest reads cards in a card reader and folders you choose. Cameras and phones connected by a USB cable (PTP, MTP, iPhone) are not supported yet.</li>
 <li>Harvest never writes to a photo: no rotation, no conversion and no metadata in the file. The metadata template goes into an XMP sidecar.</li>
 <li>When renaming, the date a photo was taken comes from the photo itself (its EXIF data, or the header of a video), or else from the time the file was last modified. Dates in XMP sidecars are not used.</li>
+<li>A corrected camera clock is only used by Harvest: Immich and other apps show the time the camera wrote.</li>
 <li>The Flatpak keeps a database of its own, so its Log starts empty and does not know the imports made by another installation.</li>
 <li>In the Flatpak, a folder chosen through the portal gets new access times on its subfolders, though not on its files.</li>
 <li>The Flatpak trusts only the certificates of its runtime: an Immich server with a certificate from a private certificate authority, added to the system, is not trusted.</li>

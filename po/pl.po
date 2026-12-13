@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 09:33+0100\n"
-"PO-Revision-Date: 2026-12-13 09:39+0100\n"
+"POT-Creation-Date: 2026-12-13 10:00+0100\n"
+"PO-Revision-Date: 2026-12-13 10:16+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -24,7 +24,7 @@ msgid "Harvest"
 msgstr "Harvest"
 
 #: data/me.bojanowski.Harvest.desktop.in:5
-#: data/me.bojanowski.Harvest.metainfo.xml.in:8 src/application.rs:110
+#: data/me.bojanowski.Harvest.metainfo.xml.in:8 src/application.rs:109
 msgid "Import photos from camera cards"
 msgstr "Import zdjęć z kart aparatu"
 
@@ -325,13 +325,16 @@ msgid ""
 "after Harvest has renamed them, and an import interrupted by removing the "
 "card can be finished where it stopped once the card is back. Folders and "
 "file names follow a pattern based on the date each photo was taken, and an "
-"XMP sidecar can carry the author, copyright, keywords, place and description."
+"XMP sidecar can carry the author, copyright, keywords, place and "
+"description. When the clock of a camera is wrong, its photos can be sorted "
+"by the corrected time."
 msgstr ""
 "Zdjęcia zaimportowane wcześniej są rozpoznawane i pozostają niezaznaczone, "
 "także gdy Harvest zmienił im nazwy, a import przerwany wyjęciem karty można "
 "dokończyć od miejsca, w którym stanął, gdy karta wróci. Katalogi i nazwy "
 "plików powstają ze wzorca z datą wykonania zdjęcia, a plik poboczny XMP może "
-"zawierać autora, prawa autorskie, słowa kluczowe, miejsce i opis."
+"zawierać autora, prawa autorskie, słowa kluczowe, miejsce i opis. Gdy zegar "
+"aparatu się myli, jego zdjęcia można ułożyć według poprawionego czasu."
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:13
 msgid ""
@@ -654,7 +657,7 @@ msgid "English and Polish"
 msgstr "Angielski i polski"
 
 #. Translators: your name and email, one translator per line.
-#: src/application.rs:114
+#: src/application.rs:113
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
 
@@ -713,7 +716,7 @@ msgstr[1] "{n} pliki czekają na skopiowanie"
 msgstr[2] "{n} plików czeka na skopiowanie"
 
 #: src/ui/gate_card.rs:340 src/ui/import_progress.rs:491
-#: src/ui/window/journal.rs:689
+#: src/ui/window/journal.rs:696
 #, rust-format
 msgid "{n} file was not copied"
 msgid_plural "{n} files were not copied"
@@ -913,7 +916,7 @@ msgstr "Immich odrzucił żądanie"
 msgid "Close"
 msgstr "Zamknij"
 
-#: src/ui/import-panel.ui:51 src/ui/preferences.ui:17 src/ui/window.ui:290
+#: src/ui/import-panel.ui:51 src/ui/preferences.ui:17 src/ui/window.ui:300
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
@@ -1189,7 +1192,7 @@ msgstr "_Dokończ import"
 msgid "_Eject Card"
 msgstr "_Wysuń kartę"
 
-#: src/ui/import-summary.ui:230 src/ui/window.ui:640
+#: src/ui/import-summary.ui:230 src/ui/window.ui:650
 msgid "_Open in Files"
 msgstr "_Otwórz w Plikach"
 
@@ -1334,8 +1337,8 @@ msgstr[1] "Ponów {n} pli_ki"
 msgstr[2] "Ponów {n} pli_ków"
 
 #: src/ui/import_summary.rs:813 src/ui/rename_page.rs:1815
-#: src/ui/window/bar.rs:121 src/ui/window/journal.rs:652
-#: src/ui/window/journal.rs:725
+#: src/ui/window/bar.rs:121 src/ui/window/journal.rs:659
+#: src/ui/window/journal.rs:732
 #, rust-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -1958,7 +1961,7 @@ msgid "Choose a folder or drop files here. Their contents stay the same."
 msgstr ""
 "Wybierz katalog albo upuść tu pliki. Ich zawartość pozostanie bez zmian."
 
-#: src/ui/rename-page.ui:40 src/ui/window.ui:324
+#: src/ui/rename-page.ui:40 src/ui/window.ui:334
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
@@ -1970,7 +1973,7 @@ msgstr "Pokaż w_szystkie"
 msgid "Reading the Folder"
 msgstr "Odczytywanie katalogu"
 
-#: src/ui/rename-page.ui:100 src/ui/window.ui:417
+#: src/ui/rename-page.ui:100 src/ui/window.ui:427
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
@@ -1978,7 +1981,7 @@ msgstr "Brak zdjęć i filmów"
 msgid "Name Pattern"
 msgstr "Wzorzec nazwy"
 
-#: src/ui/rename-page.ui:223 src/ui/window.ui:441 src/ui/window.ui:570
+#: src/ui/rename-page.ui:223 src/ui/window.ui:451 src/ui/window.ui:580
 msgid "Rename"
 msgstr "Zmień nazwy"
 
@@ -2062,7 +2065,7 @@ msgstr "Zamień na"
 msgid "Regular E_xpression"
 msgstr "Wyrażenie _regularne"
 
-#: src/ui/rename-page.ui:530 src/ui/window.ui:284
+#: src/ui/rename-page.ui:530 src/ui/window.ui:294
 msgid "Folders"
 msgstr "Katalogi"
 
@@ -2292,7 +2295,7 @@ msgid "gThumb comment"
 msgstr "komentarz gThumb"
 
 #. Translators: while a folder is read for renaming.
-#: src/ui/rename_page.rs:1783 src/ui/window/journal.rs:648
+#: src/ui/rename_page.rs:1783 src/ui/window/journal.rs:655
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
@@ -3234,23 +3237,23 @@ msgstr "Nie można odczytać Dziennika: {error}"
 #. Translators: the month of the imports under it in the Log, in the
 #. codes of g_date_time_format(): %OB is the name of the month on its
 #. own, in Polish the nominative “listopad”.
-#: src/ui/window/journal.rs:598
+#: src/ui/window/journal.rs:605
 msgid "%OB %Y"
 msgstr "%OB %Y"
 
 #. Translators: a folder imported from, in the Log.
-#: src/ui/window/journal.rs:612
+#: src/ui/window/journal.rs:619
 #, rust-format
 msgid "Folder “{name}”"
 msgstr "Katalog „{name}”"
 
 #. Translators: the day of an import in the Log, in the codes of
 #. g_date_time_format(): in Polish “%-d %B”.
-#: src/ui/window/journal.rs:623
+#: src/ui/window/journal.rs:630
 msgid "%B %-d"
 msgstr "%-d %B"
 
-#: src/ui/window/journal.rs:638
+#: src/ui/window/journal.rs:645
 #, rust-format
 msgid "stopped: {done} of {n} file"
 msgid_plural "stopped: {done} of {n} files"
@@ -3258,7 +3261,7 @@ msgstr[0] "przerwany: {done} z {n} pliku"
 msgstr[1] "przerwany: {done} z {n} plików"
 msgstr[2] "przerwany: {done} z {n} plików"
 
-#: src/ui/window/journal.rs:643
+#: src/ui/window/journal.rs:650
 #, rust-format
 msgid "importing: {done} of {n} file"
 msgid_plural "importing: {done} of {n} files"
@@ -3267,36 +3270,36 @@ msgstr[1] "importowanie: {done} z {n} plików"
 msgstr[2] "importowanie: {done} z {n} plików"
 
 #. Translators: on a stopped import; {source} is the name of its card.
-#: src/ui/window/journal.rs:677
+#: src/ui/window/journal.rs:684
 #, rust-format
 msgid "Insert card {source} to finish the import."
 msgstr "Włóż kartę {source}, żeby dokończyć import."
 
 #. Translators: on an import with files that could not be copied.
-#: src/ui/window/journal.rs:679
+#: src/ui/window/journal.rs:686
 #, rust-format
 msgid "Insert card {source} to try again."
 msgstr "Włóż kartę {source}, żeby spróbować ponownie."
 
-#: src/ui/window/journal.rs:680
+#: src/ui/window/journal.rs:687
 #, rust-format
 msgid "Folder “{source}” is not available."
 msgstr "Katalog „{source}” jest niedostępny."
 
 #. Translators: a rename of files in the Log; {folder} is where.
-#: src/ui/window/journal.rs:719
+#: src/ui/window/journal.rs:726
 #, rust-format
 msgid "Rename in {folder}"
 msgstr "Zmiana nazw w {folder}"
 
 #. Translators: a rename in the Log that was undone.
-#: src/ui/window/journal.rs:730
+#: src/ui/window/journal.rs:737
 msgid "undone"
 msgstr "cofnięta"
 
 #. Translators: a rename in the Log that was undone but for some
 #. files, changed since.
-#: src/ui/window/journal.rs:734
+#: src/ui/window/journal.rs:741
 #, rust-format
 msgid "undone: {done} of {n}"
 msgstr "cofnięta: {done} z {n}"
@@ -3304,14 +3307,14 @@ msgstr "cofnięta: {done} z {n}"
 #. / “Looking through the photos on disk: 12 400 of about 41 000”.
 #. Translators: over the Log while the photos and videos on the disk are
 #. looked through, to know those imported before by other programs.
-#: src/ui/window/journal.rs:792
+#: src/ui/window/journal.rs:799
 #, rust-format
 msgid "Looking through the photos on disk: {done} of about {total}"
 msgstr "Przeglądanie zdjęć na dysku: {done} z ok. {total}"
 
 #. Translators: the folder of “Open in Files”: the copies of an import
 #. went there, or its files were renamed there.
-#: src/ui/window/journal.rs:1022
+#: src/ui/window/journal.rs:1029
 #, rust-format
 msgid "Folder {path} is not there"
 msgstr "Nie ma katalogu {path}"
@@ -3449,74 +3452,74 @@ msgstr "Zaznacz tylko _nowe"
 msgid "Select _None"
 msgstr "_Odznacz wszystko"
 
-#: src/ui/window.ui:118
+#: src/ui/window.ui:120
 msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
-#: src/ui/window.ui:128
+#: src/ui/window.ui:130
 msgid "Back"
 msgstr "Wstecz"
 
-#: src/ui/window.ui:137
+#: src/ui/window.ui:139
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:151
+#: src/ui/window.ui:148
 msgid "Undo the Last Rename"
 msgstr "Cofnij ostatnią zmianę nazw"
 
-#: src/ui/window.ui:155
+#: src/ui/window.ui:152
 msgid "Undo Last Re_name"
 msgstr "Cofnij _ostatnią zmianę"
 
-#: src/ui/window.ui:203
+#: src/ui/window.ui:213
 msgid "Select All"
 msgstr "Zaznacz wszystko"
 
-#: src/ui/window.ui:206
+#: src/ui/window.ui:216
 msgid "Selection Options"
 msgstr "Opcje zaznaczania"
 
-#: src/ui/window.ui:218
+#: src/ui/window.ui:228
 msgid "Select None"
 msgstr "Odznacz wszystko"
 
-#: src/ui/window.ui:232 src/ui/window.ui:241
+#: src/ui/window.ui:242 src/ui/window.ui:251
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:259 src/ui/window.ui:659
+#: src/ui/window.ui:269 src/ui/window.ui:669
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:272
+#: src/ui/window.ui:282
 msgid "Cards"
 msgstr "Karty"
 
-#: src/ui/window.ui:275
+#: src/ui/window.ui:285
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:320
+#: src/ui/window.ui:330
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę aparatu"
 
-#: src/ui/window.ui:321
+#: src/ui/window.ui:331
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:451 src/ui/window.ui:461
+#: src/ui/window.ui:461 src/ui/window.ui:471
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:529
+#: src/ui/window.ui:539
 msgid "The Log Is Empty"
 msgstr "Dziennik jest pusty"
 
-#: src/ui/window.ui:530
+#: src/ui/window.ui:540
 msgid "Imports and renames will appear here."
 msgstr "Tutaj pojawią się importy i zmiany nazw."
 
-#: src/ui/window.ui:628
+#: src/ui/window.ui:638
 msgid "_Undo Rename"
 msgstr "_Cofnij zmianę nazw"

@@ -24,6 +24,8 @@ after Harvest has renamed them, and an import interrupted by removing the
 card can be finished where it stopped once the card is back. Folders and
 file names follow a pattern based on the date each photo was taken, and an
 XMP sidecar can carry the author, copyright, keywords, place and description.
+When the clock of a camera is wrong, its photos can be sorted by the
+corrected time.
 
 After an import, Harvest can free up space on the card once every file has
 a verified copy, and eject the card. It can also start importing as soon as
@@ -147,6 +149,8 @@ spare card, is the only exception.
 - When renaming, the date a photo was taken comes from the photo itself
   (its EXIF data, or the header of a video), or else from the time the file
   was last modified. Dates in XMP sidecars are not used.
+- A corrected camera clock is only used by Harvest: Immich and other apps show
+  the time the camera wrote.
 - The Flatpak keeps a database of its own, so its Log starts empty and does
   not know the imports made by another installation.
 - In the Flatpak, a folder chosen through the portal gets new access times
