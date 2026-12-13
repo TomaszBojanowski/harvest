@@ -102,6 +102,17 @@
                                     <property name="justify">center</property>
                                   </object>
                                 </child>
+                                <!-- The clocks of cameras that were corrected (D79). -->
+                                <child>
+                                  <object class="GtkLabel" id="clocks_label">
+                                    <property name="visible">False</property>
+                                    <property name="wrap">True</property>
+                                    <property name="justify">center</property>
+                                    <style>
+                                      <class name="dimmed"/>
+                                    </style>
+                                  </object>
+                                </child>
                                 <child>
                                   <object class="GtkLabel" id="note">
                                     <property name="visible">False</property>

@@ -21,9 +21,8 @@ use crate::import::{
     ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_NAME, ISSUE_TIME, Outcome, Stop,
 };
 use crate::portal;
-use crate::ui::count;
-use crate::ui::system_said;
 use crate::ui::window::day_and_time;
+use crate::ui::{count, shift_text, system_said};
 
 /// The photos of the import shown at most.
 const PHOTOS: usize = 5;
@@ -45,6 +44,9 @@ pub(crate) struct SummaryFacts {
     pub(crate) root: PathBuf,
     /// The source is a card, not a folder.
     pub(crate) card: bool,
+    /// The cameras whose clocks were corrected, each with its shift in
+    /// seconds (D79).
+    pub(crate) clocks: Vec<(String, i64)>,
 }
 
 /// How an import can be gone on with from its details in the Log (D51).
@@ -111,6 +113,8 @@ mod imp {
         pub(crate) details: TemplateChild<adw::WrapBox>,
         #[template_child]
         pub(crate) numbers_line: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(crate) clocks_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(crate) errors_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
@@ -363,6 +367,11 @@ impl ImportSummary {
         let numbers = numbers_text(outcome);
         imp.numbers_line.set_visible(numbers.is_some());
         imp.numbers_line.set_label(numbers.as_deref().unwrap_or(""));
+        let clocks: Vec<String> = (facts.clocks.iter())
+            .map(|(camera, by)| shift_text(camera, *by))
+            .collect();
+        imp.clocks_label.set_visible(!clocks.is_empty());
+        imp.clocks_label.set_label(&clocks.join("\n"));
 
         let problems = problems(&facts.files, outcome, facts.card, imp.in_log.get());
         for (group, box_, list) in [

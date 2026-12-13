@@ -354,9 +354,10 @@ impl HarvestWindow {
         let read = self.with_database(|database| {
             let files = database.files(import.id)?;
             let outcome = import::outcome_of(database, import.id, &destination)?;
-            Ok::<_, crate::db::DbError>((files, outcome))
+            let clocks = database.corrected_clocks(import.id)?;
+            Ok::<_, crate::db::DbError>((files, outcome, clocks))
         });
-        let (files, mut outcome) = match read {
+        let (files, mut outcome, clocks) = match read {
             Some(Ok(read)) => read,
             Some(Err(e)) => {
                 glib::g_warning!("harvest", "cannot read the import: {e}");
@@ -391,6 +392,7 @@ impl HarvestWindow {
                 details,
                 root: PathBuf::from(&import.source_path),
                 card: import.card,
+                clocks,
             },
             go_on.as_ref(),
         );

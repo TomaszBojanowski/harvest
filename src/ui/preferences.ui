@@ -50,6 +50,14 @@
             </child>
           </object>
         </child>
+        <!-- A row for each camera known (preferences.rs). -->
+        <child>
+          <object class="AdwPreferencesGroup" id="clocks_group">
+            <property name="visible">False</property>
+            <property name="title" translatable="yes">Camera Clock</property>
+            <property name="description" translatable="yes">Times of photos and videos from this camera are shifted by this much. The files are not changed.</property>
+          </object>
+        </child>
         <child>
           <object class="AdwPreferencesGroup">
             <property name="title" translatable="yes">RAW+JPG Pairs</property>

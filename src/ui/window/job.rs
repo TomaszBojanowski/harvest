@@ -471,9 +471,13 @@ impl HarvestWindow {
             self.close();
             return;
         }
-        let (files, resumed) = self
+        let (files, resumed, clocks) = self
             .read_database("the files of the import", |database: &mut Database| {
-                Ok((database.files(import)?, database.is_resumed(import)?))
+                Ok((
+                    database.files(import)?,
+                    database.is_resumed(import)?,
+                    database.corrected_clocks(import)?,
+                ))
             })
             .unwrap_or_default();
         let (details, source, root, destination, card, eject) = {
@@ -507,6 +511,7 @@ impl HarvestWindow {
             details,
             root: root.clone(),
             card,
+            clocks,
         });
         self.update_import_actions();
         self.show_uploads();

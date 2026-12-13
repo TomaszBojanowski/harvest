@@ -55,6 +55,7 @@
 //! with `rename-close` the window is closed during a rename and the rename
 //! stopped (D75, `tour/renaming.rs`).
 
+mod clock;
 mod deleting;
 mod immich;
 mod inserting;
@@ -193,6 +194,8 @@ enum Target {
     PreferencesPage(String),
     /// The break between sessions in the preferences, and “Import RAW”.
     SessionBreak,
+    /// The field of the clock of a camera in the preferences (D79).
+    ClockShift,
     ImportRaw,
     /// The patterns of the photos and the videos there.
     PhotoPattern,
@@ -536,6 +539,7 @@ impl Tour {
             self.import_panel().await;
             self.importing().await;
             self.go_on_from_log().await;
+            self.clock().await;
             self.keyboard().await;
             self.menu().await;
             self.sources().await;

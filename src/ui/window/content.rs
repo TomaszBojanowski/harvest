@@ -32,10 +32,10 @@ use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Known, Shot};
 use crate::sources::{self, Source};
 use crate::thumbs::ThumbKey;
-use crate::ui::count;
 use crate::ui::system_said;
 use crate::ui::thumbnails::ThumbnailLoader;
 use crate::ui::tile::TileContent;
+use crate::ui::{count, shift_text};
 
 /// What is known of the files of a source.
 pub(crate) enum Scan {
@@ -482,6 +482,13 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
     tooltip.push('\n');
     tooltip.push_str(&detail_text(main));
     let mut accessible = accessible_text(main, shot.raw.is_some());
+    if let Some(shift) = taken.and_then(|t| t.shift.as_ref()) {
+        let shifted = shift_text(&shift.camera, shift.by);
+        tooltip.push('\n');
+        tooltip.push_str(&shifted);
+        accessible.push_str(", ");
+        accessible.push_str(&shifted);
+    }
     let known = shot.known();
     let hint = known_text(&known, &glib::home_dir());
     if let Some(hint) = &hint {

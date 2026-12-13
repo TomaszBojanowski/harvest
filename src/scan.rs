@@ -56,6 +56,8 @@ pub(crate) struct Taken {
 pub(crate) struct Shift {
     /// In seconds.
     pub(crate) by: i64,
+    /// The model of the camera.
+    pub(crate) camera: String,
     /// The time as the camera wrote it.
     pub(crate) camera_time: LocalTime,
 }

@@ -8,12 +8,14 @@
 mod immich;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::BTreeSet;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
 
+use crate::clock_shift::{self, Shifts};
 use crate::dates::LocalTime;
 use crate::on_disk::OnDisk;
 use crate::pattern::PatternError;
@@ -31,6 +33,8 @@ mod imp {
         pub(crate) folder_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub(crate) session_break: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub(crate) clocks_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub(crate) import_raw: TemplateChild<adw::SwitchRow>,
         #[template_child]
@@ -101,6 +105,8 @@ mod imp {
         pub(crate) settings: OnceCell<gio::Settings>,
         /// The rows of the saved patterns.
         pub(crate) pattern_rows: RefCell<Vec<adw::ActionRow>>,
+        /// The rows of the cameras.
+        pub(crate) clock_rows: RefCell<Vec<adw::EntryRow>>,
     }
 
     #[glib::object_subclass]
@@ -215,6 +221,51 @@ impl Preferences {
         } else {
             gettext("Needs a connection to Immich")
         });
+    }
+
+    /// A row for each of `cameras` and of those with a corrected clock, by
+    /// name, with what its clock is corrected by (D79); without any the
+    /// group is not there.
+    pub(crate) fn show_cameras(&self, cameras: BTreeSet<String>) {
+        let imp = self.imp();
+        for row in imp.clock_rows.take() {
+            imp.clocks_group.remove(&row);
+        }
+        let shifts = Shifts::of_settings(self.settings());
+        let mut cameras = cameras;
+        cameras.extend(shifts.cameras().cloned());
+        let mut rows = Vec::new();
+        for camera in cameras {
+            let row = adw::EntryRow::builder()
+                // A model may have the marks of markup in it.
+                .title(glib::markup_escape_text(&title_of(&camera)))
+                .text(clock_shift::text(shifts.of(&camera)))
+                .build();
+            row.connect_changed(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |row| dialog.read_shift(row, &camera)
+            ));
+            imp.clocks_group.add(&row);
+            rows.push(row);
+        }
+        imp.clocks_group.set_visible(!rows.is_empty());
+        imp.clock_rows.replace(rows);
+    }
+
+    /// The shift in the field of `camera`, marked when it is none; one that
+    /// can be read is saved, and the last such stays.
+    fn read_shift(&self, row: &adw::EntryRow, camera: &str) {
+        let Some(by) = clock_shift::parse(&row.text()) else {
+            row.add_css_class("error");
+            return;
+        };
+        row.remove_css_class("error");
+        let mut shifts = Shifts::of_settings(self.settings());
+        if shifts.of(camera) != by {
+            shifts.set(camera, by);
+            shifts.save(self.settings());
+        }
     }
 
     fn setup_patterns(&self) {
@@ -381,6 +432,13 @@ impl Preferences {
             row.remove_css_class("warning");
         }
     }
+}
+
+/// “Shift for DC-S5M2”: the title of the field of a camera.
+fn title_of(camera: &str) -> String {
+    // Translators: the field of what the clock of a camera is corrected by;
+    // {model} is its model.
+    gettext("Shift for {model}").replace("{model}", camera)
 }
 
 /// Saves `pattern` as `name`: in place of the one of that name, or last.

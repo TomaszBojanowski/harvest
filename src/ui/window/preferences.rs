@@ -16,7 +16,7 @@ use crate::ui::preferences::Preferences;
 
 impl HarvestWindow {
     pub(super) fn setup_preferences(&self) {
-        for key in ["session-break", "import-raw"] {
+        for key in ["session-break", "import-raw", "clock-shifts"] {
             self.settings().connect_changed(
                 Some(key),
                 glib::clone!(
@@ -65,6 +65,7 @@ impl HarvestWindow {
         let dialog = Preferences::new(self.settings());
         dialog.set_visible_page_name(page);
         dialog.present(Some(self));
+        self.show_cameras(&dialog);
         self.update_preferences();
         // A key saved acts at once, also with the dialog open (D78).
         dialog.imp().key_saved.replace(Some(Box::new(glib::clone!(
@@ -83,6 +84,26 @@ impl HarvestWindow {
             self,
             move |row| window.set_next_number(row.value() as u64)
         ));
+    }
+
+    /// Shows the cameras whose clocks can be corrected in `dialog` (D79):
+    /// those of the photos imported before and of the source shown.
+    pub(super) fn show_cameras(&self, dialog: &Preferences) {
+        let imported = self.with_database(|db| db.cameras());
+        let imported = match imported {
+            Some(Ok(cameras)) => cameras,
+            Some(Err(e)) => {
+                glib::g_warning!("harvest", "cannot read the cameras: {e}");
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
+        let shown = self.shown_list();
+        let shown = shown.iter().flat_map(|list| list.shots());
+        let cameras = (shown.filter_map(|shot| shot.main.camera.clone()))
+            .chain(imported)
+            .collect();
+        dialog.show_cameras(cameras);
     }
 
     /// Sets the number the counter gives next (D67); during an import the

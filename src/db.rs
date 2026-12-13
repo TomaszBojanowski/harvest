@@ -563,6 +563,27 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Each camera whose clock was corrected in an import, with the seconds
+    /// it was shifted by (D79). Videos name no camera, so one imported with
+    /// no photo of its source is not told of.
+    pub(crate) fn corrected_clocks(&self, import: i64) -> Result<Vec<(String, i64)>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT DISTINCT camera, shift FROM files
+             WHERE import_id = ?1 AND shift <> 0 AND camera IS NOT NULL
+             ORDER BY camera, shift",
+        )?;
+        let rows = query.query_map([import], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The cameras of the photos imported.
+    pub(crate) fn cameras(&self) -> Result<Vec<String>, DbError> {
+        let mut query = (self.connection)
+            .prepare("SELECT DISTINCT camera FROM files WHERE camera IS NOT NULL")?;
+        let rows = query.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// The files of an import, in the order of its plan.
     pub(crate) fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
         let mut query = self.connection.prepare(
@@ -1396,6 +1417,37 @@ mod tests {
         assert_eq!(resumed, [false, true, false]);
         let took: Vec<_> = database.imports().unwrap().iter().map(|i| i.took).collect();
         assert_eq!(took, [None, None, Some(60)]);
+    }
+
+    #[test]
+    fn an_import_tells_the_clocks_that_were_corrected() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let of = |name: &str, camera: Option<&str>, shift| NewFile {
+            camera: camera.map(ToOwned::to_owned),
+            shift,
+            ..file(0, name)
+        };
+        let id = database
+            .plan_import(&import(), 0, |_| {
+                vec![
+                    of("1.JPG", Some("iPhone 15"), -60),
+                    of("2.JPG", Some("DC-S5M2"), 90),
+                    of("3.JPG", Some("DC-S5M2"), 90),
+                    of("4.JPG", Some("X100V"), 0),
+                    // A video names no camera.
+                    of("5.MP4", None, 90),
+                ]
+            })
+            .unwrap();
+        assert_eq!(
+            database.corrected_clocks(id).unwrap(),
+            [("DC-S5M2".to_owned(), 90), ("iPhone 15".to_owned(), -60)]
+        );
+        assert_eq!(database.corrected_clocks(id + 1).unwrap(), []);
+        let mut cameras = database.cameras().unwrap();
+        cameras.sort();
+        assert_eq!(cameras, ["DC-S5M2", "X100V", "iPhone 15"]);
     }
 
     /// Nothing imported before the clocks could be corrected was (D79).

@@ -21,6 +21,8 @@ use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::glib;
 
+use crate::clock_shift;
+
 /// A row of a file with how it went: its name, what happened, more of it in
 /// a tooltip and for a screen reader, and an icon of `class`, which a
 /// screen reader passes over.
@@ -67,6 +69,16 @@ pub(crate) fn time_text(seconds: u64) -> String {
             .replace("{hours}", &(seconds / 3600).to_string())
             .replace("{minutes}", &(seconds % 3600 / 60).to_string())
     }
+}
+
+/// “Clock of DC-S5M2 shifted by +00:01:30”: the clock of `camera` is
+/// corrected by `by` seconds (D79).
+pub(crate) fn shift_text(camera: &str, by: i64) -> String {
+    // Translators: {model} is the model of a camera, {shift} what its clock
+    // is corrected by, such as “+00:01:30”: hours, minutes and seconds.
+    gettext("Clock of {model} shifted by {shift}")
+        .replace("{shift}", &clock_shift::text(by))
+        .replace("{model}", camera)
 }
 
 /// `n` as the number by which `ngettext` picks a plural form; one past

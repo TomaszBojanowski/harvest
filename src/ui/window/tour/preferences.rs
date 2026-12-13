@@ -21,17 +21,18 @@ impl Tour {
         let Some(dialog) = self.window.open_preferences() else {
             return;
         };
-        self.page_of(
-            &dialog,
-            "general",
-            &[
-                Target::ChangeDestination,
-                Target::SessionBreak,
-                Target::ImportRaw,
-                Target::Notify,
-            ],
-        )
-        .await;
+        let mut general = vec![
+            Target::ChangeDestination,
+            Target::SessionBreak,
+            Target::ImportRaw,
+            Target::Notify,
+        ];
+        // The test card names its camera.
+        if self.card.is_some() || self.folder.is_some() {
+            general.push(Target::ClockShift);
+        }
+        self.page_of(&dialog, "general", &general).await;
+        self.clock_of_a_strange_name(&dialog).await;
         self.general(&dialog).await;
         if self.page() == "files" {
             self.import_raw(&dialog).await;
@@ -521,6 +522,13 @@ pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Targe
         if widget == row || widget.is_ancestor(row) {
             return Some(target);
         }
+    }
+    let clocks = inner.clock_rows.borrow();
+    if clocks
+        .iter()
+        .any(|row| widget == row.upcast_ref::<gtk::Widget>() || widget.is_ancestor(row))
+    {
+        return Some(Target::ClockShift);
     }
     for row in inner.pattern_rows.borrow().iter() {
         if widget == row.upcast_ref::<gtk::Widget>() {
