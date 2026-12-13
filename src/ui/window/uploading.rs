@@ -54,7 +54,7 @@ pub(crate) struct Uploading {
     /// The files of the pass that went so far, and all of them.
     files: Cell<(usize, usize)>,
     /// The imports the pass under way has files of, once it told them.
-    imports: RefCell<Option<BTreeSet<i64>>>,
+    pub(super) imports: RefCell<Option<BTreeSet<i64>>>,
     /// Why files on the server are not in their albums.
     album: RefCell<Option<ImmichError>>,
     /// What the window shows is about to be read again.
@@ -321,6 +321,8 @@ impl HarvestWindow {
         let ends = Arc::new(AtomicBool::new(false));
         imp.uploading.stop.replace(Some(stop.clone()));
         imp.uploading.ends.replace(Some(ends.clone()));
+        // Not the numbers of the pass before, until this one tells its own.
+        imp.uploading.files.set((0, 0));
         self.set_upload_status(Status::Running { speed: None });
         // Weak, so that an upload does not keep the window.
         let window = self.downgrade();

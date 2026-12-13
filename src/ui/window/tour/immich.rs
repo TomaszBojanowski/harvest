@@ -627,6 +627,11 @@ impl Tour {
             self.current_targets(&[])
         })
         .await;
+        let lines = self.lines_before_told(older).await;
+        self.check(
+            !lines.is_empty() && lines.iter().all(String::is_empty),
+            &format!("a pass that has not told its files shows no numbers over the Log: {lines:?}"),
+        );
         let done = until(WAIT, || {
             [import, older].iter().all(|i| self.upload_is_whole(*i))
         })
@@ -651,6 +656,33 @@ impl Tour {
         .await;
         self.window.show_view("import");
         self.leave_summary().await;
+    }
+
+    /// What the line over the Log says from the end of the pass under way
+    /// until the next one, which has the files of `import`, tells how many
+    /// files it has: each thing it says, once.
+    async fn lines_before_told(&self, import: i64) -> Vec<String> {
+        let uploading = &self.imp().uploading;
+        let mut lines: Vec<String> = Vec::new();
+        let start = std::time::Instant::now();
+        while start.elapsed().as_millis() < u128::from(WAIT) {
+            if uploading.imports.borrow().is_some() {
+                let has = |imports: &std::collections::BTreeSet<i64>| imports.contains(&import);
+                if uploading.imports.borrow().as_ref().is_some_and(has) {
+                    break;
+                }
+            } else if self.window.uploads_run() {
+                // As it is now, not at the next refresh.
+                self.window.show_uploads();
+                let line = self.imp().upload_label.label().to_string();
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
+            }
+            // The next turn of the loop: the key is read meanwhile.
+            pause(0).await;
+        }
+        lines
     }
 
     /// While the system saves power and on a metered network the uploads
