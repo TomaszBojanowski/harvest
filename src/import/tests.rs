@@ -3098,6 +3098,46 @@ fn a_corrected_clock_moves_the_copies_and_nothing_else() {
     assert_eq!(plain_times, [(camera_time(), 0), (camera_time(), 0)]);
 }
 
+/// A video that names its camera, imported alone, goes by the corrected
+/// clock into the folder of its camera, and the import tells of the clock
+/// (D81). What is on disk is known by the same key as before.
+#[test]
+fn a_video_imported_alone_goes_by_the_clock_of_its_camera() {
+    let film = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/film/P1000005.MP4"
+    );
+    let dir = TestDir::new();
+    let mut card = card(&dir, &[("P1000005.MP4", 1)]);
+    fs::copy(film, &card.files[0].path).unwrap();
+    let size = fs::metadata(film).unwrap().len();
+    let head = scan::Head::read(&card.files[0].path, Kind::Video);
+    let file = &mut card.files[0];
+    file.size = size;
+    file.camera.clone_from(&head.camera);
+    file.key = head.key(Kind::Video, size);
+    assert_eq!(
+        file.key.as_deref(),
+        Some(format!("video {size} 1792918860").as_str())
+    );
+    let shifts = Shifts::new([("DC-S5M2".to_owned(), 3_600)]);
+    shifts.correct_source(&mut card.files);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{camera}/{HH}{mm}_{name}{ext}");
+    let mut db = database(&dir);
+    let (id, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!(outcome.verified, 1, "{outcome:?}");
+    assert_eq!(
+        db.corrected_clocks(id).unwrap(),
+        [("DC-S5M2".to_owned(), 3_600)]
+    );
+    let files = tree(&destination);
+    assert!(
+        files.iter().any(|f| f == "DC-S5M2/1005_P1000005.MP4"),
+        "{files:?}"
+    );
+}
+
 /// A file whose name is not in UTF-8 is not copied, and the Log does not
 /// offer to try it again: trying would change nothing.
 #[test]

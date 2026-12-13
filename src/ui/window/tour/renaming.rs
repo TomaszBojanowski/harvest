@@ -526,19 +526,25 @@ impl Tour {
     }
 
     /// The clock of the camera is corrected while a folder is shown (D79):
-    /// the new name and the date of its photo follow at once and the row
-    /// says so, the video stays; renamed, the photo has the name of the
-    /// corrected time, and the undo takes it back.
+    /// the new names and the dates of its photo and of the video that names
+    /// it follow at once and the rows say so, the other video stays (D81);
+    /// renamed, they have the names of the corrected time, and the undo
+    /// takes them back.
     async fn rename_by_the_clock(&self) {
         let folder = glib::user_cache_dir().join("harvest/tour-clock");
-        let card = super::var("FIXTURES").map(|f| PathBuf::from(f).join("karta/DCIM/100TEST"));
-        let made = card.is_some_and(|card| {
-            fs::create_dir_all(&folder).is_ok()
-                && ["P1000001.JPG", "P1000003.MP4"]
+        let made = super::var("FIXTURES")
+            .map(PathBuf::from)
+            .is_some_and(|from| {
+                fs::create_dir_all(&folder).is_ok()
+                    && [
+                        ("karta/DCIM/100TEST", "P1000001.JPG"),
+                        ("karta/DCIM/100TEST", "P1000003.MP4"),
+                        ("film", "P1000005.MP4"),
+                    ]
                     .iter()
-                    .all(|name| fs::copy(card.join(name), folder.join(name)).is_ok())
-        });
-        self.check(made, "a photo and a video of the test card are in a folder");
+                    .all(|(of, name)| fs::copy(from.join(of).join(name), folder.join(name)).is_ok())
+            });
+        self.check(made, "a photo and two videos are in a folder");
         let before = sums(&folder);
         self.window.open_for_renaming(folder.clone(), None);
         let page = self.rename_page();
@@ -556,7 +562,7 @@ impl Tour {
                 })
                 .collect()
         };
-        let are = |photo: &str, told: bool| {
+        let are = |photo: &str, video: &str, told: bool| {
             BTreeMap::from([
                 (
                     "P1000001.JPG".to_owned(),
@@ -566,10 +572,14 @@ impl Tour {
                     "P1000003.MP4".to_owned(),
                     (Some("2026-10-25_091000.mp4".to_owned()), false),
                 ),
+                (
+                    "P1000005.MP4".to_owned(),
+                    (Some(format!("2026-10-25_{video}.mp4")), told),
+                ),
             ])
         };
         self.expect("the new names are of the camera", rows, |rows| {
-            *rows == are("100000", false)
+            *rows == are("100000", "100100", false)
         })
         .await;
         self.window.show_preferences("general");
@@ -588,9 +598,9 @@ impl Tour {
             clock.set_text("+00:01:30");
         }
         self.expect(
-            "the new name of the photo is by the corrected clock, and the row says so; the video stays",
+            "the new names of the photo and the video of the camera are by the corrected clock, and the rows say so; the other video stays",
             rows,
-            |rows| *rows == are("100130", true),
+            |rows| *rows == are("100130", "100230", true),
         )
         .await;
         if let Some(dialog) = self.window.visible_dialog() {
@@ -605,7 +615,12 @@ impl Tour {
         self.check(
             ready
                 && done
-                && names == ["2026-10-25_091000.mp4", "2026-10-25_100130.jpg"]
+                && names
+                    == [
+                        "2026-10-25_091000.mp4",
+                        "2026-10-25_100130.jpg",
+                        "2026-10-25_100230.mp4",
+                    ]
                 && contents(&after) == contents(&before),
             &format!("the files have those names and the same contents: {names:?}"),
         );
@@ -615,7 +630,7 @@ impl Tour {
         self.check(back, "the undo gives them their old names");
         self.window.settings().reset("clock-shifts");
         self.expect("the new names are of the camera again", rows, |rows| {
-            *rows == are("100000", false)
+            *rows == are("100000", "100100", false)
         })
         .await;
         self.imp().toast_overlay.dismiss_all();

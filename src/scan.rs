@@ -219,6 +219,7 @@ fn run(root: &Path, database: Option<&Path>, stop: &AtomicBool, tx: &async_chann
 pub(crate) struct Head {
     /// EXIF `DateTimeOriginal` of a photo, with `SubSecTimeOriginal`.
     pub(crate) exif: Option<LocalTime>,
+    /// The model of the camera of a photo or a video (D81).
     pub(crate) camera: Option<String>,
     pub(crate) movie: Option<mp4::MovieHeader>,
 }
@@ -226,15 +227,23 @@ pub(crate) struct Head {
 impl Head {
     /// Reads only the header of the file at `path`, of `kind`.
     pub(crate) fn read(path: &Path, kind: Kind) -> Self {
-        let movie = (kind == Kind::Video).then(|| movie_header(path)).flatten();
-        let details = match kind {
-            Kind::Photo | Kind::Raw => metadata::photo_details(path),
-            Kind::Video => metadata::PhotoDetails::default(),
-        };
-        Self {
-            exif: details.time,
-            camera: details.camera,
-            movie,
+        match kind {
+            Kind::Photo | Kind::Raw => {
+                let details = metadata::photo_details(path);
+                Self {
+                    exif: details.time,
+                    camera: details.camera,
+                    movie: None,
+                }
+            }
+            Kind::Video => {
+                let movie = movie_header(path);
+                Self {
+                    exif: None,
+                    camera: movie.as_ref().and_then(|movie| movie.camera.clone()),
+                    movie,
+                }
+            }
         }
     }
 

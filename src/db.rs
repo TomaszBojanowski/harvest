@@ -564,8 +564,8 @@ impl Database {
     }
 
     /// Each camera whose clock was corrected in an import, with the seconds
-    /// it was shifted by (D79). Videos name no camera, so one imported with
-    /// no photo of its source is not told of.
+    /// it was shifted by (D79). A video that names no camera has its shift
+    /// from the other files, which tell of it.
     pub(crate) fn corrected_clocks(&self, import: i64) -> Result<Vec<(String, i64)>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT DISTINCT camera, shift FROM files
@@ -576,7 +576,7 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The cameras of the photos imported.
+    /// The cameras of the photos and videos imported.
     pub(crate) fn cameras(&self) -> Result<Vec<String>, DbError> {
         let mut query = (self.connection)
             .prepare("SELECT DISTINCT camera FROM files WHERE camera IS NOT NULL")?;
@@ -1435,7 +1435,7 @@ mod tests {
                     of("2.JPG", Some("DC-S5M2"), 90),
                     of("3.JPG", Some("DC-S5M2"), 90),
                     of("4.JPG", Some("X100V"), 0),
-                    // A video names no camera.
+                    // A video that names no camera.
                     of("5.MP4", None, 90),
                 ]
             })

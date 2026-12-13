@@ -391,8 +391,8 @@ fn the_names_of_a_slide_show_sort_as_the_photos_were_taken() {
 }
 
 /// The clock of one camera is corrected (D79): its photos go among those
-/// of the other as they were taken, and say so. A video stays, also one
-/// that would name the camera, and so does the date of a file.
+/// and videos of the other as they were taken, and say so. A video that
+/// names no camera stays (D81), and so does the date of a file.
 #[test]
 fn the_photos_of_a_corrected_clock_go_among_the_others() {
     let mut dir = Dir::new();
@@ -401,6 +401,9 @@ fn the_photos_of_a_corrected_clock_go_among_the_others() {
     dir.media("L2.JPG", "2026:03:05 23:59:30");
     dir.media("I1.HEIC", "2026:03:05 23:59:00").camera = "iPhone 15".to_owned();
     let video = dir.media("V1.MP4", "2026:03:05 23:59:00");
+    video.taken.as_mut().unwrap().source = DateSource::Video;
+    video.camera = String::new();
+    let video = dir.media("V2.MP4", "2026:03:05 23:58:10");
     video.taken.as_mut().unwrap().source = DateSource::Video;
     let copied = dir.media("M1.JPG", "2026:03:05 23:59:00");
     copied.taken.as_mut().unwrap().source = DateSource::Modified;
@@ -422,6 +425,7 @@ fn the_photos_of_a_corrected_clock_go_among_the_others() {
             "L2.JPG -> 2026-03-06_0001.jpg",
             "M1.JPG -> 2026-03-05_0002.jpg",
             "V1.MP4 -> 2026-03-05_0003.mp4",
+            "V2.MP4 -> 2026-03-05_0005.mp4",
         ]
     );
     let shifted = |plan: &Plan| -> Vec<String> {
@@ -433,9 +437,9 @@ fn the_photos_of_a_corrected_clock_go_among_the_others() {
         names.sort();
         names
     };
-    assert_eq!(shifted(&by(&dir, 90)), ["L1.JPG", "L2.JPG"]);
+    assert_eq!(shifted(&by(&dir, 90)), ["L1.JPG", "L2.JPG", "V2.MP4"]);
     assert!(shifted(&by(&dir, 0)).is_empty());
-    assert_eq!(moves(&by(&dir, 0))[0], "I1.HEIC -> 2026-03-05_0002.heic");
+    assert_eq!(moves(&by(&dir, 0))[0], "I1.HEIC -> 2026-03-05_0003.heic");
 }
 
 #[test]

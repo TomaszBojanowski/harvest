@@ -363,6 +363,31 @@ mod tests {
         assert_eq!(media.exif.get("LensModel").map(String::as_str), Some(""));
     }
 
+    /// The video names the camera as a photo does (D81).
+    #[test]
+    fn a_video_has_the_camera_it_names() {
+        let dir = TestDir::new();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        fs::create_dir_all(dir.path().join("photos")).unwrap();
+        for (from, to) in [
+            ("film/P1000005.MP4", "named.MP4"),
+            ("karta/DCIM/100TEST/P1000003.MP4", "unnamed.MP4"),
+        ] {
+            fs::copy(fixtures.join(from), dir.path().join("photos").join(to)).unwrap();
+        }
+        let looked = look_at(&dir, false, None);
+        let cameras: BTreeMap<&str, &str> = (looked.files.files.iter())
+            .map(|file| {
+                (
+                    file.name.as_str(),
+                    file.media.as_ref().unwrap().camera.as_str(),
+                )
+            })
+            .collect();
+        let expected = BTreeMap::from([("named.MP4", "DC-S5M2"), ("unnamed.MP4", "")]);
+        assert_eq!(cameras, expected);
+    }
+
     /// The name on the card and the session come from the log of imports.
     #[test]
     fn a_copy_of_an_import_has_its_name_on_the_card() {

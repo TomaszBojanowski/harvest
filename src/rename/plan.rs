@@ -80,15 +80,13 @@ pub(crate) struct Files {
 }
 
 impl Files {
-    /// Corrects the times of the photos by the clocks of their cameras, as
-    /// `shifts` says now and not as at their import, so that an import with
-    /// a wrong shift can be put right (D79). The videos stay: a folder may
-    /// have those of several cameras.
+    /// Corrects the times of the photos and videos by the clocks of their
+    /// cameras, as `shifts` says now and not as at their import, so that an
+    /// import with a wrong shift can be put right (D79). A video that names
+    /// no camera stays: a folder may have those of several (D81).
     pub(crate) fn correct_clocks(&mut self, shifts: &Shifts) {
         for media in self.files.iter_mut().filter_map(|f| f.media.as_mut()) {
-            if media.kind != Kind::Video
-                && let Some(taken) = &mut media.taken
-            {
+            if let Some(taken) = &mut media.taken {
                 shifts.correct(taken, Some(&media.camera));
             }
         }

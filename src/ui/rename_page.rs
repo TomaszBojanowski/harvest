@@ -322,7 +322,7 @@ pub(crate) struct State {
     pub(crate) progress: (usize, usize),
     /// An import goes into this folder.
     pub(crate) importing: Option<PathBuf>,
-    /// The cameras of the photos found, whatever is shown of them.
+    /// The cameras of the photos and videos found, whatever is shown of them.
     pub(crate) cameras: BTreeSet<String>,
     /// Only the rows with notes of this level are shown.
     pub(crate) only: Option<Level>,
@@ -608,7 +608,7 @@ impl RenamePage {
         Some(root.file_name()?.to_string_lossy().into_owned())
     }
 
-    /// The cameras of the photos in the folder shown.
+    /// The cameras of the photos and videos in the folder shown.
     pub(crate) fn cameras(&self) -> BTreeSet<String> {
         self.imp().state.borrow().cameras.clone()
     }

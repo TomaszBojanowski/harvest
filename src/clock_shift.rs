@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The clock of a camera corrected (PLAN.md 4.4, D79): a shift for each
-//! model of EXIF, added to the time its photos have. The folders, names and
+//! The clock of a camera corrected (PLAN.md 4.4, D79, D81): a shift for each
+//! model, added to the time its photos and videos have. The folders, names and
 //! sessions go by the corrected time; the file, its EXIF and the key of its
 //! shot (D46) stay as they are.
 //!
-//! A video does not say which camera made it. In a source whose photos are
-//! all from one camera its videos are taken for those of that camera too:
-//! its one clock is wrong in both.
+//! Not every video says which camera made it. In a source where all the
+//! files that say it are from one camera such a video is taken for one of
+//! that camera too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -129,8 +129,8 @@ impl Shifts {
     }
 
     /// Corrects the times of `files`, all those of one source, and puts
-    /// them in the order they were taken. The videos get the shift of the
-    /// camera of the photos when there is one only.
+    /// them in the order they were taken. A video that names no camera gets the
+    /// shift of that of the others when there is one only.
     pub(crate) fn correct_source(&self, files: &mut [MediaFile]) {
         let cameras: BTreeSet<&str> = (files.iter())
             .filter_map(|file| file.camera.as_deref())
@@ -141,7 +141,7 @@ impl Shifts {
         for file in &mut *files {
             let camera = match file.kind {
                 Kind::Photo | Kind::Raw => file.camera.as_deref(),
-                Kind::Video => only.as_deref(),
+                Kind::Video => file.camera.as_deref().or(only.as_deref()),
             };
             if let Some(taken) = &mut file.taken {
                 self.correct(taken, camera);
@@ -313,10 +313,42 @@ mod tests {
             stays
         );
         assert_eq!(shifted(vec![video()]), stays);
-        // The video keeps no camera of its own (D79).
+        // The camera of the others is not written down as its own.
         let mut files = [photo("1.JPG", Some("DC-S5M2")), video()];
         lumix(90).correct_source(&mut files);
         assert_eq!(files[1].camera, None);
+    }
+
+    #[test]
+    fn a_video_that_names_its_camera_goes_by_its_clock() {
+        let video = |name, camera| file(name, Kind::Video, "08:00:10", Some(camera));
+        // Alone, and beside the photos and videos of another camera.
+        let mut files = [video("V.MP4", "DC-S5M2")];
+        lumix(90).correct_source(&mut files);
+        assert_eq!(times(&files), ["V.MP4 08:01:40"]);
+        let mut files = [
+            file("I.JPG", Kind::Photo, "08:00:00", Some("iPhone 15")),
+            video("I.MOV", "iPhone 15"),
+            video("L.MP4", "DC-S5M2"),
+            file("N.MP4", Kind::Video, "08:00:20", None),
+        ];
+        lumix(90).correct_source(&mut files);
+        assert_eq!(
+            times(&files),
+            [
+                "I.JPG 08:00:00",
+                "I.MOV 08:00:10",
+                "N.MP4 08:00:20",
+                "L.MP4 08:01:40"
+            ]
+        );
+        // One that names none goes with the only camera a video names.
+        let mut files = [
+            video("L.MP4", "DC-S5M2"),
+            file("N.MP4", Kind::Video, "08:00:20", None),
+        ];
+        lumix(90).correct_source(&mut files);
+        assert_eq!(times(&files), ["L.MP4 08:01:40", "N.MP4 08:01:50"]);
     }
 
     #[test]
