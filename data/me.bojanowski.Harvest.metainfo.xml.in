@@ -64,6 +64,16 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.4.0" date="2026-12-13">
+      <description>
+        <ul>
+          <li>The clock of a camera can be corrected in Preferences: folders, names, sessions and renaming follow the corrected time, and the files are not changed</li>
+          <li>The files of an earlier import can be deleted from the card again once Harvest has its access to the destination folder back</li>
+          <li>The banner that says Harvest has no access to the destination folder is shorter and fits a narrow window</li>
+          <li>The line about uploads over the Log no longer shows the numbers of the upload before</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-13">
       <description>
         <ul>
