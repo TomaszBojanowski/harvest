@@ -109,6 +109,7 @@ impl HarvestWindow {
     /// the Import view only.
     pub(super) fn update_content(&self) {
         self.show_content();
+        self.update_side();
         self.update_bar();
         self.update_eject();
     }

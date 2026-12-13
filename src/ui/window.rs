@@ -62,11 +62,16 @@ mod imp {
         #[template_child]
         pub(crate) split_view: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
+        pub(crate) choose_folder_button: TemplateChild<gtk::Button>,
+        /// The sources, or the settings of the Rename view (D82).
+        #[template_child]
+        pub(crate) side_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub(crate) rename_side: TemplateChild<adw::Bin>,
+        #[template_child]
         pub(crate) sidebar: TemplateChild<adw::Sidebar>,
         #[template_child]
         pub(crate) cards_section: TemplateChild<adw::SidebarSection>,
-        #[template_child]
-        pub(crate) choose_folder_item: TemplateChild<adw::SidebarItem>,
         #[template_child]
         pub(crate) folders_section: TemplateChild<adw::SidebarSection>,
         #[template_child]
@@ -244,13 +249,7 @@ mod imp {
                 },
             );
             klass.install_action_async("win.choose-folder", None, |window, _, _| async move {
-                // On the Rename view, the folder to rename in.
-                if window.shows_view("rename") {
-                    let page = window.imp().rename_page.get();
-                    let _ = page.activate_action("rename.choose-folder", None);
-                } else {
-                    window.choose_folder().await;
-                }
+                window.choose_folder().await;
             });
             klass.install_action_async("win.choose-destination", None, |window, _, _| async move {
                 window.choose_destination().await;

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The sidebar of the Import view: the cards found by GIO and the folders
-//! chosen by the user, then the destination (PLAN.md 4.1, 5.1).
+//! The sidebar of the window (D82): the cards found by GIO and the folders
+//! chosen by the user, then the destination (PLAN.md 4.1, 5.1), and the
+//! settings of the Rename view in their place while that has a folder.
 //!
-//! "Choose Folder…" and the destination are items of the sidebar, but act
-//! as buttons. An `AdwSidebar` always selects the item clicked, so the
-//! selection goes back to the source shown, and the click runs an action.
+//! On the Import view the source shown is selected, on the others none is;
+//! a source clicked there goes to the Import view. The destination is an
+//! item of the sidebar, but acts as a button. An `AdwSidebar` always selects
+//! the item clicked, so the selection goes back, and the click runs an
+//! action.
 //!
 //! The chosen folders are remembered in the `folders` setting; the cards
 //! are not.
@@ -49,13 +52,17 @@ impl HarvestWindow {
                 if imp.split_view.is_collapsed() {
                     imp.split_view.set_show_sidebar(false);
                 }
-                let action = match sidebar.item(index) {
-                    Some(item) if item == *imp.choose_folder_item => "win.choose-folder",
-                    Some(item) if item == *imp.destination_item => "win.choose-destination",
-                    _ => return,
+                let Some(item) = sidebar.item(index) else {
+                    return;
                 };
-                if let Err(e) = WidgetExt::activate_action(&window, action, None) {
-                    glib::g_warning!("harvest", "cannot activate {action}: {e}");
+                if item == *imp.destination_item {
+                    let action = "win.choose-destination";
+                    if let Err(e) = WidgetExt::activate_action(&window, action, None) {
+                        glib::g_warning!("harvest", "cannot activate {action}: {e}");
+                    }
+                } else if !window.shows_view("import") {
+                    imp.view_stack.set_visible_child_name("import");
+                    window.show_item(Some(&item));
                 }
             }
         ));
@@ -63,20 +70,26 @@ impl HarvestWindow {
         imp.split_view.connect_collapsed_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move |_| window.update_sidebar_button()
+            move |_| window.update_side()
         ));
         imp.view_stack
             .connect_visible_child_name_notify(glib::clone!(
                 #[weak(rename_to = window)]
                 self,
-                move |_| {
-                    window.update_sidebar_button();
-                    window.update_content();
-                }
+                move |_| window.update_content()
             ));
-        self.update_sidebar_button();
+        imp.rename_page.set_side(&imp.rename_side);
+        imp.switcher_bar.connect_reveal_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                window.imp().rename_page.set_narrow(window.is_narrow());
+                window.update_side();
+            }
+        ));
+        self.update_side();
 
-        // The sidebar selects its first item, "Choose Folder…", when built.
+        // The sidebar selects its first item when built.
         imp.sidebar.set_selected(gtk::INVALID_LIST_POSITION);
 
         // Folders dragged from Files onto the list become sources.
@@ -126,13 +139,37 @@ impl HarvestWindow {
         imp.watcher.replace(Some(watcher));
     }
 
-    /// The button that shows the sidebar is there when the sidebar is
-    /// hidden, on the Import view only.
-    fn update_sidebar_button(&self) {
+    /// The sidebar has the settings of the Rename view or the sources, with
+    /// the one shown selected on the Import view. The button that shows it is
+    /// there while it is hidden, but for the details in the Log, which have
+    /// “Back” there, and for the other views of a narrow window.
+    pub(super) fn update_side(&self) {
         let imp = self.imp();
-        let shown = imp.split_view.is_collapsed() && self.shows_view("import");
-        imp.sidebar_button.set_visible(shown);
-        self.action_set_enabled("win.toggle-sidebar", shown);
+        let renaming = self.shows_view("rename") && imp.rename_page.has_side();
+        (imp.side_stack).set_visible_child_name(if renaming { "rename" } else { "sources" });
+        self.select_shown();
+        let collapsed = imp.split_view.is_collapsed();
+        let button = collapsed
+            && !imp.journal_back.is_visible()
+            && (self.shows_view("import") || !self.is_narrow());
+        imp.sidebar_button.set_visible(button);
+        self.action_set_enabled("win.toggle-sidebar", button);
+        if collapsed && !button {
+            imp.split_view.set_show_sidebar(false);
+        }
+    }
+
+    /// Selects the source shown, on the Import view.
+    fn select_shown(&self) {
+        let imp = self.imp();
+        let current = imp.current.borrow();
+        let index = (current.as_ref())
+            .filter(|_| self.shows_view("import"))
+            .map_or(gtk::INVALID_LIST_POSITION, |item| item.index());
+        drop(current);
+        if imp.sidebar.selected() != index {
+            imp.sidebar.set_selected(index);
+        }
     }
 
     pub(super) fn volume_event(&self, event: Event) {
@@ -397,8 +434,7 @@ impl HarvestWindow {
     fn show_item(&self, item: Option<&adw::SidebarItem>) {
         let imp = self.imp();
         imp.current.replace(item.cloned());
-        imp.sidebar
-            .set_selected(item.map_or(gtk::INVALID_LIST_POSITION, |i| i.index()));
+        self.select_shown();
         // The Log offers to go on where the source is there (D51), and the
         // gates wait for their cards.
         self.refresh_journal();
@@ -412,25 +448,29 @@ impl HarvestWindow {
         let is_source = selected
             .as_ref()
             .is_some_and(|s| imp.sources.borrow().iter().any(|e| e.item == *s));
-        if is_source {
+        if is_source && self.shows_view("import") {
             if *imp.current.borrow() != selected {
                 imp.current.replace(selected);
                 self.update_content();
             }
             return;
         }
-        // Not a source: back to the one shown.
-        let index = imp
-            .current
-            .borrow()
-            .as_ref()
-            .map_or(gtk::INVALID_LIST_POSITION, |i| i.index());
-        if imp.sidebar.selected() != index {
-            imp.sidebar.set_selected(index);
-        }
+        // Not a source, or another view: back to what is shown.
+        self.select_shown();
     }
 
+    /// “Choose Folder…”: on the Rename view the folder to rename in, on the
+    /// others one to import from.
     pub(super) async fn choose_folder(&self) {
+        let imp = self.imp();
+        // Over the content, the sidebar goes once a choice is made.
+        if imp.split_view.is_collapsed() {
+            imp.split_view.set_show_sidebar(false);
+        }
+        if self.shows_view("rename") {
+            imp.rename_page.choose_folder().await;
+            return;
+        }
         let dialog = gtk::FileDialog::builder().title(choose_folder_title());
         let Some(file) = self.pick_folder(dialog).await else {
             return;

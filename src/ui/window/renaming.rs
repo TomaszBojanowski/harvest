@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the window does for the Rename view (PLAN.md 4.11, D62): the toast
-//! after a rename with “Undo”, “Undo Last Rename” in the header bar and
+//! after a rename with “Undo”, the button of the last one in the header bar and
 //! Ctrl+Z, undoing on a thread, a rename that was broken off taken back at
 //! the start, and no rename while an import goes into the same folders.
 

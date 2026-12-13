@@ -130,7 +130,7 @@ enum Target {
     TokensLink,
     /// A card or a folder in the sidebar, by its name.
     Source(String),
-    /// "Choose Folder…" in the sidebar.
+    /// "Choose Folder…" in the header bar of the sidebar.
     ChooseFolder,
     /// The destination in the sidebar.
     Destination,
@@ -148,12 +148,8 @@ enum Target {
     Tile,
     /// The check box of a session.
     SessionCheck,
-    /// “Select All” and “Select None” in the bar of a wide window.
-    SelectAll,
-    SelectNone,
-    /// The menu of “Select All” with “Select Only New”.
-    SelectAllMenu,
-    /// The menu with the same three in the bar of a narrow window.
+    /// The button of the bar with the menu of “Select All”, “Select Only
+    /// New” and “Select None”.
     SelectionMenu,
     /// The button of the bar that opens the import panel.
     Import,
@@ -1168,8 +1164,8 @@ impl Tour {
             |(label, expected)| Some(label) == expected.as_ref(),
         )
         .await;
-        // A narrow window has one menu with the two actions, a wide one two
-        // buttons with labels that do not wrap.
+        // One button with the menu, with its name beside the icon in a window
+        // wider than 600 sp.
         let menu = button(Target::SelectionMenu)
             .and_then(|w| w.parent())
             .and_downcast::<gtk::MenuButton>();
@@ -1180,15 +1176,18 @@ impl Tour {
                 .and_then(|p| p.menu_model())
                 .map(|m| menu_actions(&m))
                 .unwrap_or_default();
-            let name = menu.tooltip_text();
+            let name = menu.tooltip_text().unwrap_or_default();
+            let shown = menu.child().map(|c| texts(&c)).unwrap_or_default();
+            let wide = self.window.width() > 600;
             self.check(
-                menu.icon_name().as_deref() == Some("edit-select-all-symbolic")
-                    && matches!(name.as_deref(), Some("Selection" | "Zaznaczenie"))
+                matches!(name.as_str(), "Selection" | "Zaznaczenie")
+                    && if wide {
+                        shown == [name.as_str()]
+                    } else {
+                        shown.is_empty()
+                    }
                     && actions == ["win.select-all", "win.select-new", "win.select-none"],
-                &format!(
-                    "the menu of the bar: icon {:?}, tooltip {name:?}, actions {actions:?}",
-                    menu.icon_name()
-                ),
+                &format!("the menu of the bar: {shown:?}, tooltip {name:?}, actions {actions:?}"),
             );
             let keys = |action: &str| -> Vec<_> {
                 self.window
@@ -1207,31 +1206,7 @@ impl Tour {
                 "the items of the menu of the bar show Ctrl+A and Ctrl+Shift+A",
             );
         }
-        for target in [Target::SelectAll, Target::SelectNone] {
-            if let Some(shown) = button(target.clone()) {
-                let labels = find_all::<gtk::Label>(&shown);
-                self.check(
-                    !labels.is_empty() && labels.iter().all(|l| !l.wraps()),
-                    &format!("the label of {target:?} does not wrap"),
-                );
-            }
-        }
-        // In a wide window “Select All” has the menu with “Select Only New”.
-        if let Some(split) = button(Target::SelectAll).and_downcast::<adw::SplitButton>() {
-            let actions = split.menu_model().map(|m| menu_actions(&m));
-            self.check(
-                actions.as_deref() == Some(&["win.select-new".to_owned()][..]),
-                &format!("the menu of \"Select All\" has \"Select Only New\": {actions:?}"),
-            );
-        }
-        // The items of the menu run the same actions as the wide buttons.
-        let run = |target: Target, action: &str| match button(target) {
-            Some(shown) => {
-                shown.activate();
-            }
-            None => self.activate(action),
-        };
-        run(Target::SelectNone, "win.select-none");
+        self.activate("win.select-none");
         let cleared = until(WAIT, || self.selected() == ".".repeat(SHOTS)).await;
         self.check(
             cleared && matches(),
@@ -1240,7 +1215,7 @@ impl Tour {
                 self.window.bar_label()
             ),
         );
-        run(Target::SelectAll, "win.select-all");
+        self.activate("win.select-all");
         let selected = until(WAIT, || self.selected() == "x".repeat(SHOTS)).await;
         self.check(
             selected && matches(),
@@ -3350,9 +3325,7 @@ impl Tour {
             }
             let title = texts(widget).into_iter().next()?;
             return Some(
-                if Some(title.as_str()) == imp.choose_folder_item.title().as_deref() {
-                    Target::ChooseFolder
-                } else if Some(title.as_str()) == imp.destination_item.title().as_deref() {
+                if Some(title.as_str()) == imp.destination_item.title().as_deref() {
                     Target::Destination
                 } else {
                     Target::Source(title)
@@ -3374,8 +3347,6 @@ impl Tour {
         if let Some(menu) = widget.parent().and_downcast::<gtk::MenuButton>() {
             return if menu.is_primary() {
                 Some(Target::MainMenu)
-            } else if menu.parent().is_some_and(|p| p.is::<adw::SplitButton>()) {
-                Some(Target::SelectAllMenu)
             } else {
                 menu.is_ancestor(&*imp.selection_bar)
                     .then_some(Target::SelectionMenu)
@@ -3401,8 +3372,6 @@ impl Tour {
             "win.undo-rename-id" => Some(Target::RenamedUndo),
             "window.close" => Some(Target::Close),
             "win.toggle-session" => Some(Target::SessionCheck),
-            "win.select-all" => Some(Target::SelectAll),
-            "win.select-none" => Some(Target::SelectNone),
             "win.import" => Some(Target::Import),
             "win.close-import" => Some(Target::ClosePanel),
             "win.stop-import" => Some(Target::StopImport),
@@ -3426,30 +3395,42 @@ impl Tour {
             "win.choose-folder" if widget.is_ancestor(&*imp.source_stack) => {
                 Some(Target::EmptyChooseFolder)
             }
+            "win.choose-folder"
+                if widget == imp.choose_folder_button.upcast_ref::<gtk::Widget>() =>
+            {
+                Some(Target::ChooseFolder)
+            }
             _ => None,
         }
     }
 
-    /// What can be clicked on the Import view: the sidebar when it shows,
-    /// with `shown`.
+    /// The sidebar, when it shows, with the sources: on each view but that
+    /// of the renaming with a folder (D82).
+    fn sources_targets(&self) -> Vec<Target> {
+        let imp = self.imp();
+        if !imp.split_view.shows_sidebar() {
+            return Vec::new();
+        }
+        let mut targets = vec![Target::ChooseFolder, Target::Destination];
+        targets.extend(self.card.clone().map(Target::Source));
+        targets.extend(self.card.iter().map(|_| Target::EjectInSidebar));
+        let titles = self.sidebar_titles();
+        let second = self.second.clone().filter(|name| titles.contains(name));
+        targets.extend(second.iter().map(|_| Target::EjectInSidebar));
+        targets.extend(second.map(Target::Source));
+        targets.extend(self.listed_folder().map(Target::Source));
+        targets
+    }
+
+    /// What can be clicked on the Import view, with `shown`.
     fn import_targets(&self, shown: &[Target]) -> Vec<Target> {
         let mut targets = self.header_targets();
         targets.extend_from_slice(shown);
         let imp = self.imp();
-        if imp.split_view.is_collapsed() {
+        if self.window.width() <= 900 {
             targets.push(Target::ShowSidebar);
         }
-        if imp.split_view.shows_sidebar() {
-            targets.push(Target::ChooseFolder);
-            targets.push(Target::Destination);
-            targets.extend(self.card.clone().map(Target::Source));
-            targets.extend(self.card.iter().map(|_| Target::EjectInSidebar));
-            let titles = self.sidebar_titles();
-            let second = self.second.clone().filter(|name| titles.contains(name));
-            targets.extend(second.iter().map(|_| Target::EjectInSidebar));
-            targets.extend(second.map(Target::Source));
-            targets.extend(self.listed_folder().map(Target::Source));
-        }
+        targets.extend(self.sources_targets());
         if self.page() == "empty" {
             targets.push(Target::EmptyChooseFolder);
         }
@@ -3460,13 +3441,7 @@ impl Tour {
         if self.page() == "files" {
             targets.push(Target::Tile);
             targets.push(Target::SessionCheck);
-            if self.window.width() <= 900 {
-                targets.push(Target::SelectionMenu);
-            } else {
-                targets.push(Target::SelectAll);
-                targets.push(Target::SelectAllMenu);
-                targets.push(Target::SelectNone);
-            }
+            targets.push(Target::SelectionMenu);
             targets.push(Target::Import);
         }
         match self.page().as_str() {
@@ -4196,8 +4171,44 @@ impl Tour {
             .await;
     }
 
-    /// Each view of the switcher shows itself; the sidebar button is on
-    /// the Import view only. The Import view comes last.
+    /// The sidebar goes from the top of a wide window to its bottom, 320 px
+    /// wide on each view, and the view switcher is in the middle of the
+    /// content beside it, in one place on all of them (D82).
+    async fn one_layout(&self, view: &str) {
+        if self.window.width() <= 900 {
+            return;
+        }
+        let imp = self.imp();
+        let place = |widget: &gtk::Widget| {
+            (widget.compute_bounds(&self.window))
+                .map(|at| [at.x(), at.y(), at.x() + at.width(), at.y() + at.height()])
+        };
+        self.expect(
+            &format!("the {view} view has the sidebar beside it from top to bottom, and the views in the middle of the rest"),
+            || {
+                let side = (imp.choose_folder_button).ancestor(adw::ToolbarView::static_type());
+                (
+                    side.and_then(|side| place(&side)),
+                    place(imp.view_switcher.upcast_ref()),
+                    [self.window.width() as f32, self.window.height() as f32],
+                )
+            },
+            |(side, views, [width, height])| {
+                let (Some(side), Some(views)) = (side, views) else {
+                    return false;
+                };
+                let middle = (views[0] + views[2]) / 2.0;
+                let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
+                near(side[0], 0.0) && near(side[1], 0.0)
+                    && near(side[2], 320.0) && near(side[3], *height)
+                    && near(middle, f32::midpoint(320.0, *width))
+            },
+        )
+        .await;
+    }
+
+    /// Each view of the switcher shows itself, in one layout. The Import
+    /// view comes last.
     async fn views(&self) {
         self.header_bar().await;
         let titles = self.view_titles();
@@ -4224,6 +4235,7 @@ impl Tour {
             })
             .await;
             self.check(shown, &format!("the view switcher shows {title}"));
+            self.one_layout(title).await;
             let bar = || {
                 let with_shots = import && self.page() == "files";
                 (self.imp().selection_bar.is_visible(), with_shots)
@@ -4252,10 +4264,57 @@ impl Tour {
                 .await;
             if stack.visible_child_name().as_deref() == Some("log") {
                 self.journal().await;
+                self.sources_from_the_log().await;
             }
             if stack.visible_child_name().as_deref() == Some("rename") {
                 self.renaming().await;
             }
+        }
+    }
+
+    /// On the Log no source is selected, and one clicked there is shown on
+    /// the Import view (D82), the one shown before too; then the Log is back.
+    async fn sources_from_the_log(&self) {
+        let imp = self.imp();
+        if self.window.width() <= 900 {
+            return;
+        }
+        let names: Vec<String> = (self.listed_folder().into_iter())
+            .chain(self.card.clone())
+            .collect();
+        for name in names {
+            let found = self
+                .survey("the Log with the sources", || self.current_targets(&[]))
+                .await;
+            let row = found
+                .into_iter()
+                .find(|(t, _)| *t == Target::Source(name.clone()))
+                .map(|(_, w)| w);
+            self.check(
+                imp.sidebar.selected() == gtk::INVALID_LIST_POSITION && row.is_some(),
+                "no source is selected on the Log",
+            );
+            if let Some(row) = row {
+                row.activate();
+            }
+            self.expect(
+                &format!("{name} clicked on the Log is shown on the Import view, selected"),
+                || {
+                    let selected = imp.sidebar.selected_item().and_then(|i| i.title());
+                    (self.window.shows_view("import"), self.title(), selected)
+                },
+                |(import, title, selected)| {
+                    *import && *title == name && selected.as_deref() == Some(name.as_str())
+                },
+            )
+            .await;
+            self.window.show_view("log");
+            self.expect(
+                "the Log is back, with no source selected",
+                || imp.sidebar.selected(),
+                |at| *at == gtk::INVALID_LIST_POSITION,
+            )
+            .await;
         }
     }
 
@@ -4268,6 +4327,7 @@ impl Tour {
             Some("log") => {
                 let mut targets = self.header_targets();
                 targets.extend_from_slice(shown);
+                targets.extend(self.sources_targets());
                 let (rows, details) = self.window.journal_rows();
                 if imp.journal_view.visible_page_tag().as_deref() == Some("rename") {
                     targets.push(Target::JournalBack);

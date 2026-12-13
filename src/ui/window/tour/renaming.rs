@@ -280,17 +280,27 @@ impl Tour {
             targets.extend([Target::ToastUndo, Target::ToastDismiss]);
         }
         let page = self.rename_page().imp();
+        let narrow = self.window.width() <= 600;
+        if !narrow && self.window.width() <= 900 {
+            targets.push(Target::ShowSidebar);
+        }
         if page.stack.visible_child_name().as_deref() != Some("work") {
             targets.push(Target::RenameChooseFolder);
+            targets.extend(self.sources_targets());
             return targets;
         }
         let state = page.state.borrow();
         let running = state.running.is_some();
-        let panel_shown = if page.sheet.sheet().is_some() {
+        // In the sheet of a narrow window, or in the sidebar, under its
+        // header bar (D82).
+        let panel_shown = if narrow {
             page.sheet.is_open()
         } else {
-            !page.split.is_collapsed() || page.split.shows_sidebar()
+            self.imp().split_view.shows_sidebar()
         };
+        if panel_shown && !narrow {
+            targets.push(Target::ChooseFolder);
+        }
         if panel_shown {
             if page.panel.visible_page_tag().as_deref() == Some("more") {
                 targets.extend([
@@ -315,31 +325,27 @@ impl Tour {
                 ]);
             }
         }
-        // Under the sheet the rest is still there.
-        let covered = page.split.is_collapsed() && page.split.shows_sidebar();
-        if !covered {
-            // Under 1000 sp the panel is a sheet or hides (the breakpoints
-            // of rename-page.ui); the tour runs at 1200 and 360 px.
-            if self.window.width() < 1000 {
-                targets.push(Target::RenamePanel);
-            }
-            let shown_rows = self.shown_rename_rows();
-            if !shown_rows.is_empty()
-                && page.files_stack.visible_child_name().as_deref() != Some("reading")
-            {
-                targets.push(Target::RenameCheck);
-                if page.files_stack.visible_child_name().as_deref() == Some("table")
-                    && shown_rows.iter().any(|r| !r.notes.is_empty())
-                {
-                    targets.push(Target::RenameNote);
-                }
-            }
-            targets.push(if running {
-                Target::RenameStop
-            } else {
-                Target::RenameRun
-            });
+        // Under the sheet, or under the sidebar over it, the rest is still
+        // there.
+        if narrow {
+            targets.push(Target::RenamePanel);
         }
+        let shown_rows = self.shown_rename_rows();
+        if !shown_rows.is_empty()
+            && page.files_stack.visible_child_name().as_deref() != Some("reading")
+        {
+            targets.push(Target::RenameCheck);
+            if page.files_stack.visible_child_name().as_deref() == Some("table")
+                && shown_rows.iter().any(|r| !r.notes.is_empty())
+            {
+                targets.push(Target::RenameNote);
+            }
+        }
+        targets.push(if running {
+            Target::RenameStop
+        } else {
+            Target::RenameRun
+        });
         targets
     }
 
@@ -372,10 +378,14 @@ impl Tour {
         let in_toast = std::iter::successors(Some(widget.clone()), |w| w.parent())
             .any(|w| w.type_().name() == "AdwToastWidget");
         let undo = imp.undo_rename_button.upcast_ref::<gtk::Widget>();
-        in_toast
-            || widget == undo
-            || widget.is_ancestor(undo)
-            || widget.is_ancestor(&*imp.rename_page)
+        in_toast || widget == undo || widget.is_ancestor(undo) || self.is_of_rename_view(widget)
+    }
+
+    /// A widget of the Rename view, whose panel is in the sidebar of a
+    /// window wider than 600 sp.
+    fn is_of_rename_view(&self, widget: &gtk::Widget) -> bool {
+        let page = &self.imp().rename_page;
+        widget.is_ancestor(&**page) || widget.is_ancestor(&*page.imp().panel)
     }
 
     pub(super) fn toast_or_rename_target(&self, widget: &gtk::Widget) -> Option<Target> {
@@ -384,7 +394,7 @@ impl Tour {
         if widget == undo || widget.is_ancestor(undo) {
             return Some(Target::UndoRename);
         }
-        if widget.is_ancestor(&*imp.rename_page) {
+        if self.is_of_rename_view(widget) {
             return self.rename_target(widget);
         }
         let action = widget
@@ -406,14 +416,14 @@ impl Tour {
             .and_then(|a| a.action_name())
             .map(|a| a.to_string());
         match action.as_deref() {
-            Some("rename.choose-folder") if inside(page.folder_row.upcast_ref()) => {
+            Some("win.choose-folder") if inside(page.folder_row.upcast_ref()) => {
                 return Some(Target::RenameChange);
             }
-            Some("rename.choose-folder") => return Some(Target::RenameChooseFolder),
+            Some("win.choose-folder") => return Some(Target::RenameChooseFolder),
             Some("rename.run") => return Some(Target::RenameRun),
             Some("rename.stop") => return Some(Target::RenameStop),
             Some("rename.show-panel") => return Some(Target::RenamePanel),
-            Some("rename.more") => return Some(Target::RenameMore),
+            Some("navigation.push") => return Some(Target::RenameMore),
             Some("rename.show-all") => return Some(Target::RenameShowAll),
             Some("navigation.pop") => return Some(Target::RenameBack),
             _ => {}
@@ -491,8 +501,16 @@ impl Tour {
             |t| t == "tour-renaming",
         )
         .await;
-        self.survey("the Rename view with a folder", || self.rename_targets(&[]))
+        let found = self
+            .survey("the Rename view with a folder", || self.rename_targets(&[]))
             .await;
+        // The buttons of the panel work in the sidebar too.
+        if let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::RenameChange) {
+            button.activate();
+            self.chooser("Change… of the Rename view", &choose_folder_title())
+                .await;
+        }
+        self.rename_panel_over_the_files().await;
         self.checks_named_by_their_files().await;
         self.window.settings().reset("clock-shifts");
         // The original names have no pattern to edit.
@@ -994,7 +1012,7 @@ impl Tour {
             )
             .await;
             // With More Options open, each key takes one button still.
-            self.rename_page().activate_action("rename.more", None).ok();
+            page.imp().panel.push_by_tag("more");
             let more = until(WAIT, || {
                 page.imp().panel.visible_page_tag().as_deref() == Some("more")
             })
@@ -1002,7 +1020,7 @@ impl Tour {
             self.check(more, "More Options opens over only the conflict");
             self.check_mnemonics(
                 "More Options with only the conflict",
-                self.rename_page().upcast_ref(),
+                self.window.upcast_ref(),
             );
             page.imp().panel.pop();
             self.survey("the Rename view with only the conflict", || {
@@ -1020,27 +1038,71 @@ impl Tour {
         self.check(free, "without it the files can be renamed");
     }
 
+    /// In a window between 600 and 900 sp the settings are in the sidebar
+    /// over the files, which its button shows (D82).
+    async fn rename_panel_over_the_files(&self) {
+        let (width, height) = self.window.default_size();
+        if self.window.width() <= 900 {
+            return;
+        }
+        let split = &self.imp().split_view;
+        let panel = &self.rename_page().imp().panel;
+        self.window.set_default_size(800, height);
+        self.expect(
+            "at 800 px the settings of the Rename view hide",
+            || (split.is_collapsed(), panel.is_mapped()),
+            |(collapsed, shown)| *collapsed && !*shown,
+        )
+        .await;
+        let found = self
+            .survey("the Rename view at 800 px", || self.rename_targets(&[]))
+            .await;
+        if let Some((_, button)) = found.iter().find(|(t, _)| *t == Target::ShowSidebar) {
+            button.activate();
+        }
+        self.expect(
+            "the button of the sidebar shows them",
+            || panel.is_mapped(),
+            |shown| *shown,
+        )
+        .await;
+        self.survey("the settings over the files", || self.rename_targets(&[]))
+            .await;
+        split.set_show_sidebar(false);
+        self.window.set_default_size(width, height);
+        self.expect(
+            "in the wide window they are beside the files again",
+            || (split.is_collapsed(), panel.is_mapped()),
+            |(collapsed, shown)| !*collapsed && *shown,
+        )
+        .await;
+    }
+
     /// “More Options”, and back.
     async fn rename_more(&self) {
         let page = self.rename_page().imp();
-        if page.split.is_collapsed() {
+        let narrow = self.window.width() <= 600;
+        if narrow {
             self.rename_page()
                 .activate_action("rename.show-panel", None)
                 .ok();
-            if page.sheet.sheet().is_some() {
-                self.expect(
-                    "in a narrow window the panel of the Rename view takes the focus, so Escape \
-                     closes it",
-                    || {
-                        RootExt::focus(&self.window)
-                            .map(|f| (f.type_().name(), f.is_ancestor(&*page.panel)))
-                    },
-                    |f| f.is_some_and(|(_, inside)| inside),
-                )
-                .await;
-            }
+            self.expect(
+                "in a narrow window the panel of the Rename view takes the focus, so Escape \
+                 closes it",
+                || {
+                    RootExt::focus(&self.window)
+                        .map(|f| (f.type_().name(), f.is_ancestor(&*page.panel)))
+                },
+                |f| f.is_some_and(|(_, inside)| inside),
+            )
+            .await;
         }
-        self.rename_page().activate_action("rename.more", None).ok();
+        let found = self
+            .survey("the panel of the Rename view", || self.rename_targets(&[]))
+            .await;
+        if let Some((_, row)) = found.iter().find(|(t, _)| *t == Target::RenameMore) {
+            row.activate();
+        }
         let more = until(WAIT, || {
             page.panel.visible_page_tag().as_deref() == Some("more")
         })
@@ -1048,7 +1110,7 @@ impl Tour {
         self.check(more, "More Options opens");
         self.survey("More Options", || self.rename_targets(&[]))
             .await;
-        self.check_mnemonics("More Options", self.rename_page().upcast_ref());
+        self.check_mnemonics("More Options", self.window.upcast_ref());
         page.panel.pop();
         let back = until(WAIT, || {
             page.panel.visible_page_tag().as_deref() == Some("options")
@@ -1056,8 +1118,7 @@ impl Tour {
         .await;
         self.check(back, "More Options goes back");
         self.long_pattern().await;
-        if page.split.is_collapsed() {
-            page.split.set_show_sidebar(false);
+        if narrow {
             page.sheet.set_open(false);
             self.expect(
                 "the panel of the Rename view closes",

@@ -6,10 +6,10 @@
 //! again on a thread 150 ms after the last change, and carried out on one.
 //! Nothing is renamed but by `rename::run`, nothing is overwritten.
 //!
-//! The panel is on the side; in a window of up to 1000 sp it hides behind a
-//! button of the bar, and in one of up to 600 sp it comes from the bottom,
-//! where the table is a list. The preset, “With Subfolders” and “Remove
-//! Empty Folders” are those used last (D60).
+//! The panel is in the sidebar of the window (D82); in a window of up to
+//! 600 sp it comes from the bottom with a button of the bar, and the table
+//! is a list. The preset, “With Subfolders” and “Remove Empty Folders” are
+//! those used last (D60).
 
 mod row;
 mod work;
@@ -150,11 +150,7 @@ mod imp {
         #[template_child]
         pub(crate) stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub(crate) narrow: TemplateChild<adw::Breakpoint>,
-        #[template_child]
         pub(crate) sheet: TemplateChild<adw::BottomSheet>,
-        #[template_child]
-        pub(crate) split: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
         pub(crate) filter_banner: TemplateChild<adw::Banner>,
         #[template_child]
@@ -228,6 +224,8 @@ mod imp {
         pub(crate) quiet: Cell<bool>,
         /// The window is up to 600 sp wide.
         pub(crate) is_narrow: Cell<bool>,
+        /// Where the panel is in the sidebar of the window.
+        pub(crate) side: OnceCell<adw::Bin>,
     }
 
     #[glib::object_subclass]
@@ -238,15 +236,9 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
-            klass.install_action_async("rename.choose-folder", None, |page, _, _| async move {
-                page.choose_folder().await;
-            });
             klass.install_action("rename.run", None, |page, _, _| page.run());
             klass.install_action("rename.stop", None, |page, _, _| page.stop());
             klass.install_action("rename.show-panel", None, |page, _, _| page.show_panel());
-            klass.install_action("rename.more", None, |page, _, _| {
-                page.imp().panel.push_by_tag("more");
-            });
             klass.install_action("rename.show-all", None, |page, _, _| page.show_all());
         }
 
@@ -473,32 +465,13 @@ impl RenamePage {
         );
 
         self.setup_rows();
-        self.setup_drop();
-        self.place_panel();
-        imp.split.connect_collapsed_notify(glib::clone!(
-            #[weak(rename_to = page)]
-            self,
-            move |_| page.place_panel()
-        ));
-        for apply in [true, false] {
-            let page = self.downgrade();
-            let change = move |_: &adw::Breakpoint| {
-                if let Some(page) = page.upgrade() {
-                    page.imp().is_narrow.set(apply);
-                    page.place_panel();
-                }
-            };
-            if apply {
-                imp.narrow.connect_apply(change);
-            } else {
-                imp.narrow.connect_unapply(change);
-            }
-        }
+        self.setup_drop(self.upcast_ref());
+        self.setup_drop(imp.panel.upcast_ref());
         self.update_bar();
     }
 
-    /// Folders and files dropped from Files are opened.
-    fn setup_drop(&self) {
+    /// Folders and files dropped from Files on `place` are opened.
+    fn setup_drop(&self, place: &gtk::Widget) {
         let drop = gtk::DropTarget::new(
             gtk::gdk::FileList::static_type(),
             gtk::gdk::DragAction::COPY,
@@ -520,7 +493,7 @@ impl RenamePage {
                 true
             }
         ));
-        self.add_controller(drop);
+        place.add_controller(drop);
     }
 
     /// The pattern as it is typed.
@@ -540,35 +513,43 @@ impl RenamePage {
         self.imp().is_narrow.get()
     }
 
-    /// Puts the panel where the width wants it: on the side, or in the
-    /// sheet; the table is a list in a narrow window.
-    fn place_panel(&self) {
+    /// `side` is the place of the panel in the sidebar of the window.
+    pub(crate) fn set_side(&self, side: &adw::Bin) {
+        let _ = self.imp().side.set(side.clone());
+        self.set_narrow(self.is_narrow());
+    }
+
+    /// The window is up to 600 sp wide, or wider: puts the panel where the
+    /// width wants it, in the sheet or in the sidebar; the table is a list in
+    /// a narrow window.
+    pub(crate) fn set_narrow(&self, narrow: bool) {
         let imp = self.imp();
-        let narrow = self.is_narrow();
-        let open = imp.sheet.is_open() || (imp.split.is_collapsed() && imp.split.shows_sidebar());
+        imp.is_narrow.set(narrow);
+        imp.panel_button.set_visible(narrow);
         imp.sheet.set_open(false);
-        if narrow {
-            imp.split.set_sidebar(gtk::Widget::NONE);
-            imp.sheet.set_sheet(Some(&*imp.panel));
-            imp.sheet.set_open(open);
-        } else {
-            imp.sheet.set_sheet(gtk::Widget::NONE);
-            imp.split.set_sidebar(Some(&*imp.panel));
-            imp.split
-                .set_show_sidebar(!imp.split.is_collapsed() || open);
+        if let Some(side) = imp.side.get() {
+            if narrow {
+                side.set_child(gtk::Widget::NONE);
+                imp.sheet.set_sheet(Some(&*imp.panel));
+            } else {
+                imp.sheet.set_sheet(gtk::Widget::NONE);
+                side.set_child(Some(&*imp.panel));
+            }
         }
         self.show_files();
         self.update_bar();
     }
 
+    /// The panel is in the sidebar, and there is a folder it is for.
+    pub(crate) fn has_side(&self) -> bool {
+        !self.is_narrow() && self.imp().state.borrow().asked.is_some()
+    }
+
+    /// Opens the sheet of a narrow window.
     fn show_panel(&self) {
         let imp = self.imp();
-        if self.is_narrow() {
-            imp.sheet.set_open(true);
-            crate::ui::focus_sheet_panel(imp.panel.upcast_ref());
-        } else {
-            imp.split.set_show_sidebar(true);
-        }
+        imp.sheet.set_open(true);
+        crate::ui::focus_sheet_panel(imp.panel.upcast_ref());
     }
 
     /// Opens `root` for renaming, with only `only` of its files when they
@@ -1138,7 +1119,7 @@ impl RenamePage {
         self.update_bar();
     }
 
-    async fn choose_folder(&self) {
+    pub(crate) async fn choose_folder(&self) {
         let Some(window) = self.root_window() else {
             return;
         };
