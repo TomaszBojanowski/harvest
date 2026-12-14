@@ -5,6 +5,7 @@ mod immich_text;
 mod import_panel;
 mod import_progress;
 mod import_summary;
+mod large_preview;
 mod path_preview;
 mod preferences;
 mod preview;

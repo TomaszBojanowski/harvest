@@ -41,6 +41,8 @@ use crate::scan::{self, Kind};
 
 /// Longer side of a stored thumbnail, in pixels.
 pub(crate) const THUMB_SIZE: u32 = 512;
+/// The longer side of a photo shown large, at most.
+const LARGE_SIZE: u32 = 1920;
 const JPEG_QUALITY: u8 = 85;
 /// Part of the cache folder's name: another version makes every thumbnail
 /// again, lazily, as the tiles show.
@@ -178,7 +180,7 @@ pub(crate) fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thum
     if marker.exists() {
         return Err(ThumbError::FailedBefore);
     }
-    let img = match generate(&key.path) {
+    let img = match generate(&key.path, THUMB_SIZE) {
         Ok(img) => img,
         Err(e) => {
             let read = matches!(
@@ -215,29 +217,36 @@ pub(crate) fn from_copy(
     {
         return Ok(into_thumbnail(img));
     }
-    let img = generate(copy)?;
+    let img = generate(copy, THUMB_SIZE)?;
     if let Err(e) = store(&cached, &img) {
         eprintln!("harvest: cannot store thumbnail {}: {e}", cached.display());
     }
     Ok(into_thumbnail(img))
 }
 
-/// Scaled to fit `THUMB_SIZE` with Lanczos3 (never enlarged, not sharpened)
-/// and rotated according to EXIF.
-fn generate(path: &Path) -> Result<DynamicImage, ThumbError> {
+/// The photo at `path` large: the preview its camera embedded as it is, up
+/// to `LARGE_SIZE`, or else the photo scaled down to that; of a video its
+/// first frame. Nothing is kept.
+pub(crate) fn large(path: &Path) -> Result<Thumbnail, ThumbError> {
+    generate(path, LARGE_SIZE).map(into_thumbnail)
+}
+
+/// Scaled to fit `size` with Lanczos3 (never enlarged, not sharpened) and
+/// rotated according to EXIF.
+fn generate(path: &Path, size: u32) -> Result<DynamicImage, ThumbError> {
     let (decoded, orientation) = match scan::kind_of(path) {
-        Some(Kind::Video) => (video::first_frame(path)?, 1),
-        Some(Kind::Raw) => raw_source(path)?,
-        _ => match jpeg_source(path) {
+        Some(Kind::Video) => (video::first_frame(path, size)?, 1),
+        Some(Kind::Raw) => raw_source(path, size)?,
+        _ => match jpeg_source(path, size) {
             Err(ThumbError::Jpeg(jpeg::JpegError::NotJpeg)) => match heif::picture(path)? {
                 Some(picture) => (picture, 1),
-                None => exiv2_preview(path)?,
+                None => exiv2_preview(path, size)?,
             },
             other => other?,
         },
     };
-    let mut img = if decoded.width().max(decoded.height()) > THUMB_SIZE {
-        decoded.resize(THUMB_SIZE, THUMB_SIZE, FilterType::Lanczos3)
+    let mut img = if decoded.width().max(decoded.height()) > size {
+        decoded.resize(size, size, FilterType::Lanczos3)
     } else {
         decoded
     };
@@ -250,7 +259,7 @@ fn generate(path: &Path) -> Result<DynamicImage, ThumbError> {
 /// A JPEG as decoded pixels (not yet rotated) and its EXIF orientation:
 /// the camera's MPF preview when it passes validation, otherwise the whole
 /// photo decoded at a reduced DCT scale.
-fn jpeg_source(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
+fn jpeg_source(path: &Path, size: u32) -> Result<(DynamicImage, u8), ThumbError> {
     let file = metadata::head::open(path)?;
     let file_len = file.metadata()?.len();
     let mut reader = BufReader::with_capacity(HEAD_BUFFER, file);
@@ -261,12 +270,12 @@ fn jpeg_source(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
         .and_then(jpeg::orientation)
         .unwrap_or(1);
     let decoded = match jpeg::find_preview(&mut reader, file_len, &info, THUMB_SIZE) {
-        Some(preview) => decode_scaled(&preview.data)?,
+        Some(preview) => decode_scaled(&preview.data, size)?,
         None => {
             reader.seek(SeekFrom::Start(0))?;
             let mut data = Vec::with_capacity(usize::try_from(file_len).unwrap_or(0));
             reader.read_to_end(&mut data)?;
-            decode_scaled(&data)?
+            decode_scaled(&data, size)?
         }
     };
     Ok((decoded, orientation))
@@ -274,10 +283,10 @@ fn jpeg_source(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
 
 /// A RAW file's embedded JPEG: read directly from an RW2 (as for its EXIF,
 /// see `metadata::head`), through Exiv2 from anything else.
-fn raw_source(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
+fn raw_source(path: &Path, size: u32) -> Result<(DynamicImage, u8), ThumbError> {
     let file = metadata::head::open(path)?;
     let Some((start, end)) = metadata::head::rw2_jpeg(&file)? else {
-        return exiv2_preview(path);
+        return exiv2_preview(path, size);
     };
     let len = usize::try_from(end.saturating_sub(start)).map_err(io::Error::other)?;
     let mut data = vec![0; len];
@@ -288,12 +297,12 @@ fn raw_source(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
         .as_deref()
         .and_then(jpeg::orientation)
         .unwrap_or(1);
-    Ok((decode_scaled(&data)?, orientation))
+    Ok((decode_scaled(&data, size)?, orientation))
 }
 
 /// The largest JPEG preview Exiv2 finds, and the orientation of the photo:
 /// embedded previews are stored unrotated, like the raw data.
-fn exiv2_preview(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
+fn exiv2_preview(path: &Path, size: u32) -> Result<(DynamicImage, u8), ThumbError> {
     let m = metadata::open_whole(path)?;
     let best = m
         .previews()
@@ -303,20 +312,20 @@ fn exiv2_preview(path: &Path) -> Result<(DynamicImage, u8), ThumbError> {
         .ok_or(ThumbError::NoPreview)?;
     let data = m.preview_data(best.index)?;
     let orientation = m.orientation().ok().flatten().unwrap_or(1);
-    Ok((decode_scaled(&data)?, orientation))
+    Ok((decode_scaled(&data, size)?, orientation))
 }
 
 /// Decodes a JPEG at the smallest scale n/8 that still gives at least
-/// `THUMB_SIZE` pixels on the longer side (like digiKam's `loadJPEGScaled`):
-/// the 1620×1080 preview of the S5II at 4/8, which leaves Lanczos3 a
-/// quarter of the pixels to scale.
-fn decode_scaled(data: &[u8]) -> Result<DynamicImage, ThumbError> {
+/// `size` pixels on the longer side (like digiKam's `loadJPEGScaled`): the
+/// 1620×1080 preview of the S5II at 4/8 for a thumbnail, which leaves
+/// Lanczos3 a quarter of the pixels to scale.
+fn decode_scaled(data: &[u8], size: u32) -> Result<DynamicImage, ThumbError> {
     let mut decompressor = Decompressor::new()?;
     let header = decompressor.read_header(data)?;
     let long_edge = header.width.max(header.height);
     let factor = (1..=8)
         .map(|n| ScalingFactor::new(n, 8))
-        .find(|f| f.scale(long_edge) >= THUMB_SIZE as usize)
+        .find(|f| f.scale(long_edge) >= size as usize)
         .unwrap_or(ScalingFactor::ONE);
     decompressor.set_scaling_factor(factor)?;
     let scaled = header.scaled(factor);
@@ -529,6 +538,29 @@ mod tests {
         // From the cache the second time, even with the photo gone.
         fs::remove_file(&path).unwrap();
         assert!(load_or_generate(&cache, &key).is_ok());
+    }
+
+    #[test]
+    fn a_photo_large_is_the_preview_of_its_camera_as_it_is() {
+        let dir = TestDir::new();
+        // The 810×540 preview, not enlarged, turned to portrait.
+        let photo = large(&dir.write("P1.JPG", &camera_jpeg(6))).unwrap();
+        assert_eq!((photo.width, photo.height), (540, 810));
+        // Without one the photo itself, no larger than that.
+        let mut data = Vec::new();
+        JpegEncoder::new(&mut data)
+            .encode_image(&RgbImage::new(2400, 1600))
+            .unwrap();
+        let photo = large(&dir.write("whole.jpg", &data)).unwrap();
+        assert_eq!((photo.width, photo.height), (1920, 1280));
+        // A broken one is tried again each time: nothing is written down.
+        let broken = dir.write("broken.jpg", b"\xFF\xD8\xFF\xD9");
+        for _ in 0..2 {
+            assert!(!matches!(
+                large(&broken),
+                Ok(_) | Err(ThumbError::FailedBefore)
+            ));
+        }
     }
 
     #[test]

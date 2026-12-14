@@ -32,6 +32,7 @@ use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
 use crate::shots::{self, Known, Shot};
 use crate::sources::{self, Source};
 use crate::thumbs::ThumbKey;
+use crate::ui::large_preview::Shown;
 use crate::ui::system_said;
 use crate::ui::thumbnails::ThumbnailLoader;
 use crate::ui::tile::TileContent;
@@ -109,6 +110,7 @@ impl HarvestWindow {
     /// the Import view only.
     pub(super) fn update_content(&self) {
         self.show_content();
+        self.update_large();
         self.update_side();
         self.update_bar();
         self.update_eject();
@@ -518,6 +520,19 @@ pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
         accessible,
         marked: hint.is_some(),
         imported: matches!(known, Known::Imported(_)),
+    }
+}
+
+/// What the dialog with a shot large says of it.
+pub(super) fn large_content(index: usize, shot: &Shot) -> Shown {
+    let main = &shot.main;
+    let name = main.path.file_name().unwrap_or_default();
+    Shown {
+        key: key_of(main),
+        name: name.to_string_lossy().into_owned(),
+        detail: detail_text(main),
+        accessible: tile_content(index, shot).accessible,
+        selected: false,
     }
 }
 

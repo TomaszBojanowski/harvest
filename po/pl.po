@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 00:09+0100\n"
+"POT-Creation-Date: 2026-12-14 01:04+0100\n"
 "PO-Revision-Date: 2026-12-13 10:18+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1487,28 +1487,33 @@ msgstr "Dysk nie zachował czasu pliku"
 msgid "The copy changed since the import"
 msgstr "Kopia zmieniła się od importu"
 
+#. Translators: in place of a large photo that cannot be shown.
+#: src/ui/large_preview.rs:85
+msgid "No Preview"
+msgstr "Brak podglądu"
+
 #. Translators: how long an import takes.
 #. Translators: how long an import took.
-#: src/ui/mod.rs:57 src/ui/window/job.rs:975
+#: src/ui/mod.rs:58 src/ui/window/job.rs:975
 #, rust-format
 msgid "{seconds} s"
 msgstr "{seconds} s"
 
 #. Translators: how long an import takes, in minutes.
-#: src/ui/mod.rs:60
+#: src/ui/mod.rs:61
 #, rust-format
 msgid "{minutes} min"
 msgstr "{minutes} min"
 
 #. Translators: how long an import takes.
 #. Translators: how long an import took.
-#: src/ui/mod.rs:63 src/ui/window/job.rs:978
+#: src/ui/mod.rs:64 src/ui/window/job.rs:978
 #, rust-format
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} min {seconds} s"
 
 #. Translators: how long an import takes, in hours and minutes.
-#: src/ui/mod.rs:68
+#: src/ui/mod.rs:69
 #, rust-format
 msgid "{hours} h {minutes} min"
 msgstr "{hours} h {minutes} min"
@@ -1517,7 +1522,7 @@ msgstr "{hours} h {minutes} min"
 #. / corrected by `by` seconds (D79).
 #. Translators: {model} is the model of a camera, {shift} what its clock
 #. is corrected by, such as “+00:01:30”: hours, minutes and seconds.
-#: src/ui/mod.rs:79
+#: src/ui/mod.rs:80
 #, rust-format
 msgid "Clock of {model} shifted by {shift}"
 msgstr "Zegar {model} przesunięty o {shift}"
@@ -2231,7 +2236,7 @@ msgid "A file with this name exists"
 msgstr "Plik o tej nazwie już jest"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1587 src/ui/window/content.rs:674
+#: src/ui/rename_page.rs:1587 src/ui/window/content.rs:689
 msgid "No date"
 msgstr "Brak daty"
 
@@ -2513,22 +2518,27 @@ msgstr "Zaznaczenie lub odznaczenie sesji"
 
 #: src/ui/shortcuts-dialog.ui:110
 msgctxt "shortcut window"
+msgid "Show Large Preview"
+msgstr "Wyświetlenie dużego podglądu"
+
+#: src/ui/shortcuts-dialog.ui:116
+msgctxt "shortcut window"
 msgid "Move Between Shots"
 msgstr "Przejście między ujęciami"
 
-#: src/ui/shortcuts-dialog.ui:116
+#: src/ui/shortcuts-dialog.ui:122
 msgctxt "shortcut window"
 msgid "First or Last Shot"
 msgstr "Przejście do pierwszego lub ostatniego ujęcia"
 
-#: src/ui/shortcuts-dialog.ui:122
+#: src/ui/shortcuts-dialog.ui:128
 msgctxt "shortcut window"
 msgid "A Screen Up or Down"
 msgstr "Przejście o ekran w górę lub w dół"
 
 #. Translators: on the time of a photo or video that has no date of its
 #. own, so the time the file was modified stands in.
-#: src/ui/tile.rs:596
+#: src/ui/tile.rs:601
 msgid "Time from the file date — no date in the metadata"
 msgstr "Czas z daty pliku – brak daty w metadanych"
 
@@ -2837,72 +2847,72 @@ msgstr "%H∶%M∶%S"
 
 #. Translators: on a RAW+JPEG pair whose RAW file the preferences
 #. leave on the card.
-#: src/ui/window/content.rs:504
+#: src/ui/window/content.rs:506
 msgid "The RAW file will not be imported"
 msgstr "RAW nie będzie importowany"
 
 #. Translators: on a photo or video imported before; {path} is
 #. its copy.
-#: src/ui/window/content.rs:532
+#: src/ui/window/content.rs:547
 #, rust-format
 msgid "Imported already: {path}"
 msgstr "Już zaimportowane: {path}"
 
-#: src/ui/window/content.rs:536
+#: src/ui/window/content.rs:551
 #, rust-format
 msgid "Imported before, but the copy {path} is gone"
 msgstr "Zaimportowane wcześniej, ale kopii {path} już nie ma"
 
-#: src/ui/window/content.rs:541
+#: src/ui/window/content.rs:556
 #, rust-format
 msgid "RAW missing, only {path} is on disk"
 msgstr "Brakuje RAW, na dysku jest tylko {path}"
 
-#: src/ui/window/content.rs:546
+#: src/ui/window/content.rs:561
 #, rust-format
 msgid "JPG missing, only {path} is on disk"
 msgstr "Brakuje JPG, na dysku jest tylko {path}"
 
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:568
+#: src/ui/window/content.rs:583
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:574
+#: src/ui/window/content.rs:589
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:578
+#: src/ui/window/content.rs:593
 msgid "video"
 msgstr "film"
 
 #. Translators: how long a video is, in hours, minutes and seconds,
 #. the last two with two digits.
-#: src/ui/window/content.rs:620
+#: src/ui/window/content.rs:635
 #, rust-format
 msgid "{hours}:{minutes}:{seconds}"
 msgstr "{hours}:{minutes}:{seconds}"
 
 #. Translators: how long a video is, in minutes and seconds, the
 #. seconds with two digits.
-#: src/ui/window/content.rs:624
+#: src/ui/window/content.rs:639
 #, rust-format
 msgid "{minutes}:{seconds}"
 msgstr "{minutes}:{seconds}"
 
-#: src/ui/window/content.rs:637
+#: src/ui/window/content.rs:652
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:639
+#: src/ui/window/content.rs:654
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:646
+#: src/ui/window/content.rs:661
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -2912,12 +2922,12 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:671
+#: src/ui/window/content.rs:686
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:712
+#: src/ui/window/content.rs:727
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -2927,7 +2937,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:719
+#: src/ui/window/content.rs:734
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -2935,7 +2945,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:730
+#: src/ui/window/content.rs:745
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -2943,7 +2953,7 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:743
+#: src/ui/window/content.rs:758
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -2951,7 +2961,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:754
+#: src/ui/window/content.rs:769
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -2959,19 +2969,19 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:789
+#: src/ui/window/content.rs:804
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:790
+#: src/ui/window/content.rs:805
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:794
+#: src/ui/window/content.rs:809
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:796
+#: src/ui/window/content.rs:811
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
@@ -3370,18 +3380,18 @@ msgstr "Nie ma katalogu {path}"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
-#: src/ui/window/shot_list.rs:727
+#: src/ui/window/shot_list.rs:795
 #, rust-format
 msgid "Select session: {session}"
 msgstr "Zaznacz sesję: {session}"
 
-#: src/ui/window/shot_list.rs:733 src/ui/window/shot_list.rs:749
+#: src/ui/window/shot_list.rs:801 src/ui/window/shot_list.rs:817
 msgid "No Date"
 msgstr "Bez daty"
 
 #. Translators: the short date of a session in the import panel, in the
 #. codes of g_date_time_format(): in Polish “%-d %b”.
-#: src/ui/window/shot_list.rs:738
+#: src/ui/window/shot_list.rs:806
 msgid "%b %-d"
 msgstr "%-d %b"
 
@@ -3389,18 +3399,18 @@ msgstr "%-d %b"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:760
+#: src/ui/window/shot_list.rs:828
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:765
+#: src/ui/window/shot_list.rs:833
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:813
+#: src/ui/window/shot_list.rs:881
 #, rust-format
 msgid "{n} imported already"
 msgid_plural "{n} imported already"
@@ -3412,12 +3422,12 @@ msgstr[2] "{n} już zaimportowanych"
 #. / before (D46).
 #. Translators: in the header of a session whose photos and videos were
 #. all imported before.
-#: src/ui/window/shot_list.rs:827
+#: src/ui/window/shot_list.rs:895
 msgid "Imported already"
 msgstr "Już zaimportowane"
 
 #. / “3 sessions”, for the subtitle of the window.
-#: src/ui/window/shot_list.rs:832
+#: src/ui/window/shot_list.rs:900
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"

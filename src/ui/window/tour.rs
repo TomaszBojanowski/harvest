@@ -60,6 +60,7 @@ mod clock;
 mod deleting;
 mod immich;
 mod inserting;
+mod large;
 mod no_access;
 mod preferences;
 mod queue;
@@ -540,6 +541,7 @@ impl Tour {
             self.go_on_from_log().await;
             self.clock().await;
             self.keyboard().await;
+            self.large().await;
             self.menu().await;
             self.sources().await;
             self.deleting().await;
@@ -2099,6 +2101,10 @@ impl Tour {
         self.survey("the screen of progress", || self.import_targets(&[]))
             .await;
         self.check_progress_layout().await;
+        self.check(
+            !self.window.open_large(0) && self.window.large_preview().is_none(),
+            "no shot is shown large while its source is imported",
+        );
 
         self.window.close();
         let asked = until(WAIT, || {

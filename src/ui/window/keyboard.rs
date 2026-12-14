@@ -6,7 +6,8 @@
 //! Up and Page Down a screen of rows. Space toggles the shot, Shift+Space
 //! gives the shots from the one toggled last its state, Ctrl+Space selects
 //! the whole session, or clears it when all of it is selected. Ctrl+A and
-//! Ctrl+Shift+A act here before the list view's own Ctrl+A.
+//! Ctrl+Shift+A act here before the list view's own Ctrl+A. Enter shows
+//! the shot large (`large.rs`).
 //!
 //! One tile at a time takes the focus: the tile of the shot the keys or
 //! the mouse reached last. Tab leaves the list from it and comes back to
@@ -147,6 +148,10 @@ impl HarvestWindow {
                     list.selection_mut().toggle(shot);
                 }
                 self.show_selection();
+                return true;
+            }
+            gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter if !control && !shift => {
+                self.open_large(shot);
                 return true;
             }
             _ => return false,

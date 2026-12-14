@@ -16,6 +16,9 @@
 //! start the first. When the list moves, the range follows once the list
 //! view has laid out its rows where they are now.
 //!
+//! A double click shows the shot large (`large.rs`): its two clicks leave
+//! the selection as it was.
+//!
 //! Shift and a press give the shots from the one toggled last to the tile
 //! pressed its state.
 //!
@@ -126,7 +129,26 @@ impl HarvestWindow {
             self,
             move |_, _, _| window.drag_end()
         ));
-        list.add_controller(drag);
+        let double = gtk::GestureClick::new();
+        double.set_button(gdk::BUTTON_PRIMARY);
+        double.set_propagation_phase(gtk::PropagationPhase::Capture);
+        double.connect_released(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |gesture, presses, x, y| {
+                let state = gesture.current_event_state();
+                let held = gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::CONTROL_MASK;
+                let touch = (gesture.current_event_device())
+                    .is_some_and(|d| d.source() == gdk::InputSource::Touchscreen);
+                if presses == 2 && !touch && !state.intersects(held) {
+                    window.double_click(x, y);
+                }
+            }
+        ));
+        list.add_controller(drag.clone());
+        // Both see a press that the drag takes.
+        list.add_controller(double.clone());
+        double.group_with(&drag);
 
         // A finger: a tap toggles; a drag is the scrolled window's.
         let tap = gtk::GestureClick::new();
@@ -191,6 +213,22 @@ impl HarvestWindow {
         }));
         self.show_selection();
         true
+    }
+
+    /// A double click at `x`, `y` of the list view is over: the shot there
+    /// is shown large, once the drag of its second press has ended too.
+    pub(super) fn double_click(&self, x: f64, y: f64) {
+        let Some(shot) = self.shot_at(x, y) else {
+            return;
+        };
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move || {
+                window.drag_end();
+                window.open_large(shot);
+            }
+        ));
     }
 
     /// Shift and a press at `x`, `y` of the list view: the shots from the one

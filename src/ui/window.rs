@@ -15,6 +15,7 @@ mod import;
 mod job;
 mod journal;
 mod keyboard;
+mod large;
 mod notifying;
 mod preferences;
 mod renaming;
@@ -177,6 +178,8 @@ mod imp {
         /// The list of shots stays at its start, until the user scrolls it
         /// or a shot is brought into view, and again once it is back there.
         pub(crate) at_start: Cell<bool>,
+        /// The dialog with a shot large, while it is open.
+        pub(crate) large_preview: glib::WeakRef<crate::ui::large_preview::LargePreview>,
         /// The first new shot, which the list opens at (D83), until the list
         /// is there or the user scrolls it.
         pub(crate) opens_at: Cell<Option<usize>>,
@@ -291,6 +294,9 @@ mod imp {
             });
             klass.install_action("win.select-new", None, |window, _, _| {
                 window.select_new();
+            });
+            klass.install_action("win.toggle-large", None, |window, _, _| {
+                window.toggle_large();
             });
             klass.install_action("win.import", None, |window, _, _| {
                 window.open_import();

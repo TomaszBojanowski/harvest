@@ -14,7 +14,7 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use image::{DynamicImage, RgbImage};
 
-use super::{THUMB_SIZE, ThumbError};
+use super::ThumbError;
 
 /// A video whose first frame takes longer is given up.
 const TIMEOUT_SECONDS: u64 = 10;
@@ -30,7 +30,7 @@ fn video_error(e: impl std::fmt::Display) -> ThumbError {
     ThumbError::Video(e.to_string())
 }
 
-pub(super) fn first_frame(path: &Path) -> Result<DynamicImage, ThumbError> {
+pub(super) fn first_frame(path: &Path, width: u32) -> Result<DynamicImage, ThumbError> {
     init()?;
     // Stays open until the pipeline has stopped, below.
     let file = crate::source_file::open(path)?;
@@ -47,13 +47,13 @@ pub(super) fn first_frame(path: &Path) -> Result<DynamicImage, ThumbError> {
         .map_err(video_error)?;
     // The picture only: no sound, no subtitles to decode.
     playbin.set_property_from_str("flags", "video");
-    let frame = paused_frame(&playbin);
+    let frame = paused_frame(&playbin, width);
     let _ = playbin.set_state(gst::State::Null);
     drop(file);
     frame
 }
 
-fn paused_frame(playbin: &gst::Element) -> Result<DynamicImage, ThumbError> {
+fn paused_frame(playbin: &gst::Element, width: u32) -> Result<DynamicImage, ThumbError> {
     playbin.set_state(gst::State::Paused).map_err(video_error)?;
     let bus = playbin.bus().ok_or_else(|| video_error("no bus"))?;
     let message = bus.timed_pop_filtered(
@@ -68,7 +68,7 @@ fn paused_frame(playbin: &gst::Element) -> Result<DynamicImage, ThumbError> {
 
     let caps = gst::Caps::builder("video/x-raw")
         .field("format", "RGBA")
-        .field("width", THUMB_SIZE as i32)
+        .field("width", width as i32)
         .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
         .build();
     let sample = playbin
@@ -106,6 +106,7 @@ fn paused_frame(playbin: &gst::Element) -> Result<DynamicImage, ThumbError> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::THUMB_SIZE;
     use super::*;
     use crate::test_env;
 
@@ -134,7 +135,7 @@ mod tests {
         }
         let video = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/karta/DCIM/100TEST/P1000003.MP4");
-        let frame = first_frame(&video).unwrap();
+        let frame = first_frame(&video, THUMB_SIZE).unwrap();
         // The video is 160×90; the frame comes at the width of a thumbnail.
         assert_eq!(
             (frame.width(), frame.height()),

@@ -482,7 +482,7 @@ fn sort_for_lifo<T>(items: &mut [T], place: impl Fn(&T) -> Place) {
     });
 }
 
-fn texture_from(thumb: Thumbnail) -> gdk::Texture {
+pub(super) fn texture_from(thumb: Thumbnail) -> gdk::Texture {
     let stride = thumb.width as usize * 3;
     gdk::MemoryTexture::new(
         thumb.width as i32,

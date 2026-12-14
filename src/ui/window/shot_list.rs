@@ -238,7 +238,7 @@ impl ShotList {
     }
 
     /// The shot whose tile shows `file`.
-    fn shot_of(&self, file: &std::path::Path) -> Option<usize> {
+    pub(crate) fn shot_of(&self, file: &std::path::Path) -> Option<usize> {
         self.shots.iter().position(|shot| shot.main.path == file)
     }
 }

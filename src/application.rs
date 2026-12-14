@@ -170,7 +170,8 @@ pub(crate) mod debug {
     /// `HARVEST_DEBUG_ACTION=win.import,win.preferences::names` activates
     /// those actions, 300 ms apart, in the dialog that is open or the
     /// window (`pause=2000` waits as many milliseconds more, `response=ok`
-    /// answers the question that is open), `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
+    /// answers the question that is open, `large=2` shows that shot large),
+    /// `HARVEST_DEBUG_SCROLL=0.5` scrolls the list half way,
     /// `HARVEST_DEBUG_CLEAR=0,2,5` clears those shots, `HARVEST_DEBUG_LOG=0`
     /// opens the details of that import of the Log, `HARVEST_DEBUG_LOG=list`
     /// the Log. The window is rendered at the scale of its surface, so the
@@ -239,6 +240,10 @@ pub(crate) mod debug {
                     move || {
                         if let Some(response) = action.strip_prefix("response=") {
                             answer(&window, response);
+                            return;
+                        }
+                        if let Some(shot) = action.strip_prefix("large=") {
+                            window.open_large(shot.parse().unwrap_or(0));
                             return;
                         }
                         // The widget's lookup goes up to `app.` actions too.
