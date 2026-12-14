@@ -177,6 +177,11 @@ mod imp {
         /// The list of shots stays at its start, until the user scrolls it
         /// or a shot is brought into view, and again once it is back there.
         pub(crate) at_start: Cell<bool>,
+        /// The first new shot, which the list opens at (D83), until the list
+        /// is there or the user scrolls it.
+        pub(crate) opens_at: Cell<Option<usize>>,
+        /// Which of the moves of the list to a shot is the last one.
+        pub(crate) settling: Cell<u64>,
         /// A button or a finger is down on the list of shots.
         pub(crate) list_held: Cell<bool>,
         /// Tab or Shift+Tab is being handled: the focus it brings to the

@@ -224,6 +224,14 @@ impl ShotList {
         true
     }
 
+    /// The shot the list opens at: the first of the first session with a
+    /// new shot, when sessions imported already come before it (D83).
+    fn first_new(&self) -> Option<usize> {
+        let new = self.shots.iter().position(|shot| !shot.imported())?;
+        let session = self.session_of(new)?;
+        (session.start > 0).then_some(session.start)
+    }
+
     /// The position in the list of the row of the shot `shot`.
     pub(crate) fn position_of(&self, shot: usize) -> Option<u32> {
         sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row).ok())
@@ -252,7 +260,7 @@ impl HarvestWindow {
             move |adjustment| {
                 let imp = window.imp();
                 if adjustment.value() <= adjustment.lower() {
-                    if !imp.list_held.get() {
+                    if !imp.list_held.get() && imp.opens_at.get().is_none() {
                         imp.at_start.set(true);
                     }
                 } else if imp.at_start.get() {
@@ -295,23 +303,41 @@ impl HarvestWindow {
     /// Puts `list` into the list view, unless it is there already: setting
     /// it again would scroll back to the top. The list goes to its start,
     /// where the header of the first session shows whether it is laid out
-    /// yet or not, and stays there until it is scrolled.
-    /// The thumbnails of the shots not on screen are made meanwhile, in
-    /// their order.
+    /// yet or not, and stays there until it is scrolled; or to the first
+    /// session with a new shot, after those imported already (D83).
     pub(super) fn show_shots(&self, list: &Rc<ShotList>) {
-        let imp = self.imp();
-        let view = &imp.shot_list;
-        list.set_columns(self.fitting_columns());
-        if view.model().as_ref() == Some(list.model().upcast_ref()) {
+        if !self.put_shots(list) {
             return;
         }
-        view.set_model(Some(list.model()));
+        let first_new = list.first_new();
+        self.imp().opens_at.set(first_new);
+        if let Some(shot) = first_new {
+            self.keep_at_top(list, shot);
+        }
+    }
+
+    /// Puts `list` into the list view, at its start, and tells whether it
+    /// was not there. The thumbnails of the shots not on screen are made
+    /// meanwhile, in their order.
+    fn put_shots(&self, list: &Rc<ShotList>) -> bool {
+        let imp = self.imp();
+        let view = &imp.shot_list;
+        if view.model().as_ref() == Some(list.model().upcast_ref()) {
+            self.update_columns();
+            return false;
+        }
+        list.set_columns(self.fitting_columns());
+        imp.opens_at.set(None);
         imp.at_start.set(true);
+        // With the rows of the list before still there: without any the
+        // list view would take another row for the one at its top.
         let adjustment = imp.list_scroll.vadjustment();
         adjustment.set_value(adjustment.lower());
+        view.set_model(Some(list.model()));
         if let Some(loader) = imp.thumbnails.get() {
             loader.prefetch(list.shots().iter().map(|s| key_of(&s.main)).collect());
         }
+        true
     }
 
     /// The list leaves its start when the user scrolls it down, presses on
@@ -380,7 +406,10 @@ impl HarvestWindow {
 
     /// The list is free to scroll from its start.
     pub(super) fn leave_start(&self) {
-        self.imp().at_start.set(false);
+        let imp = self.imp();
+        imp.at_start.set(false);
+        imp.opens_at.set(None);
+        imp.settling.set(imp.settling.get() + 1);
     }
 
     /// How many tiles fit in a row of the list as wide as it is now.
@@ -403,7 +432,8 @@ impl HarvestWindow {
         if imp.shot_list.model().as_ref() != Some(list.model().upcast_ref()) {
             return;
         }
-        let top = self.top_shot(&list);
+        // Not laid out yet, the list is not where it opens.
+        let top = imp.opens_at.get().or_else(|| self.top_shot(&list));
         let focused = self.focused_shot();
         if !list.set_columns(self.fitting_columns()) {
             return;
@@ -459,9 +489,8 @@ impl HarvestWindow {
         }
         let top = self.top_shot(old);
         let focused = self.focused_shot();
-        self.show_shots(new);
+        self.put_shots(new);
         if let Some(shot) = top {
-            imp.at_start.set(false);
             self.keep_at_top(new, shot);
         }
         if let Some(shot) = focused {
@@ -477,6 +506,7 @@ impl HarvestWindow {
             return;
         };
         let imp = self.imp();
+        imp.at_start.set(false);
         imp.shot_list
             .scroll_to(position, gtk::ListScrollFlags::NONE, None);
         let Some(file) = list.shots().get(shot).map(|s| s.main.path.clone()) else {
@@ -489,31 +519,69 @@ impl HarvestWindow {
         let session = list
             .session_of(shot)
             .and_then(|range| list.sessions.iter().position(|s| s.shots == range));
-        let window = self.downgrade();
-        after_shown(imp.shot_list.upcast_ref(), move || {
-            let Some(window) = window.upgrade() else {
-                return;
-            };
-            let imp = window.imp();
-            let scroll: &gtk::Widget = imp.list_scroll.upcast_ref();
-            let header = session
-                .filter(|_| first_row)
-                .and_then(|session| session_header(imp.shot_list.upcast_ref(), session))
-                .and_then(|h| h.compute_bounds(scroll))
-                .map(|b| b.y());
-            let tile = || {
-                tiles(imp.shot_list.upcast_ref())
-                    .into_iter()
-                    .find(|t| t.key().is_some_and(|k| k.path == file))
-                    .and_then(|t| t.compute_bounds(scroll))
-                    .map(|b| b.y() - tile::MARGIN as f32)
-            };
-            if let Some(top) = header.or_else(tile) {
-                let adjustment = imp.list_scroll.vadjustment();
-                adjustment.set_value(adjustment.value() + f64::from(top));
-            }
-        });
+        let last = imp.settling.get() + 1;
+        imp.settling.set(last);
+        settle(
+            self.downgrade(),
+            last,
+            file,
+            session.filter(|_| first_row),
+            FRAMES_TO_SETTLE,
+        );
     }
+}
+
+/// How many frames the list gets to come to rest with a shot at its top:
+/// the rows are made again as the sidebar comes or goes, and the list
+/// scrolls to one in its next layout.
+const FRAMES_TO_SETTLE: u32 = 10;
+
+/// Puts the row of the shot of `file`, with the header of `session` above
+/// it when it has one, at the top of the list once that shows it, and again
+/// until it stays there, while this is the `last` such move and the user
+/// has not scrolled.
+fn settle(
+    window: glib::WeakRef<HarvestWindow>,
+    last: u64,
+    file: std::path::PathBuf,
+    session: Option<usize>,
+    frames: u32,
+) {
+    let Some(list) = window.upgrade().map(|w| w.imp().shot_list.get()) else {
+        return;
+    };
+    after_shown(list.clone().upcast_ref(), move || {
+        let Some(window_now) = window.upgrade() else {
+            return;
+        };
+        let imp = window_now.imp();
+        if imp.settling.get() != last {
+            return;
+        }
+        let scroll: &gtk::Widget = imp.list_scroll.upcast_ref();
+        let header = session
+            .and_then(|session| session_header(list.upcast_ref(), session))
+            .and_then(|h| h.compute_bounds(scroll))
+            .map(|b| b.y());
+        let tile = || {
+            tiles(list.upcast_ref())
+                .into_iter()
+                .find(|t| t.key().is_some_and(|k| k.path == file))
+                .and_then(|t| t.compute_bounds(scroll))
+                .map(|b| b.y() - tile::MARGIN as f32)
+        };
+        let adjustment = imp.list_scroll.vadjustment();
+        let before = adjustment.value();
+        let top = header.or_else(tile);
+        if let Some(top) = top {
+            adjustment.set_value(before + f64::from(top));
+        }
+        // It is there, or the list ends before.
+        let still = (adjustment.value() - before).abs() < 1.0;
+        if (top.is_none() || !still) && frames > 0 {
+            settle(window, last, file, session, frames - 1);
+        }
+    });
 }
 
 /// The header of session `session` under `root`, while it is bound: the

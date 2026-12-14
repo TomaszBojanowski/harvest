@@ -86,6 +86,7 @@ use crate::application::debug::var;
 use crate::config::app_name;
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
+use crate::on_disk::OnDisk;
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -2690,6 +2691,7 @@ impl Tour {
         let shown = until(WAIT, || !self.ordered_tiles().is_empty()).await;
         self.check(shown, "the large card shows tiles");
         self.first_header().await;
+        self.opens_at_the_new().await;
         self.drawn_at_a_breakpoint().await;
         // Every third shot cleared: tiles from the pool change their state.
         let n = list.shots().len();
@@ -2791,6 +2793,89 @@ impl Tour {
             |(value, first)| *value == adjustment.lower() && *first,
         )
         .await;
+    }
+
+    /// A source whose first sessions were imported already opens at the
+    /// first one with a new shot (D83), for another width of the window too;
+    /// one with nothing new, or with the new ones first, opens at its start.
+    async fn opens_at_the_new(&self) {
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        // As scanned with the shots before `to` from `from` on disk.
+        let open = |from: usize, to: usize| {
+            let mut shots = list.shots().to_vec();
+            for shot in &mut shots[from..to] {
+                let there = || OnDisk::There("/a/copy.JPG".into());
+                shot.main.on_disk = there();
+                if let Some(raw) = &mut shot.raw {
+                    raw.on_disk = there();
+                }
+            }
+            let pause = self.window.session_break();
+            self.open_list(&std::rc::Rc::new(shot_list::ShotList::new(
+                shots, pause, None,
+            )));
+        };
+        let session = 60;
+        let Some(first) = list.session_range(session).map(|shots| shots.start) else {
+            self.check(false, "the large card has many sessions");
+            return;
+        };
+        let imp = self.imp();
+        let gap = || {
+            let header = session_header(imp.shot_list.upcast_ref(), session)?;
+            let at = header.first_child()?.compute_bounds(&*imp.list_scroll)?;
+            // Bound but not laid out, it would seem to be at the top.
+            if at.height() < 1.0 || imp.list_scroll.vadjustment().value() < 1.0 {
+                return None;
+            }
+            // Its box has 18 px above it, but for the first session.
+            Some(at.y())
+        };
+        // The second shot of the session is the new one.
+        open(0, first + 1);
+        let what = "with the sessions before imported, the list opens at the first with a new shot";
+        self.expect(what, gap, |gap| {
+            gap.is_some_and(|gap| (0.0..=FIRST_GAP + 18.0).contains(&gap))
+        })
+        .await;
+        let (width, height) = self.window.default_size();
+        let columns = || self.window.shown_list().map(|list| list.columns());
+        let before = columns();
+        for (w, again) in [(560, false), (width, true)] {
+            self.window.set_default_size(w, height);
+            self.expect(
+                &format!("at {w} px it is there too"),
+                || (gap(), columns()),
+                |(gap, now)| {
+                    (*now == before) == again
+                        && gap.is_some_and(|gap| (0.0..=FIRST_GAP + 18.0).contains(&gap))
+                },
+            )
+            .await;
+        }
+        open(0, list.shots().len());
+        self.at_start("with everything imported").await;
+        open(1, first);
+        self.at_start("with a new shot in the first session").await;
+        self.open_list(&list);
+        self.at_start("with everything new").await;
+    }
+
+    /// Puts `list` in place of that of the source shown, as a scan does.
+    fn open_list(&self, list: &std::rc::Rc<shot_list::ShotList>) {
+        let imp = self.imp();
+        let current = imp.current.borrow().clone();
+        let mut sources = imp.sources.borrow_mut();
+        let entry = (sources.iter_mut()).find(|entry| Some(&entry.item) == current.as_ref());
+        if let Some(super::content::Scan::Done { list: shown, .. }) =
+            entry.and_then(|entry| entry.scan.as_mut())
+        {
+            *shown = list.clone();
+        }
+        drop(sources);
+        self.window.show_shots(list);
     }
 
     /// The window gets higher and goes across the 900 sp of its breakpoint
