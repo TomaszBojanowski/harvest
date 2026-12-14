@@ -204,6 +204,7 @@
 <section id="more" aria-labelledby="more-title">
 <h2 id="more-title">What else</h2>
 <ul>
+<li>Press Enter on a photo to see it large before you import it.</li>
 <li>Folders and file names follow a pattern: one of the presets (date, session, counter) or your own.</li>
 <li>A session can be given a name for its folders or file names.</li>
 <li>The clock of a camera can be corrected in Preferences: folders, names and sessions follow the corrected time, and the files stay as they are.</li>
@@ -291,7 +292,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest never writes to a photo: no rotation, no conversion and no metadata in the file. The metadata template goes into an XMP sidecar.</li>
 <li>When renaming, the date a photo was taken comes from the photo itself (its EXIF data, or the header of a video), or else from the time the file was last modified. Dates in XMP sidecars are not used.</li>
 <li>A corrected camera clock is only used by Harvest: Immich and other apps show the time the camera wrote.</li>
-<li>When renaming, a corrected clock moves only the photos; videos keep the time of the camera. On import videos are moved too, when all the photos on the card are from one camera.</li>
+<li>A corrected clock moves a video when its file names the camera, as those of Panasonic cameras and iPhones do. Other videos are moved only on import, when everything on the card is from one camera.</li>
 <li>The Flatpak keeps a database of its own, so its Log starts empty and does not know the imports made by another installation.</li>
 <li>The Flatpak cannot connect to an Immich server whose certificate comes from your own certificate authority, even if you added it to the system.</li>
 <li>Immich 3.4.2 does not show the author or the place of an XMP sidecar uploaded with a photo; it shows the place from the GPS data of the photo.</li>

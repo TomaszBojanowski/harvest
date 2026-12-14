@@ -155,9 +155,9 @@ spare card, is the only exception.
   was last modified. Dates in XMP sidecars are not used.
 - A corrected camera clock is only used by Harvest: Immich and other apps show
   the time the camera wrote.
-- When renaming, a corrected clock moves only the photos; videos keep the time
-  of the camera. On import videos are moved too, when all the photos on the
-  card are from one camera.
+- A corrected clock moves a video when its file names the camera, as those of
+  Panasonic cameras and iPhones do. Other videos are moved only on import,
+  when everything on the card is from one camera.
 - The clock is corrected for a model of camera: two cameras of the same model
   share the correction.
 - The Flatpak keeps a database of its own, so its Log starts empty and does

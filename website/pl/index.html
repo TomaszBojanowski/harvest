@@ -204,6 +204,7 @@
 <section id="more" aria-labelledby="more-title">
 <h2 id="more-title">Co jeszcze</h2>
 <ul>
+<li>Enter na zdjęciu pokazuje je w dużym rozmiarze, zanim je zaimportujesz.</li>
 <li>Katalogi i nazwy plików powstają ze wzorca: jednego z gotowych (data, sesja, licznik) albo własnego.</li>
 <li>Sesji można nadać nazwę, która trafia do nazw katalogów albo plików.</li>
 <li>Zegar aparatu można poprawić w Preferencjach: katalogi, nazwy i sesje powstają według poprawionego czasu, a pliki się nie zmieniają.</li>
@@ -291,7 +292,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Harvest nigdy nie zapisuje niczego w zdjęciu: bez obracania, bez konwersji i bez metadanych w pliku. Szablon metadanych trafia do pliku pobocznego XMP.</li>
 <li>Przy zmianie nazw data wykonania pochodzi z samego zdjęcia (z danych EXIF albo z nagłówka filmu), a gdy jej tam nie ma, z czasu ostatniej zmiany pliku. Dat z plików pobocznych XMP program nie używa.</li>
 <li>Poprawiony zegar aparatu działa tylko w Harvest: Immich i inne programy pokazują czas zapisany przez aparat.</li>
-<li>Przy zmianie nazw poprawiony zegar przesuwa tylko zdjęcia, filmy zostają przy czasie z aparatu. Przy imporcie przesuwa też filmy, gdy wszystkie zdjęcia na karcie są z jednego aparatu.</li>
+<li>Poprawiony zegar przesuwa film, gdy w pliku jest zapisany aparat, jak w filmach z aparatów Panasonic i iPhone’ów. Inne filmy są przesuwane tylko przy imporcie, gdy wszystko na karcie jest z jednego aparatu.</li>
 <li>Flatpak ma własną bazę danych, więc jego Dziennik jest na początku pusty i nie zna importów z innej instalacji.</li>
 <li>Harvest z Flatpaka nie połączy się z serwerem Immich, którego certyfikat wystawił Twój własny urząd certyfikacji, nawet jeśli jest dodany do systemu.</li>
 <li>Immich 3.4.2 nie pokazuje autora ani miejsca z pliku pobocznego XMP wysłanego ze zdjęciem; pokazuje miejsce z danych GPS zdjęcia.</li>
