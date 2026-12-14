@@ -18,7 +18,7 @@ use crate::db::{self, Database, RenameListing, RenameState};
 use crate::import::unix_now;
 use crate::rename::run::{self, CannotUndo, Recovered};
 use crate::ui::count;
-use crate::ui::system_said;
+use crate::ui::{database_said, system_said};
 
 impl HarvestWindow {
     pub(super) fn setup_renaming(&self) {
@@ -150,7 +150,8 @@ impl HarvestWindow {
         #[cfg(debug_assertions)]
         let working = self.working("undoing a rename");
         let undone = gio::spawn_blocking(move || {
-            let mut database = Database::open(&db::default_path()).map_err(|e| e.to_string())?;
+            let mut database =
+                Database::open(&db::default_path()).map_err(|e| database_said(&e))?;
             run::undo(&mut database, &RealFs, id, unix_now()).map_err(|e| undo_error(&e))
         });
         glib::spawn_future_local(glib::clone!(
@@ -389,7 +390,7 @@ fn undo_error(e: &CannotUndo) -> String {
             gettext("the folder is on the card of a camera")
         }
         CannotUndo::Open(crate::rename::CannotOpen::Io(e)) => e.to_string(),
-        CannotUndo::Database(e) => e.to_string(),
+        CannotUndo::Database(e) => database_said(e),
     }
 }
 

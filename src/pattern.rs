@@ -482,6 +482,13 @@ impl AlbumName {
         };
         (!name.is_empty()).then(|| name.to_owned())
     }
+
+    /// The name is empty for the files of a session without one, whenever
+    /// they were taken.
+    pub(crate) fn needs_session(&self) -> bool {
+        LocalTime::from_exif("2026:01:01 00:00:00", None)
+            .is_some_and(|time| self.name(&time, "").is_none())
+    }
 }
 
 /// A part of the pattern between two slashes.

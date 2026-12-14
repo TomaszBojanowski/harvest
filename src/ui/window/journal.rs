@@ -18,14 +18,13 @@ use super::HarvestWindow;
 use super::clock::{capitalized, clock_text};
 use super::job::{Asked, duration_text, summary_details};
 use crate::dates::LocalTime;
-use crate::db::{ImportListing, ImportState, RenameListing, RenameState};
+use crate::db::{DbError, ImportListing, ImportState, RenameListing, RenameState};
 use crate::import;
 use crate::sources::{self, Source};
-use crate::ui::count;
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
-use crate::ui::system_said;
 use crate::ui::upload_group::waiting_text;
+use crate::ui::{count, database_said};
 
 /// A row of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,9 +107,8 @@ impl HarvestWindow {
         if imp.journal_shown.borrow().is_some() {
             return;
         }
-        let read = self.try_database(|database| {
-            Ok::<_, crate::db::DbError>((database.imports()?, database.renames()?))
-        });
+        let read = self
+            .try_database(|database| Ok::<_, DbError>((database.imports()?, database.renames()?)));
         let (mut imports, renames) = match read.and_then(|read| read) {
             Ok(read) => {
                 imp.journal_banner.set_revealed(false);
@@ -119,7 +117,7 @@ impl HarvestWindow {
             // Said over the Log, and not taken for a Log with nothing in it.
             Err(e) => {
                 glib::g_message!("harvest", "cannot read the Log: {e}");
-                self.cannot_read_journal(&system_said(&e));
+                self.cannot_read_journal(&e);
                 return;
             }
         };
@@ -312,15 +310,10 @@ impl HarvestWindow {
 
     /// The banner over the Log says why it cannot be read; what it listed
     /// stays, and the empty state is not shown.
-    fn cannot_read_journal(&self, error: &str) {
+    fn cannot_read_journal(&self, error: &DbError) {
         let imp = self.imp();
-        let text = gettext(
-            // Translators: over the Log; {error} is what the system said.
-            "The Log cannot be read: {error}",
-        )
-        .replace("{error}", error);
         imp.journal_banner
-            .set_title(&glib::markup_escape_text(&text));
+            .set_title(&glib::markup_escape_text(&cannot_read_text(error)));
         imp.journal_banner.set_visible(true);
         imp.journal_banner.set_revealed(true);
         if imp.journal_stack.visible_child_name().as_deref() == Some("empty") {
@@ -354,7 +347,7 @@ impl HarvestWindow {
             let files = database.files(import.id)?;
             let outcome = import::outcome_of(database, import.id, &destination)?;
             let clocks = database.corrected_clocks(import.id)?;
-            Ok::<_, crate::db::DbError>((files, outcome, clocks))
+            Ok::<_, DbError>((files, outcome, clocks))
         });
         let (files, mut outcome, clocks) = match read {
             Some(Ok(read)) => read,
@@ -578,6 +571,12 @@ impl HarvestWindow {
         let shown = imp.journal_shown.borrow().as_ref().map(|import| import.id);
         (row, shown)
     }
+}
+
+/// Why the Log cannot be read.
+pub(super) fn cannot_read_text(error: &DbError) -> String {
+    // Translators: over the Log; {error} is what the system said.
+    gettext("The Log cannot be read: {error}").replace("{error}", &database_said(error))
 }
 
 /// The local time of `unix` seconds, as a camera would note it.

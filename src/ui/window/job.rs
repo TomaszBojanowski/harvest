@@ -25,7 +25,7 @@ use super::journal::absent_text;
 use super::notifying::Of;
 use super::shot_list::ShotList;
 use crate::copy::{Fs, RealFs};
-use crate::db::{self, Database, Unfinished};
+use crate::db::{self, Database, DbError, Unfinished};
 use crate::import::{
     self, CompareError, Comparison, Event, Outcome, Refused, Request, Resume, ShotRequest,
     SourceFacts,
@@ -411,7 +411,11 @@ impl HarvestWindow {
                 glib::g_warning!("harvest", "the import failed: {error}");
                 let was_shown = imp.job.take().is_some_and(|job| job.shown);
                 self.update_import_actions();
-                self.show_alert(&gettext("The Import Failed"), &system_said(&error));
+                let why = match &error {
+                    DbError::TooNew { .. } => super::journal::cannot_read_text(&error),
+                    _ => system_said(&error),
+                };
+                self.show_alert(&gettext("The Import Failed"), &why);
                 if was_shown {
                     self.update_content();
                 }
@@ -588,7 +592,7 @@ impl HarvestWindow {
         glib::spawn_future_local(async move {
             #[cfg(debug_assertions)]
             let _working = working;
-            let rechecked = gio::spawn_blocking(move || -> Result<usize, db::DbError> {
+            let rechecked = gio::spawn_blocking(move || -> Result<usize, DbError> {
                 let database = Database::open(&db::default_path())?;
                 let mut back = 0;
                 for (import, root) in &cards {

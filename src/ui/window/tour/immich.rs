@@ -717,7 +717,7 @@ impl Tour {
     }
 
     /// An import whose files cannot be added to their album, for the key
-    /// has no permission, and then are.
+    /// has no permission, and then are; and one whose album has no name.
     async fn album_in_log(&self, server: &str) {
         let details = self.imp().journal_summary.get();
         let group = details.imp().upload_group.imp();
@@ -766,6 +766,36 @@ impl Tour {
             added,
             &format!("with the permission they are added: {:?}", left()),
         );
+        // Named after the sessions, which have no names here.
+        let import = self.latest();
+        let nameless = UploadTo {
+            server: server.to_owned(),
+            album: Some("{session}".to_owned()),
+        };
+        let queued = self.window.with_database(|db| {
+            db.forget_uploads(import)?;
+            db.queue_import(import, &nameless)
+        });
+        self.check(
+            matches!(queued, Some(Ok(()))),
+            "the files go to an album without a name",
+        );
+        self.window.show_view("import");
+        self.open_latest().await;
+        let row = &group.no_album_row;
+        self.expect(
+            "the files that go to no album are told",
+            || (row.is_mapped(), row.title().to_string()),
+            |(shown, title)| *shown && title.starts_with("5 "),
+        )
+        .await;
+        self.window.upload_now(import);
+        self.expect(
+            "uploaded again, they go to the album of the settings, which has a name",
+            || (left(), row.is_mapped()),
+            |(left, shown)| *left == Some((5, 0)) && !*shown,
+        )
+        .await;
         self.background_over("the album is set back").await;
         settings.reset("immich-album");
     }

@@ -584,7 +584,7 @@ pub(crate) enum Event {
     /// It did not start.
     Refused(Refused),
     /// It stopped on an error of its database.
-    Failed(String),
+    Failed(DbError),
     /// It starts, with all the files of its plan.
     Started {
         files: Vec<FileRecord>,
@@ -1374,7 +1374,7 @@ fn on_thread(
         }
     });
     if let Err(e) = spawned {
-        let _ = sender.try_send(Event::Failed(e.to_string()));
+        let _ = sender.try_send(Event::Failed(DbError::Io(e)));
     }
     receiver
 }
@@ -1383,7 +1383,7 @@ fn on_thread(
 fn ended(result: Result<(i64, Outcome), DbError>) -> Event {
     match result {
         Ok((import, outcome)) => Event::Finished { import, outcome },
-        Err(e) => Event::Failed(e.to_string()),
+        Err(e) => Event::Failed(e),
     }
 }
 

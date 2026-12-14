@@ -87,6 +87,10 @@ pub(crate) struct ImportUploads {
     pub(crate) tried: u64,
     /// The files the server has that are not in their album.
     pub(crate) to_album: u64,
+    /// The name of the album they go to, with its tokens, if any.
+    pub(crate) album: Option<String>,
+    /// The files that go into an album and are of a session without a name.
+    pub(crate) no_session: u64,
     /// The files with a verified copy that are not to be uploaded.
     pub(crate) others: u64,
     pub(crate) bytes: u64,
@@ -217,6 +221,10 @@ impl Database {
                 coalesce(sum(CASE WHEN u.file_id IS NOT NULL THEN f.size END), 0),
                 coalesce(sum(CASE WHEN u.state = 'done' THEN f.size END), 0),
                 coalesce(sum(u.state = 'done' AND u.trashed = 0 AND u.in_album = 0
+                    AND i.upload_album IS NOT NULL), 0),
+                i.upload_album,
+                coalesce(sum(u.state <> 'failed' AND u.trashed = 0
+                    AND trim(coalesce(f.session, '')) = ''
                     AND i.upload_album IS NOT NULL), 0)
              FROM imports i LEFT JOIN files f ON f.import_id = i.id
                 LEFT JOIN uploads u ON u.file_id = f.id
@@ -236,6 +244,8 @@ impl Database {
                     bytes: number(8)?,
                     bytes_done: number(9)?,
                     to_album: number(10)?,
+                    album: row.get(11)?,
+                    no_session: number(12)?,
                     failed: Vec::new(),
                 })
             },
@@ -679,6 +689,8 @@ mod tests {
                 waiting: 1,
                 tried: 0,
                 to_album: 1,
+                album: Some("{date}".to_owned()),
+                no_session: 2,
                 others: 0,
                 bytes: 4000,
                 bytes_done: 2000,

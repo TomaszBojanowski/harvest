@@ -16,6 +16,7 @@ use super::immich_text::{detail, error_texts};
 use crate::db::{FailedUpload, ImportUploads, file_name};
 use crate::immich::ImmichError;
 use crate::immich::queue;
+use crate::pattern::AlbumName;
 use crate::ui::count;
 use crate::ui::smooth_bar::SmoothBar;
 use crate::ui::system_said;
@@ -121,6 +122,8 @@ mod imp {
         #[template_child]
         pub(crate) trash_row: TemplateChild<adw::ActionRow>,
         #[template_child]
+        pub(crate) no_album_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub(crate) album_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub(crate) album_button: TemplateChild<gtk::Button>,
@@ -197,6 +200,9 @@ impl UploadGroup {
             button.set_action_target_value(Some(&facts.import.to_variant()));
             button.set_action_name(Some("win.upload-now"));
         }
+        let no_album = files_without_album(&facts.uploads);
+        imp.no_album_row.set_visible(no_album > 0);
+        imp.no_album_row.set_title(&no_album_text(no_album));
         self.show_failed(&facts.uploads.failed);
     }
 
@@ -514,6 +520,29 @@ fn trash_text(files: u64) -> String {
     .replace("{n}", &files.to_string())
 }
 
+/// The files of `uploads` whose album has no name: it is that of their
+/// session alone, and the session has none.
+fn files_without_album(uploads: &ImportUploads) -> u64 {
+    let album = uploads.album.as_deref();
+    let album = album.and_then(|name| AlbumName::parse(name).ok().flatten());
+    if album.is_some_and(|album| album.needs_session()) {
+        uploads.no_session
+    } else {
+        0
+    }
+}
+
+fn no_album_text(files: u64) -> String {
+    ngettext(
+        // Translators: files uploaded to Immich whose album is named after
+        // their session, and the session has no name.
+        "{n} file will not be added to an album because the album name is empty",
+        "{n} files will not be added to an album because the album name is empty",
+        count(files),
+    )
+    .replace("{n}", &files.to_string())
+}
+
 fn offer_text(files: u64) -> String {
     ngettext(
         "Upload {n} File to Immich",
@@ -560,6 +589,8 @@ mod tests {
                 waiting: total - done,
                 tried: 0,
                 to_album: 0,
+                album: None,
+                no_session: 0,
                 others: 0,
                 bytes: total * 100,
                 bytes_done: done * 100,
@@ -789,6 +820,31 @@ mod tests {
         facts.server = Some(SERVER.to_owned());
         facts.uploads.others = 0;
         assert_eq!(state_of(&facts), State::Nothing);
+    }
+
+    /// An album named after the session alone is none for the files of a
+    /// session without a name.
+    #[test]
+    fn files_whose_album_has_no_name_are_told() {
+        let uploads = |album: Option<&str>| ImportUploads {
+            album: album.map(ToOwned::to_owned),
+            no_session: 3,
+            ..facts(5, 5, 0).uploads
+        };
+        assert_eq!(files_without_album(&uploads(Some("{session}"))), 3);
+        assert_eq!(files_without_album(&uploads(Some("{session} -"))), 3);
+        for named in ["{date} {session}", "Photos {session}", "Photos"] {
+            assert_eq!(files_without_album(&uploads(Some(named))), 0, "{named}");
+        }
+        assert_eq!(files_without_album(&uploads(None)), 0);
+        assert_eq!(
+            no_album_text(1),
+            "1 file will not be added to an album because the album name is empty"
+        );
+        assert_eq!(
+            no_album_text(3),
+            "3 files will not be added to an album because the album name is empty"
+        );
     }
 
     /// Once the rest is done, the files that are not in their album are

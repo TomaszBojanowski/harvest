@@ -4727,8 +4727,9 @@ impl Tour {
     /// list.
     /// A Log whose database cannot be read says why over the list and is
     /// not taken for an empty one: the database held by another program
-    /// when the window opens it, then a file that is no database; once it
-    /// is back, the Log is read as before.
+    /// when the window opens it, then a file that is no database, then one
+    /// of a newer version of the app; once it is back, the Log is read as
+    /// before.
     async fn unreadable_log(&self) {
         let imp = self.imp();
         self.background_over("the database is used by nothing else")
@@ -4754,13 +4755,21 @@ impl Tour {
             && std::fs::write(&path, b"not a database, but text").is_ok();
         self.window.show_journal();
         let damaged = said("not a database");
+        // As after a Flatpak older than the one before was installed.
+        let newer = std::fs::remove_file(&path).is_ok()
+            && rusqlite::Connection::open(&path)
+                .and_then(|other| other.pragma_update(None, "user_version", 99))
+                .is_ok();
+        self.window.show_journal();
+        let told = ["made by a newer version", "z\u{a0}nowszej wersji"].map(said);
+        let newer = newer && told.contains(&true);
         let back = std::fs::rename(&aside, &path).is_ok();
         self.window.show_journal();
         let read = !imp.journal_banner.is_revealed();
         self.check(
-            locked && damaged_file && damaged && back && read,
+            locked && damaged_file && damaged && newer && back && read,
             &format!(
-                "a Log that cannot be read says why, and is not empty: {locked} {damaged_file} {damaged} {back} {read}: {}",
+                "a Log that cannot be read says why, and is not empty: {locked} {damaged_file} {damaged} {newer} {back} {read}: {}",
                 imp.journal_banner.title()
             ),
         );

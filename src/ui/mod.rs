@@ -23,6 +23,7 @@ use gettextrs::gettext;
 use gtk::glib;
 
 use crate::clock_shift;
+use crate::db::DbError;
 
 /// A row of a file with how it went: its name, what happened, more of it in
 /// a tooltip and for a screen reader, and an icon of `class`, which a
@@ -95,6 +96,16 @@ pub(crate) fn system_said(said: &impl std::fmt::Display) -> String {
     let said = said.to_string();
     glib::g_debug!("harvest", "said by the system: {said}");
     without_error_numbers(&said)
+}
+
+/// What is wrong with the database, after “The Log cannot be read: ”.
+pub(crate) fn database_said(error: &DbError) -> String {
+    match error {
+        // Translators: why the Log cannot be read: an older version of the
+        // app was installed again; it goes on after a colon.
+        DbError::TooNew { .. } => gettext("it was made by a newer version of Harvest"),
+        _ => system_said(error),
+    }
 }
 
 /// `text` without each “ (os error N)” in it.
