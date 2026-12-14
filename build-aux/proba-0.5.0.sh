@@ -1,34 +1,38 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The trials of 0.4.0 by hand, on a real card. The author runs it; nothing
+# The trials of 0.5.0 by hand, on a real card. The author runs it; nothing
 # else may insert the card.
 #
 # It installs the Flatpak me.bojanowski.Harvest.Devel of the branch test
 # from the repository of trials in ~/.cache/harvest/flatpak/repo, or updates
 # it, into the installation of trials in ~/.cache/harvest/flatpak/user, and
 # runs it with a home and folders of XDG of its own in
-# ~/.cache/harvest/proby-0.4.0: its settings, database, key and copies are
-# there. The pictures folder of that home is in its .cache/harvest: a debug
-# build renames the files of a folder the portal gives only there. It makes
-# sure first that the sandbox sees the folder on the disk: in its memory the
-# copies would be gone with the window. The installed
+# ~/.cache/harvest/proby-0.5.0: its settings, database, key and copies are
+# there, and the clock of the camera of the trials (CAMERA, DC-S5M2 by
+# default) is corrected by +01:00:00 before the first one. The pictures
+# folder of that home is in its .cache/harvest: a debug build renames the
+# files of a folder the portal gives only there. It makes sure first that the
+# sandbox sees the folder on the disk: in its memory the copies would be gone
+# with the window. The installed
 # me.bojanowski.Harvest, its settings and its Log stay as they are. Before
 # each of the three trials it says what to do and what is to be seen, starts
 # the app and, once its window is closed, asks whether it worked and for a
 # remark, whatever the answer; they go with their time to
-# ~/.cache/harvest/raporty/proby-0.4.0.md. What the app prints goes to the
-# terminal and to a file for each run, proby-0.4.0/proba-N-TIME.log. With
-# --proba N it goes through that one trial. With --dry-run it prints the
-# steps and the commands, and runs, asks and writes nothing.
+# ~/.cache/harvest/raporty/proby-0.5.0.md. What the app prints goes to the
+# terminal and to a file for each run, proby-0.5.0/proba-N-TIME.log. With
+# --proba N it goes through that one trial. At the end it asks whether the
+# folder of the trials, with the copies, may go; with anything but "tak" it
+# stays. With --dry-run it prints the steps and the commands, and runs, asks
+# and writes nothing.
 #
-# Usage: build-aux/proba-0.4.0.sh [--dry-run] [--proba 1|2|3]
+# Usage: build-aux/proba-0.5.0.sh [--dry-run] [--proba 1|2|3]
 # shellcheck disable=SC1111 # the quotation marks of Polish texts
 set -eu
 
 dry='' only=''
 usage() {
-    echo "użycie: build-aux/proba-0.4.0.sh [--dry-run] [--proba 1|2|3]" >&2
+    echo "użycie: build-aux/proba-0.5.0.sh [--dry-run] [--proba 1|2|3]" >&2
     exit 2
 }
 while [ $# -gt 0 ]; do
@@ -48,13 +52,14 @@ done
 
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/harvest
 app=me.bojanowski.Harvest.Devel
+camera=${CAMERA:-DC-S5M2}
 ref=$app//test
 repo=$cache/flatpak/repo
-trial=$cache/proby-0.4.0
+trial=$cache/proby-0.5.0
 home=$trial/home
 # The copies: where a debug build may rename files (src/guard.rs).
 copies=.cache/harvest/Pictures
-report=$cache/raporty/proby-0.4.0.md
+report=$cache/raporty/proby-0.5.0.md
 # The installation of trials; the runtime comes from the installation of the
 # user, which is only read.
 export FLATPAK_USER_DIR="$cache/flatpak/user"
@@ -148,6 +153,38 @@ pictures() {
     fi
 }
 
+# clock: the correction of the camera in the settings of the trials.
+clock() {
+    shift_of="{'$camera': int64 3600}"
+    if [ -n "$dry" ]; then
+        say "  $ flatpak run --user --command=gsettings $ref set me.bojanowski.Harvest clock-shifts \"$shift_of\"" \
+            "    (w domu prób; Twoich ustawień nie zmienia)"
+        return
+    fi
+    in_home flatpak run --user --command=gsettings "$ref" \
+        set me.bojanowski.Harvest clock-shifts "$shift_of"
+    say "Zegar $camera w ustawieniach prób: $(in_home flatpak run --user --command=gsettings "$ref" \
+        get me.bojanowski.Harvest clock-shifts)"
+}
+
+# clean: the folder of the trials goes once the author says so.
+clean() {
+    if [ -n "$dry" ]; then
+        say "  (pyta, czy usunąć $trial; usuwa tylko po „tak”)"
+        return
+    fi
+    say "" "W $trial są kopie z prób: $(find "$home/$copies" -type f | wc -l) plików," \
+        "baza, ustawienia i dzienniki programu. Na karcie wszystko zostało, a wyniki są w $report."
+    printf 'Wpisz „tak”, żeby usunąć ten katalog (cokolwiek innego go zostawia): '
+    read -r answer || answer=
+    if [ "$answer" = tak ]; then
+        rm -rf "$trial"
+        say "usunięty"
+    else
+        say "zostaje; później: rm -rf $trial"
+    fi
+}
+
 if [ "$(id -u)" = 0 ]; then
     echo "nie jako root: uruchom bez sudo" >&2
     exit 2
@@ -184,9 +221,10 @@ else
     say "  $ flatpak --user info --show-commit $ref"
 fi
 pictures
+clock
 step mkdir -p "$(dirname "$report")"
 if [ -z "$dry" ] && ! [ -f "$report" ]; then
-    printf '# Próby 0.4.0 na sprzęcie autora\n\n' > "$report"
+    printf '# Próby 0.5.0 na sprzęcie autora\n\n' > "$report"
 fi
 if [ -z "$dry" ]; then
     printf '\n## Seria %s, %s\n\n' "$(date '+%F %T')" \
@@ -194,56 +232,50 @@ if [ -z "$dry" ]; then
 fi
 
 say "" \
+    "Potrzebna jest jedna karta z S5II, na której są zdjęcia i filmy z tego samego dnia." \
+    "Całość zajmuje około 10 minut." \
+    "Zegar $camera jest już przesunięty o +01:00:00, tylko w ustawieniach prób." \
     "Kopie trafiają na dysk, do $home/$copies, nie do ~/Obrazy." \
-    "Miejsce docelowe w panelu pokazuje tyle wolnego, ile ma dysk domowy." \
     "Jeśli pulpit po włożeniu karty uruchomi Twój zainstalowany Harvest, zamknij go," \
     "zanim cokolwiek zaimportuje (albo na czas prób ustaw sam w Ustawieniach → Nośniki" \
     "wymienne „Pytaj, co zrobić”); skrypt tych ustawień nie zmienia." \
-    "Potrzebna: karta z S5II, na której są zdjęcia i filmy z tego samego dnia." \
     "Skrypt niczego z karty nie usuwa; nie klikaj „Usuń z karty”."
 
 if wanted 1; then
-    say "" "== Próba 1 z 3: zegar aparatu, zdjęcia i filmy z S5II" \
-        "Zrób: włóż kartę i zapamiętaj godziny kilku kolejnych zdjęć i filmów. W Preferencjach →" \
-        "Ogólne → „Zegar aparatu” wpisz przy swoim aparacie +01:00:00 (zegar w aparacie zostaw)." \
-        "Masz zobaczyć: godziny zdjęć i filmów na karcie są o godzinę późniejsze, filmy stoją" \
-        "między zdjęciami w tej samej kolejności co przedtem, a podział na sesje jest ten sam;" \
-        "podpowiedź kafelka mówi „Zegar … przesunięty o +01:00:00”." \
-        "Potem zaznacz kilka zdjęć i film i zaimportuj je." \
-        "Masz zobaczyć: to samo zdanie w podsumowaniu i w szczegółach importu w Dzienniku," \
-        "a po powrocie do karty te zdjęcia jako już zaimportowane." \
-        "Jeśli na karcie są zdjęcia także z innego aparatu, filmy się nie przesuwają: napisz" \
-        "to w uwadze. Zamknij okno."
+    say "" "== Próba 1 z 3: filmy przy zmianie nazw z poprawionym zegarem" \
+        "Zrób: włóż kartę, zaznacz kilka zdjęć i filmów zrobionych na przemian jednego dnia" \
+        "(„Zaznaczenie” → „Odznacz wszystko”, potem klikaj) i zaimportuj je." \
+        "Potem „Zmień nazwy” → wybierz katalog Pictures z próby, gotowy wzorzec „Data i godzina”." \
+        "Masz zobaczyć: filmy stoją między zdjęciami tak, jak je robiłeś(-aś), a przy zdjęciach" \
+        "i filmach jest uwaga „Zegar $camera przesunięty o +01:00:00”." \
+        "Zmień nazwy, cofnij zmianę i zamknij okno."
     run 1
-    ask "Próba 1: zegar aparatu, zdjęcia i filmy z S5II"
+    ask "Próba 1: filmy przy zmianie nazw z poprawionym zegarem"
 fi
 
 if wanted 2; then
-    say "" "== Próba 2 z 3: „Zmień nazwy” po zmianie zegara" \
-        "Zrób: „Zmień nazwy” → wybierz katalog z próby 1 (Pictures), gotowy wzorzec" \
-        "„Data i godzina”. Przesunięcie +01:00:00 zostało z próby 1." \
-        "Masz zobaczyć: nowe nazwy zdjęć z godziną późniejszą o godzinę i uwagę „Zegar …" \
-        "przesunięty o +01:00:00”; filmy mają godzinę z aparatu, bez uwagi." \
-        "Potem wpisz w Preferencjach z powrotem +00:00:00: nazwy wracają do godzin z aparatu," \
-        "a uwaga znika. Zmień nazwy i cofnij zmianę. Zamknij okno."
+    say "" "== Próba 2 z 3: import samych filmów" \
+        "Zrób: na tej samej karcie zaznacz tylko jeden albo dwa filmy, których jeszcze nie" \
+        "zaimportowano, i zaimportuj je." \
+        "Masz zobaczyć: w podsumowaniu i w szczegółach w Dzienniku zdanie" \
+        "„Zegar $camera przesunięty o +01:00:00”. Zamknij okno."
     run 2
-    ask "Próba 2: „Zmień nazwy” po zmianie zegara"
+    ask "Próba 2: import samych filmów"
 fi
 
 if wanted 3; then
-    say "" "== Próba 3 z 3: nowy pasek tytułowy" \
-        "Zrób: zwężaj i rozszerzaj okno między najszerszym a najwęższym, potem zniż je" \
-        "do najniższego; przejdź przez Import, Zmień nazwy, Dziennik i szczegóły" \
-        "importu; otwórz menu ☰." \
-        "Masz zobaczyć: przełącznik z ikonami na środku, menu przed przyciskami okna; w wąskim" \
-        "oknie przełącznik na dole, a na środku tytuł; w szczegółach w Dzienniku „Wstecz”" \
-        "i tytuł; nic na nic nie nachodzi, także z przyciskiem „Cofnij ostatnią zmianę”." \
-        "Nic nie jest ucięte w żadnej szerokości: kafelki, „Importuj…” i przyciski okna;" \
-        "napis w dolnym pasku ma najwyżej dwie linie." \
-        "Napisz w uwadze, czy brakuje Ci nazwy karty i liczby zdjęć w szerokim oknie."
+    say "" "== Próba 3 z 3: wygląd i duży podgląd" \
+        "Zrób: przejdź przez Import, Zmień nazwy i Dziennik; zwężaj i rozszerzaj okno." \
+        "Masz zobaczyć: panel boczny od góry do dołu, przełącznik w tym samym miejscu we" \
+        "wszystkich widokach, w wąskim oknie na dole; nic nie jest ucięte." \
+        "Karta otwiera się na pierwszych zdjęciach, których jeszcze nie zaimportowano." \
+        "Potem kliknij zdjęcie dwa razy albo naciśnij na nim Enter: ma się pokazać duże." \
+        "Strzałki przechodzą dalej, Spacja zaznacza, Escape zamyka. Sprawdź też film." \
+        "Napisz w uwadze, czy duże zdjęcie pojawia się od razu i czy czegoś Ci brakuje." \
+        "Zamknij okno."
     run 3
-    ask "Próba 3: nowy pasek tytułowy"
+    ask "Próba 3: wygląd i duży podgląd"
 fi
 
-say "" "Wyniki: $report" "Dzienniki programu: $trial/proba-*.log" \
-    "Po próbach: rm -rf $trial"
+say "" "Wyniki: $report" "Dzienniki programu: $trial/proba-*.log"
+clean
