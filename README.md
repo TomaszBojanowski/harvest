@@ -4,7 +4,7 @@
   <a href="https://harvest.bojanowski.me">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="website/animation/harvest-still-dark.webp">
-      <img src="website/animation/harvest-still.webp" width="800" alt="The Import view with a card: new photos are selected, those imported before are grey and marked “Imported already”. The button below says Import 8 Files. It leads to the website.">
+      <img src="website/animation/harvest-still.webp" width="800" alt="The Import view with a card: new photos are selected, those imported before are grey and marked “Imported already”. The button below says Import 12 Files. It leads to the website.">
     </picture>
   </a>
 </p>
