@@ -16,8 +16,8 @@
 # of access, and what the program wrote down as deleted is compared with
 # what is gone: each of those files has its copy with the sum it had on the
 # card, no other file is gone or changed, and no folder is. The result is in
-# ~/.cache/harvest/raporty/proba-usuwania-*.txt; the working folder with the
-# copies stays.
+# ~/.cache/harvest/raporty/proba-usuwania-*.txt. At the end it asks whether
+# the working folder with the copies may go; with anything but "tak" it stays.
 #
 # Usage: build-aux/proba-usuwania.sh CARD
 set -eu
@@ -241,4 +241,13 @@ compared=0
 python3 -I "$work/porownanie.py" po "$card" "$work/before.json" "$work/data" "$report" ||
     compared=$?
 echo "raport: $report; kopie i baza: $work"
+echo "W katalogu próby są kopie: $(find "$work/import" -type f 2> /dev/null | wc -l) plików, także tych usuniętych z karty."
+printf 'Wpisz „tak”, żeby usunąć ten katalog (cokolwiek innego go zostawia): '
+read -r answer || answer=
+if [ "$answer" = tak ]; then
+    rm -rf "$work"
+    echo "usunięty"
+else
+    echo "zostaje: $work"
+fi
 [ "$compared" -eq 0 ] && [ "$status" -eq 0 ]
