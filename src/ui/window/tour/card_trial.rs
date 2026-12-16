@@ -136,7 +136,7 @@ impl Tour {
         self.window.open_for_renaming(destination.clone(), None);
         page.imp().preset_row.set_selected(Preset::DateTime.index());
         let pattern = Preset::DateTime.pattern().unwrap_or_default();
-        let planned = until(IMPORT, || {
+        let planned = until(60_000, || {
             let state = page.imp().state.borrow();
             state.plan_timer.is_none()
                 && state.shown == state.planned
@@ -146,9 +146,11 @@ impl Tour {
         .await;
         if !planned {
             return Outcome::Fails(format!(
-                "„Zmień nazwy” ma {} wierszy zamiast {}",
+                "„Zmień nazwy” ma {} wierszy zamiast {}; katalog {}, komunikaty {:?}",
                 self.shown_rename_rows().len(),
-                expected.len()
+                expected.len(),
+                destination.display(),
+                self.toast_texts()
             ));
         }
         self.shoot("nazwy").await;
