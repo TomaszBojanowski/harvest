@@ -225,7 +225,7 @@ Zasady obowiązujące przy każdym ekranie, sprawdzane w teście każdego kamien
 3. **Odstępy z HIG**: 6/12/18/24 px, karty i listy w `.boxed-list`, grupy w `AdwPreferencesGroup` z tytułami, marginesy stron 12–18 px; zawartość główna w `AdwClamp` tam, gdzie jest tekst.
 4. **Ikony wyłącznie symboliczne z motywu Adwaita** (`*-symbolic`), bez emoji i bez własnych kolorowych ikon w UI; w GNOME 51 ikony SVG renderuje GtkSvg, więc symboliczne przebarwiają się poprawnie we wszystkich stanach.
 5. **Ruch**: tylko animacje wbudowane w libadwaita (przejścia AdwNavigationView, AdwDialog, toasty). Libadwaita sama respektuje `prefers-reduced-motion`; nie dodawać własnych animacji.
-6. **Adaptacyjność** przez `AdwBreakpoint`: boczny panel chowany pod przyciskiem (F9) poniżej 900 px, przełącznik widoków na dół poniżej 600 px, panel importu staje się `AdwBottomSheet`, nagłówki się zwijają. Minimum 360 px szerokości.
+6. **Adaptacyjność** przez `AdwBreakpoint`: boczny panel chowany pod przyciskiem poniżej 1000 px, przełącznik widoków na dół poniżej 600 px, panel importu staje się `AdwBottomSheet`, nagłówki się zwijają. Minimum 360 px szerokości.
 7. **Tekst**: zdania bez kropki w etykietach, pełne zdania w opisach; polski przez gettext w konwencji zespołu GNOME.
 
 Widżety z najnowszych wydań, które mają być użyte (zamiast składania z GtkBox/GtkListBox):
