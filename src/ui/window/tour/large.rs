@@ -13,7 +13,7 @@ use crate::ui::large_preview::Shown;
 impl Tour {
     /// The name of the file shown large, the page, and whether its picture
     /// is there.
-    fn seen_large(&self) -> Option<(String, Option<String>, bool)> {
+    pub(super) fn seen_large(&self) -> Option<(String, Option<String>, bool)> {
         let dialog = self.window.large_preview()?;
         let (page, width, height) = dialog.page();
         Some((dialog.title().to_string(), page, width > 0 && height > 0))

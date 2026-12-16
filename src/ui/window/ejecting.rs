@@ -126,6 +126,11 @@ impl HarvestWindow {
     /// Ejects `card`; what stands in the way is asked about in a dialog when
     /// the person `asked` for it, otherwise it is only told.
     fn eject(&self, card: Source, asked: bool) {
+        #[cfg(debug_assertions)]
+        if crate::application::debug::card_trial() {
+            eprintln!("harvest: trial: the ejection of the card is refused");
+            return;
+        }
         if !self.can_eject(&card) {
             return;
         }

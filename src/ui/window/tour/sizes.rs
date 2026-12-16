@@ -27,7 +27,7 @@ const THREE_BUTTONS: &str = ":minimize,maximize,close";
 
 /// What is seen at one size.
 #[derive(Debug)]
-struct Fit {
+pub(super) struct Fit {
     /// The width and the height of the window.
     has: (i32, i32),
     /// What is in it asks for at least that.
@@ -39,7 +39,7 @@ struct Fit {
 }
 
 impl Fit {
-    fn holds(&self) -> bool {
+    pub(super) fn holds(&self) -> bool {
         self.needs.0 <= self.has.0
             && self.needs.1 <= self.has.1
             && self.outside.is_empty()
@@ -115,7 +115,7 @@ impl Tour {
         next_frame(&self.window).await;
     }
 
-    fn fit(&self) -> Fit {
+    pub(super) fn fit(&self) -> Fit {
         let imp = self.imp();
         let content = imp.toast_overlay.upcast_ref::<gtk::Widget>();
         let least = |orientation| content.measure(orientation, -1).0;

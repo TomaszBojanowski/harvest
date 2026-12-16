@@ -217,7 +217,7 @@ impl Tour {
 
     /// Renames the files as the plan of the preset “Date and Time” says,
     /// once it is made; true when the rename is done.
-    async fn rename_in_trial(&self) -> bool {
+    pub(super) async fn rename_in_trial(&self) -> bool {
         let page = self.rename_page();
         let pattern = Preset::DateTime.pattern().unwrap_or_default();
         let planned = until(600_000, || {
@@ -268,7 +268,7 @@ impl Tour {
         .await
     }
 
-    fn rename_page(&self) -> &RenamePage {
+    pub(super) fn rename_page(&self) -> &RenamePage {
         &self.imp().rename_page
     }
 
@@ -356,7 +356,7 @@ impl Tour {
     }
 
     /// The rows the table or the list shows.
-    fn shown_rename_rows(&self) -> Vec<crate::ui::rename_page::RowData> {
+    pub(super) fn shown_rename_rows(&self) -> Vec<crate::ui::rename_page::RowData> {
         let page = self.rename_page().imp();
         let Some(model) = page.table.model() else {
             return Vec::new();

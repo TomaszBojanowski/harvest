@@ -124,6 +124,12 @@ pub(crate) mod debug {
 
     use crate::ui::HarvestWindow;
 
+    /// The trial of a release on a real card (`build-aux/proba-karty.sh`):
+    /// nothing is deleted from the card and it is not ejected.
+    pub(crate) fn card_trial() -> bool {
+        var("HARVEST_DEBUG_TOUR").as_deref() == Some("card-trial")
+    }
+
     /// The value of the variable `name` of the environment, unless empty.
     pub(crate) fn var(name: &str) -> Option<String> {
         std::env::var(name).ok().filter(|v| !v.is_empty())
@@ -312,7 +318,7 @@ pub(crate) mod debug {
         Some(window.native()?.renderer()?.render_texture(&node, None))
     }
 
-    fn save_png(window: &gtk::Window, path: &str) {
+    pub(crate) fn save_png(window: &gtk::Window, path: &str) {
         match render(window) {
             Some(t) => match t.save_to_png(path) {
                 Ok(()) => eprintln!(

@@ -230,6 +230,11 @@ impl HarvestWindow {
 
     /// “Delete 140 Files From the Card”: asks, with “Cancel” as the default.
     pub(super) fn ask_to_delete(&self, import: i64) {
+        #[cfg(debug_assertions)]
+        if crate::application::debug::card_trial() {
+            eprintln!("harvest: trial: the deletion from the card is refused");
+            return;
+        }
         if self.deletion_is_running() || self.import_is_running() {
             return;
         }
@@ -288,6 +293,11 @@ impl HarvestWindow {
     /// Deletes the files of `import` from its card, which is asked for and
     /// checked again by the engine.
     fn delete_from_card(&self, import: i64) {
+        #[cfg(debug_assertions)]
+        if crate::application::debug::card_trial() {
+            eprintln!("harvest: trial: the deletion from the card is refused");
+            return;
+        }
         let deleting = &self.imp().deleting;
         if deleting.run.borrow().is_some() || deleting.settling.get() || self.import_is_running() {
             return;

@@ -56,6 +56,7 @@
 //! with `rename-close` the window is closed during a rename and the rename
 //! stopped (D75, `tour/renaming.rs`).
 
+mod card_trial;
 mod clock;
 mod deleting;
 mod immich;
@@ -329,6 +330,7 @@ impl HarvestWindow {
                 "rename-trial" => tour.rename_trial().await,
                 "two-cards" => tour.two_cards().await,
                 "rename-close" => tour.rename_close().await,
+                "card-trial" => tour.card_trial().await,
                 _ => tour.run().await,
             }
         });
