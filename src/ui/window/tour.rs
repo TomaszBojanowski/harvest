@@ -803,7 +803,7 @@ impl Tour {
     /// In a window of 800 px the header of a session is one line (D83).
     async fn headers_in_a_line(&self) {
         let (width, height) = self.window.default_size();
-        if self.window.width() <= 900 {
+        if self.window.width() < 1000 {
             return;
         }
         self.window.set_default_size(800, height);
@@ -2499,7 +2499,7 @@ impl Tour {
     }
 
     /// Nothing is drawn over the title of the import panel, in the sheet of a
-    /// window up to 900 sp too, whose handle would be (D82).
+    /// window up to 999 sp too, whose handle would be (D82).
     async fn title_of_the_panel(&self) {
         let panel = self.window.import_panel().upcast_ref::<gtk::Widget>();
         let sheet = self.imp().import_sheet.upcast_ref::<gtk::Widget>();
@@ -2523,7 +2523,7 @@ impl Tour {
         .await;
     }
 
-    /// The panel stays open when the window goes across the 900 sp where it
+    /// The panel stays open when the window goes across the 1000 sp where it
     /// moves from the side to the bottom, and back.
     async fn crosses_the_width(&self) {
         let imp = self.imp();
@@ -2884,7 +2884,7 @@ impl Tour {
         self.window.show_shots(list);
     }
 
-    /// The window gets higher and goes across the 900 sp of its breakpoint
+    /// The window gets higher and goes across the 1000 sp of its breakpoint
     /// at once, which draws it right after its layout: the rows that come
     /// into view have their thumbnails in memory and show them. A tile that
     /// was not laid out with its thumbnail would not be drawn, and GTK would
@@ -2904,7 +2904,7 @@ impl Tour {
         };
         let mut shown = Vec::new();
         // High with its thumbnails, low, then high and wider.
-        for asked in [(900, 900), (900, 400), (901, 900)] {
+        for asked in [(999, 900), (999, 400), (1000, 900)] {
             self.window
                 .set_default_size(asked.0 + shadow.0, asked.1 + shadow.1);
             self.expect(
@@ -3620,7 +3620,7 @@ impl Tour {
         let mut targets = self.header_targets();
         targets.extend_from_slice(shown);
         let imp = self.imp();
-        if self.window.width() <= 900 {
+        if self.window.width() < 1000 {
             targets.push(Target::ShowSidebar);
         }
         targets.extend(self.sources_targets());
@@ -4368,7 +4368,7 @@ impl Tour {
     /// wide on each view, and the view switcher is in the middle of the
     /// content beside it, in one place on all of them (D82).
     async fn one_layout(&self, view: &str) {
-        if self.window.width() <= 900 {
+        if self.window.width() < 1000 {
             return;
         }
         let imp = self.imp();
@@ -4400,10 +4400,48 @@ impl Tour {
         .await;
     }
 
+    /// The sidebar hides behind its button in a window up to 999 px wide,
+    /// and is beside the content from 1000 px on (D82); then the window has
+    /// its size again.
+    async fn sidebar_at_its_width(&self) {
+        let (width, height) = self.window.default_size();
+        let shadow = width - self.window.width();
+        let split = &self.imp().split_view;
+        for (w, hidden) in [
+            (901, true),
+            (950, true),
+            (999, true),
+            (1000, false),
+            (1001, false),
+        ] {
+            self.window.set_default_size(w + shadow, height);
+            let what = if hidden {
+                "hides"
+            } else {
+                "is beside the content"
+            };
+            self.expect(
+                &format!("at {w} px the sidebar {what}"),
+                || (self.window.width(), split.is_collapsed()),
+                |(now, collapsed)| *now == w && *collapsed == hidden,
+            )
+            .await;
+        }
+        self.window.set_default_size(width, height);
+        self.expect(
+            "the window has its width again",
+            || self.window.width(),
+            |now| *now == width - shadow,
+        )
+        .await;
+        next_frame(&self.window).await;
+    }
+
     /// Each view of the switcher shows itself, in one layout. The Import
     /// view comes last.
     async fn views(&self) {
         self.header_bar().await;
+        self.sidebar_at_its_width().await;
         let titles = self.view_titles();
         let mut order: Vec<&String> = titles.iter().skip(1).collect();
         order.extend(titles.first());
@@ -4469,7 +4507,7 @@ impl Tour {
     /// the Import view (D82), the one shown before too; then the Log is back.
     async fn sources_from_the_log(&self) {
         let imp = self.imp();
-        if self.window.width() <= 900 {
+        if self.window.width() < 1000 {
             return;
         }
         let names: Vec<String> = (self.listed_folder().into_iter())

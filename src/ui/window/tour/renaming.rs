@@ -281,7 +281,7 @@ impl Tour {
         }
         let page = self.rename_page().imp();
         let narrow = self.window.width() <= 600;
-        if !narrow && self.window.width() <= 900 {
+        if !narrow && self.window.width() < 1000 {
             targets.push(Target::ShowSidebar);
         }
         if page.stack.visible_child_name().as_deref() != Some("work") {
@@ -1055,11 +1055,11 @@ impl Tour {
         self.check(free, "without it the files can be renamed");
     }
 
-    /// In a window between 600 and 900 sp the settings are in the sidebar
+    /// In a window between 600 and 1000 sp the settings are in the sidebar
     /// over the files, which its button shows (D82).
     async fn rename_panel_over_the_files(&self) {
         let (width, height) = self.window.default_size();
-        if self.window.width() <= 900 {
+        if self.window.width() < 1000 {
             return;
         }
         let split = &self.imp().split_view;

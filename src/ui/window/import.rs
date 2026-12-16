@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Where the import panel lives in the window: over the content from the
-//! side, and from the bottom in a window of up to 900 sp
+//! side, and from the bottom in a window of up to 999 sp
 //! (docs/makiety/README.md, 02). It has one widget, which moves between the
 //! two when the width crosses that line and stays open.
 

@@ -17,7 +17,7 @@ const WIDEST: i32 = 1_200;
 /// The heights, from the lowest, and the widths they are tried at: the
 /// narrowest and the widest of each layout.
 const HEIGHTS: [i32; 5] = [0, 320, 360, 420, 500];
-const WIDTHS: [i32; 6] = [0, 600, 601, 900, 901, WIDEST];
+const WIDTHS: [i32; 6] = [0, 600, 601, 999, 1000, WIDEST];
 /// How long the window may take to have a size, in milliseconds.
 const RESIZED: u64 = 5_000;
 /// After as many sizes at which it does not fit the others are left out.

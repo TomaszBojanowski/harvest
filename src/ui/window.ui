@@ -55,12 +55,12 @@
     <property name="title">Harvest</property>
     <property name="width-request">360</property>
     <property name="height-request">294</property>
-    <!-- Up to 900 px the sidebar hides behind a button of the header bar
+    <!-- Up to 999 px the sidebar hides behind a button of the header bar
          (D82). One breakpoint applies at a time, so the narrower one repeats
          the setter. -->
     <child>
       <object class="AdwBreakpoint">
-        <condition>max-width: 900sp</condition>
+        <condition>max-width: 999sp</condition>
         <setter object="split_view" property="collapsed">True</setter>
         <setter object="import_split" property="min-sidebar-width">0</setter>
       </object>

@@ -26,7 +26,7 @@ Wysuwany z prawej, przyciemnia okno. Pokazuje tylko to, co zmienia się przy kon
 
 | Element | Widżet |
 |---|---|
-| Panel | `AdwOverlaySplitView` z `sidebar-position = end`, `collapsed = true` → wysuwany jako nakładka; przy szerokości < 900 px zamiast tego `AdwBottomSheet`, bez uchwytu, który przecinałby tytuł |
+| Panel | `AdwOverlaySplitView` z `sidebar-position = end`, `collapsed = true` → wysuwany jako nakładka; przy szerokości < 1000 px zamiast tego `AdwBottomSheet`, bez uchwytu, który przecinałby tytuł |
 | Nagłówek „Import 141 plików · 16,1 GB” z przyciskiem zamknięcia | `AdwHeaderBar` wewnątrz panelu |
 | Grupy „Miejsce docelowe”, „Nazwy sesji”, „Po skopiowaniu” | `AdwPreferencesGroup` z tytułem, zawartość w `.boxed-list` |
 | Wiersz „Katalog ~/Obrazy · Wolne: 718 GB, wystarczy”, przycisk „Zmień…” | `AdwActionRow` z `subtitle` (ścieżka i miejsce, z zapasem D36), w sufiksie `GtkButton` |
@@ -81,7 +81,7 @@ Odstępstwo od makiety (D45): bez ramki, kolumna wyśrodkowana na tle okna. Licz
 
 | Element | Widżet |
 |---|---|
-| Lewy panel 380 px z grupami „Pliki”, „Wzorzec nazwy”, „Więcej opcji” | `AdwNavigationView` z `AdwPreferencesPage` i `AdwPreferencesGroup` w panelu bocznym okna (320 sp, D82), w miejscu źródeł, gdy katalog jest otwarty; do 900 sp panel chowa się pod przyciskiem jak w Imporcie, do 600 sp `AdwBottomSheet` z przyciskiem w dolnym pasku |
+| Lewy panel 380 px z grupami „Pliki”, „Wzorzec nazwy”, „Więcej opcji” | `AdwNavigationView` z `AdwPreferencesPage` i `AdwPreferencesGroup` w panelu bocznym okna (320 sp, D82), w miejscu źródeł, gdy katalog jest otwarty; do 999 sp panel chowa się pod przyciskiem jak w Imporcie, do 600 sp `AdwBottomSheet` z przyciskiem w dolnym pasku |
 | „Katalog · ~/Obrazy/2024/Rower — Kaszuby · Zmień…” | `AdwActionRow` z `GtkButton` w sufiksie; tytuł to ścieżka od `~`, podtytuł liczy zdjęcia i filmy („7 zdjęć i filmów”) |
 | „Z podkatalogami” | `AdwSwitchRow` |
 | „Typy: Zdjęcia · Filmy · Wszystko” | `AdwActionRow` z `AdwToggleGroup` w sufiksie |
@@ -168,7 +168,7 @@ Osiem okien, uzupełnia 05: okno wąskie, konflikty, więcej opcji, Dziennik i c
 |---|---|
 | „Gotowy wzorzec” | `AdwComboRow` w grupie „Wzorzec nazwy”, przy każdej szerokości (D60) |
 | „Z podkatalogami”, „Usuń puste katalogi”, „Gotowy wzorzec” | zapamiętane z ostatniego użycia (D60) |
-| Panel w oknie do 900 px i do 600 px | panel boczny okna zwinięty pod przyciskiem `sidebar-show-symbolic` w pasku nagłówka (D82); do 600 px `AdwBottomSheet`, otwierany przyciskiem `preferences-other-symbolic` w dolnym pasku |
+| Panel w oknie do 999 px i do 600 px | panel boczny okna zwinięty pod przyciskiem `sidebar-show-symbolic` w pasku nagłówka (D82); do 600 px `AdwBottomSheet`, otwierany przyciskiem `preferences-other-symbolic` w dolnym pasku |
 | Lista zamiast tabeli przy 360 px | `GtkListView`: miniatura 48 × 32, stara nazwa `.dimmed`, nowa nazwa, uwaga `.caption` z klasą jak w tabeli; pole wyboru na końcu wiersza |
 | „Więcej opcji” | `AdwNavigationPage` w panelu: „Licznik” (`AdwToggleGroup` „Ciągły · W katalogu · W dniu”, `AdwSpinRow` „Początek”, „Krok”, „Liczba cyfr”), „Znajdź i zamień” (dwa `AdwEntryRow`, `AdwSwitchRow`), „Katalogi” (`AdwSwitchRow`) |
 | Dolny pasek | `GtkActionBar`: ostrzeżenie z `dialog-warning-symbolic` `.error` w jednej linii z podpowiedzią („2 pliki nie mogą dostać nowej nazwy. Odznacz je albo zmień wzorzec.”, przy 360 px „2 konflikty”), sama liczba „312 plików”, „Zmień nazwy 310 plików” `.suggested-action .pill` nieaktywny przy konflikcie; gdy nie ma nic do zmiany, nieaktywny „Zmień nazwy” bez liczby |
@@ -207,4 +207,4 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Karta”, ka
 - Pusty stan (brak karty): `AdwStatusPage` z ikoną `media-flash-symbolic`, tytuł „Włóż kartę aparatu”, opis „Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog.”, przycisk „Wybierz katalog…”.
 - Skróty: `AdwShortcutsDialog` z `shortcuts-dialog.ui` — Ctrl+I import, Ctrl+A zaznacz wszystko, Ctrl+Shift+A odznacz, Ctrl+E wysuń kartę, Ctrl+Z cofnij zmianę nazw, Ctrl+, preferencje; na liście ujęć strzałki, Home/End, PgUp/PgDn, Spacja (ujęcie), Shift+Spacja (zakres od ostatnio przełączonego), Ctrl+Spacja (sesja).
 - Okno „O programie”: `AdwAboutDialog`, bez sekcji innych programów autora.
-- Wąskie okno (< 900 px): boczny panel chowa się (`AdwOverlaySplitView` collapsed, przycisk w nagłówku), panel importu staje się `AdwBottomSheet`; przy 360 px 3 kafelki w rzędzie.
+- Wąskie okno (< 1000 px): boczny panel chowa się (`AdwOverlaySplitView` collapsed, przycisk w nagłówku), panel importu staje się `AdwBottomSheet`; przy 360 px 3 kafelki w rzędzie.
