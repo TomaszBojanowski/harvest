@@ -20,7 +20,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
-use super::clock::{clock_text, seconds_clock_text, tile_clock_text};
+use super::clock::{clock_text, seconds_clock_text, taken_text, tile_clock_text};
 use super::shot_list::{ShotList, sessions_text};
 use super::sidebar::icon_name;
 use crate::config::app_name;
@@ -530,7 +530,8 @@ pub(super) fn large_content(index: usize, shot: &Shot) -> Shown {
     Shown {
         key: key_of(main),
         name: name.to_string_lossy().into_owned(),
-        detail: detail_text(main),
+        // As the table of renaming has it (D68).
+        detail: detail_with(main, taken_text),
         accessible: tile_content(index, shot).accessible,
         selected: false,
     }
@@ -670,7 +671,7 @@ fn progress_text(done: usize, total: usize) -> String {
 /// only the time the file was modified (PLAN.md 4.4).
 fn detail_text(file: &MediaFile) -> String {
     // “2026-10-25 09:05:12”, the time as GNOME shows it (D32).
-    let when = |t: &crate::dates::LocalTime| {
+    detail_with(file, |t| {
         format!(
             "{:04}-{:02}-{:02} {}",
             t.year,
@@ -678,7 +679,11 @@ fn detail_text(file: &MediaFile) -> String {
             t.day,
             seconds_clock_text(t)
         )
-    };
+    })
+}
+
+/// The same with the time as `when` gives it.
+fn detail_with(file: &MediaFile, when: impl Fn(&crate::dates::LocalTime) -> String) -> String {
     let time = match &file.taken {
         Some(taken) if taken.source == DateSource::Modified => {
             // Translators: the file has no time it was taken, only the
@@ -899,6 +904,39 @@ mod tests {
         assert_eq!(duration_text(42.0), "0:42");
         assert_eq!(duration_text(725.4), "12:05");
         assert_eq!(duration_text(3723.0), "1:02:03");
+    }
+
+    /// The large preview tells when a photo was taken as the table of
+    /// renaming does (D68), with its size.
+    #[test]
+    fn the_large_preview_tells_the_day_as_the_table_of_renaming() {
+        let photo = |source| MediaFile {
+            path: PathBuf::from("/card/DCIM/P1.JPG"),
+            name: "P1.JPG".to_owned(),
+            kind: Kind::Photo,
+            size: 8_400_000,
+            mtime_ns: 0,
+            taken: Some(scan::Taken::new(
+                crate::dates::LocalTime::from_exif("2026:06:15 12:37:42", None).unwrap(),
+                source,
+            )),
+            camera: None,
+            duration: None,
+            key: None,
+            on_disk: OnDisk::New,
+        };
+        let detail = |source| {
+            let shots = shots::shots(&[photo(source)], true);
+            large_content(0, &shots[0]).detail
+        };
+        assert_eq!(
+            detail(DateSource::Exif),
+            "Jun 15, 2026, 12:37:42 · 8.4\u{a0}MB"
+        );
+        assert_eq!(
+            detail(DateSource::Modified),
+            "Modified Jun 15, 2026, 12:37:42 · 8.4\u{a0}MB"
+        );
     }
 
     /// The badge is short enough for a tile of a window of 360 px (D83).
