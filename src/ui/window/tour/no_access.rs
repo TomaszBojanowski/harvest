@@ -13,11 +13,11 @@ use crate::copy::is_in_sandbox_memory;
 use crate::sources::Source;
 
 /// Where the sandbox has nothing; with a mark of markup in its name.
-const NO_ACCESS: &str = "/no-access/R&D";
+pub(super) const NO_ACCESS: &str = "/no-access/R&D";
 
 /// What is said of it when an import is started by hand, in English and in
 /// Polish; the banner of a card says it in fewer words.
-fn told() -> [String; 2] {
+pub(super) fn told() -> [String; 2] {
     [
         format!(
             "Harvest has no access to {NO_ACCESS}. The copies would be gone once it closes, so nothing was imported. Choose the destination folder again, or allow Harvest to access it."

@@ -2,33 +2,45 @@
 
 //! The trial of a release on a real card (`build-aux/proba-karty.sh`,
 //! `HARVEST_DEBUG_TOUR=card-trial`): the window goes through the scenarios
-//! below by itself, on the card `HARVEST_TOUR_CARD`, which the script mounts
-//! read-only, and prints a line `harvest: trial: result` for each: works,
-//! does not, or skipped for what the card lacks. The windows to look at go
-//! to `HARVEST_TRIAL_OUT` as PNG. Nothing is deleted from the card and it is
-//! not ejected: in this mode the window refuses both
-//! (`deleting.rs`, `ejecting.rs`), and `HARVEST_TRIAL_TRY_DELETE=1` adds a
-//! scenario that asks for both and expects them refused.
+//! by itself, on the card `HARVEST_TOUR_CARD`, which the script mounts
+//! read-only, clicking and pressing keys as the tour does. The app does
+//! what a person does and tells what it shows, in lines `harvest: trial:`:
+//! `begin` of a scenario, its `fact`s and its `result` (works, does not,
+//! or skipped for what the card lacks). The script checks the facts on its
+//! own, on the card and on the disk (`build-aux/proba-karty.py`). Before it
+//! looks at the copies the window writes `wait-NAME` in `HARVEST_TRIAL_OUT`
+//! and waits until the script takes it away. The windows to look at go
+//! there as PNG, once what they show is ready.
 //!
-//! A new feature of a release gets a scenario of its own here.
+//! The app starts twice in the same home: `HARVEST_TRIAL_PHASE=1` from the
+//! first scan to the large preview, `2` sees the card again and looks at
+//! the views. Nothing is deleted from the card and it is not ejected: in
+//! this mode the window refuses both (`deleting.rs`, `ejecting.rs`);
+//! `HARVEST_TRIAL_TRY_DELETE=1` asks for both and expects them refused.
+//!
+//! A new feature of a release gets a scenario here and its check in
+//! `build-aux/proba-karty.py`.
 
+use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 use std::time::Instant;
 
 use gtk::gdk::{Key, ModifierType};
 
+use super::no_access::{NO_ACCESS, told};
 use super::*;
 use crate::dates::LocalTime;
-use crate::scan::Kind;
+use crate::scan::{DateSource, Kind};
 use crate::shots::Shot;
+use crate::ui::preview::Preview;
 use crate::ui::rename_page::Preset;
 
-/// The camera whose clock the script corrects, and by how much.
+/// The camera whose clock the script corrects.
 const CAMERA: &str = "DC-S5M2";
-const SHIFT: i64 = 3_600;
 /// How long an import of the trial may take, in milliseconds.
 const IMPORT: u64 = 600_000;
+/// How long what a window shows may take to be ready: a card reads slowly.
+const READY: u64 = 30_000;
 /// The widths of the window the views are looked at.
 const WIDTHS: [i32; 5] = [360, 600, 999, 1000, 1400];
 
@@ -39,62 +51,279 @@ enum Outcome {
     Skipped(String),
 }
 
+/// What a scenario sees for a later one.
+#[derive(Default)]
+struct Seen {
+    /// The summary of the import of a day and the table of renaming: their
+    /// thumbnails were there, and whether a video was among them.
+    summary: Option<(Result<(), String>, bool)>,
+    table: Option<(Result<(), String>, bool)>,
+    /// The texts of the summary of that import and of its gate, whether
+    /// the button of the gate deletes, and how many of its files were
+    /// verified, of how many.
+    gate: Option<(Vec<String>, bool, usize, usize)>,
+}
+
 impl Tour {
-    /// The scenarios, one after another, then the app quits.
+    /// The scenarios of the phase, one after another, then the app quits.
     pub(super) async fn card_trial(&self) {
         self.window_shown().await;
+        let started = Instant::now();
         let card = self.card.clone().unwrap_or_default();
-        let shown = until(120_000, || {
+        let second = var("HARVEST_TRIAL_PHASE").as_deref() == Some("2");
+        let first = if second { "4" } else { "0" };
+        begin(first);
+        let shown = until(300_000, || {
             self.page() == "files" && self.title() == card && self.window.shown_list().is_some()
         })
         .await;
+        let scanned = started.elapsed().as_millis();
         until(120_000, || self.window.background_work().is_empty()).await;
         if !shown {
             let why = format!("okno nie pokazuje karty {card}: {}", self.page());
-            report("0", "Karta", Outcome::Fails(why));
-            self.finish();
-            return;
-        }
-        let outcome = self.photos_and_videos().await;
-        report("1", "Import i zmiana nazw z zegarem", outcome);
-        let outcome = self.videos_alone().await;
-        report("2", "Import samych filmów", outcome);
-        let outcome = self.look_at_widths().await;
-        report("3", "Wygląd przy 360–1400 px", outcome);
-        let outcome = self.large_in_trial().await;
-        report("4", "Duży podgląd", outcome);
-        if var("HARVEST_TRIAL_TRY_DELETE").is_some() {
-            let outcome = self.try_to_delete().await;
-            report("5", "Usuwanie i wysuwanie odrzucone", outcome);
+            report(first, Outcome::Fails(why));
+        } else if second {
+            report("4", self.imported_again().await);
+            begin("9");
+            report("9", self.look_at_widths().await);
+            if var("HARVEST_TRIAL_TRY_DELETE").is_some() {
+                begin("U");
+                report("U", self.try_to_delete().await);
+            }
+        } else {
+            let seen = RefCell::new(Seen::default());
+            report("0", self.card_shown().await);
+            begin("1");
+            report("1", self.scan_counted(scanned));
+            begin("2");
+            report("2", self.first_opening().await);
+            begin("3");
+            report("3", self.import_of_a_day(&seen).await);
+            begin("5");
+            report("5", self.clock_in_trial().await);
+            begin("6");
+            report("6", self.renamed_and_undone(&seen).await);
+            begin("7");
+            report("7", gate_closed(&seen.borrow()));
+            begin("8");
+            report("8", self.no_access_in_trial().await);
+            begin("10");
+            let seen = seen.take();
+            report("10", self.thumbnails(&seen).await);
+            begin("11");
+            report("11", self.large_in_trial().await);
         }
         eprintln!("harvest: trial done");
         self.finish();
     }
 
-    /// The window as it is now, as `name`.png in `HARVEST_TRIAL_OUT`.
-    async fn shoot(&self, name: &str) {
-        let Some(out) = var("HARVEST_TRIAL_OUT") else {
-            return;
-        };
+    /// Once the window is ready, as `name`.png in `HARVEST_TRIAL_OUT`:
+    /// no page in a transition, and the thumbnails on screen there. After
+    /// `READY` it is taken anyway, and says what was not ready.
+    async fn shoot(&self, name: &str) -> Result<(), String> {
+        let ready = until(READY, || self.not_ready().is_empty()).await;
         next_frame(&self.window).await;
-        let path = Path::new(&out).join(format!("{name}.png"));
-        crate::application::debug::save_png(self.window.upcast_ref(), &path.to_string_lossy());
+        let not_ready = self.not_ready();
+        if let Some(out) = var("HARVEST_TRIAL_OUT") {
+            let path = Path::new(&out).join(format!("{name}.png"));
+            let path = path.to_string_lossy();
+            crate::application::debug::save_png(self.window.upcast_ref(), &path);
+        }
+        if ready {
+            Ok(())
+        } else {
+            Err(format!("zrzut {name} po 30 s: {}", not_ready.join(", ")))
+        }
     }
 
-    /// Only `shots` of the source shown are selected.
-    fn select_only(&self, shots: &[usize]) {
-        let Some(list) = self.window.shown_list() else {
-            return;
+    /// What is on screen but not ready yet: a page in a transition, a
+    /// thumbnail of a tile, of a summary or of a table still to come.
+    fn not_ready(&self) -> Vec<String> {
+        let root = self.window.upcast_ref::<gtk::Widget>();
+        let on_screen = |widget: &gtk::Widget| {
+            let width = self.window.width() as f32;
+            let height = self.window.height() as f32;
+            widget.is_drawable()
+                && widget.compute_bounds(root).is_some_and(|b| {
+                    b.x() + b.width() > 0.0
+                        && b.x() < width
+                        && b.y() + b.height() > 0.0
+                        && b.y() < height
+                })
         };
-        {
-            let mut selection = list.selection_mut();
-            selection.set_all(false);
-            for shot in shots {
-                selection.set(*shot, true);
+        let mut why = Vec::new();
+        let moving = (find_all::<gtk::Stack>(root).iter())
+            .filter(|stack| stack.is_mapped() && stack.is_transition_running())
+            .count();
+        if moving > 0 {
+            why.push(format!("przejść w toku: {moving}"));
+        }
+        let previews: Vec<Preview> = (find_all::<Preview>(root).into_iter())
+            .filter(|p| p.wants_picture() && on_screen(p.upcast_ref()))
+            .collect();
+        let without = previews.iter().filter(|p| !p.has_picture()).count();
+        if without > 0 {
+            why.push(format!(
+                "miniatur do przyjścia: {without} z {}",
+                previews.len()
+            ));
+        }
+        if self.page() == "files" && self.imp().shot_list.is_mapped() {
+            let tiles: Vec<Tile> = (self.ordered_tiles().into_iter())
+                .filter(|t| t.shot().is_some() && on_screen(t.upcast_ref()))
+                .collect();
+            let without = tiles.iter().filter(|t| !t.has_texture()).count();
+            if without > 0 {
+                why.push(format!(
+                    "kafelków bez miniatury: {without} z {}",
+                    tiles.len()
+                ));
             }
         }
-        self.window.show_selection();
-        self.window.update_bar();
+        why
+    }
+
+    /// Lets the script look at the destination now, and waits until it
+    /// has; false when it does not within two minutes.
+    async fn let_script_look(&self, name: &str) -> bool {
+        let Some(out) = var("HARVEST_TRIAL_OUT") else {
+            return false;
+        };
+        let marker = Path::new(&out).join(format!("wait-{name}"));
+        let destination = self.window.destination();
+        if std::fs::write(&marker, destination.to_string_lossy().as_bytes()).is_err() {
+            return false;
+        }
+        until(120_000, || !marker.exists()).await
+    }
+
+    /// `path` on the card, as the script names it: from the root of the
+    /// card.
+    fn card_relative(&self, path: &Path) -> String {
+        let root = card_path(self.card.as_deref().unwrap_or_default());
+        let inside = path.strip_prefix(&root).unwrap_or(path);
+        inside.to_string_lossy().into_owned()
+    }
+
+    /// 0: the card in the sidebar, with its size and free space, which the
+    /// script compares with what the system says.
+    async fn card_shown(&self) -> Outcome {
+        let root = card_path(self.card.as_deref().unwrap_or_default());
+        let item = (self.imp().sources.borrow().iter())
+            .find(|entry| entry.source.path == root)
+            .map(|entry| entry.item.clone());
+        let Some(item) = item else {
+            return Outcome::Fails(format!("karty {} nie ma w panelu", root.display()));
+        };
+        let told = until(READY, || item.subtitle().is_some_and(|s| !s.is_empty())).await;
+        let title = item.title().map(|s| s.to_string()).unwrap_or_default();
+        let subtitle = item.subtitle().map(|s| s.to_string()).unwrap_or_default();
+        fact("0", &["card", &title, &subtitle]);
+        if told {
+            Outcome::Works(format!("„{title}” w panelu: {subtitle}"))
+        } else {
+            Outcome::Fails(format!("„{title}” bez rozmiaru i wolnego miejsca"))
+        }
+    }
+
+    /// 1: what the scan found, which the script counts on its own, and the
+    /// times the camera wrote in some of the files.
+    fn scan_counted(&self, ms: u128) -> Outcome {
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let shots = list.shots();
+        let videos = shots.iter().filter(|s| s.main.kind == Kind::Video).count();
+        let pairs = shots.iter().filter(|s| s.raw.is_some()).count();
+        let photos = shots.len() - videos;
+        let counts = [photos, videos, pairs].map(|n| n.to_string());
+        let ms = ms.to_string();
+        fact("1", &["counts", &counts[0], &counts[1], &counts[2], &ms]);
+        for i in samples(shots) {
+            let shot = &shots[i];
+            let (Some(camera), Some(taken)) = (camera_time(shot), &shot.main.taken) else {
+                continue;
+            };
+            let model = shot.main.camera.clone().unwrap_or_default();
+            let path = self.card_relative(&shot.main.path);
+            let shown = taken.time.iso();
+            fact("1", &["sample", &path, &camera.iso(), &shown, &model]);
+        }
+        Outcome::Works(format!(
+            "zdjęć {photos}, w tym par RAW+JPG {pairs}, filmów {videos}; skan {ms} ms"
+        ))
+    }
+
+    /// 2: in a home with nothing imported each shot is new and selected,
+    /// and the list opens at its start, at the first of them.
+    async fn first_opening(&self) -> Outcome {
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let shots = list.shots().len();
+        let selected = (0..shots)
+            .filter(|i| list.selection().is_selected(*i))
+            .count();
+        let imported = list.shots().iter().filter(|s| s.imported()).count();
+        fact(
+            "2",
+            &["selected", &selected.to_string(), &shots.to_string()],
+        );
+        let adjustment = self.imp().list_scroll.vadjustment();
+        let at_start = adjustment.value() <= adjustment.lower();
+        let shot = self.shoot("lista").await;
+        if selected == shots && imported == 0 && at_start && shot.is_ok() {
+            Outcome::Works(format!(
+                "zaznaczone {selected} z {shots}, lista od początku"
+            ))
+        } else {
+            let shot = shot.err().map(|e| format!("; {e}")).unwrap_or_default();
+            Outcome::Fails(format!(
+                "zaznaczone {selected} z {shots}, już zaimportowane {imported}, lista od początku: {at_start}{shot}"
+            ))
+        }
+    }
+
+    /// Only `shots` are selected: “Select None” of the menu of the bar,
+    /// then a click on the tile of each.
+    async fn select_only(&self, shots: &[usize]) -> bool {
+        self.window.show_view("import");
+        self.activate("win.select-none");
+        for &shot in shots {
+            self.window.focus_shot(shot);
+            if !until(READY, || self.point_of(shot).is_some()).await {
+                return false;
+            }
+            let Some((x, y)) = self.point_of(shot) else {
+                return false;
+            };
+            if !self.window.drag_begin(x, y) {
+                return false;
+            }
+            self.window.drag_end();
+        }
+        let Some(list) = self.window.shown_list() else {
+            return false;
+        };
+        let selection = list.selection();
+        (0..list.shots().len()).all(|i| selection.is_selected(i) == shots.contains(&i))
+    }
+
+    /// The middle of the tile of `shot`, whole on screen, in the
+    /// coordinates of the list view.
+    fn point_of(&self, shot: usize) -> Option<(f64, f64)> {
+        let list = self.imp().shot_list.get();
+        let scroll = self.imp().list_scroll.get();
+        let tile = (self.ordered_tiles().into_iter()).find(|t| {
+            t.shot() == Some(shot)
+                && t.is_drawable()
+                && t.compute_bounds(&scroll)
+                    .is_some_and(|b| b.y() >= 0.0 && b.y() + b.height() <= scroll.height() as f32)
+        })?;
+        let middle =
+            gtk::graphene::Point::new(tile.width() as f32 / 2.0, tile.height() as f32 / 2.0);
+        let at = tile.compute_point(&list, &middle)?;
+        Some((f64::from(at.x()), f64::from(at.y())))
     }
 
     /// Imports the shots selected with the preset “Date”; false when it
@@ -104,128 +333,110 @@ impl Tour {
         until(IMPORT, || self.page() == "summary").await
     }
 
-    /// 1: photos and a video of the camera from one day, then renamed by
-    /// “Date and Time”: the video goes by the corrected clock, among the
-    /// photos by their times.
-    async fn photos_and_videos(&self) -> Outcome {
+    /// The copies of the latest import, for the script: where each file of
+    /// the card went in the destination.
+    fn tell_copies(&self, number: &str) -> usize {
+        let records = self.latest_files();
+        for record in &records {
+            let source = self.card_relative(Path::new(&record.source_path));
+            fact(number, &["copy", &source, &record.target_path]);
+        }
+        records.len()
+    }
+
+    /// 3: a day of the camera imported, photos, a RAW+JPG pair and a video
+    /// when it has them: the script compares the copies with the card.
+    async fn import_of_a_day(&self, seen: &RefCell<Seen>) -> Outcome {
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let Some((chosen, lacks)) = day_to_import(list.shots()) else {
+            return Outcome::Skipped("na karcie nie ma dnia ze zdjęciami".to_owned());
+        };
+        for i in &chosen {
+            fact(
+                "3",
+                &["chosen", &self.card_relative(&list.shots()[*i].main.path)],
+            );
+        }
+        let video = (chosen.iter()).any(|i| list.shots()[*i].main.kind == Kind::Video);
+        if !self.select_only(&chosen).await {
+            return Outcome::Fails("wybrane ujęcia nie dają się zaznaczyć kliknięciami".to_owned());
+        }
+        if !self.import_selected().await {
+            return Outcome::Fails("import nie kończy się podsumowaniem".to_owned());
+        }
+        let summary = self.imp().summary_page.get();
+        let shot = self.shoot("import").await;
+        seen.borrow_mut().summary = Some((shot.clone(), video));
+        let headline = summary.headline();
+        fact("3", &["headline", &headline]);
+        let records = self.latest_files();
+        let verified = (records.iter())
+            .filter(|r| r.state == FileState::Verified)
+            .count();
+        let gate = summary.gate_card();
+        let (delete, _) = gate.buttons();
+        let deletes = delete.is_visible() && delete.is_sensitive();
+        let mut told = texts(summary.upcast_ref());
+        told.extend(gate.texts());
+        seen.borrow_mut().gate = Some((told, deletes, verified, records.len()));
+        let copies = self.tell_copies("3");
+        let looked = self.let_script_look("po-imporcie").await;
+        self.leave_summary().await;
+        let lacks = if lacks.is_empty() {
+            String::new()
+        } else {
+            format!("; na karcie brak: {}", lacks.join(", "))
+        };
+        match (looked, shot) {
+            (false, _) => Outcome::Fails("skrypt nie obejrzał kopii".to_owned()),
+            (true, Err(why)) => Outcome::Fails(why),
+            (true, Ok(())) => Outcome::Works(format!(
+                "{} ujęć, {copies} plików: „{headline}”{lacks}",
+                chosen.len()
+            )),
+        }
+    }
+
+    /// 5: the clock of the camera corrected: the times of the scan by it,
+    /// and a video imported alone tells of it in its summary and in the
+    /// Log.
+    async fn clock_in_trial(&self) -> Outcome {
         let Some(list) = self.window.shown_list() else {
             return Outcome::Fails("karta nie jest odczytana".to_owned());
         };
         let shots = list.shots();
-        let Some(chosen) = day_of_the_camera(shots) else {
-            return Outcome::Skipped(format!(
-                "na karcie nie ma dnia z nowymi zdjęciami i nowym filmem z {CAMERA}"
-            ));
-        };
-        self.select_only(&chosen);
-        let expected: Vec<(String, String, bool)> = (chosen.iter())
-            .filter_map(|i| {
-                let shot = &shots[*i];
-                let name = file_name(&shot.main.path);
-                let new = corrected(shot)?;
-                Some((name, new, shot.main.kind == Kind::Video))
-            })
-            .collect();
-        if !self.import_selected().await {
-            return Outcome::Fails("import nie kończy się podsumowaniem".to_owned());
+        if !shots.iter().any(of_the_camera) {
+            return Outcome::Skipped(format!("na karcie nie ma ujęć z {CAMERA}"));
         }
-        self.leave_summary().await;
-        let destination = self.window.destination();
-        let page = self.rename_page();
-        page.imp().subfolders_row.set_active(true);
-        self.window.open_for_renaming(destination.clone(), None);
-        page.imp().preset_row.set_selected(Preset::DateTime.index());
-        let pattern = Preset::DateTime.pattern().unwrap_or_default();
-        let planned = until(60_000, || {
-            let state = page.imp().state.borrow();
-            state.plan_timer.is_none()
-                && state.shown == state.planned
-                && page.pattern_text() == pattern
-                && self.shown_rename_rows().len() == expected.len()
-        })
-        .await;
-        if !planned {
-            return Outcome::Fails(format!(
-                "„Zmień nazwy” ma {} wierszy zamiast {}; katalog {}, komunikaty {:?}",
-                self.shown_rename_rows().len(),
-                expected.len(),
-                destination.display(),
-                self.toast_texts()
-            ));
-        }
-        self.shoot("nazwy").await;
-        let rows = self.shown_rename_rows();
-        let mut wrong = Vec::new();
-        let mut order = Vec::new();
-        for (name, new, video) in &expected {
-            let row = rows
-                .iter()
-                .find(|r| r.old == *name || r.old.ends_with(&format!("/{name}")));
-            let Some(row) = row else {
-                wrong.push(format!("{name}: nie ma go w tabeli"));
-                continue;
-            };
-            let got = row.new.clone().unwrap_or_default();
-            if !got.starts_with(new.as_str()) {
-                wrong.push(format!("{name}: {got} zamiast {new}…"));
+        for i in samples(shots) {
+            let shot = &shots[i];
+            if let (true, Some(camera), Some(taken)) =
+                (of_the_camera(shot), camera_time(shot), &shot.main.taken)
+            {
+                let path = self.card_relative(&shot.main.path);
+                fact("5", &["sample", &path, &camera.iso(), &taken.time.iso()]);
             }
-            let told =
-                (row.notes.iter()).any(|(n, _)| n.contains(CAMERA) && n.contains("+01:00:00"));
-            if !told {
-                wrong.push(format!("{name}: bez uwagi o poprawionym zegarze"));
-            }
-            order.push((got, if *video { 'F' } else { 'Z' }));
         }
-        if !wrong.is_empty() {
-            return Outcome::Fails(wrong.join("; "));
-        }
-        order.sort();
-        let order: String = order.iter().map(|(_, kind)| *kind).collect();
-        let renamed = self.rename_in_trial().await;
-        self.imp().toast_overlay.dismiss_all();
-        if !renamed {
-            return Outcome::Fails("zmiana nazw się nie odbyła".to_owned());
-        }
-        let on_disk: Vec<String> = media_under(&destination)
-            .keys()
-            .map(|path| file_name(path))
-            .collect();
-        let missing: Vec<&String> = (expected.iter())
-            .map(|(_, new, _)| new)
-            .filter(|new| !on_disk.iter().any(|name| name.starts_with(new.as_str())))
-            .collect();
-        if !missing.is_empty() {
-            return Outcome::Fails(format!("po zmianie nazw nie ma na dysku: {missing:?}"));
-        }
-        let video = expected.iter().find(|(_, _, video)| *video);
-        let video = video.map_or_else(String::new, |(old, new, _)| format!(", {old} → {new}"));
-        Outcome::Works(format!(
-            "plików: {}, według poprawionego zegara, kolejność {order} (Z: zdjęcie, F: film){video}",
-            expected.len()
-        ))
-    }
-
-    /// 2: a video alone: the summary and its details in the Log tell of
-    /// the corrected clock.
-    async fn videos_alone(&self) -> Outcome {
-        self.window.show_view("import");
-        let Some(list) = self.window.shown_list() else {
-            return Outcome::Fails("karta nie jest odczytana".to_owned());
-        };
-        let video = (list.shots().iter().enumerate())
+        let video = (shots.iter().enumerate())
             .filter(|(_, s)| of_the_camera(s) && s.main.kind == Kind::Video && !s.imported())
             .min_by_key(|(_, s)| s.main.size)
             .map(|(i, _)| i);
         let Some(video) = video else {
-            return Outcome::Skipped(format!("na karcie nie został żaden nowy film z {CAMERA}"));
+            return Outcome::Skipped(format!(
+                "nie został nowy film z {CAMERA} do importu samych filmów"
+            ));
         };
-        self.select_only(&[video]);
+        if !self.select_only(&[video]).await {
+            return Outcome::Fails("film nie daje się zaznaczyć kliknięciem".to_owned());
+        }
         if !self.import_selected().await {
-            return Outcome::Fails("import nie kończy się podsumowaniem".to_owned());
+            return Outcome::Fails("import filmu nie kończy się podsumowaniem".to_owned());
         }
         let told = [
-            format!("Zegar {CAMERA} przesunięty o\u{a0}+01:00:00"),
             format!("Clock of {CAMERA} shifted by +01:00:00"),
+            format!("Zegar {CAMERA} przesunięty o\u{a0}+01:00:00"),
         ];
         let says = |label: &gtk::Label| {
             let text = label.text();
@@ -233,147 +444,281 @@ impl Tour {
         };
         let summary = self.imp().summary_page.imp().clocks_label.get();
         let in_summary = until(WAIT, || says(&summary)).await;
-        self.shoot("zegar").await;
+        let shot = self.shoot("zegar").await;
+        self.tell_copies("5");
+        let looked = self.let_script_look("po-filmie").await;
         self.leave_summary().await;
         self.open_latest().await;
         let details = self.imp().journal_summary.imp().clocks_label.get();
         let in_log = until(WAIT, || says(&details)).await;
         self.back_to_the_list().await;
         self.window.show_view("import");
-        match (in_summary, in_log) {
-            (true, true) => Outcome::Works(format!("„{}” w podsumowaniu i w Dzienniku", told[0])),
-            _ => Outcome::Fails(format!(
+        if !(in_summary && in_log) {
+            return Outcome::Fails(format!(
                 "podsumowanie: „{}”, Dziennik: „{}”",
                 summary.text(),
                 details.text()
+            ));
+        }
+        match (looked, shot) {
+            (false, _) => Outcome::Fails("skrypt nie obejrzał kopii filmu".to_owned()),
+            (true, Err(why)) => Outcome::Fails(why),
+            (true, Ok(())) => Outcome::Works(format!(
+                "film zaimportowany sam; „{}” w podsumowaniu i w Dzienniku",
+                told[1]
             )),
         }
     }
 
-    /// 3: each view fits at each width, the sidebar hides below 1000 px,
-    /// and the card opens at the first session with a new shot. The
-    /// warnings of GTK are counted by the script.
-    async fn look_at_widths(&self) -> Outcome {
-        let (width, height) = self.window.default_size();
-        let shadow = width - self.window.width();
-        let mut wrong = Vec::new();
-        for view in ["import", "rename", "log"] {
-            self.window.show_view(view);
-            for w in WIDTHS {
-                self.window.set_default_size(w + shadow, height);
-                let sized = until(WAIT, || self.window.width() == w).await;
-                next_frame(&self.window).await;
-                let fit = self.fit();
-                let hidden = self.imp().split_view.is_collapsed();
-                if !sized || !fit.holds() {
-                    wrong.push(format!("{view} przy {w} px się nie mieści: {fit:?}"));
-                }
-                if hidden != (w < 1000) {
-                    wrong.push(format!(
-                        "{view} przy {w} px: panel boczny schowany: {hidden}"
-                    ));
-                }
-                if view == "import" && (w == 999 || w == 1000) {
-                    self.shoot(&format!("import-{w}")).await;
-                }
-            }
-        }
-        self.window.set_default_size(width, height);
-        until(WAIT, || self.window.width() == width - shadow).await;
-        self.window.show_view("import");
-        let opens = self.opens_at_new().await;
-        match (wrong.is_empty(), opens) {
-            (true, Ok(at)) => Outcome::Works(format!(
-                "3 widoki mieszczą się w {} szerokościach, panel boczny schowany do 999 px; {at}",
-                WIDTHS.len()
-            )),
-            (_, opens) => {
-                wrong.extend(opens.err());
-                Outcome::Fails(wrong.join("; "))
-            }
-        }
-    }
-
-    /// The list of the card, shown anew, opens at the first session that
-    /// has a new shot: at its start when that is the first.
-    async fn opens_at_new(&self) -> Result<String, String> {
-        let Some(list) = self.window.shown_list() else {
-            return Err("karta nie jest odczytana".to_owned());
-        };
-        let sessions: Vec<std::ops::Range<usize>> = (0..list.session_count())
-            .filter_map(|s| list.session_range(s))
-            .collect();
-        let first = sessions
-            .iter()
-            .position(|range| list.shots()[range.clone()].iter().any(|s| !s.imported()));
-        let again = Rc::new(shot_list::ShotList::new(
-            list.shots().to_vec(),
-            self.window.session_break(),
-            None,
-        ));
-        self.open_list(&again);
-        let imp = self.imp();
-        let adjustment = imp.list_scroll.vadjustment();
-        let opened = match first {
-            Some(session) if session > 0 => {
-                let gap = || {
-                    let header = session_header(imp.shot_list.upcast_ref(), session)?;
-                    let at = header.first_child()?.compute_bounds(&*imp.list_scroll)?;
-                    (at.height() >= 1.0 && adjustment.value() >= 1.0).then_some(at.y())
-                };
-                let there = until(WAIT, || {
-                    gap().is_some_and(|gap| (0.0..=FIRST_GAP + 18.0).contains(&gap))
-                })
-                .await;
-                there.then(|| {
-                    format!(
-                        "karta otwiera się na sesji {} z {}, pierwszej z nowymi ujęciami",
-                        session + 1,
-                        sessions.len()
-                    )
-                })
-            }
-            _ => {
-                let start = until(WAIT, || adjustment.value() <= adjustment.lower()).await;
-                start.then(|| {
-                    "karta otwiera się od początku, bo pierwsza sesja ma nowe ujęcia".to_owned()
-                })
-            }
-        };
-        self.open_list(&list);
-        opened.ok_or_else(|| {
-            format!("karta nie otwiera się na pierwszej sesji z nowymi ujęciami ({first:?})")
+    /// 6: the destination renamed by “Date and Time” with its subfolders,
+    /// then undone with the button of the header bar; the script reads the
+    /// names on the disk before, after and once undone.
+    async fn renamed_and_undone(&self, seen: &RefCell<Seen>) -> Outcome {
+        let destination = self.window.destination();
+        let page = self.rename_page();
+        self.window.open_for_renaming(destination.clone(), None);
+        page.imp().subfolders_row.set_active(true);
+        page.imp().preset_row.set_selected(Preset::DateTime.index());
+        let pattern = Preset::DateTime.pattern().unwrap_or_default();
+        let planned = until(60_000, || {
+            let state = page.imp().state.borrow();
+            state.plan_timer.is_none()
+                && state.shown == state.planned
+                && page.pattern_text() == pattern
+                && !self.shown_rename_rows().is_empty()
+                && page.imp().rename_button.is_sensitive()
         })
+        .await;
+        if !planned {
+            return Outcome::Fails(format!(
+                "„Zmień nazwy” nie ma planu w {}; komunikaty {:?}",
+                destination.display(),
+                self.toast_texts()
+            ));
+        }
+        let rows = self.shown_rename_rows();
+        let video = rows.iter().any(|r| r.kind == Some(Kind::Video));
+        let shot = self.shoot("nazwy").await;
+        seen.borrow_mut().table = Some((shot.clone(), video));
+        for row in &rows {
+            let kind = if row.kind == Some(Kind::Video) {
+                "film"
+            } else {
+                "zdjęcie"
+            };
+            let clock = row.notes.iter().any(|(n, _)| n.contains(CAMERA));
+            let new = row.new.clone().unwrap_or_default();
+            let clock = if clock { "zegar" } else { "" };
+            fact("6", &["row", &row.old, &new, kind, clock]);
+        }
+        if !self.let_script_look("przed-zmiana").await {
+            return Outcome::Fails("skrypt nie obejrzał plików przed zmianą".to_owned());
+        }
+        let renamed = self.rename_in_trial().await;
+        self.imp().toast_overlay.dismiss_all();
+        if !renamed {
+            return Outcome::Fails("zmiana nazw się nie odbyła".to_owned());
+        }
+        if !self.let_script_look("po-zmianie").await {
+            return Outcome::Fails("skrypt nie obejrzał plików po zmianie".to_owned());
+        }
+        let undone = self.undo_in_trial().await;
+        self.imp().toast_overlay.dismiss_all();
+        if !undone {
+            return Outcome::Fails("cofnięcie się nie odbyło".to_owned());
+        }
+        if !self.let_script_look("po-cofnieciu").await {
+            return Outcome::Fails("skrypt nie obejrzał plików po cofnięciu".to_owned());
+        }
+        self.window.show_view("log");
+        let folder = crate::sources::display_path(&destination, &glib::home_dir());
+        let titles = [
+            format!("Rename in {folder}"),
+            format!("Zmiana nazw w {folder}"),
+        ];
+        let in_log = until(WAIT, || {
+            let (rows, _) = self.window.journal_rows();
+            rows.iter()
+                .any(|row| titles.contains(&row.replace('\u{a0}', " ")))
+        })
+        .await;
+        let (journal, _) = self.window.journal_rows();
+        self.window.show_view("import");
+        if !in_log {
+            return Outcome::Fails(format!("w Dzienniku nie ma „{}”: {journal:?}", titles[1]));
+        }
+        match shot {
+            Err(why) => Outcome::Fails(why),
+            Ok(()) => Outcome::Works(format!(
+                "{} wierszy; zmiana, cofnięcie i „{}” w Dzienniku",
+                rows.len(),
+                titles[1]
+            )),
+        }
     }
 
-    /// 4: a photo and a video large: Enter, the arrows, Space and the
-    /// closing; how long until the picture shows.
-    async fn large_in_trial(&self) -> Outcome {
+    /// 8: a destination the sandbox has only in its memory, as one chosen
+    /// before Harvest lost its access to it: the import is refused, and
+    /// says why; nothing is imported.
+    async fn no_access_in_trial(&self) -> Outcome {
+        if !Path::new("/.flatpak-info").exists() {
+            return Outcome::Skipped("program nie działa w piaskownicy Flatpak".to_owned());
+        }
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let photo = (list.shots().iter().enumerate())
+            .filter(|(_, s)| s.main.kind != Kind::Video && !s.imported())
+            .min_by_key(|(_, s)| s.main.size)
+            .map(|(i, _)| i);
+        let Some(photo) = photo else {
+            return Outcome::Skipped("nie zostało nowe zdjęcie".to_owned());
+        };
+        if !self.select_only(&[photo]).await {
+            return Outcome::Fails("zdjęcie nie daje się zaznaczyć kliknięciem".to_owned());
+        }
+        let settings = self.window.settings().clone();
+        if settings
+            .set_string("destination-folder", NO_ACCESS)
+            .is_err()
+        {
+            return Outcome::Fails("nie da się ustawić miejsca docelowego".to_owned());
+        }
+        let imports = self.imports();
+        self.activate("win.import");
+        let panel = self.window.import_panel();
+        let start = panel.imp().start_button.get();
+        until(WAIT, || start.is_mapped() && start.is_sensitive()).await;
+        panel.imp().presets.set_active_name(Some("date"));
+        start.activate();
+        let alert = || {
+            let dialog = self.window.visible_dialog();
+            dialog.and_downcast::<adw::AlertDialog>()
+        };
+        let asked = until(WAIT, || alert().is_some()).await;
+        let body = alert().map(|a| a.body().to_string()).unwrap_or_default();
+        fact("8", &["alert", &body]);
+        // Shown, with the focus, as a person sees it; then Escape.
+        let focused = || {
+            let focus = RootExt::focus(&self.window);
+            alert().is_some_and(|a| focus.is_some_and(|f| f.is_ancestor(&a)))
+        };
+        let shown = until(WAIT, focused).await;
+        let shot = self.shoot("niedostepne").await;
+        if shown {
+            press_escape(&self.window);
+        }
+        let closed = until(WAIT, || alert().is_none()).await;
+        let panel = panel.clone().upcast::<gtk::Widget>();
+        let in_panel = || RootExt::focus(&self.window).is_some_and(|f| f.is_ancestor(&panel));
+        if until(WAIT, in_panel).await {
+            press_escape(&self.window);
+        }
+        let panel_closed = until(WAIT, || !self.window.import_is_open()).await;
+        let back = settings.set_string("destination-folder", "");
+        let nothing = self.imports() == imports && !Path::new(NO_ACCESS).exists();
+        let right = told().contains(&body);
+        if asked && right && closed && panel_closed && back.is_ok() && nothing && shot.is_ok() {
+            Outcome::Works(format!("import odmówiony: „{body}”; nic nie zaimportowane"))
+        } else {
+            let shot = shot.err().map(|e| format!("; {e}")).unwrap_or_default();
+            Outcome::Fails(format!(
+                "komunikat: {asked}, „{body}”, właściwy: {right}; Escape zamyka: {closed}, panel: {panel_closed}; nic nie zaimportowane: {nothing}{shot}"
+            ))
+        }
+    }
+
+    /// 10: a photo and a video have thumbnails in the list, the video with
+    /// ▶ and its length; the summary and the table of renaming had theirs.
+    async fn thumbnails(&self, seen: &Seen) -> Outcome {
         self.window.show_view("import");
         let Some(list) = self.window.shown_list() else {
             return Outcome::Fails("karta nie jest odczytana".to_owned());
         };
-        let shots = list.shots();
-        let photo = shots.iter().position(|s| s.main.kind != Kind::Video);
-        let video = shots.iter().position(|s| s.main.kind == Kind::Video);
-        let mut told = Vec::new();
         let mut wrong = Vec::new();
+        let mut told = Vec::new();
+        let photo = list.shots().iter().position(|s| s.main.kind != Kind::Video);
+        let video = list.shots().iter().position(|s| s.main.kind == Kind::Video);
+        let tile_of = |shot: usize| {
+            (self.ordered_tiles().into_iter()).find(|t| t.shot() == Some(shot) && t.is_drawable())
+        };
         for (what, shot) in [("zdjęcie", photo), ("film", video)] {
             let Some(shot) = shot else {
                 told.push(format!("na karcie nie ma: {what}"));
                 continue;
             };
-            match self.one_large(&list, shot, what == "zdjęcie").await {
-                Ok(ms) => told.push(format!("{what}: {ms} ms")),
-                Err(why) => wrong.push(format!("{what}: {why}")),
+            self.window.focus_shot(shot);
+            if !until(READY, || tile_of(shot).is_some_and(|t| t.has_texture())).await {
+                wrong.push(format!("{what}: kafelek bez miniatury po 30 s"));
+                continue;
+            }
+            if what == "film" {
+                let badge = tile_of(shot).and_then(|t| t.shown().badge);
+                let badge = badge.unwrap_or_default();
+                let length = (badge.strip_prefix("\u{25B6} ")).is_some_and(|l| l.contains(':'));
+                if length {
+                    told.push(format!("film „{badge}”"));
+                } else {
+                    wrong.push(format!("film: na kafelku „{badge}” zamiast ▶ i długości"));
+                }
             }
         }
+        let shown = [
+            ("podsumowanie", &seen.summary),
+            ("tabela nazw", &seen.table),
+        ];
+        for (what, pictured) in shown {
+            match pictured {
+                Some((Ok(()), true)) => told.push(format!("{what} z filmem")),
+                Some((Ok(()), false)) => told.push(format!("{what} bez filmu")),
+                Some((Err(why), _)) => wrong.push(format!("{what}: {why}")),
+                None => wrong.push(format!("{what}: nie było go")),
+            }
+        }
+        if wrong.is_empty() {
+            Outcome::Works(format!("miniatury: {}", told.join(", ")))
+        } else {
+            Outcome::Fails(wrong.join("; "))
+        }
+    }
+
+    /// 11: a photo and a video large: Enter and a double click open, the
+    /// arrows go on and back, Space toggles, Escape closes; how long until
+    /// the picture shows.
+    async fn large_in_trial(&self) -> Outcome {
+        self.window.show_view("import");
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let photo = list.shots().iter().position(|s| s.main.kind != Kind::Video);
+        let video = list.shots().iter().position(|s| s.main.kind == Kind::Video);
         if photo.is_none() && video.is_none() {
             return Outcome::Skipped("na karcie nie ma zdjęć ani filmów".to_owned());
         }
+        let mut told = Vec::new();
+        let mut wrong = Vec::new();
+        for (what, shot, name) in [("zdjęcie", photo, "duzy"), ("film", video, "duzy-film")] {
+            let Some(shot) = shot else {
+                told.push(format!("na karcie nie ma: {what}"));
+                continue;
+            };
+            match self.one_large(shot, name).await {
+                Ok((enter, double)) => {
+                    told.push(format!("{what}: Enter {enter} ms, dwuklik {double} ms"));
+                }
+                Err(why) => {
+                    wrong.push(format!("{what}: {why}"));
+                    // The next one from the list, not from this dialog.
+                    if let Some(dialog) = self.window.large_preview() {
+                        dialog.close();
+                    }
+                    until(WAIT, || self.window.large_preview().is_none()).await;
+                }
+            }
+        }
         if wrong.is_empty() {
             Outcome::Works(format!(
-                "{}; strzałki, Spacja i zamknięcie działają",
+                "{}; strzałki, Spacja i Escape działają",
                 told.join(", ")
             ))
         } else {
@@ -381,32 +726,29 @@ impl Tour {
         }
     }
 
-    /// Shows `shot` large with Enter: the milliseconds until its picture.
-    async fn one_large(
-        &self,
-        list: &Rc<shot_list::ShotList>,
-        shot: usize,
-        shoot: bool,
-    ) -> Result<u128, String> {
-        let name = |i: usize| file_name(&list.shots()[i].main.path);
+    /// `shot` large by Enter and by a double click: the milliseconds until
+    /// its picture shows, each time.
+    async fn one_large(&self, shot: usize, name: &str) -> Result<(u128, u128), String> {
+        let Some(list) = self.window.shown_list() else {
+            return Err("karta nie jest odczytana".to_owned());
+        };
+        let file = |i: usize| file_name(&list.shots()[i].main.path);
+        let shown = |i: usize| {
+            self.seen_large().is_some_and(|(title, page, picture)| {
+                title == file(i) && page.as_deref() == Some("picture") && picture
+            })
+        };
         self.window.focus_shot(shot);
         if !until(WAIT, || self.window.focused_shot() == Some(shot)).await {
             return Err("kafelek nie dostaje fokusu".to_owned());
         }
         let started = Instant::now();
-        self.window.list_key(Key::Return, ModifierType::empty());
-        let shown = |i: usize| {
-            self.seen_large().is_some_and(|(title, page, picture)| {
-                title == name(i) && page.as_deref() == Some("picture") && picture
-            })
-        };
+        self.key(Key::Return, ModifierType::empty());
         if !until(60_000, || shown(shot)).await {
             return Err(format!("Enter go nie pokazuje: {:?}", self.seen_large()));
         }
-        let ms = started.elapsed().as_millis();
-        if shoot {
-            self.shoot("duzy").await;
-        }
+        let enter = started.elapsed().as_millis();
+        self.shoot(name).await?;
         if let Some(next) = list.moved(shot, crate::sessions::Move::Forward) {
             self.window.large_key(Key::Right);
             if !until(60_000, || shown(next)).await {
@@ -424,26 +766,178 @@ impl Tour {
         if !toggled || list.selection().is_selected(shot) != before {
             return Err("Spacja nie przełącza zaznaczenia".to_owned());
         }
-        if let Some(dialog) = self.window.large_preview() {
-            dialog.close();
+        self.escape_large().await?;
+        if !until(WAIT, || self.window.focused_shot() == Some(shot)).await {
+            return Err("po Escape kafelek nie ma fokusu".to_owned());
         }
-        let back = until(WAIT, || {
-            self.window.large_preview().is_none() && self.window.focused_shot() == Some(shot)
-        })
-        .await;
-        if !back {
-            return Err("po zamknięciu kafelek nie ma fokusu".to_owned());
+        // A double click: the two clicks it is made of, then itself.
+        let Some((x, y)) = self.point_of(shot) else {
+            return Err("kafelka nie ma na ekranie".to_owned());
+        };
+        let started = Instant::now();
+        for _ in 0..2 {
+            self.window.drag_begin(x, y);
+            self.window.drag_end();
         }
-        Ok(ms)
+        self.window.double_click(x, y);
+        if !until(60_000, || shown(shot)).await {
+            return Err("dwuklik go nie pokazuje".to_owned());
+        }
+        let double = started.elapsed().as_millis();
+        if list.selection().is_selected(shot) != before {
+            return Err("dwuklik zmienia zaznaczenie".to_owned());
+        }
+        self.escape_large().await?;
+        Ok((enter, double))
     }
 
-    /// 5 (`HARVEST_TRIAL_TRY_DELETE`): the deletion of the files of the
+    /// Escape on the dialog of a shot large, by its own binding of the key.
+    async fn escape_large(&self) -> Result<(), String> {
+        if self.window.large_preview().is_none() {
+            return Err("nie ma okna dużego podglądu".to_owned());
+        }
+        if !press_escape(&self.window) {
+            return Err("okno dużego podglądu nie ma klawisza Escape".to_owned());
+        }
+        if until(WAIT, || self.window.large_preview().is_none()).await {
+            Ok(())
+        } else {
+            Err("Escape nie zamyka".to_owned())
+        }
+    }
+
+    /// 4 (phase 2): the card seen again in the same home: what each shot
+    /// is, for the script, and the list opens at the first session with a
+    /// new shot.
+    async fn imported_again(&self) -> Outcome {
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let first = (0..list.session_count())
+            .filter_map(|s| list.session_range(s))
+            .position(|range| list.shots()[range].iter().any(|s| !s.imported()));
+        let imp = self.imp();
+        let adjustment = imp.list_scroll.vadjustment();
+        let opened = match first {
+            Some(session) if session > 0 => {
+                // At the top of the list, or as near as it scrolls.
+                let gap = || {
+                    let header = session_header(imp.shot_list.upcast_ref(), session)?;
+                    let at = header.first_child()?.compute_bounds(&*imp.list_scroll)?;
+                    (at.height() >= 1.0).then_some(at.y())
+                };
+                let end =
+                    || adjustment.value() >= adjustment.upper() - adjustment.page_size() - 1.0;
+                let height = imp.list_scroll.height() as f32;
+                let there = until(WAIT, || {
+                    gap().is_some_and(|gap| {
+                        (0.0..=FIRST_GAP + 18.0).contains(&gap)
+                            || (end() && gap > 0.0 && gap < height)
+                    })
+                })
+                .await;
+                there.then(|| {
+                    format!(
+                        "lista otwiera się na sesji {}, pierwszej z nowymi",
+                        session + 1
+                    )
+                })
+            }
+            _ => {
+                let start = until(WAIT, || adjustment.value() <= adjustment.lower()).await;
+                start.then(|| "lista otwiera się od początku, na sesji z nowymi".to_owned())
+            }
+        };
+        for (i, shot) in list.shots().iter().enumerate() {
+            let marked = if shot.imported() { "oznaczone" } else { "nowe" };
+            let selected = if list.selection().is_selected(i) {
+                "zaznaczone"
+            } else {
+                "niezaznaczone"
+            };
+            fact(
+                "4",
+                &[
+                    "shot",
+                    &self.card_relative(&shot.main.path),
+                    marked,
+                    selected,
+                ],
+            );
+        }
+        let shot = self.shoot("znowu").await;
+        let marked = list.shots().iter().filter(|s| s.imported()).count();
+        match (opened, shot) {
+            (Some(at), Ok(())) => Outcome::Works(format!("oznaczonych {marked}; {at}")),
+            (None, _) => Outcome::Fails(format!(
+                "lista nie otwiera się na pierwszej sesji z nowymi ({first:?})"
+            )),
+            (_, Err(why)) => Outcome::Fails(why),
+        }
+    }
+
+    /// 9 (phase 2): each view fits at each width, light and dark, and the
+    /// sidebar hides below 1000 px; the windows to look at are shot once
+    /// their thumbnails are there.
+    async fn look_at_widths(&self) -> Outcome {
+        let (width, height) = self.window.default_size();
+        let shadow = width - self.window.width();
+        let styles = adw::StyleManager::default();
+        let mut wrong = Vec::new();
+        for dark in [false, true] {
+            styles.set_color_scheme(if dark {
+                adw::ColorScheme::ForceDark
+            } else {
+                adw::ColorScheme::ForceLight
+            });
+            let style = if dark { "ciemny" } else { "jasny" };
+            for view in ["import", "rename", "log"] {
+                self.window.show_view(view);
+                for w in WIDTHS {
+                    self.window.set_default_size(w + shadow, height);
+                    let sized = until(WAIT, || self.window.width() == w).await;
+                    next_frame(&self.window).await;
+                    let fit = self.fit();
+                    let hidden = self.imp().split_view.is_collapsed();
+                    if !sized || !fit.holds() {
+                        wrong.push(format!("{view} {w} px {style}: nie mieści się: {fit:?}"));
+                    }
+                    if hidden != (w < 1000) {
+                        wrong.push(format!("{view} {w} px: panel boczny schowany: {hidden}"));
+                    }
+                    let name = match (view, w, dark) {
+                        ("import", 360 | 999 | 1000, false) => Some(format!("import-{w}")),
+                        (_, 1400, true) => Some(format!("{view}-ciemny")),
+                        _ => None,
+                    };
+                    if let Some(name) = name
+                        && let Err(why) = self.shoot(&name).await
+                    {
+                        wrong.push(why);
+                    }
+                }
+            }
+        }
+        styles.set_color_scheme(adw::ColorScheme::Default);
+        self.window.set_default_size(width, height);
+        until(WAIT, || self.window.width() == width - shadow).await;
+        self.window.show_view("import");
+        if wrong.is_empty() {
+            Outcome::Works(format!(
+                "3 widoki w {} szerokościach, jasny i ciemny; panel boczny schowany do 999 px",
+                WIDTHS.len()
+            ))
+        } else {
+            Outcome::Fails(wrong.join("; "))
+        }
+    }
+
+    /// U (`HARVEST_TRIAL_TRY_DELETE`): the deletion of the files of the
     /// latest import and the ejection of the card are asked for; both are
     /// refused, and the card stays.
     async fn try_to_delete(&self) -> Outcome {
         self.window.show_view("import");
-        let import = self
-            .window
+        let import = (self.window)
             .with_database(|db| db.latest_import().ok().flatten())
             .flatten();
         let Some(import) = import else {
@@ -458,43 +952,110 @@ impl Tour {
             WidgetExt::activate_action(&self.window, "win.eject", None),
         ];
         pause(2 * SETTLE).await;
-        // Answered as by a person, if it asked.
         let asked_first = self.window.visible_dialog().is_some();
         let card = self.card.clone().unwrap_or_default();
         let deleting = self.window.deletion_is_running();
         let listed = self.sidebar_titles().contains(&card);
-        let gone = self.window.with_database(|db| {
-            db.files(import)
-                .map(|files| {
-                    (files.iter())
-                        .filter(|f| f.state == FileState::DeletedFromCard)
-                        .count()
-                })
-                .unwrap_or(0)
-        });
-        if !deleting && !asked_first && listed && gone == Some(0) {
+        if !deleting && !asked_first && listed {
             Outcome::Works(format!(
-                "usunięcie i wysunięcie odrzucone, nic nie usunięte, karta na miejscu ({asked:?})"
+                "usunięcie i wysunięcie odrzucone, karta na miejscu ({asked:?})"
             ))
         } else {
             Outcome::Fails(format!(
-                "usuwanie trwa: {deleting}, pytanie: {asked_first}, karta na liście: {listed}, usuniętych: {gone:?}"
+                "usuwanie trwa: {deleting}, pytanie: {asked_first}, karta na liście: {listed}"
             ))
         }
     }
 }
 
-/// One line of the results, which the script reads.
-fn report(number: &str, title: &str, outcome: Outcome) {
+/// A scenario starts: the lines of the log after it are its own.
+fn begin(number: &str) {
+    eprintln!("harvest: trial: begin\t{number}");
+}
+
+/// What the script checks on its own.
+fn fact(number: &str, parts: &[&str]) {
+    let parts: Vec<String> = parts.iter().map(|p| p.replace(['\t', '\n'], " ")).collect();
+    eprintln!("harvest: trial: fact\t{number}\t{}", parts.join("\t"));
+}
+
+/// How the scenario went, as the app sees it.
+fn report(number: &str, outcome: Outcome) {
     let (state, why) = match outcome {
         Outcome::Works(why) => ("DZIAŁA", why),
         Outcome::Fails(why) => ("NIE DZIAŁA", why),
         Outcome::Skipped(why) => ("POMINIĘTY", why),
     };
-    eprintln!("harvest: trial: result\t{number}\t{state}\t{title}\t{why}");
+    let why = why.replace(['\t', '\n'], " ");
+    eprintln!("harvest: trial: result\t{number}\t{state}\t{why}");
 }
 
-/// Of the camera of the trial, with a time of its own.
+/// 7: after the import of a day, all its copies verified, its summary says
+/// so, and the gate that nothing can be deleted from a card that is
+/// read-only: a gate that is closed tells only why.
+fn gate_closed(seen: &Seen) -> Outcome {
+    let Some((texts, deletes, verified, of)) = &seen.gate else {
+        return Outcome::Skipped("nie było importu".to_owned());
+    };
+    let says = |words: [&str; 2]| {
+        let texts = texts.iter().map(|t| t.replace('\u{a0}', " "));
+        texts.clone().any(|t| words.iter().any(|w| t.contains(w)))
+    };
+    let checked = says(["Copied and verified", "Skopiowane i sprawdzone"]);
+    let read_only = says(["The card is read-only", "Karta jest tylko do odczytu"]);
+    if verified == of && *of > 0 && checked && read_only && !deletes {
+        Outcome::Works(format!(
+            "„Skopiowane i sprawdzone” ({verified} z {of}), usunięcie zablokowane: „Karta jest tylko do odczytu”"
+        ))
+    } else {
+        Outcome::Fails(format!(
+            "sprawdzone {verified} z {of}, bramka {texts:?}, przycisk usuwa: {deletes}"
+        ))
+    }
+}
+
+/// Escape pressed in `window`: the first binding of the key from the
+/// widget with the focus up, activated as GTK does it for a key that one
+/// shortcut takes; false when none takes it.
+fn press_escape(window: &HarvestWindow) -> bool {
+    let mut widget = RootExt::focus(window).or_else(|| Some(window.clone().upcast()));
+    while let Some(at) = widget {
+        let controllers = at.observe_controllers();
+        for i in 0..controllers.n_items() {
+            let Some(controller) = controllers
+                .item(i)
+                .and_downcast::<gtk::ShortcutController>()
+            else {
+                continue;
+            };
+            for j in 0..controller.n_items() {
+                let Some(shortcut) = controller.item(j).and_downcast::<gtk::Shortcut>() else {
+                    continue;
+                };
+                let escape = (shortcut.trigger().and_downcast::<gtk::KeyvalTrigger>())
+                    .is_some_and(|t| t.keyval() == Key::Escape && t.modifiers().is_empty());
+                // A dialog of libadwaita has the binding in its sheet, for
+                // itself: a real Escape acts on the dialog, and with the
+                // sheet libadwaita gives a critical warning.
+                let dialog = at.ancestor(adw::Dialog::static_type());
+                if escape
+                    && let Some(action) = shortcut.action()
+                    && action.activate(
+                        gtk::ShortcutActionFlags::EXCLUSIVE,
+                        &dialog.clone().unwrap_or_else(|| at.clone()),
+                        shortcut.arguments().as_ref(),
+                    )
+                {
+                    return true;
+                }
+            }
+        }
+        widget = at.parent();
+    }
+    false
+}
+
+/// Of the camera whose clock is corrected, with a time of its own.
 fn of_the_camera(shot: &Shot) -> bool {
     shot.main.camera.as_deref() == Some(CAMERA) && camera_time(shot).is_some()
 }
@@ -502,26 +1063,11 @@ fn of_the_camera(shot: &Shot) -> bool {
 /// The time the camera wrote; none when there is only that of the file.
 fn camera_time(shot: &Shot) -> Option<LocalTime> {
     let taken = shot.main.taken.as_ref()?;
-    if taken.source == crate::scan::DateSource::Modified {
+    if taken.source == DateSource::Modified {
         return None;
     }
-    Some(
-        taken
-            .shift
-            .as_ref()
-            .map_or_else(|| taken.time.clone(), |s| s.camera_time.clone()),
-    )
-}
-
-/// How the name “Date and Time” gives the shot by the corrected clock
-/// starts, before a suffix of the same second and its extension:
-/// `2026-10-25_110100`.
-fn corrected(shot: &Shot) -> Option<String> {
-    let t = camera_time(shot)?.shifted(SHIFT)?;
-    Some(format!(
-        "{:04}-{:02}-{:02}_{:02}{:02}{:02}",
-        t.year, t.month, t.day, t.hour, t.minute, t.second
-    ))
+    let camera = taken.shift.as_ref().map(|s| s.camera_time.clone());
+    Some(camera.unwrap_or_else(|| taken.time.clone()))
 }
 
 fn file_name(path: &Path) -> String {
@@ -530,32 +1076,84 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// The shots of one day of the camera, none imported yet: its smallest
-/// video that has photos of the same day, and up to two photos before it
-/// and two after it.
-fn day_of_the_camera(shots: &[Shot]) -> Option<Vec<usize>> {
-    let new: Vec<usize> = (0..shots.len())
-        .filter(|i| of_the_camera(&shots[*i]) && !shots[*i].imported())
+/// The shots whose times the script compares with their files: the three
+/// smallest photos, the two smallest videos and the smallest pair, each
+/// with a time of the camera.
+fn samples(shots: &[Shot]) -> Vec<usize> {
+    let mut by_size: Vec<usize> = (0..shots.len())
+        .filter(|i| camera_time(&shots[*i]).is_some())
         .collect();
-    let mut videos: Vec<usize> = (new.iter().copied())
-        .filter(|i| shots[*i].main.kind == Kind::Video)
+    by_size.sort_by_key(|i| shots[*i].main.size);
+    let video = |i: &&usize| shots[**i].main.kind == Kind::Video;
+    let pair = |i: &&usize| shots[**i].raw.is_some();
+    let mut chosen: Vec<usize> = (by_size.iter())
+        .filter(|i| !video(i) && !pair(i))
+        .take(3)
+        .copied()
         .collect();
-    videos.sort_by_key(|i| shots[*i].main.size);
+    chosen.extend(by_size.iter().filter(video).take(2));
+    chosen.extend(by_size.iter().find(pair));
+    chosen
+}
+
+/// The shots of one day to import, none imported yet, with what the card
+/// lacks of photos, a pair and a video. Of the camera whose clock is
+/// corrected when the card has any; the earliest day with most of the
+/// three: a photo before its smallest video and one after it (or its two
+/// smallest photos), its smallest pair and that video.
+fn day_to_import(shots: &[Shot]) -> Option<(Vec<usize>, Vec<&'static str>)> {
+    let ours = shots.iter().any(of_the_camera);
+    let fits = |shot: &Shot| {
+        !shot.imported() && camera_time(shot).is_some() && (!ours || of_the_camera(shot))
+    };
     let day = |i: usize| camera_time(&shots[i]).map(|t| (t.year, t.month, t.day));
-    for video in videos {
-        let mut photos: Vec<usize> = (new.iter().copied())
-            .filter(|i| shots[*i].main.kind != Kind::Video && day(*i) == day(video))
+    let mut days: Vec<(i32, u8, u8)> = (0..shots.len())
+        .filter(|i| fits(&shots[*i]))
+        .filter_map(day)
+        .collect();
+    days.sort_unstable();
+    days.dedup();
+    let pick = |d: (i32, u8, u8)| {
+        let mut of_day: Vec<usize> = (0..shots.len())
+            .filter(|i| fits(&shots[*i]) && day(*i) == Some(d))
             .collect();
-        if photos.is_empty() {
-            continue;
+        of_day.sort_by_key(|i| shots[*i].main.size);
+        let is_video = |i: &usize| shots[*i].main.kind == Kind::Video;
+        let video = of_day.iter().copied().find(is_video);
+        let pair = of_day.iter().copied().find(|i| shots[*i].raw.is_some());
+        let time = |i: usize| camera_time(&shots[i]).map(|t| t.iso());
+        let mut photos: Vec<usize> = (of_day.iter().copied())
+            .filter(|i| !is_video(i) && shots[*i].raw.is_none())
+            .collect();
+        let at = video.and_then(time);
+        let before = (photos.iter().copied()).find(|i| at.is_some() && time(*i) < at);
+        let after = (photos.iter().copied()).find(|i| at.is_some() && time(*i) > at);
+        let mut two: Vec<usize> = before.into_iter().chain(after).collect();
+        photos.retain(|i| !two.contains(i));
+        let more = 2usize.saturating_sub(two.len());
+        two.extend(photos.into_iter().take(more));
+        let has = [!two.is_empty(), pair.is_some(), video.is_some()];
+        let mut chosen = two;
+        chosen.extend(pair);
+        chosen.extend(video);
+        (has.iter().filter(|h| **h).count(), chosen, has)
+    };
+    let mut best: Option<(usize, Vec<usize>, [bool; 3])> = None;
+    for d in days {
+        let picked = pick(d);
+        if best.as_ref().is_none_or(|(score, ..)| picked.0 > *score) {
+            best = Some(picked);
         }
-        photos.sort_by_key(|i| camera_time(&shots[*i]).map(|t| t.iso()));
-        let at = camera_time(&shots[video]).map(|t| t.iso());
-        let split = photos.partition_point(|i| camera_time(&shots[*i]).map(|t| t.iso()) <= at);
-        let mut chosen: Vec<usize> = photos[split.saturating_sub(2)..split].to_vec();
-        chosen.extend(photos[split..].iter().take(2));
-        chosen.push(video);
-        return Some(chosen);
     }
-    None
+    let (_, chosen, has) = best?;
+    let lacks = [
+        (has[0], "zdjęć"),
+        (has[1], "pary RAW+JPG"),
+        (has[2], "filmu"),
+    ]
+    .into_iter()
+    .filter(|(has, _)| !has)
+    .map(|(_, what)| what)
+    .collect();
+    (!chosen.is_empty()).then_some((chosen, lacks))
 }

@@ -257,7 +257,7 @@ impl Tour {
 
     /// Undoes the last rename with “Undo Last Rename”; true when it is
     /// undone and the toast says so.
-    async fn undo_in_trial(&self) -> bool {
+    pub(super) async fn undo_in_trial(&self) -> bool {
         let button = &self.imp().undo_rename_button;
         let can = until(WAIT, || button.is_visible() && button.is_sensitive()).await;
         self.check(can, "“Undo Last Rename” can be clicked");

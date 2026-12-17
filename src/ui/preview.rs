@@ -240,6 +240,13 @@ impl Preview {
         imp.stack.set_visible_child(&imp.icon);
     }
 
+    /// A file is shown, whose thumbnail is to come: not an icon in place
+    /// of one (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(crate) fn wants_picture(&self) -> bool {
+        self.imp().key.borrow().is_some()
+    }
+
     /// A thumbnail is shown, not the icon (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub(crate) fn has_picture(&self) -> bool {
