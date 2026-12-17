@@ -38,6 +38,11 @@
       <summary>Import the RAW files of pairs</summary>
       <description>Whether the RAW file of a RAW+JPG pair is imported with the JPG. A RAW file on its own always is.</description>
     </key>
+    <key name="hide-imported" type="b">
+      <default>false</default>
+      <summary>Hide already imported photos and videos</summary>
+      <description>Whether already imported photos and videos of a source are left out of its list.</description>
+    </key>
     <key name="session-break" type="i">
       <range min="5" max="720"/>
       <default>90</default>

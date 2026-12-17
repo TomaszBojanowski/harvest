@@ -21,7 +21,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::clock::{clock_text, seconds_clock_text, taken_text, tile_clock_text};
-use super::shot_list::{ShotList, sessions_text};
+use super::shot_list::{Listing, ShotList, sessions_text};
 use super::sidebar::icon_name;
 use crate::config::app_name;
 use crate::db::{self, FileRecord};
@@ -188,17 +188,26 @@ impl HarvestWindow {
                 );
                 imp.source_stack.set_visible_child_name("nothing");
             }
+            // All of them are hidden.
+            Scan::Done { contents, list } if list.shots().is_empty() => {
+                let hidden = gettext("Already imported photos and videos are hidden.");
+                let text = joined([hidden, note_text(contents)]);
+                imp.all_imported_page
+                    .set_description(Some(&glib::markup_escape_text(&text)));
+                imp.source_stack.set_visible_child_name("all-imported");
+            }
             Scan::Done { contents, list } => {
                 self.show_shots(list);
-                let note = note_text(contents);
+                let left_out = note_text(contents);
+                let note = joined([hidden_text(list.hidden()), left_out.clone()]);
                 imp.scan_note.set_label(&note);
                 imp.scan_note.set_visible(!note.is_empty());
                 imp.scan_note.set_tooltip_text(
-                    (!note.is_empty())
+                    (!left_out.is_empty())
                         .then(|| note_details(contents))
                         .as_deref(),
                 );
-                subtitle = summary_text(contents, list);
+                subtitle = summary_text(list);
                 self.show_auto_import(&entry.source.path);
                 imp.source_stack.set_visible_child_name("files");
             }
@@ -325,8 +334,8 @@ impl HarvestWindow {
                         _ => None,
                     };
                     let shots = shots::shots(&contents.files, self.imports_raw());
-                    let pause = self.session_break();
-                    let list = Rc::new(ShotList::new(shots, pause, previous.as_deref()));
+                    let list = ShotList::new(shots, self.listing(), previous.as_deref());
+                    let list = Rc::new(list);
                     #[cfg(debug_assertions)]
                     if let Some(limit) = crate::application::debug::import_limit() {
                         list.limit_selection(limit);
@@ -380,7 +389,7 @@ impl HarvestWindow {
             return;
         }
         let shots = shots::shots(&contents.files, self.imports_raw());
-        let marked = ShotList::new(shots, self.session_break(), Some(list));
+        let marked = ShotList::new(shots, self.listing(), Some(list));
         {
             let mut selection = marked.selection_mut();
             for (index, shot) in marked.shots().iter().enumerate() {
@@ -485,6 +494,14 @@ impl HarvestWindow {
         self.update_content();
     }
 
+    /// How the preferences and the menu of the bar have the shots listed.
+    pub(super) fn listing(&self) -> Listing {
+        Listing {
+            pause: self.session_break(),
+            hide_imported: self.hides_imported(),
+        }
+    }
+
     /// Puts the shots of `old`, if a source still has it, made again in its
     /// place: from `files`, or from those the source has.
     fn make_again(&self, old: &Rc<ShotList>, files: Option<Vec<MediaFile>>) {
@@ -507,7 +524,7 @@ impl HarvestWindow {
             }
             self.clock_shifts().correct_source(&mut contents.files);
             let shots = shots::shots(&contents.files, self.imports_raw());
-            let new = Rc::new(ShotList::again(shots, self.session_break(), old));
+            let new = Rc::new(ShotList::again(shots, self.listing(), old));
             *list = new.clone();
             new
         };
@@ -523,6 +540,19 @@ impl HarvestWindow {
         let adjustment = self.imp().list_scroll.vadjustment();
         let range = adjustment.upper() - adjustment.page_size();
         adjustment.set_value(adjustment.lower() + range * fraction.clamp(0.0, 1.0));
+    }
+
+    /// The cameras of the files of the source shown, the hidden ones too.
+    pub(super) fn shown_cameras(&self) -> Vec<String> {
+        let current = self.imp().current.borrow().clone();
+        let sources = self.imp().sources.borrow();
+        let entry = sources.iter().find(|e| Some(&e.item) == current.as_ref());
+        match entry.and_then(|entry| entry.scan.as_ref()) {
+            Some(Scan::Done { contents, .. }) => {
+                (contents.files.iter().filter_map(|f| f.camera.clone())).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The Import view shows a folder chosen by the user.
@@ -760,9 +790,10 @@ fn detail_with(file: &MediaFile, when: impl Fn(&crate::dates::LocalTime) -> Stri
 }
 
 /// “590 photos (53 with RAW), 10 videos · 3 sessions · 9.0 GB”, for the
-/// subtitle of the window: the shots (D29), the size of all the files.
-fn summary_text(contents: &Contents, list: &ShotList) -> String {
-    let size: u64 = contents.files.iter().map(|f| f.size).sum();
+/// subtitle of the window: the shots (D29), the size of all their files.
+fn summary_text(list: &ShotList) -> String {
+    let files = (list.shots().iter()).flat_map(|shot| std::iter::once(&shot.main).chain(&shot.raw));
+    let size: u64 = files.map(|f| f.size).sum();
     format!(
         "{} · {} · {}",
         shots_text(list.shots()),
@@ -814,6 +845,27 @@ fn counted_text(shots: &[Shot], with_raw: usize) -> String {
         );
     }
     parts.join(", ")
+}
+
+/// How many shots imported already are hidden, under the list (D85).
+fn hidden_text(hidden: usize) -> String {
+    if hidden == 0 {
+        return String::new();
+    }
+    ngettext(
+        // Translators: under the photos and videos of a card, when those
+        // imported before are hidden.
+        "{n} already imported photo or video is hidden.",
+        "{n} already imported photos and videos are hidden.",
+        count(hidden),
+    )
+    .replace("{n}", &hidden.to_string())
+}
+
+/// The sentences there are, one after another.
+fn joined(sentences: [String; 2]) -> String {
+    let there: Vec<String> = (sentences.into_iter()).filter(|s| !s.is_empty()).collect();
+    there.join(" ")
 }
 
 /// What the scan left out, so that nothing goes unnoticed (PLAN.md 1.2).

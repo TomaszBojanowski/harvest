@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The shots imported already hidden (D85), in the tour with the test card:
+//! “Hide Already Imported” of the menu of the bar takes those that are on
+//! disk out of the list and says how many they are, whatever was selected;
+//! with the rest imported too a page says so, and its “Show” brings all of
+//! them back, cleared.
+
+use super::*;
+
+impl Tour {
+    /// The names of the shots listed, with `i` for one imported already.
+    fn listed(&self) -> Vec<String> {
+        let list = self.window.shown_list();
+        let shots = list.iter().flat_map(|list| list.shots());
+        shots
+            .map(|shot| {
+                let mark = if shot.imported() { " i" } else { "" };
+                format!("{}{mark}", shot.main.name)
+            })
+            .collect()
+    }
+
+    /// The line under the list, while it shows.
+    fn scan_note(&self) -> Option<String> {
+        let note = &self.imp().scan_note;
+        note.is_mapped().then(|| note.label().to_string())
+    }
+
+    /// The setting, as the check mark in the menu shows it.
+    fn hides(&self) -> Option<bool> {
+        let action = self.window.lookup_action("hide-imported")?;
+        action.state()?.get()
+    }
+
+    pub(super) async fn hiding(&self) {
+        let pictures = glib::home_dir().join("Pictures");
+        let Some(list) = self.window.shown_list() else {
+            self.check(false, "the shots are shown before some are hidden");
+            return;
+        };
+        let names = self.listed();
+        let Some(first) =
+            (list.shots().iter()).position(|shot| shot.main.key.is_some() && shot.raw.is_none())
+        else {
+            self.check(false, "a shot with a key alone");
+            return;
+        };
+        let file = list.shots()[first].main.path.clone();
+        let copy = pictures.join(file.file_name().unwrap_or_default());
+        let copied = std::fs::copy(&file, &copy).is_ok();
+        let pass = || self.window.look_through_again(vec![pictures.clone()]);
+        let _ = pass().recv().await;
+        self.activate("win.select-all");
+        let mut marked = names.clone();
+        marked[first].push_str(" i");
+        self.expect(
+            "an imported shot is listed, and selected with \"Select All\"",
+            || (copied, self.listed(), self.selected(), self.scan_note()),
+            |(c, l, s, note)| *c && *l == marked && *s == "x".repeat(SHOTS) && note.is_none(),
+        )
+        .await;
+
+        let mut left = names.clone();
+        left.remove(first);
+        let count = |note: &Option<String>, n: &str| {
+            let words = ["hidden", "Ukryto"];
+            (note.as_ref())
+                .is_some_and(|text| text.contains(n) && words.iter().any(|w| text.contains(w)))
+        };
+        let all_left = "x".repeat(SHOTS - 1);
+        self.activate("win.hide-imported");
+        self.expect(
+            "hidden, it is neither listed nor selected, and the window says how many are",
+            || (self.listed(), self.selected(), self.scan_note()),
+            |(l, s, note)| *l == left && *s == all_left && count(note, "1"),
+        )
+        .await;
+        self.activate("win.select-none");
+        self.activate("win.select-all");
+        self.expect(
+            "\"Select All\" takes the shots listed alone",
+            || (self.selected(), self.window.bar_label()),
+            |(s, label)| *s == all_left && Some(label) == self.window.expected_bar_label().as_ref(),
+        )
+        .await;
+
+        self.start_import("date").await;
+        until(WAIT, || self.page() == "summary").await;
+        let records = self.latest_files();
+        self.check(
+            records.len() >= left.len() && !records.iter().any(|r| file.ends_with(&r.source_path)),
+            &format!("the hidden shot is not imported: {} files", records.len()),
+        );
+        self.imp().summary_page.done_button().activate();
+        let button = self.imp().show_imported_button.get();
+        self.expect(
+            "with nothing new a page says so, its button has the focus",
+            || (self.page(), self.listed(), button.has_focus()),
+            |(page, l, focus)| page == "all-imported" && l.is_empty() && *focus,
+        )
+        .await;
+        self.survey("the page of a card with nothing new", || {
+            self.import_targets(&[Target::ShowImported])
+        })
+        .await;
+        button.activate();
+        let imported: Vec<String> = names.iter().map(|name| format!("{name} i")).collect();
+        self.expect(
+            "\"Show\" lists them all again, cleared",
+            || {
+                let focus = RootExt::focus(&self.window).map(|f| f.type_().name());
+                let seen = (self.listed(), self.selected(), self.scan_note());
+                (self.page(), seen, self.hides(), focus)
+            },
+            |(page, (l, s, note), hides, focus)| {
+                page == "files"
+                    && *l == imported
+                    && *s == ".".repeat(SHOTS)
+                    && note.is_none()
+                    && *hides == Some(false)
+                    && focus.as_deref() == Some("HarvestTile")
+            },
+        )
+        .await;
+
+        let mut gone = std::fs::remove_file(&copy).is_ok();
+        for record in &records {
+            let copy = self.window.destination().join(&record.target_path);
+            gone &= std::fs::remove_file(copy).is_ok();
+        }
+        let _ = pass().recv().await;
+        self.expect(
+            "the copies gone from the disk, the shots are new again",
+            || (gone, self.listed()),
+            |(g, l)| *g && *l == names,
+        )
+        .await;
+        self.activate("win.select-all");
+    }
+}

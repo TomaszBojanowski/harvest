@@ -97,6 +97,15 @@ impl Selection {
         }
     }
 
+    /// The same of the shots `kept` alone, in their order: one left out is
+    /// not selected any more (D85).
+    pub(crate) fn of_kept(&self, kept: &[usize]) -> Self {
+        Self {
+            changed: self.changed,
+            ..Self::new(kept.iter().map(|shot| self.is_selected(*shot)).collect())
+        }
+    }
+
     /// Changed since the shots were shown.
     #[cfg(test)]
     pub(crate) fn changed(&self) -> bool {

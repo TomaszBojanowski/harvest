@@ -56,6 +56,21 @@ pub(crate) fn sessions(shots: &[Shot], pause: i64) -> Vec<Session> {
     sessions
 }
 
+/// The sessions once only the shots `kept`, in their order, are left: each
+/// with those of its shots, under their new numbers; one with none goes.
+/// A shot left out splits no session, as it would if they were made of the
+/// shots left (D85).
+pub(crate) fn of_kept(sessions: &[Session], kept: &[usize]) -> Vec<Session> {
+    let before = |shot: usize| kept.partition_point(|k| *k < shot);
+    (sessions.iter())
+        .map(|session| Session {
+            shots: before(session.shots.start)..before(session.shots.end),
+            dated: session.dated,
+        })
+        .filter(|session| !session.shots.is_empty())
+        .collect()
+}
+
 /// The rows of `sessions`, `columns` shots each but the last of a session.
 pub(crate) fn rows(sessions: &[Session], columns: usize) -> Vec<Row> {
     let columns = columns.max(1);
@@ -218,6 +233,27 @@ mod tests {
         let shots = shots::shots(&files, true);
         let found = sessions(&shots, PAUSE);
         assert_eq!((found.len(), &found[0].shots), (1, &(0..2)));
+    }
+
+    /// 8:00, 9:00, 10:00 and 11:00 are one session; without the two in the
+    /// middle the break would be three hours.
+    #[test]
+    fn a_shot_left_out_splits_no_session() {
+        let shots = photos(&[
+            Some("2026:10:24 08:00:00"),
+            Some("2026:10:25 08:00:00"),
+            Some("2026:10:25 09:00:00"),
+            Some("2026:10:25 10:00:00"),
+            Some("2026:10:25 11:00:00"),
+            None,
+        ]);
+        let all = sessions(&shots, PAUSE);
+        assert_eq!(ranges(&all), [0..1, 1..5, 5..6]);
+        let left = of_kept(&all, &[1, 4, 5]);
+        assert_eq!(ranges(&left), [0..2, 2..3]);
+        assert_eq!([left[0].dated, left[1].dated], [true, false]);
+        assert_eq!(of_kept(&all, &[0, 1, 2, 3, 4, 5]), all);
+        assert!(of_kept(&all, &[]).is_empty());
     }
 
     #[test]

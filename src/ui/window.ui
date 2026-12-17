@@ -50,6 +50,12 @@
         <attribute name="action">win.select-none</attribute>
       </item>
     </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Hide Already Imported</attribute>
+        <attribute name="action">win.hide-imported</attribute>
+      </item>
+    </section>
   </menu>
   <template class="HarvestWindow" parent="AdwApplicationWindow">
     <property name="title">Harvest</property>
@@ -266,7 +272,8 @@
                                     <property name="wrap">True</property>
                                   </object>
                                 </child>
-                                <!-- "Select All", "Select Only New" and "Select None" (D82). -->
+                                <!-- "Select All", "Select Only New", "Select None" (D82) and
+                                     "Hide Already Imported" (D85). -->
                                 <child>
                                   <object class="GtkMenuButton" id="selection_menu_button">
                                     <property name="valign">center</property>
@@ -400,6 +407,29 @@
                                                 </style>
                                               </object>
                                             </child>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <!-- Nothing new, with what is imported hidden (D85). -->
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">all-imported</property>
+                                        <property name="child">
+                                          <object class="AdwStatusPage" id="all_imported_page">
+                                            <property name="icon-name">object-select-symbolic</property>
+                                            <property name="title" translatable="yes">Everything Is Already Imported</property>
+                                            <property name="child">
+                                              <object class="GtkButton" id="show_imported_button">
+                                                <property name="label" translatable="yes">_Show</property>
+                                                <property name="use-underline">True</property>
+                                                <property name="action-name">win.hide-imported</property>
+                                                <property name="halign">center</property>
+                                                <style>
+                                                  <class name="pill"/>
+                                                </style>
+                                              </object>
+                                            </property>
                                           </object>
                                         </property>
                                       </object>

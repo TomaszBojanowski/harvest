@@ -9,9 +9,15 @@
 //! The list is flattened from one list of rows a session, which makes each
 //! session a section of the list view, with its header: the check box of
 //! the session, its date, its hours, its shots and their size.
+//!
+//! The shots imported already can be left out (D85): they are in no list
+//! then, so that no key, drag or button selects them, and the window says
+//! how many they are.
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
+use std::collections::HashMap;
 use std::ops::Range;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -46,6 +52,68 @@ pub(crate) struct ShotList {
     sections: gio::ListStore,
     model: gtk::NoSelection,
     columns: Cell<usize>,
+    /// How many shots imported already are left out of the list (D85).
+    hidden: usize,
+}
+
+/// How the shots of a source are listed.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Listing {
+    /// A break of more than so many seconds starts a session.
+    pub(crate) pause: i64,
+    /// The shots imported already are left out (D85).
+    pub(crate) hide_imported: bool,
+}
+
+/// The shots of a source that are listed.
+struct Listed {
+    shots: Vec<Shot>,
+    sessions: Vec<Session>,
+    selection: Selection,
+    /// How many are left out.
+    hidden: usize,
+}
+
+/// Those of `shots`, selected as `selection` says, that `listing` lists. The
+/// sessions are those of all the shots, hidden ones too; a hidden shot is
+/// not among the shots of the list, so nothing selects it.
+fn listed(mut shots: Vec<Shot>, listing: Listing, selection: Selection) -> Listed {
+    let all = shots.len();
+    let sessions = sessions::sessions(&shots, listing.pause);
+    if !listing.hide_imported {
+        return Listed {
+            shots,
+            sessions,
+            selection,
+            hidden: 0,
+        };
+    }
+    let kept: Vec<usize> = (0..all).filter(|i| !shots[*i].imported()).collect();
+    shots.retain(|shot| !shot.imported());
+    Listed {
+        shots,
+        sessions: sessions::of_kept(&sessions, &kept),
+        selection: selection.of_kept(&kept),
+        hidden: all - kept.len(),
+    }
+}
+
+/// Where the shot `shot` of `old` is among `new`, the shots of the same
+/// source; when it is hidden there, the nearest after it, or else before it.
+fn place_in(new: &[Shot], old: &[Shot], shot: usize) -> Option<usize> {
+    let path = |shots: &[Shot]| shots.get(shot).map(|s| s.main.path.clone());
+    let there = path(new);
+    if there.is_some() && there == path(old) {
+        return Some(shot);
+    }
+    let places: HashMap<&Path, usize> = (new.iter().enumerate())
+        .map(|(i, shot)| (shot.main.path.as_path(), i))
+        .collect();
+    let end = old.len();
+    let shot = shot.min(end);
+    (shot..end)
+        .chain((0..shot).rev())
+        .find_map(|i| places.get(old[i].main.path.as_path()).copied())
 }
 
 /// An item of the list: a row of shots, with what its header needs.
@@ -85,10 +153,8 @@ impl ShotList {
     }
 
     /// The shots of a source, selected unless imported already (D46);
-    /// after a refresh, as they were in `previous` (by their paths). A
-    /// break of more than `pause` seconds starts a session.
-    pub(crate) fn new(shots: Vec<Shot>, pause: i64, previous: Option<&Self>) -> Self {
-        let shots: Rc<[Shot]> = shots.into();
+    /// after a refresh, as they were in `previous` (by their paths).
+    pub(crate) fn new(shots: Vec<Shot>, listing: Listing, previous: Option<&Self>) -> Self {
         let at_first = shots.iter().map(|s| (s.main.path.as_path(), !s.imported()));
         let selection = match previous {
             Some(old) => Selection::carried(
@@ -98,26 +164,33 @@ impl ShotList {
             ),
             None => Selection::new(at_first.map(|(_, selected)| selected).collect()),
         };
-        Self::with_selection(shots, pause, selection)
+        Self::with_selection(shots, listing, selection)
     }
 
     /// The shots of `old` made again, after the photos on disk were looked
     /// through or a setting changed (D46): selected as at first unless the
     /// user changed the selection of `old`.
-    pub(crate) fn again(shots: Vec<Shot>, pause: i64, old: &Self) -> Self {
-        let shots: Rc<[Shot]> = shots.into();
+    pub(crate) fn again(shots: Vec<Shot>, listing: Listing, old: &Self) -> Self {
         let selection = Selection::again(
             shots.iter().map(|s| (s.main.path.as_path(), !s.imported())),
             old.shots.iter().map(|s| s.main.path.as_path()),
             &old.selection.borrow(),
         );
-        let list = Self::with_selection(shots, pause, selection);
-        list.focus.set(old.focus.get());
+        let list = Self::with_selection(shots, listing, selection);
+        let focus = old.focus.get().and_then(|shot| list.place_of(old, shot));
+        list.focus.set(focus);
         list
     }
 
-    fn with_selection(shots: Rc<[Shot]>, pause: i64, selection: Selection) -> Self {
-        let sessions: Rc<[Session]> = sessions::sessions(&shots, pause).into();
+    fn with_selection(shots: Vec<Shot>, listing: Listing, selection: Selection) -> Self {
+        let Listed {
+            shots,
+            sessions,
+            selection,
+            hidden,
+        } = listed(shots, listing, selection);
+        let shots: Rc<[Shot]> = shots.into();
+        let sessions: Rc<[Session]> = sessions.into();
         let selection = Rc::new(RefCell::new(selection));
         let focus: Rc<Cell<Option<usize>>> = Rc::default();
         let sections = gio::ListStore::new::<gio::ListStore>();
@@ -131,6 +204,7 @@ impl ShotList {
             sections,
             model: gtk::NoSelection::new(Some(flat)),
             columns: Cell::new(0),
+            hidden,
         }
     }
 
@@ -146,6 +220,11 @@ impl ShotList {
     #[cfg(debug_assertions)]
     pub(crate) fn columns(&self) -> usize {
         self.columns.get()
+    }
+
+    /// How many shots imported already are left out of it.
+    pub(crate) fn hidden(&self) -> usize {
+        self.hidden
     }
 
     pub(crate) fn session_count(&self) -> usize {
@@ -237,8 +316,14 @@ impl ShotList {
         sessions::row_of(&self.rows.borrow(), shot).and_then(|row| u32::try_from(row).ok())
     }
 
+    /// Where the shot `shot` of `old`, another list of the same source, is in
+    /// this one.
+    fn place_of(&self, old: &Self, shot: usize) -> Option<usize> {
+        place_in(&self.shots, &old.shots, shot)
+    }
+
     /// The shot whose tile shows `file`.
-    pub(crate) fn shot_of(&self, file: &std::path::Path) -> Option<usize> {
+    pub(crate) fn shot_of(&self, file: &Path) -> Option<usize> {
         self.shots.iter().position(|shot| shot.main.path == file)
     }
 }
@@ -487,8 +572,8 @@ impl HarvestWindow {
         if imp.shot_list.model().as_ref() != Some(old.model().upcast_ref()) {
             return;
         }
-        let top = self.top_shot(old);
-        let focused = self.focused_shot();
+        let top = self.top_shot(old).and_then(|shot| new.place_of(old, shot));
+        let focused = (self.focused_shot()).and_then(|shot| new.place_of(old, shot));
         self.put_shots(new);
         if let Some(shot) = top {
             self.keep_at_top(new, shot);
@@ -1012,5 +1097,69 @@ mod tests {
             "07:52–07:53 · 2 photos · 2.0\u{a0}MB"
         );
         assert!(shots[..2].iter().all(Shot::imported));
+    }
+
+    /// One session of five photos with the second to the fourth imported
+    /// already: without them its break would be three hours. The second was
+    /// selected by hand.
+    #[test]
+    fn imported_shots_left_out_are_not_selected_and_split_no_session() {
+        let taken = ["08:00", "08:15", "09:30", "10:45", "11:00"];
+        let files: Vec<MediaFile> = (taken.iter().enumerate())
+            .map(|(i, time)| {
+                let mut file = file(
+                    &format!("P{i}.JPG"),
+                    Kind::Photo,
+                    &format!("2026:10:25 {time}:00"),
+                    DateSource::Exif,
+                    1,
+                );
+                if (1..4).contains(&i) {
+                    file.on_disk = OnDisk::There(PathBuf::from(format!("/pictures/P{i}.JPG")));
+                }
+                file
+            })
+            .collect();
+        let shots = || shots::shots(&files, true);
+        let listing = |hide_imported| Listing {
+            pause: 90 * 60,
+            hide_imported,
+        };
+        let first = |shots: &[Shot]| {
+            let mut selection = Selection::new(shots.iter().map(|s| !s.imported()).collect());
+            selection.toggle(1);
+            selection
+        };
+        let names = |listed: &Listed| -> Vec<String> {
+            (listed.shots.iter().enumerate())
+                .map(|(i, shot)| {
+                    let mark = if listed.selection.is_selected(i) {
+                        "x"
+                    } else {
+                        "."
+                    };
+                    format!("{}{mark}", shot.main.name)
+                })
+                .collect()
+        };
+        let all = listed(shots(), listing(false), first(&shots()));
+        let expected = ["P0.JPGx", "P1.JPGx", "P2.JPG.", "P3.JPG.", "P4.JPGx"];
+        assert_eq!(names(&all), expected);
+        assert_eq!((all.hidden, all.sessions.len()), (0, 1));
+        let hiding = listed(shots(), listing(true), first(&shots()));
+        assert_eq!(names(&hiding), ["P0.JPGx", "P4.JPGx"]);
+        assert_eq!((hiding.hidden, hiding.sessions.len()), (3, 1));
+        assert!(hiding.selection.changed());
+        // A shot hidden gives its place to the next one, or to the last.
+        let places = |new: &Listed, old: &Listed| -> Vec<Option<usize>> {
+            (0..old.shots.len())
+                .map(|shot| place_in(&new.shots, &old.shots, shot))
+                .collect()
+        };
+        let next = [Some(0), Some(1), Some(1), Some(1), Some(1)];
+        assert_eq!(places(&hiding, &all), next);
+        assert_eq!(places(&all, &hiding), [Some(0), Some(4)]);
+        assert_eq!(place_in(&hiding.shots[..1], &all.shots, 3), Some(0));
+        assert_eq!(place_in(&[], &all.shots, 3), None);
     }
 }

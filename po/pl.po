@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 22:32+0100\n"
+"POT-Creation-Date: 2026-12-17 20:48+0100\n"
 "PO-Revision-Date: 2026-12-13 10:18+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -111,61 +111,72 @@ msgstr ""
 "Czy z pary RAW+JPG importować RAW razem z JPG. Sam RAW jest importowany "
 "zawsze."
 
+#: data/me.bojanowski.Harvest.gschema.xml:43
+msgid "Hide already imported photos and videos"
+msgstr "Ukrywanie już zaimportowanych zdjęć i filmów"
+
 #: data/me.bojanowski.Harvest.gschema.xml:44
+msgid ""
+"Whether already imported photos and videos of a source are left out of its "
+"list."
+msgstr ""
+"Czy zdjęcia i filmy, które już zaimportowano, są pomijane na liście źródła."
+
+#: data/me.bojanowski.Harvest.gschema.xml:49
 msgid "Break between sessions"
 msgstr "Przerwa między sesjami"
 
-#: data/me.bojanowski.Harvest.gschema.xml:45
+#: data/me.bojanowski.Harvest.gschema.xml:50
 msgid ""
 "A longer break between one shot and the next, in minutes, starts a session."
 msgstr ""
 "Dłuższa przerwa między kolejnymi ujęciami, w minutach, zaczyna nową sesję."
 
-#: data/me.bojanowski.Harvest.gschema.xml:50 src/ui/preferences.ui:57
+#: data/me.bojanowski.Harvest.gschema.xml:55 src/ui/preferences.ui:57
 msgid "Camera Clock"
 msgstr "Zegar aparatu"
 
-#: data/me.bojanowski.Harvest.gschema.xml:54
+#: data/me.bojanowski.Harvest.gschema.xml:59
 msgid "Write the metadata template"
 msgstr "Zapisywanie szablonu metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:55
+#: data/me.bojanowski.Harvest.gschema.xml:60
 msgid "Whether imported photos get an XMP sidecar with the template."
 msgstr "Czy importowane zdjęcia dostają plik poboczny XMP z szablonem."
 
-#: data/me.bojanowski.Harvest.gschema.xml:59
+#: data/me.bojanowski.Harvest.gschema.xml:64
 msgid "Author in the metadata template"
 msgstr "Autor w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:63
+#: data/me.bojanowski.Harvest.gschema.xml:68
 msgid "Copyright in the metadata template"
 msgstr "Prawa autorskie w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:67
+#: data/me.bojanowski.Harvest.gschema.xml:72
 msgid "Keywords in the metadata template"
 msgstr "Słowa kluczowe w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:68
+#: data/me.bojanowski.Harvest.gschema.xml:73
 msgid "Separated by commas."
 msgstr "Rozdzielone przecinkami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:72
+#: data/me.bojanowski.Harvest.gschema.xml:77
 msgid "Place in the metadata template"
 msgstr "Miejsce w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:76
+#: data/me.bojanowski.Harvest.gschema.xml:81
 msgid "Description in the metadata template"
 msgstr "Opis w szablonie metadanych"
 
-#: data/me.bojanowski.Harvest.gschema.xml:77
+#: data/me.bojanowski.Harvest.gschema.xml:82
 msgid "May have {session}, the name of the session of the photo."
 msgstr "Może zawierać {session}, czyli nazwę sesji zdjęcia."
 
-#: data/me.bojanowski.Harvest.gschema.xml:81
+#: data/me.bojanowski.Harvest.gschema.xml:86
 msgid "Immich server"
 msgstr "Serwer Immich"
 
-#: data/me.bojanowski.Harvest.gschema.xml:82
+#: data/me.bojanowski.Harvest.gschema.xml:87
 msgid ""
 "The address of the Immich server to upload to, without “/api”. Empty means "
 "none. The key is in the keyring."
@@ -173,11 +184,11 @@ msgstr ""
 "Adres serwera Immich, na który są wysyłane pliki, bez „/api”. Pusty oznacza "
 "brak serwera. Klucz jest w bazie kluczy."
 
-#: data/me.bojanowski.Harvest.gschema.xml:86
+#: data/me.bojanowski.Harvest.gschema.xml:91
 msgid "Immich album"
 msgstr "Album w Immichu"
 
-#: data/me.bojanowski.Harvest.gschema.xml:87
+#: data/me.bojanowski.Harvest.gschema.xml:92
 msgid ""
 "The name of the album the uploaded files are added to, with the tokens "
 "{session}, {date} and {YYYY}. Empty means none."
@@ -185,21 +196,21 @@ msgstr ""
 "Nazwa albumu, do którego trafiają wysłane pliki, z tokenami {session}, "
 "{date} i {YYYY}. Pusta oznacza brak albumu."
 
-#: data/me.bojanowski.Harvest.gschema.xml:91
+#: data/me.bojanowski.Harvest.gschema.xml:96
 msgid "Upload to Immich after an import"
 msgstr "Wysyłka do Immicha po imporcie"
 
-#: data/me.bojanowski.Harvest.gschema.xml:92
+#: data/me.bojanowski.Harvest.gschema.xml:97
 msgid ""
 "Whether the files of an import are uploaded to the Immich server once they "
 "are verified."
 msgstr "Czy pliki importu są wysyłane na serwer Immich po sprawdzeniu kopii."
 
-#: data/me.bojanowski.Harvest.gschema.xml:96
+#: data/me.bojanowski.Harvest.gschema.xml:101
 msgid "Eject the card after an import"
 msgstr "Wysuwanie karty po imporcie"
 
-#: data/me.bojanowski.Harvest.gschema.xml:97
+#: data/me.bojanowski.Harvest.gschema.xml:102
 msgid ""
 "Whether the card is ejected after an import without errors and warnings. Not "
 "while its files can be deleted from it and none was."
@@ -207,11 +218,11 @@ msgstr ""
 "Czy karta jest wysuwana po imporcie bez błędów i ostrzeżeń. Nie wtedy, gdy "
 "można usunąć z niej pliki i żadnego jeszcze nie usunięto."
 
-#: data/me.bojanowski.Harvest.gschema.xml:101
+#: data/me.bojanowski.Harvest.gschema.xml:106
 msgid "Delete from a card only after the upload"
 msgstr "Usuwanie z karty dopiero po wysłaniu"
 
-#: data/me.bojanowski.Harvest.gschema.xml:102
+#: data/me.bojanowski.Harvest.gschema.xml:107
 msgid ""
 "Whether the files of an import can be deleted from its card only once each "
 "of them is on the Immich server."
@@ -219,11 +230,11 @@ msgstr ""
 "Czy pliki z importu można usunąć z karty dopiero wtedy, gdy każdy z nich "
 "jest na serwerze Immich."
 
-#: data/me.bojanowski.Harvest.gschema.xml:106
+#: data/me.bojanowski.Harvest.gschema.xml:111
 msgid "Import automatically from an inserted card"
 msgstr "Automatyczny import z włożonej karty"
 
-#: data/me.bojanowski.Harvest.gschema.xml:107
+#: data/me.bojanowski.Harvest.gschema.xml:112
 msgid ""
 "Whether the new shots of a card are imported when it is inserted, if there "
 "is nothing to ask. Nothing is ever deleted."
@@ -231,11 +242,11 @@ msgstr ""
 "Czy nowe ujęcia z karty są importowane po jej włożeniu, jeśli nie trzeba "
 "o nic pytać. Nic nie jest nigdy usuwane."
 
-#: data/me.bojanowski.Harvest.gschema.xml:111
+#: data/me.bojanowski.Harvest.gschema.xml:116
 msgid "Notify when the window is not active"
 msgstr "Powiadomienia, gdy okno nie jest aktywne"
 
-#: data/me.bojanowski.Harvest.gschema.xml:112
+#: data/me.bojanowski.Harvest.gschema.xml:117
 msgid ""
 "Whether the end of an import or of a deletion, an ejected card and an upload "
 "that stopped are told by a notification when the window is not the active "
@@ -244,58 +255,58 @@ msgstr ""
 "Czy koniec importu albo usuwania, wysunięcie karty i zatrzymanie wysyłki są "
 "ogłaszane powiadomieniem, gdy okno nie jest aktywne."
 
-#: data/me.bojanowski.Harvest.gschema.xml:123
+#: data/me.bojanowski.Harvest.gschema.xml:128
 msgid "Preset of renaming"
 msgstr "Gotowy wzorzec zmiany nazw"
 
-#: data/me.bojanowski.Harvest.gschema.xml:124
+#: data/me.bojanowski.Harvest.gschema.xml:129
 msgid "The preset of the names of renamed files used last."
 msgstr "Ostatnio użyty gotowy wzorzec nazw przy zmianie nazw plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:128
+#: data/me.bojanowski.Harvest.gschema.xml:133
 msgid "Custom pattern for renaming"
 msgstr "Własny wzorzec zmiany nazw"
 
-#: data/me.bojanowski.Harvest.gschema.xml:129
+#: data/me.bojanowski.Harvest.gschema.xml:134
 msgid "The custom pattern for renaming files."
 msgstr "Własny wzorzec nazw przy zmianie nazw plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:133
+#: data/me.bojanowski.Harvest.gschema.xml:138
 msgid "Rename in subfolders"
 msgstr "Zmiana nazw w podkatalogach"
 
-#: data/me.bojanowski.Harvest.gschema.xml:134
+#: data/me.bojanowski.Harvest.gschema.xml:139
 msgid "Whether files in subfolders are renamed too."
 msgstr "Czy zmieniać nazwy także plików w podkatalogach wybranego katalogu."
 
-#: data/me.bojanowski.Harvest.gschema.xml:138
+#: data/me.bojanowski.Harvest.gschema.xml:143
 msgid "Remove emptied folders"
 msgstr "Usuwanie opróżnionych katalogów"
 
-#: data/me.bojanowski.Harvest.gschema.xml:139
+#: data/me.bojanowski.Harvest.gschema.xml:144
 msgid ""
 "Whether the folders that arranging files emptied are removed after renaming."
 msgstr ""
 "Czy po zmianie nazw usuwać katalogi opróżnione przez porządkowanie plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:143
+#: data/me.bojanowski.Harvest.gschema.xml:148
 msgid "Folders to import from"
 msgstr "Katalogi do importowania"
 
-#: data/me.bojanowski.Harvest.gschema.xml:144
+#: data/me.bojanowski.Harvest.gschema.xml:149
 msgid "Folders chosen to import from, listed in the sidebar under the cards."
 msgstr ""
 "Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:148
+#: data/me.bojanowski.Harvest.gschema.xml:153
 msgid "Window width"
 msgstr "Szerokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:152
+#: data/me.bojanowski.Harvest.gschema.xml:157
 msgid "Window height"
 msgstr "Wysokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:156
+#: data/me.bojanowski.Harvest.gschema.xml:161
 msgid "Window maximized"
 msgstr "Zmaksymalizowane okno"
 
@@ -755,7 +766,7 @@ msgstr "Zwolnij miejsce na karcie"
 #: src/ui/gate-card.ui:86 src/ui/import-panel.ui:245
 #: src/ui/import-progress.ui:106 src/ui/import_progress.rs:251
 #: src/ui/preferences.rs:385 src/ui/rename-page.ui:159
-#: src/ui/window/deleting.rs:252
+#: src/ui/window/deleting.rs:257
 msgid "_Cancel"
 msgstr "_Anuluj"
 
@@ -1003,7 +1014,7 @@ msgstr "Immich odrzucił żądanie"
 msgid "Close"
 msgstr "Zamknij"
 
-#: src/ui/import-panel.ui:51 src/ui/preferences.ui:17 src/ui/window.ui:148
+#: src/ui/import-panel.ui:51 src/ui/preferences.ui:17 src/ui/window.ui:154
 msgid "Destination"
 msgstr "Miejsce docelowe"
 
@@ -1279,7 +1290,7 @@ msgstr "_Dokończ import"
 msgid "_Eject Card"
 msgstr "_Wysuń kartę"
 
-#: src/ui/import-summary.ui:230 src/ui/window.ui:649
+#: src/ui/import-summary.ui:230 src/ui/window.ui:679
 msgid "_Open in Files"
 msgstr "_Otwórz w Plikach"
 
@@ -1424,7 +1435,7 @@ msgstr[1] "Ponów {n} pli_ki"
 msgstr[2] "Ponów {n} pli_ków"
 
 #: src/ui/import_summary.rs:813 src/ui/rename_page.rs:1799
-#: src/ui/window/bar.rs:126 src/ui/window/journal.rs:656
+#: src/ui/window/bar.rs:127 src/ui/window/journal.rs:656
 #: src/ui/window/journal.rs:729
 #, rust-format
 msgid "{n} file"
@@ -1641,7 +1652,7 @@ msgstr "{slice} nie jest zakresem takim jak 1:4"
 msgid "Path Tokens"
 msgstr "Tokeny ścieżki"
 
-#: src/ui/path_preview.rs:173 src/ui/window/ejecting.rs:232
+#: src/ui/path_preview.rs:173 src/ui/window/ejecting.rs:237
 #: src/ui/window/job.rs:909
 msgid "_Close"
 msgstr "_Zamknij"
@@ -2059,7 +2070,7 @@ msgid "Choose a folder or drop files here. Their contents stay the same."
 msgstr ""
 "Wybierz katalog albo upuść tu pliki. Ich zawartość pozostanie bez zmian."
 
-#: src/ui/rename-page.ui:18 src/ui/window.ui:335
+#: src/ui/rename-page.ui:18 src/ui/window.ui:342
 msgid "_Choose Folder…"
 msgstr "_Wybierz katalog…"
 
@@ -2071,7 +2082,7 @@ msgstr "Pokaż w_szystkie"
 msgid "Reading the Folder"
 msgstr "Odczytywanie katalogu"
 
-#: src/ui/rename-page.ui:74 src/ui/window.ui:428
+#: src/ui/rename-page.ui:74 src/ui/window.ui:458
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
@@ -2079,7 +2090,7 @@ msgstr "Brak zdjęć i filmów"
 msgid "Name Pattern"
 msgstr "Wzorzec nazwy"
 
-#: src/ui/rename-page.ui:193 src/ui/window.ui:450 src/ui/window.ui:579
+#: src/ui/rename-page.ui:193 src/ui/window.ui:480 src/ui/window.ui:609
 msgid "Rename"
 msgstr "Zmień nazwy"
 
@@ -2163,7 +2174,7 @@ msgstr "Zamień na"
 msgid "Regular E_xpression"
 msgstr "Wyrażenie _regularne"
 
-#: src/ui/rename-page.ui:501 src/ui/window.ui:142
+#: src/ui/rename-page.ui:501 src/ui/window.ui:148
 msgid "Folders"
 msgstr "Katalogi"
 
@@ -2277,7 +2288,7 @@ msgid "A file with this name exists"
 msgstr "Plik o tej nazwie już jest"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1587 src/ui/window/content.rs:694
+#: src/ui/rename_page.rs:1587 src/ui/window/content.rs:787
 msgid "No date"
 msgstr "Brak daty"
 
@@ -2759,7 +2770,7 @@ msgid "Import from {card} finished"
 msgstr "Zakończono import z karty {card}"
 
 #. Translators: the button of that toast, which shows the import in the Log.
-#: src/ui/window/auto_import.rs:268
+#: src/ui/window/auto_import.rs:268 src/ui/window.ui:424
 msgid "_Show"
 msgstr "_Pokaż"
 
@@ -2817,12 +2828,12 @@ msgstr[2] "{n} plików ma 0 bajtów, co zwykle oznacza uszkodzoną kartę."
 
 #. Translators: the button that opens the import panel, in a narrow
 #. window.
-#: src/ui/window/bar.rs:116
+#: src/ui/window/bar.rs:117
 msgid "Import…"
 msgstr "Importuj…"
 
 #. Translators: the button that opens the import panel.
-#: src/ui/window/bar.rs:120
+#: src/ui/window/bar.rs:121
 #, rust-format
 msgid "Import {n} File"
 msgid_plural "Import {n} Files"
@@ -2830,7 +2841,7 @@ msgstr[0] "Importuj {n} plik"
 msgstr[1] "Importuj {n} pliki"
 msgstr[2] "Importuj {n} plików"
 
-#: src/ui/window/bar.rs:134
+#: src/ui/window/bar.rs:135
 #, rust-format
 msgid "{n} file selected"
 msgid_plural "{n} files selected"
@@ -2840,7 +2851,7 @@ msgstr[2] "Zaznaczono {n} plików"
 
 #. Translators: the free space on the disk of the destination
 #. folder, in the bar under the photos.
-#: src/ui/window/bar.rs:141
+#: src/ui/window/bar.rs:142
 #, rust-format
 msgid "{free} free on disk"
 msgstr "wolne na dysku: {free}"
@@ -2899,74 +2910,78 @@ msgstr "%-l∶%M∶%S %p"
 msgid "%H:%M:%S"
 msgstr "%H∶%M∶%S"
 
+#: src/ui/window/content.rs:193
+msgid "Already imported photos and videos are hidden."
+msgstr "Już zaimportowane zdjęcia i filmy są ukryte."
+
 #. Translators: on a RAW+JPEG pair whose RAW file the preferences
 #. leave on the card.
-#: src/ui/window/content.rs:506
+#: src/ui/window/content.rs:599
 msgid "The RAW file will not be imported"
 msgstr "RAW nie będzie importowany"
 
 #. Translators: on a photo or video imported before; {path} is
 #. its copy.
-#: src/ui/window/content.rs:548
+#: src/ui/window/content.rs:641
 #, rust-format
 msgid "Imported already: {path}"
 msgstr "Już zaimportowane: {path}"
 
-#: src/ui/window/content.rs:552
+#: src/ui/window/content.rs:645
 #, rust-format
 msgid "Imported before, but the copy {path} is gone"
 msgstr "Zaimportowane wcześniej, ale kopii {path} już nie ma"
 
-#: src/ui/window/content.rs:557
+#: src/ui/window/content.rs:650
 #, rust-format
 msgid "RAW missing, only {path} is on disk"
 msgstr "Brakuje RAW, na dysku jest tylko {path}"
 
-#: src/ui/window/content.rs:562
+#: src/ui/window/content.rs:655
 #, rust-format
 msgid "JPG missing, only {path} is on disk"
 msgstr "Brakuje JPG, na dysku jest tylko {path}"
 
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:584
+#: src/ui/window/content.rs:677
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:590
+#: src/ui/window/content.rs:683
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:594
+#: src/ui/window/content.rs:687
 msgid "video"
 msgstr "film"
 
 #. Translators: how long a video is, in hours, minutes and seconds,
 #. the last two with two digits.
-#: src/ui/window/content.rs:636
+#: src/ui/window/content.rs:729
 #, rust-format
 msgid "{hours}:{minutes}:{seconds}"
 msgstr "{hours}:{minutes}:{seconds}"
 
 #. Translators: how long a video is, in minutes and seconds, the
 #. seconds with two digits.
-#: src/ui/window/content.rs:640
+#: src/ui/window/content.rs:733
 #, rust-format
 msgid "{minutes}:{seconds}"
 msgstr "{minutes}:{seconds}"
 
-#: src/ui/window/content.rs:653
+#: src/ui/window/content.rs:746
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:655
+#: src/ui/window/content.rs:748
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:662
+#: src/ui/window/content.rs:755
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -2976,12 +2991,12 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:691
+#: src/ui/window/content.rs:784
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:732
+#: src/ui/window/content.rs:826
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -2991,7 +3006,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:739
+#: src/ui/window/content.rs:833
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -2999,7 +3014,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:750
+#: src/ui/window/content.rs:844
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -3007,7 +3022,17 @@ msgstr[0] "{n} film"
 msgstr[1] "{n} filmy"
 msgstr[2] "{n} filmów"
 
-#: src/ui/window/content.rs:763
+#. Translators: under the photos and videos of a card, when those
+#. imported before are hidden.
+#: src/ui/window/content.rs:858
+#, rust-format
+msgid "{n} already imported photo or video is hidden."
+msgid_plural "{n} already imported photos and videos are hidden."
+msgstr[0] "Ukryto {n} już zaimportowane zdjęcie lub film."
+msgstr[1] "Ukryto {n} już zaimportowane zdjęcia i filmy."
+msgstr[2] "Ukryto {n} już zaimportowanych zdjęć i filmów."
+
+#: src/ui/window/content.rs:878
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -3015,7 +3040,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:774
+#: src/ui/window/content.rs:889
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -3023,27 +3048,27 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:809
+#: src/ui/window/content.rs:924
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:810
+#: src/ui/window/content.rs:925
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:814
+#: src/ui/window/content.rs:929
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:816
+#: src/ui/window/content.rs:931
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
-#: src/ui/window/deleting.rs:253
+#: src/ui/window/deleting.rs:258
 msgid "_Delete From the Card"
 msgstr "_Usuń z karty"
 
-#: src/ui/window/deleting.rs:541
+#: src/ui/window/deleting.rs:551
 #, rust-format
 msgid "Delete {n} File From Card {card}?"
 msgid_plural "Delete {n} Files From Card {card}?"
@@ -3051,7 +3076,7 @@ msgstr[0] "Usunąć {n} plik z karty {card}?"
 msgstr[1] "Usunąć {n} pliki z karty {card}?"
 msgstr[2] "Usunąć {n} plików z karty {card}?"
 
-#: src/ui/window/deleting.rs:550
+#: src/ui/window/deleting.rs:560
 #, rust-format
 msgid ""
 "{size} of photos and videos from this import will be gone from the card. "
@@ -3060,7 +3085,7 @@ msgstr ""
 "{size} zdjęć i filmów z tego importu zniknie z karty. Ich kopie są w {path} "
 "i zostały sprawdzone. Tej operacji nie można cofnąć."
 
-#: src/ui/window/deleting.rs:558
+#: src/ui/window/deleting.rs:568
 #, rust-format
 msgid "{n} RAW file will stay on the card."
 msgid_plural "{n} RAW files will stay on the card."
@@ -3068,7 +3093,7 @@ msgstr[0] "{n} plik RAW zostanie na karcie."
 msgstr[1] "{n} pliki RAW zostaną na karcie."
 msgstr[2] "{n} plików RAW zostanie na karcie."
 
-#: src/ui/window/deleting.rs:570
+#: src/ui/window/deleting.rs:580
 #, rust-format
 msgid "{n} file was not uploaded to Immich."
 msgid_plural "{n} files were not uploaded to Immich."
@@ -3081,28 +3106,28 @@ msgid "Eject Card"
 msgstr "Wysuń kartę"
 
 #. / “Card LUMIX can be removed”.
-#: src/ui/window/ejecting.rs:316
+#: src/ui/window/ejecting.rs:321
 #, rust-format
 msgid "Card {source} can be removed"
 msgstr "Kartę {source} można wyjąć"
 
-#: src/ui/window/ejecting.rs:322 src/ui/window/ejecting.rs:332
+#: src/ui/window/ejecting.rs:327 src/ui/window/ejecting.rs:337
 #, rust-format
 msgid "Card {source} Cannot Be Ejected"
 msgstr "Karty {source} nie można wysunąć"
 
-#: src/ui/window/ejecting.rs:324
+#: src/ui/window/ejecting.rs:329
 msgid "Another program uses it."
 msgstr "Używa jej inny program."
 
 #. Translators: {names} are names of programs.
-#: src/ui/window/ejecting.rs:327
+#: src/ui/window/ejecting.rs:332
 #, rust-format
 msgid "Another program uses it: {names}."
 msgstr "Używa jej inny program: {names}."
 
 #. / The name of the button that ejects `card`, for a screen reader.
-#: src/ui/window/ejecting.rs:388
+#: src/ui/window/ejecting.rs:393
 #, rust-format
 msgid "Eject {card}"
 msgstr "Wysuń {card}"
@@ -3435,18 +3460,18 @@ msgstr "Nie ma katalogu {path}"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
-#: src/ui/window/shot_list.rs:795
+#: src/ui/window/shot_list.rs:846
 #, rust-format
 msgid "Select session: {session}"
 msgstr "Zaznacz sesję: {session}"
 
-#: src/ui/window/shot_list.rs:801 src/ui/window/shot_list.rs:817
+#: src/ui/window/shot_list.rs:852 src/ui/window/shot_list.rs:868
 msgid "No Date"
 msgstr "Bez daty"
 
 #. Translators: the short date of a session in the import panel, in the
 #. codes of g_date_time_format(): in Polish “%-d %b”.
-#: src/ui/window/shot_list.rs:806
+#: src/ui/window/shot_list.rs:857
 msgid "%b %-d"
 msgstr "%-d %b"
 
@@ -3454,18 +3479,18 @@ msgstr "%-d %b"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:828
+#: src/ui/window/shot_list.rs:879
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:833
+#: src/ui/window/shot_list.rs:884
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:881
+#: src/ui/window/shot_list.rs:932
 #, rust-format
 msgid "{n} imported already"
 msgid_plural "{n} imported already"
@@ -3477,12 +3502,12 @@ msgstr[2] "{n} już zaimportowanych"
 #. / before (D46).
 #. Translators: in the header of a session whose photos and videos were
 #. all imported before.
-#: src/ui/window/shot_list.rs:895
+#: src/ui/window/shot_list.rs:946
 msgid "Imported already"
 msgstr "Już zaimportowane"
 
 #. / “3 sessions”, for the subtitle of the window.
-#: src/ui/window/shot_list.rs:900
+#: src/ui/window/shot_list.rs:951
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"
@@ -3566,58 +3591,66 @@ msgstr "Zaznacz tylko _nowe"
 msgid "Select _None"
 msgstr "_Odznacz wszystko"
 
-#: src/ui/window.ui:116
+#: src/ui/window.ui:55
+msgid "_Hide Already Imported"
+msgstr "_Ukryj już zaimportowane"
+
+#: src/ui/window.ui:122
 msgid "Choose Folder…"
 msgstr "Wybierz katalog…"
 
-#: src/ui/window.ui:137
+#: src/ui/window.ui:143
 msgid "Cards"
 msgstr "Karty"
 
-#: src/ui/window.ui:185
+#: src/ui/window.ui:191
 msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
-#: src/ui/window.ui:194
+#: src/ui/window.ui:200
 msgid "Back"
 msgstr "Wstecz"
 
-#: src/ui/window.ui:199 src/ui/window.ui:460 src/ui/window.ui:470
+#: src/ui/window.ui:205 src/ui/window.ui:490 src/ui/window.ui:500
 msgid "Log"
 msgstr "Dziennik"
 
-#: src/ui/window.ui:209
+#: src/ui/window.ui:215
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: src/ui/window.ui:218
+#: src/ui/window.ui:224
 msgid "Undo the Last Rename"
 msgstr "Cofnij ostatnią zmianę nazw"
 
-#: src/ui/window.ui:274 src/ui/window.ui:278 src/ui/window.ui:289
+#: src/ui/window.ui:281 src/ui/window.ui:285 src/ui/window.ui:296
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:310 src/ui/window.ui:668
+#: src/ui/window.ui:317 src/ui/window.ui:698
 msgid "Import"
 msgstr "Import"
 
-#: src/ui/window.ui:331
+#: src/ui/window.ui:338
 msgid "Insert a Camera Card"
 msgstr "Włóż kartę aparatu"
 
-#: src/ui/window.ui:332
+#: src/ui/window.ui:339
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:538
+#: src/ui/window.ui:421
+msgid "Everything Is Already Imported"
+msgstr "Wszystko jest już zaimportowane"
+
+#: src/ui/window.ui:568
 msgid "The Log Is Empty"
 msgstr "Dziennik jest pusty"
 
-#: src/ui/window.ui:539
+#: src/ui/window.ui:569
 msgid "Imports and renames will appear here."
 msgstr "Tutaj pojawią się importy i zmiany nazw."
 
-#: src/ui/window.ui:637
+#: src/ui/window.ui:667
 msgid "_Undo Rename"
 msgstr "_Cofnij zmianę nazw"

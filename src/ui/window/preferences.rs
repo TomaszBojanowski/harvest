@@ -26,6 +26,16 @@ impl HarvestWindow {
                 ),
             );
         }
+        // The item of the menu of the bar, with its check mark (D85).
+        self.add_action(&self.settings().create_action("hide-imported"));
+        self.settings().connect_changed(
+            Some("hide-imported"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.hide_imported_changed()
+            ),
+        );
         self.remember_server();
         self.settings().connect_changed(
             Some("immich-server"),
@@ -43,6 +53,22 @@ impl HarvestWindow {
                 move |_, _| window.auto_import_changed()
             ),
         );
+    }
+
+    /// The shots imported already are hidden (D85).
+    pub(super) fn hides_imported(&self) -> bool {
+        self.settings().boolean("hide-imported")
+    }
+
+    /// “Hide Already Imported” was turned on or off. The button that did it
+    /// may be gone with its page: the focus goes to what took its place.
+    fn hide_imported_changed(&self) {
+        let page = || self.imp().source_stack.visible_child_name();
+        let before = page();
+        self.list_again();
+        if page() != before {
+            self.focus_back_to_shots();
+        }
     }
 
     /// The RAW files of RAW+JPEG pairs are imported (D65).
@@ -99,9 +125,7 @@ impl HarvestWindow {
             }
             None => Vec::new(),
         };
-        let shown = self.shown_list();
-        let shown = shown.iter().flat_map(|list| list.shots());
-        let cameras = (shown.filter_map(|shot| shot.main.camera.clone()))
+        let cameras = (self.shown_cameras().into_iter())
             .chain(imported)
             .chain(self.imp().rename_page.cameras())
             .collect();

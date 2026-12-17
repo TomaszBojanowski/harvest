@@ -59,6 +59,7 @@
 mod card_trial;
 mod clock;
 mod deleting;
+mod hiding;
 mod immich;
 mod inserting;
 mod large;
@@ -152,8 +153,10 @@ enum Target {
     /// The check box of a session.
     SessionCheck,
     /// The button of the bar with the menu of “Select All”, “Select Only
-    /// New” and “Select None”.
+    /// New”, “Select None” and “Hide Already Imported”.
     SelectionMenu,
+    /// “Show” of the page of a card with nothing new.
+    ShowImported,
     /// The button of the bar that opens the import panel.
     Import,
     /// The close button and “Cancel” of the import panel.
@@ -537,6 +540,7 @@ impl Tour {
         } else if self.card.is_some() || self.folder.is_some() {
             self.files().await;
             self.recognized_again().await;
+            self.hiding().await;
             self.selection().await;
             self.import_panel().await;
             self.importing().await;
@@ -1314,7 +1318,13 @@ impl Tour {
                     } else {
                         shown.is_empty()
                     }
-                    && actions == ["win.select-all", "win.select-new", "win.select-none"],
+                    && actions
+                        == [
+                            "win.select-all",
+                            "win.select-new",
+                            "win.select-none",
+                            "win.hide-imported",
+                        ],
                 &format!("the menu of the bar: {shown:?}, tooltip {name:?}, actions {actions:?}"),
             );
             let keys = |action: &str| -> Vec<_> {
@@ -2867,9 +2877,9 @@ impl Tour {
                     raw.on_disk = there();
                 }
             }
-            let pause = self.window.session_break();
+            let listing = self.window.listing();
             self.open_list(&std::rc::Rc::new(shot_list::ShotList::new(
-                shots, pause, None,
+                shots, listing, None,
             )));
         };
         let session = 60;
@@ -3615,6 +3625,7 @@ impl Tour {
             "window.close" => Some(Target::Close),
             "win.toggle-session" => Some(Target::SessionCheck),
             "win.import" => Some(Target::Import),
+            "win.hide-imported" => Some(Target::ShowImported),
             "win.close-import" => Some(Target::ClosePanel),
             "win.stop-import" => Some(Target::StopImport),
             "win.close-summary" => Some(Target::CloseSummary),

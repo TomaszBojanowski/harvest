@@ -94,6 +94,10 @@ mod imp {
         #[template_child]
         pub(crate) nothing_page: TemplateChild<adw::StatusPage>,
         #[template_child]
+        pub(crate) all_imported_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub(crate) show_imported_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub(crate) selection_bar: TemplateChild<gtk::ActionBar>,
         #[template_child]
         pub(crate) selection_label: TemplateChild<gtk::Label>,

@@ -207,9 +207,14 @@ impl HarvestWindow {
 
     /// The focus left with the button that had it: to the shot that had it
     /// before, or to the first one on screen, as Tab brings it into the
-    /// list, when the shots are shown.
+    /// list, when the shots are shown; with all of them hidden (D85), to the
+    /// button that shows them.
     pub(super) fn focus_back_to_shots(&self) {
         let shown = self.imp().source_stack.visible_child_name();
+        if shown.as_deref() == Some("all-imported") {
+            self.imp().show_imported_button.grab_focus();
+            return;
+        }
         if let Some(list) = self.shown_list()
             && shown.as_deref() == Some("files")
         {
