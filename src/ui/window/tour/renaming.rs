@@ -1596,6 +1596,12 @@ impl Tour {
         })
         .await;
         self.open_gone_folder(folder).await;
+        self.import_over_a_rename_leads_back().await;
+        let _ = imp
+            .journal_list
+            .activate_action("list.activate-item", Some(&0u32.to_variant()));
+        let again = until(WAIT, || imp.renamed_undo.is_mapped()).await;
+        self.check(again, "the row opens the details of the rename again");
         imp.renamed_undo.activate();
         let back = until(WAIT, || sums(folder) == *before).await;
         self.check(back, "Undo Rename of its details undoes it");
@@ -1615,6 +1621,34 @@ impl Tour {
             |m| *m,
         )
         .await;
+    }
+
+    /// A notification shows an import while the details of a rename are
+    /// open: “Back” leads to the list then, not to those details, which have
+    /// neither their title nor “Back” any more.
+    async fn import_over_a_rename_leads_back(&self) {
+        let imp = self.imp();
+        let import = self.window.with_database(|db| db.latest_import());
+        let (Some(Ok(Some(import))), Some(app)) = (import, self.window.application()) else {
+            return;
+        };
+        app.activate_action("show-import", Some(&import.to_variant()));
+        let tag = || imp.journal_view.visible_page_tag();
+        let shown = until(WAIT, || tag().as_deref() == Some("details")).await;
+        self.background_over("going back from an import").await;
+        self.window.journal_back();
+        let back = until(WAIT, || tag().as_deref() != Some("details")).await;
+        self.check(
+            shown && back && tag().as_deref() == Some("imports"),
+            &format!(
+                "from an import shown over a rename \"Back\" leads to the list: {:?}",
+                tag()
+            ),
+        );
+        if tag().as_deref() != Some("imports") {
+            imp.journal_view.pop_to_tag("imports");
+        }
+        self.background_over("the list of the Log").await;
     }
 
     /// A file changed after a rename keeps its new name when that is undone
