@@ -88,7 +88,7 @@ use crate::application::debug::var;
 use crate::config::app_name;
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
-use crate::on_disk::OnDisk;
+use crate::on_disk::{self, OnDisk};
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -942,6 +942,28 @@ impl Tour {
         )
         .await;
 
+        // Over while the card is still read, which looked for its shots on
+        // disk before: they are recognized once it has been.
+        let Ok(first_copy) = copy(first) else {
+            return;
+        };
+        let key = list.shots()[first].main.key.clone();
+        let found = self.scan_again_with_found(&first_copy, key);
+        self.expect(
+            "a shot found on disk while its card is read is imported",
+            || (found, imported()),
+            |(f, i)| *f && *i == with(&[first], 'i', '.'),
+        )
+        .await;
+        let removed = std::fs::remove_file(&first_copy).is_ok();
+        let _ = pass().recv().await;
+        self.expect(
+            "that copy gone takes its mark with it",
+            || (removed, imported()),
+            |(r, i)| *r && *i == ".".repeat(SHOTS),
+        )
+        .await;
+
         // Ended during an import, it is applied after it: here of the first
         // shot alone, with the second found on disk meanwhile.
         self.activate("win.select-none");
@@ -952,19 +974,7 @@ impl Tour {
         };
         hold();
         self.start_import("date").await;
-        let found = std::fs::metadata(&second_copy).is_ok_and(|meta| {
-            self.window
-                .with_database(|db| {
-                    db.put_on_disk(&[DiskFile {
-                        path: second_copy.display().to_string(),
-                        size: meta.len(),
-                        mtime_ns: crate::on_disk::mtime_ns(&meta),
-                        key,
-                        sha1: None,
-                    }])
-                })
-                .is_some_and(|put| put.is_ok())
-        });
+        let found = self.note_on_disk(&second_copy, key);
         self.window.recognize_again();
         pause(100).await;
         let waits = self.window.import_is_running() && imported() == ".".repeat(SHOTS);
@@ -988,6 +998,43 @@ impl Tour {
         let gone = until(WAIT, || imported() == ".".repeat(SHOTS)).await;
         self.check(gone, "the copies of that import are gone again");
         self.activate("win.select-all");
+    }
+
+    /// Reads the card shown again, and once its thread is through, but
+    /// before the window hears of that, writes `copy` down as found on disk
+    /// with `key` and tells the window that the photos on disk were looked
+    /// through.
+    fn scan_again_with_found(&self, copy: &std::path::Path, key: Option<String>) -> bool {
+        let current = self.imp().current.borrow().clone();
+        let index = (self.imp().sources.borrow().iter())
+            .position(|entry| Some(&entry.item) == current.as_ref());
+        let (Some(index), Some(list)) = (index, self.window.shown_list()) else {
+            return false;
+        };
+        self.window.start_scan(index, Some(list));
+        // The main loop stands still meanwhile.
+        std::thread::sleep(Duration::from_millis(700));
+        let written = self.note_on_disk(copy, key);
+        self.window.recognize_again();
+        written
+    }
+
+    /// Writes `copy` down as a photo found on disk with `key`.
+    fn note_on_disk(&self, copy: &std::path::Path, key: Option<String>) -> bool {
+        let Ok(meta) = std::fs::metadata(copy) else {
+            return false;
+        };
+        self.window
+            .with_database(|db| {
+                db.put_on_disk(&[DiskFile {
+                    path: copy.display().to_string(),
+                    size: meta.len(),
+                    mtime_ns: on_disk::mtime_ns(&meta),
+                    key,
+                    sha1: None,
+                }])
+            })
+            .is_some_and(|put| put.is_ok())
     }
 
     /// The tiles on screen, in the order of their shots.
@@ -4920,7 +4967,7 @@ fn media_under(
                     if crate::scan::kind_of(&path).is_some()
                         && !entry.file_name().to_string_lossy().starts_with('.') =>
                 {
-                    found.insert(path, (meta.len(), crate::on_disk::mtime_ns(&meta)));
+                    found.insert(path, (meta.len(), on_disk::mtime_ns(&meta)));
                 }
                 _ => {}
             }

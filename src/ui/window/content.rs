@@ -48,6 +48,9 @@ pub(crate) enum Scan {
         total: Option<usize>,
         /// The shots before a refresh, whose selection carries over.
         previous: Option<Rc<ShotList>>,
+        /// The photos on disk were looked through meanwhile: its shots are
+        /// looked for among them again once it is done.
+        recognize: bool,
     },
     Done {
         contents: Contents,
@@ -223,6 +226,7 @@ impl HarvestWindow {
             done: 0,
             total: None,
             previous,
+            recognize: false,
         });
         // Weak, so that a scan does not keep the window.
         let window = self.downgrade();
@@ -240,8 +244,61 @@ impl HarvestWindow {
         });
     }
 
+    /// The photos on disk were looked through since scan `id` started, or
+    /// since this was asked last.
+    fn takes_recognizing(&self, id: u64) -> bool {
+        let mut sources = self.imp().sources.borrow_mut();
+        sources
+            .iter_mut()
+            .find_map(|entry| match &mut entry.scan {
+                Some(Scan::Running {
+                    id: i, recognize, ..
+                }) if *i == id => Some(std::mem::take(recognize)),
+                _ => None,
+            })
+            .unwrap_or(false)
+    }
+
+    /// The files scan `id` found are looked for among the photos on disk
+    /// again, on another thread (D46); the scan ends after that.
+    fn recognize_scanned(&self, id: u64, mut contents: Contents) {
+        let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("recognizing the shots of a scan again");
+        glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
+            let recognized = gio::spawn_blocking(move || {
+                let found = db::Database::open(&db::default_path())
+                    .and_then(|database| on_disk::recognize(&database, &mut contents.files));
+                (contents, found)
+            })
+            .await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let finished = match recognized {
+                Ok((contents, found)) => {
+                    if let Err(e) = found {
+                        glib::g_warning!("harvest", "cannot tell the shots imported: {e}");
+                    }
+                    Ok(contents)
+                }
+                Err(_) => Err(io::Error::other("cannot tell the shots imported")),
+            };
+            window.scan_event(id, Event::Finished(finished));
+        });
+    }
+
     /// An event of scan `id`; the scan may be gone with its source.
     fn scan_event(&self, id: u64, event: Event) {
+        let event = match event {
+            Event::Finished(Ok(contents)) if self.takes_recognizing(id) => {
+                self.recognize_scanned(id, contents);
+                return;
+            }
+            event => event,
+        };
         let imp = self.imp();
         let (shown, read, over) = {
             let mut list = imp.sources.borrow_mut();
@@ -339,9 +396,15 @@ impl HarvestWindow {
     }
 
     /// The photos on disk have been looked through: the files of each source
-    /// scanned are recognized again, on another thread (D46). During an
-    /// import that waits for its end.
+    /// scanned are recognized again, on another thread (D46), those of a
+    /// source still scanned once it has been. During an import that waits
+    /// for its end.
     pub(super) fn recognize_again(&self) {
+        for entry in self.imp().sources.borrow_mut().iter_mut() {
+            if let Some(Scan::Running { recognize, .. }) = &mut entry.scan {
+                *recognize = true;
+            }
+        }
         if self.import_is_running() {
             self.imp().recognize_later.set(true);
             return;
