@@ -258,8 +258,8 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1–M7 (D16–D84). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W toku, 0.6.0:** rozpoznanie zdjęć z dysku po skanie w trakcie przeglądania; ukrywanie już zaimportowanych (D85); pliki, które nie wróciły po cofnięciu nazw (D86); szybkość Dziennika; pytanie Immicha przed usunięciem z karty (D87).
-- **Gałęzie:** `main`, lokalnie `0.6.0`.
+- **Gotowe do prób, 0.6.0:** rozpoznanie zdjęć z dysku po skanie w trakcie przeglądania; ukrywanie już zaimportowanych (D85); pliki, które nie wróciły po cofnięciu nazw (D86); szybkość Dziennika; pytanie Immicha przed usunięciem z karty (D87).
+- **Gałęzie:** `main`, lokalnie `0.6.0` i `wydanie-0.6.0`.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
 
 ### M1 — okno i podgląd karty
