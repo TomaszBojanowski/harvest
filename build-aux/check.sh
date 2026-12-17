@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Every check of the repository in one command: formatting, clippy on the
-# debug and the release build with -D warnings, meson test (the tests of
+# debug and the release build with -D warnings, a release build without
+# the trial on a real card and the debug hooks, meson test (the tests of
 # the code and the checks of tests/) and shellcheck on the scripts when it
 # is there. With --quick, for a hook before each commit: formatting, clippy
 # on the debug build, cargo test and the checks of the source tree, which
@@ -85,6 +86,21 @@ if [ ! -d build/meson-info ]; then
 fi
 
 status=0
+step "No trial and no debug hook in the release build"
+# The trial on a real card, the tour and the hooks HARVEST_DEBUG_* change
+# what the app does by a variable of its environment: only a debug build
+# has them. Without LTO, which changes no text in the program.
+cargo build --release --quiet --config 'profile.release.lto=false'
+hooks=$(grep -a -o -e 'harvest: trial' -e 'harvest: tour' -e 'card-trial' \
+    -e 'HARVEST_TRIAL_[A-Z_]*' -e 'HARVEST_DEBUG_[A-Z_]*' -e 'HARVEST_TOUR[A-Z_]*' \
+    build/cargo/release/harvest | sort -u | tr '\n' ' ')
+if [ -n "$hooks" ]; then
+    echo "in the release build: $hooks"
+    status=1
+else
+    echo "none"
+fi
+
 step "Meson tests"
 meson test -C build --print-errorlogs || status=1
 
