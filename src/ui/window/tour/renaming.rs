@@ -1563,6 +1563,8 @@ impl Tour {
         self.renamed().await;
         self.imp().toast_overlay.dismiss_all();
         imp.view_stack.set_visible_child_name("log");
+        // Read anew: before, the rows of the renames undone are at the top.
+        self.log_read().await;
         let listed = until(WAIT, || {
             let (rows, _) = self.window.journal_rows();
             rows.first()
@@ -1573,6 +1575,7 @@ impl Tour {
         self.import_under_a_rename_is_shown().await;
         self.log_page_takes_focus(0, "rename", "the details of a rename")
             .await;
+        self.log_read().await;
         let _ = imp
             .journal_list
             .activate_action("list.activate-item", Some(&0u32.to_variant()));
@@ -1597,6 +1600,7 @@ impl Tour {
         .await;
         self.open_gone_folder(folder).await;
         self.import_over_a_rename_leads_back().await;
+        self.log_read().await;
         let _ = imp
             .journal_list
             .activate_action("list.activate-item", Some(&0u32.to_variant()));

@@ -2367,7 +2367,7 @@ impl Tour {
     }
 
     /// The list of the Log has what the database has.
-    async fn log_read(&self) {
+    pub(super) async fn log_read(&self) {
         let reading = &self.imp().journal_reading;
         let read = until(WAIT, || reading.get() == super::journal::Reading::Idle).await;
         self.check(read, "the Log is read");
@@ -4704,6 +4704,7 @@ impl Tour {
         })
         .await;
         self.check(months, "the imports are under the header of their month");
+        self.log_read().await;
         let first_import = u32::try_from(first_import).unwrap_or(0);
         let _ = imp
             .journal_list
@@ -4957,6 +4958,7 @@ impl Tour {
                     imp.journal_view.set_focus_child(hidden.as_ref());
                 }
             }
+            self.log_read().await;
             let _ = imp
                 .journal_list
                 .activate_action("list.activate-item", Some(&position.to_variant()));
