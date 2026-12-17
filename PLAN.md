@@ -23,8 +23,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 
 **Później (poza wersją 1):**
 - aparat podłączony kablem USB (PTP/MTP przez gvfs),
-- **iPhone po kablu** (gvfs `afc://` / `gphoto2://`, libimobiledevice): to samo `DCIM/`, ale przez GIO, nie przez ścieżkę w `/run/media`. Do rozwiązania: (a) HEIC — kopiowany bajt w bajt, ale miniatury i data EXIF wymagają libheif, Immich przyjmuje, Kadr na razie nie; (b) komunikat, gdy telefon nie zaufał komputerowi (gvfs pokazuje wtedy pusty katalog); (c) zdjęcia idą też przez aplikację Immicha na telefonie — dedup po SHA-1 to załatwia, bo gvfs oddaje oryginalny plik bez konwersji; (d) brak `posix_fadvise` i wolniejszy odczyt przez gvfs — weryfikacja bez pomijania cache. W Flatpaku dostęp do gvfs przez `--filesystem=xdg-run/gvfs` i `--talk-name=org.gtk.vfs.*`,
-- druga kopia lokalna w trakcie importu (np. udział na NAS-ie).
+- **iPhone po kablu** (gvfs `afc://` / `gphoto2://`, libimobiledevice): to samo `DCIM/`, ale przez GIO, nie przez ścieżkę w `/run/media`. Do rozwiązania: (a) HEIC — kopiowany bajt w bajt, ale miniatury i data EXIF wymagają libheif, Immich przyjmuje, Kadr na razie nie; (b) komunikat, gdy telefon nie zaufał komputerowi (gvfs pokazuje wtedy pusty katalog); (c) zdjęcia idą też przez aplikację Immicha na telefonie — dedup po SHA-1 to załatwia, bo gvfs oddaje oryginalny plik bez konwersji; (d) brak `posix_fadvise` i wolniejszy odczyt przez gvfs — weryfikacja bez pomijania cache. W Flatpaku dostęp do gvfs przez `--filesystem=xdg-run/gvfs` i `--talk-name=org.gtk.vfs.*`.
 
 **Świadomie poza zakresem:**
 - autoobrót, konwersja do DNG, zapis metadanych do plików (łamią zasadę 1),
@@ -66,6 +65,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30), domyślnie wszystko zaznaczone (D22).
 - **Ujęcia już zaimportowane** rozpoznane po kluczu (4.7, D46): szara miniatura z ikoną w lewym górnym rogu, domyślnie odznaczone; pole wyboru zostaje, a zaznaczone ręcznie wraca do koloru i zachowuje ikonę. Klucz trafia, a kopii nie ma na miejscu: ujęcie zaznaczone, z podpowiedzią. Para RAW+JPG, z której na dysku jest tylko JPG: zaznaczona z podpowiedzią „brakuje RAW”; import dogrywa RAW, a JPG wychodzi jako duplikat, bez zapisu. Liczba już zaimportowanych jest w nagłówku sesji, nie w pasku. „Zaznacz wszystko” zaznacza też już zaimportowane, „Zaznacz tylko nowe” wraca do stanu po skanie (D48).
 - Lista źródła otwiera się na pierwszej sesji z nowym ujęciem; starsze są wyżej (D83).
+- **„Ukryj już zaimportowane”** (D85): przełącznik w menu „Zaznaczenie”, domyślnie wyłączony, wspólny dla wszystkich źródeł. Ukrywa ujęcia, których kopie są na miejscu; ukryte nie są zaznaczone i nie trafiają do importu, a podział na sesje się nie zmienia. Liczba ukrytych jest pod listą; gdy nie ma nic nowego, mówi to osobna strona z „Pokaż”.
 - **Duży podgląd** (D83): Enter albo podwójne kliknięcie pokazuje ujęcie w oknie dialogowym, z podglądu zapisanego w pliku (film: pierwsza klatka, bez odtwarzania); strzałki przechodzą dalej, Spacja zaznacza, Escape zamyka. Nie działa w trakcie importu z tego źródła.
 - Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
 
@@ -140,7 +140,7 @@ Katalog jako źródło nie ma bramki. Otwarta bramka pokazuje jeden wiersz „Ko
 Rozpoznanie „już zaimportowane” przy skanie (4.7) jest oceną po kluczu, bez porównania treści: takie pliki nigdy nie liczą się do bramki. Liczy się wyłącznie zgodność sum z odczytu w tym imporcie (D37, D47).
 
 Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. W dymku podpowiedź, że karta najlepiej formatować w aparacie.
-Przed usunięciem każdego pliku kopia jest czytana z dysku jeszcze raz i porównywana z sumą z importu; niezgodna zatrzymuje całe usuwanie i zamyka bramkę na stałe (D57). Usuwanie nigdy nie jest automatyczne (D58). Bramka jest w podsumowaniu i w szczegółach importu w Dzienniku.
+Przed usunięciem każdego pliku kopia jest czytana z dysku jeszcze raz i porównywana z sumą z importu; niezgodna zatrzymuje całe usuwanie i zamyka bramkę na stałe (D57). Usuwanie nigdy nie jest automatyczne (D58). Gdy włączono „usuwaj dopiero po wysłaniu do Immicha”, przed pierwszym plikiem serwer jest pytany po SHA-1 o wszystkie pliki importu: gdy któregoś nie ma, jest w koszu albo serwer nie odpowiada, nic nie jest usuwane (D87). Bramka jest w podsumowaniu i w szczegółach importu w Dzienniku.
 Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero po wysłaniu do Immicha” jest wyłączone: bramka dotyczy kopii i weryfikacji (D28).
 
 ### 4.9. Immich
@@ -196,7 +196,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - Nigdy nie nadpisuje istniejącego pliku.
 - Zmiana dwufazowa (najpierw nazwy tymczasowe, potem docelowe), żeby zamiany typu A→B i B→A działały poprawnie.
 - **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem** albo wcale (D60): sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. RW2 obok JPG, 4.2).
-- **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów.
+- **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów. Po cofnięciu w części szczegóły pokazują pliki, które zostały z nowymi nazwami, i mówią dlaczego (D86).
 - Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu cofana (D62) — nigdy nie zostaje pół na pół.
 
 **Zgodność z resztą systemu**
@@ -257,10 +257,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D83). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W 0.5.0:** model aparatu z filmów (D81); panel boczny od góry do dołu (D82); krótsze oznaczenia i nagłówki, duży podgląd, lista od pierwszych nowych (D83).
-- **Gałęzie:** tylko `main`.
-- **Potem:** ukrywanie już zaimportowanych; druga kopia (D6); wielkość miniatur; szybkość Dziennika; miniatury H.265 bez dekodera sprzętowego; ślad „mount removed” karty testowej w tour.
+- **Zrobione:** M1–M7 (D16–D84). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **W toku, 0.6.0:** rozpoznanie zdjęć z dysku po skanie w trakcie przeglądania; ukrywanie już zaimportowanych (D85); pliki, które nie wróciły po cofnięciu nazw (D86); szybkość Dziennika; pytanie Immicha przed usunięciem z karty (D87).
+- **Gałęzie:** `main`, lokalnie `0.6.0`.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
 
 ### M1 — okno i podgląd karty
