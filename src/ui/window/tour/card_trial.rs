@@ -22,6 +22,7 @@
 //! `build-aux/proba-karty.py`.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::Instant;
 
@@ -54,7 +55,7 @@ enum Outcome {
 /// What a scenario sees for a later one.
 #[derive(Default)]
 struct Seen {
-    /// The summary of the import of a day and the table of renaming: their
+    /// The summary of the import of each kind and the table of renaming: their
     /// thumbnails were there, and whether a video was among them.
     summary: Option<(Result<(), String>, bool)>,
     table: Option<(Result<(), String>, bool)>,
@@ -98,7 +99,7 @@ impl Tour {
             begin("2");
             report("2", self.first_opening().await);
             begin("3");
-            report("3", self.import_of_a_day(&seen).await);
+            report("3", self.import_of_each_kind(&seen).await);
             begin("5");
             report("5", self.clock_in_trial().await);
             begin("6");
@@ -250,7 +251,10 @@ impl Tour {
             fact("1", &["sample", &path, &camera.iso(), &shown, &model]);
         }
         Outcome::Works(format!(
-            "zdjęć {photos}, w tym par RAW+JPG {pairs}, filmów {videos}; skan {ms} ms"
+            "{}, w tym {}, {}; skan {ms} ms",
+            counted(photos, ["zdjęcie", "zdjęcia", "zdjęć"]),
+            counted(pairs, ["para RAW+JPG", "pary RAW+JPG", "par RAW+JPG"]),
+            counted(videos, ["film", "filmy", "filmów"]),
         ))
     }
 
@@ -274,12 +278,12 @@ impl Tour {
         let shot = self.shoot("lista").await;
         if selected == shots && imported == 0 && at_start && shot.is_ok() {
             Outcome::Works(format!(
-                "zaznaczone {selected} z {shots}, lista od początku"
+                "zaznaczone ujęcia: {selected} z {shots}, lista od początku"
             ))
         } else {
             let shot = shot.err().map(|e| format!("; {e}")).unwrap_or_default();
             Outcome::Fails(format!(
-                "zaznaczone {selected} z {shots}, już zaimportowane {imported}, lista od początku: {at_start}{shot}"
+                "zaznaczone ujęcia: {selected} z {shots}, już zaimportowane: {imported}, lista od początku: {at_start}{shot}"
             ))
         }
     }
@@ -344,14 +348,14 @@ impl Tour {
         records.len()
     }
 
-    /// 3: a day of the camera imported, photos, a RAW+JPG pair and a video
-    /// when it has them: the script compares the copies with the card.
-    async fn import_of_a_day(&self, seen: &RefCell<Seen>) -> Outcome {
+    /// 3: photos, a RAW+JPG pair and a video imported, each that the card
+    /// has: the script compares the copies with the card.
+    async fn import_of_each_kind(&self, seen: &RefCell<Seen>) -> Outcome {
         let Some(list) = self.window.shown_list() else {
             return Outcome::Fails("karta nie jest odczytana".to_owned());
         };
-        let Some((chosen, lacks)) = day_to_import(list.shots()) else {
-            return Outcome::Skipped("na karcie nie ma dnia ze zdjęciami".to_owned());
+        let Some((chosen, lacks)) = shots_to_import(list.shots()) else {
+            return Outcome::Skipped("na karcie nie ma zdjęć ani filmów".to_owned());
         };
         for i in &chosen {
             fact(
@@ -393,8 +397,9 @@ impl Tour {
             (false, _) => Outcome::Fails("skrypt nie obejrzał kopii".to_owned()),
             (true, Err(why)) => Outcome::Fails(why),
             (true, Ok(())) => Outcome::Works(format!(
-                "{} ujęć, {copies} plików: „{headline}”{lacks}",
-                chosen.len()
+                "{}, {}: „{headline}”{lacks}",
+                counted(chosen.len(), ["ujęcie", "ujęcia", "ujęć"]),
+                counted(copies, ["plik", "pliki", "plików"]),
             )),
         }
     }
@@ -550,8 +555,8 @@ impl Tour {
         match shot {
             Err(why) => Outcome::Fails(why),
             Ok(()) => Outcome::Works(format!(
-                "{} wierszy; zmiana, cofnięcie i „{}” w Dzienniku",
-                rows.len(),
+                "{}; zmiana, cofnięcie i „{}” w Dzienniku",
+                counted(rows.len(), ["wiersz", "wiersze", "wierszy"]),
                 titles[1]
             )),
         }
@@ -868,7 +873,13 @@ impl Tour {
         let shot = self.shoot("znowu").await;
         let marked = list.shots().iter().filter(|s| s.imported()).count();
         match (opened, shot) {
-            (Some(at), Ok(())) => Outcome::Works(format!("oznaczonych {marked}; {at}")),
+            (Some(at), Ok(())) => Outcome::Works(format!(
+                "{}; {at}",
+                counted(
+                    marked,
+                    ["ujęcie oznaczone", "ujęcia oznaczone", "ujęć oznaczonych"]
+                )
+            )),
             (None, _) => Outcome::Fails(format!(
                 "lista nie otwiera się na pierwszej sesji z nowymi ({first:?})"
             )),
@@ -990,7 +1001,7 @@ fn report(number: &str, outcome: Outcome) {
     eprintln!("harvest: trial: result\t{number}\t{state}\t{why}");
 }
 
-/// 7: after the import of a day, all its copies verified, its summary says
+/// 7: after the import of each kind, all its copies verified, its summary says
 /// so, and the gate that nothing can be deleted from a card that is
 /// read-only: a gate that is closed tells only why.
 fn gate_closed(seen: &Seen) -> Outcome {
@@ -1009,7 +1020,7 @@ fn gate_closed(seen: &Seen) -> Outcome {
         ))
     } else {
         Outcome::Fails(format!(
-            "sprawdzone {verified} z {of}, bramka {texts:?}, przycisk usuwa: {deletes}"
+            "sprawdzone kopie: {verified} z {of}, bramka {texts:?}, przycisk usuwa: {deletes}"
         ))
     }
 }
@@ -1096,64 +1107,99 @@ fn samples(shots: &[Shot]) -> Vec<usize> {
     chosen
 }
 
-/// The shots of one day to import, none imported yet, with what the card
-/// lacks of photos, a pair and a video. Of the camera whose clock is
-/// corrected when the card has any; the earliest day with most of the
-/// three: a photo before its smallest video and one after it (or its two
-/// smallest photos), its smallest pair and that video.
-fn day_to_import(shots: &[Shot]) -> Option<(Vec<usize>, Vec<&'static str>)> {
-    let ours = shots.iter().any(of_the_camera);
-    let fits = |shot: &Shot| {
-        !shot.imported() && camera_time(shot).is_some() && (!ours || of_the_camera(shot))
-    };
+/// The shots to import, none imported yet, with what the card lacks of
+/// photos, a pair and a video. The smallest pair, of a day that has a video
+/// and a photo too when there is one; the smallest video, of the day of
+/// the pair when it has one; a photo before that video and one after it on
+/// its day, or else the two smallest photos. Those of the camera whose
+/// clock is corrected come before the others.
+fn shots_to_import(shots: &[Shot]) -> Option<(Vec<usize>, Vec<&'static str>)> {
     let day = |i: usize| camera_time(&shots[i]).map(|t| (t.year, t.month, t.day));
-    let mut days: Vec<(i32, u8, u8)> = (0..shots.len())
-        .filter(|i| fits(&shots[*i]))
-        .filter_map(day)
+    let size = |i: usize| shots[i].main.size + shots[i].raw.as_ref().map_or(0, |raw| raw.size);
+    let mut new: Vec<usize> = (0..shots.len()).filter(|i| !shots[*i].imported()).collect();
+    new.sort_by_key(|i| (!of_the_camera(&shots[*i]), size(*i)));
+    let is_video = |i: &usize| shots[*i].main.kind == Kind::Video;
+    let is_pair = |i: &usize| shots[*i].raw.is_some();
+    let videos: Vec<usize> = new.iter().copied().filter(is_video).collect();
+    let pairs: Vec<usize> = new.iter().copied().filter(is_pair).collect();
+    let photos: Vec<usize> = (new.iter().copied())
+        .filter(|i| !is_video(i) && !is_pair(i))
         .collect();
-    days.sort_unstable();
-    days.dedup();
-    let pick = |d: (i32, u8, u8)| {
-        let mut of_day: Vec<usize> = (0..shots.len())
-            .filter(|i| fits(&shots[*i]) && day(*i) == Some(d))
-            .collect();
-        of_day.sort_by_key(|i| shots[*i].main.size);
-        let is_video = |i: &usize| shots[*i].main.kind == Kind::Video;
-        let video = of_day.iter().copied().find(is_video);
-        let pair = of_day.iter().copied().find(|i| shots[*i].raw.is_some());
-        let time = |i: usize| camera_time(&shots[i]).map(|t| t.iso());
-        let mut photos: Vec<usize> = (of_day.iter().copied())
-            .filter(|i| !is_video(i) && shots[*i].raw.is_none())
-            .collect();
-        let at = video.and_then(time);
-        let before = (photos.iter().copied()).find(|i| at.is_some() && time(*i) < at);
-        let after = (photos.iter().copied()).find(|i| at.is_some() && time(*i) > at);
-        let mut two: Vec<usize> = before.into_iter().chain(after).collect();
-        photos.retain(|i| !two.contains(i));
-        let more = 2usize.saturating_sub(two.len());
-        two.extend(photos.into_iter().take(more));
-        let has = [!two.is_empty(), pair.is_some(), video.is_some()];
-        let mut chosen = two;
-        chosen.extend(pair);
-        chosen.extend(video);
-        (has.iter().filter(|h| **h).count(), chosen, has)
+
+    let days = |of: &[usize]| -> HashSet<_> { of.iter().filter_map(|i| day(*i)).collect() };
+    let (video_days, photo_days) = (days(&videos), days(&photos));
+    let without = |i: usize, days: &HashSet<_>| day(i).is_none_or(|d| !days.contains(&d));
+    // The first of the least: the smallest.
+    let pair = (pairs.iter().copied()).min_by_key(|i| {
+        let other = !of_the_camera(&shots[*i]);
+        (other, without(*i, &video_days), without(*i, &photo_days))
+    });
+    let pair_day = pair.and_then(day);
+    let on_pair_day = |i: &usize| pair_day.is_some() && day(*i) == pair_day;
+    let video = (videos.iter().copied().find(on_pair_day)).or(videos.first().copied());
+
+    let time = |i: usize| camera_time(&shots[i]).map(|t| t.iso());
+    let mut chosen = Vec::new();
+    if let Some((video, at)) = video.and_then(|v| Some((v, time(v)?))) {
+        let mut of_day = photos.iter().copied().filter(|i| day(*i) == day(video));
+        chosen.extend(of_day.clone().find(|i| time(*i).is_some_and(|t| t < at)));
+        chosen.extend(of_day.find(|i| time(*i).is_some_and(|t| t > at)));
+    }
+    let more: Vec<usize> = (photos.iter().copied())
+        .filter(|i| !chosen.contains(i))
+        .take(2 - chosen.len())
+        .collect();
+    chosen.extend(more);
+    chosen.extend(pair);
+    chosen.extend(video);
+    let lacks = [
+        (photos.is_empty(), "zdjęć"),
+        (pairs.is_empty(), "pary RAW+JPG"),
+        (videos.is_empty(), "filmu"),
+    ];
+    let lacks = (lacks.into_iter())
+        .filter_map(|(none, what)| none.then_some(what))
+        .collect();
+    (!chosen.is_empty()).then_some((chosen, lacks))
+}
+
+/// `number` with the form of the words that Polish has for it: 1 plik,
+/// 2 pliki, 5 plików, 12 plików, 22 pliki.
+fn counted(number: usize, [one, few, many]: [&str; 3]) -> String {
+    let form = match (number, number % 10, number % 100) {
+        (1, ..) => one,
+        (_, _, 12..=14) => many,
+        (_, 2..=4, _) => few,
+        _ => many,
     };
-    let mut best: Option<(usize, Vec<usize>, [bool; 3])> = None;
-    for d in days {
-        let picked = pick(d);
-        if best.as_ref().is_none_or(|(score, ..)| picked.0 > *score) {
-            best = Some(picked);
+    format!("{number} {form}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::counted;
+
+    #[test]
+    fn the_words_follow_their_number() {
+        let files = |n| counted(n, ["plik", "pliki", "plików"]);
+        let expected = [
+            (0, "0 plików"),
+            (1, "1 plik"),
+            (2, "2 pliki"),
+            (4, "4 pliki"),
+            (5, "5 plików"),
+            (11, "11 plików"),
+            (12, "12 plików"),
+            (14, "14 plików"),
+            (21, "21 plików"),
+            (22, "22 pliki"),
+            (24, "24 pliki"),
+            (25, "25 plików"),
+            (112, "112 plików"),
+            (122, "122 pliki"),
+        ];
+        for (n, words) in expected {
+            assert_eq!(files(n), words);
         }
     }
-    let (_, chosen, has) = best?;
-    let lacks = [
-        (has[0], "zdjęć"),
-        (has[1], "pary RAW+JPG"),
-        (has[2], "filmu"),
-    ]
-    .into_iter()
-    .filter(|(has, _)| !has)
-    .map(|(_, what)| what)
-    .collect();
-    (!chosen.is_empty()).then_some((chosen, lacks))
 }

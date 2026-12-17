@@ -247,6 +247,28 @@ def close_to(shown, real):
     return False
 
 
+def counted(number, one, few, many):
+    """NUMBER with the form of the words Polish has for it: 1 plik, 2 pliki,
+    5 plików, 12 plików, 22 pliki."""
+    if number == 1:
+        form = one
+    elif number % 10 in (2, 3, 4) and number % 100 not in (12, 13, 14):
+        form = few
+    else:
+        form = many
+    return f"{number} {form}"
+
+
+def files_counted(number):
+    return counted(number, "plik", "pliki", "plików")
+
+
+def media_counted(photos, videos, pairs):
+    return ", ".join([counted(photos, "zdjęcie", "zdjęcia", "zdjęć"),
+                      counted(videos, "film", "filmy", "filmów"),
+                      counted(pairs, "para RAW+JPG", "pary RAW+JPG", "par RAW+JPG")])
+
+
 class Trial:
     def __init__(self, work, card, label, log):
         self.work, self.card, self.label = work, card, label
@@ -317,12 +339,12 @@ class Trial:
                      if k in ("photo", "raw") and p not in self.pairs.values())
         videos = sum(1 for k, _, _ in self.files.values() if k == "video")
         pairs = len(self.pairs)
-        for counted in self.fact("1", "counts")[:1]:
-            app = tuple(int(n) for n in counted[:3])
+        for told in self.fact("1", "counts")[:1]:
+            app = tuple(int(n) for n in told[:3])
             if app != (photos, videos, pairs):
-                wrong.append(f"program: zdjęć {app[0]}, filmów {app[1]}, par {app[2]}; "
-                             f"w DCIM: {photos}, {videos}, {pairs}")
-        seen.append(f"w DCIM {photos} zdjęć, {videos} filmów, {pairs} par")
+                wrong.append(f"program: {media_counted(*app)}; "
+                             f"w DCIM: {media_counted(photos, videos, pairs)}")
+        seen.append(f"w DCIM: {media_counted(photos, videos, pairs)}")
         samples = self.fact("1", "sample")
         exif = exif_times(self.card, [s[0] for s in samples])
         for path, camera, _, model in samples:
@@ -331,7 +353,8 @@ class Trial:
                 wrong.append(f"{path}: program {camera[:19]}, ExifTool {when}")
             if model and exif_model and model != exif_model:
                 wrong.append(f"{path}: model {model}, ExifTool {exif_model}")
-        seen.append(f"czasy {len(samples)} próbek zgodne z ExifTool")
+        seen.append(counted(len(samples), "próbka z czasem zgodnym", "próbki z czasem zgodnym",
+                            "próbek z czasem zgodnym") + " z ExifTool")
         return wrong, seen
 
     def shots_on_card(self):
@@ -341,7 +364,7 @@ class Trial:
         wrong = []
         for selected, total in self.fact("2", "selected")[:1]:
             if int(total) != self.shots_on_card() or selected != total:
-                wrong.append(f"zaznaczone {selected} z {total}, ujęć na karcie "
+                wrong.append(f"zaznaczone ujęcia: {selected} z {total}, a na karcie jest ich "
                              f"{self.shots_on_card()}")
         return wrong, []
 
@@ -376,7 +399,8 @@ class Trial:
                 path = f"{day[:4]}/{day}/{os.path.basename(source)}"
                 if target != path:
                     wrong.append(f"{target}: według wzorca {path}")
-        seen.append(f"{len(copies)} kopii bajt w bajt, z czasami plików i według wzorca")
+        seen.append(counted(len(copies), "kopia", "kopie", "kopii")
+                    + " bajt w bajt, z czasem pliku i według wzorca")
         return wrong, seen
 
     def check_3(self):
@@ -385,15 +409,25 @@ class Trial:
         wrong, seen = self.check_copies("3", "po-imporcie", wanted)
         snap = self.snaps.get("po-imporcie", {"files": {}})
         if len(snap["files"]) != len(wanted):
-            wrong.append(f"w miejscu docelowym {len(snap['files'])} plików, "
-                         f"a skopiowanych {len(wanted)}")
+            wrong.append(f"w miejscu docelowym: {files_counted(len(snap['files']))}, "
+                         f"a do skopiowania: {files_counted(len(wanted))}")
         for (headline,) in self.fact("3", "headline")[:1]:
             numbers = [int(n) for n in re.findall(r"\d+", headline)]
             if len(wanted) not in numbers:
-                wrong.append(f"podsumowanie „{headline}”, a plików {len(wanted)}")
-        kinds = {self.files[c][0] for c in wanted if c in self.files}
-        seen.append("zdjęcia" * ("photo" in kinds) + ", RAW+JPG" * ("raw" in kinds)
-                    + ", film" * ("video" in kinds))
+                wrong.append(f"podsumowanie „{headline}”, a do skopiowania: "
+                             f"{files_counted(len(wanted))}")
+        # What DCIM has is imported too: the app may not leave a kind out.
+        raws = set(self.pairs.values())
+        kinds = [
+            ("zdjęcie", [p for p, (k, _, _) in self.files.items()
+                         if k in ("photo", "raw") and p not in raws and p not in self.pairs]),
+            ("para RAW+JPG", list(self.pairs)),
+            ("film", [p for p, (k, _, _) in self.files.items() if k == "video"]),
+        ]
+        for kind, on_card in kinds:
+            if on_card and not chosen & set(on_card):
+                wrong.append(f"{kind}: w DCIM jest ({len(on_card)}), a import nie ma żadnego pliku")
+        seen.append("sprawdzone: " + ", ".join(k for k, on_card in kinds if chosen & set(on_card)))
         return wrong, seen
 
     def check_4(self):
@@ -414,8 +448,11 @@ class Trial:
                 wrong.append(f"{path}: {mark}, a kopie na dysku: {imported}")
             if (selected == "zaznaczone") == imported:
                 wrong.append(f"{path}: {mark} i {selected}")
-        seen.append(f"{marked} ujęć z kopiami oznaczonych i odznaczonych, "
-                    f"{len(shots) - marked} nowych zaznaczonych")
+        seen.append(counted(marked, "ujęcie z kopią oznaczone i odznaczone",
+                            "ujęcia z kopiami oznaczone i odznaczone",
+                            "ujęć z kopiami oznaczonych i odznaczonych"))
+        seen.append(counted(len(shots) - marked, "nowe zaznaczone", "nowe zaznaczone",
+                            "nowych zaznaczonych"))
         return wrong, seen
 
     def check_5(self):
@@ -428,7 +465,9 @@ class Trial:
                 wrong.append(f"{path}: aparat {when}, program {camera[:19]} → {shown[:19]}")
         names = {"photo": "zdjęcia", "raw": "RAW", "video": "filmy"}
         kinds = sorted({names.get(self.files.get(s[0], ("",))[0], "?") for s in samples})
-        seen.append(f"{len(samples)} próbek ({', '.join(kinds)}) o +01:00:00 według ExifTool")
+        seen.append(counted(len(samples), "próbka przesunięta", "próbki przesunięte",
+                            "próbek przesuniętych")
+                    + f" o +01:00:00 według ExifTool ({', '.join(kinds)})")
         if self.fact("5", "copy"):
             more, also = self.check_copies("5", "po-filmie", None)
             wrong += more
@@ -475,12 +514,13 @@ class Trial:
             if after["files"].get(target, [0, 0, None])[2] != digest:
                 wrong.append(f"{path}: po zmianie nie ma {target}")
         if len(after["files"]) != len(before["files"]):
-            wrong.append(f"plików przed {len(before['files'])}, po {len(after['files'])}")
+            wrong.append(f"przed zmianą: {files_counted(len(before['files']))}, "
+                         f"po zmianie: {files_counted(len(after['files']))}")
         restored = {p: f[2] for p, f in undone["files"].items()}
         if restored != {p: f[2] for p, f in before["files"].items()}:
             wrong.append("cofnięcie nie przywraca dokładnie starych nazw")
         order = "".join(kind for _, kind in sorted(order))
-        seen.append(f"{len(expected)} plików na dysku jak w tabeli, kolejność {order} "
+        seen.append(f"{files_counted(len(expected))} na dysku jak w tabeli, kolejność {order} "
                     "(Z zdjęcie, F film), cofnięcie przywraca nazwy")
         return wrong, seen
 
@@ -504,8 +544,11 @@ class Trial:
         if before["sums"] != after["sums"]:
             wrong.append("inne sumy próbek")
         files = sum(1 for p in before["listing"] if not p.endswith("/"))
-        seen.append(f"{files} plików i {len(before['listing']) - files} katalogów bez zmian, "
-                    f"sumy {len(before['sums'])} próbek zgodne")
+        folders = len(before["listing"]) - files
+        seen.append(f"{files_counted(files)} i "
+                    f"{counted(folders, 'katalog', 'katalogi', 'katalogów')} bez zmian; "
+                    + counted(len(before["sums"]), "próbka", "próbki", "próbek")
+                    + " z tą samą sumą SHA-256")
         return wrong, seen
 
     def table(self):
@@ -559,6 +602,8 @@ def evaluate(work, card, label, log, out, started):
     trial = Trial(work, card, label, log)
     rows = trial.table()
     took = int(time.time() - float(started))
+    noise = ("Szum środowiska w logu, odfiltrowany: "
+             + counted(trial.noise, "linia", "linie", "linii") + ".")
     with open(out + ".tsv", "w") as file:
         for row in rows:
             file.write("\t".join(row) + "\n")
@@ -568,14 +613,14 @@ def evaluate(work, card, label, log, out, started):
         for scenario, state, why in rows:
             why = why.replace("|", "\\|")
             file.write(f"| {scenario} | {state} | {TITLES[scenario]} | {why} |\n")
-        file.write(f"\nSzum środowiska w logu, odfiltrowany: {trial.noise} linii.\n")
+        file.write(f"\n{noise}\n")
         file.write("\nDo sprawdzenia ręcznie:\n\n" + "".join(f"- {m}\n" for m in MANUAL))
     print()
     print(f"{'#':>2}  {'Wynik':<11} {'Scenariusz':<36} Przyczyna")
     for scenario, state, why in rows:
         print(f"{scenario:>2}  {state:<11} {TITLES[scenario]:<36} {why}")
     print()
-    print(f"Czas: {took} s. Szum środowiska w logu, odfiltrowany: {trial.noise} linii.")
+    print(f"Czas: {took} s. {noise}")
     print("Do sprawdzenia ręcznie:")
     for item in MANUAL:
         print(f"  - {item}")
