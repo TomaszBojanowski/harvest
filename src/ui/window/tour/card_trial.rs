@@ -13,8 +13,10 @@
 //! there as PNG, once what they show is ready.
 //!
 //! The app starts twice in the same home: `HARVEST_TRIAL_PHASE=1` from the
-//! first scan to the large preview, `2` sees the card again and looks at
-//! the views. Nothing is deleted from the card and it is not ejected: in
+//! first scan to the large preview, `2` sees the card again, hides what is
+//! imported and looks at the views. Then it starts a few times with
+//! `start`, each in a home where copies of some shots are already, put
+//! there by the script. Nothing is deleted from the card and it is not ejected: in
 //! this mode the window refuses both (`deleting.rs`, `ejecting.rs`);
 //! `HARVEST_TRIAL_TRY_DELETE=1` asks for both and expects them refused.
 //!
@@ -71,8 +73,13 @@ impl Tour {
         self.window_shown().await;
         let started = Instant::now();
         let card = self.card.clone().unwrap_or_default();
-        let second = var("HARVEST_TRIAL_PHASE").as_deref() == Some("2");
-        let first = if second { "4" } else { "0" };
+        let phase = var("HARVEST_TRIAL_PHASE").unwrap_or_default();
+        let (second, start) = (phase == "2", phase == "start");
+        let first = match phase.as_str() {
+            "2" => "4",
+            "start" => "14",
+            _ => "0",
+        };
         begin(first);
         let shown = until(300_000, || {
             self.page() == "files" && self.title() == card && self.window.shown_list().is_some()
@@ -83,8 +90,12 @@ impl Tour {
         if !shown {
             let why = format!("okno nie pokazuje karty {card}: {}", self.page());
             report(first, Outcome::Fails(why));
+        } else if start {
+            report("14", self.known_at_the_start());
         } else if second {
             report("4", self.imported_again().await);
+            begin("12");
+            report("12", self.hidden_in_trial().await);
             begin("9");
             report("9", self.look_at_widths().await);
             if var("HARVEST_TRIAL_TRY_DELETE").is_some() {
@@ -104,6 +115,8 @@ impl Tour {
             report("5", self.clock_in_trial().await);
             begin("6");
             report("6", self.renamed_and_undone(&seen).await);
+            begin("13");
+            report("13", self.undone_in_part().await);
             begin("7");
             report("7", gate_closed(&seen.borrow()));
             begin("8");
@@ -562,6 +575,61 @@ impl Tour {
         }
     }
 
+    /// 13: the destination renamed once more, one of its copies changed by
+    /// the script, then undone: the toast leads to the details, which list
+    /// the files that kept their new names and say why.
+    async fn undone_in_part(&self) -> Outcome {
+        let page = self.rename_page();
+        self.window.show_view("rename");
+        let ready = until(60_000, || {
+            let state = page.imp().state.borrow();
+            state.plan_timer.is_none()
+                && state.shown == state.planned
+                && page.imp().rename_button.is_sensitive()
+        })
+        .await;
+        if !ready || !self.rename_in_trial().await {
+            return Outcome::Fails("druga zmiana nazw się nie odbyła".to_owned());
+        }
+        self.imp().toast_overlay.dismiss_all();
+        if !self.let_script_look("zmien-kopie").await {
+            return Outcome::Fails("skrypt nie zmienił żadnej kopii".to_owned());
+        }
+        if !self.undo_in_trial().await {
+            return Outcome::Fails("cofnięcie się nie odbyło".to_owned());
+        }
+        let show = || {
+            find_all::<gtk::Button>(self.imp().toast_overlay.upcast_ref())
+                .into_iter()
+                .find(|b| b.action_name().as_deref() == Some("win.show-rename"))
+        };
+        until(WAIT, || show().is_some()).await;
+        let toast = self.toast_texts().join(" ");
+        let Some(button) = show() else {
+            return Outcome::Fails(format!("komunikat bez „Pokaż”: „{toast}”"));
+        };
+        button.activate();
+        let imp = self.imp();
+        let left = imp.renamed_left.get();
+        let shown = until(WAIT, || left.is_mapped()).await;
+        for row in find_all::<adw::ActionRow>(imp.renamed_list.upcast_ref()) {
+            let old = row.subtitle().unwrap_or_default();
+            fact("13", &["left", &row.title(), &old]);
+        }
+        let why = left.label().replace('\u{a0}', " ");
+        imp.toast_overlay.dismiss_all();
+        let shot = self.shoot("cofniete").await;
+        let looked = self.let_script_look("po-czesciowym").await;
+        self.window.journal_back();
+        self.window.show_view("import");
+        match (shown, looked, shot) {
+            (false, ..) => Outcome::Fails("szczegóły nie mówią, które pliki zostały".to_owned()),
+            (_, false, _) => Outcome::Fails("skrypt nie obejrzał plików".to_owned()),
+            (.., Err(why)) => Outcome::Fails(why),
+            (true, true, Ok(())) => Outcome::Works(format!("„{why}”")),
+        }
+    }
+
     /// 8: a destination the sandbox has only in its memory, as one chosen
     /// before Harvest lost its access to it: the import is refused, and
     /// says why; nothing is imported.
@@ -647,7 +715,14 @@ impl Tour {
         let tile_of = |shot: usize| {
             (self.ordered_tiles().into_iter()).find(|t| t.shot() == Some(shot) && t.is_drawable())
         };
-        for (what, shot) in [("zdjęcie", photo), ("film", video)] {
+        // The smallest video of H.265 on the card, when it has one, which the
+        // script has looked for.
+        let h265 = var("HARVEST_TRIAL_OUT")
+            .and_then(|out| std::fs::read_to_string(Path::new(&out).join("h265")).ok())
+            .and_then(|path| {
+                (list.shots().iter()).position(|s| self.card_relative(&s.main.path) == path.trim())
+            });
+        for (what, shot) in [("zdjęcie", photo), ("film", video), ("film H.265", h265)] {
             let Some(shot) = shot else {
                 told.push(format!("na karcie nie ma: {what}"));
                 continue;
@@ -656,6 +731,13 @@ impl Tour {
             if !until(READY, || tile_of(shot).is_some_and(|t| t.has_texture())).await {
                 wrong.push(format!("{what}: kafelek bez miniatury po 30 s"));
                 continue;
+            }
+            if what == "film H.265" {
+                fact(
+                    "10",
+                    &["h265", &self.card_relative(&list.shots()[shot].main.path)],
+                );
+                told.push(what.to_owned());
             }
             if what == "film" {
                 let badge = tile_of(shot).and_then(|t| t.shown().badge);
@@ -853,23 +935,7 @@ impl Tour {
                 start.then(|| "lista otwiera się od początku, na sesji z nowymi".to_owned())
             }
         };
-        for (i, shot) in list.shots().iter().enumerate() {
-            let marked = if shot.imported() { "oznaczone" } else { "nowe" };
-            let selected = if list.selection().is_selected(i) {
-                "zaznaczone"
-            } else {
-                "niezaznaczone"
-            };
-            fact(
-                "4",
-                &[
-                    "shot",
-                    &self.card_relative(&shot.main.path),
-                    marked,
-                    selected,
-                ],
-            );
-        }
+        self.tell_shots("4", "shot");
         let shot = self.shoot("znowu").await;
         let marked = list.shots().iter().filter(|s| s.imported()).count();
         match (opened, shot) {
@@ -885,6 +951,85 @@ impl Tour {
             )),
             (_, Err(why)) => Outcome::Fails(why),
         }
+    }
+
+    /// Every shot listed, for the script, with whether it counts as imported
+    /// and is selected.
+    fn tell_shots(&self, number: &str, what: &str) {
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        for (i, shot) in list.shots().iter().enumerate() {
+            let marked = if shot.imported() { "oznaczone" } else { "nowe" };
+            let selected = if list.selection().is_selected(i) {
+                "zaznaczone"
+            } else {
+                "niezaznaczone"
+            };
+            let path = self.card_relative(&shot.main.path);
+            fact(number, &[what, &path, marked, selected]);
+        }
+    }
+
+    /// 12 (phase 2): “Hide Already Imported” leaves the new shots alone in
+    /// the list and says how many are hidden; off, all of them are back.
+    async fn hidden_in_trial(&self) -> Outcome {
+        let before = self.window.shown_list().map_or(0, |l| l.shots().len());
+        self.activate("win.hide-imported");
+        let hidden = || self.window.shown_list().map_or(0, |list| list.hidden());
+        if !until(WAIT, || hidden() > 0).await {
+            self.activate("win.hide-imported");
+            return Outcome::Fails("nic nie jest ukryte".to_owned());
+        }
+        let count = hidden();
+        self.tell_shots("12", "shown");
+        let imp = self.imp();
+        let all = self.page() == "all-imported";
+        let note = if all {
+            imp.all_imported_page.description().unwrap_or_default()
+        } else {
+            imp.scan_note.label()
+        };
+        let note = note.replace('\u{a0}', " ");
+        fact("12", &["note", &note, if all { "strona" } else { "linia" }]);
+        // The tiles come with the next layout of the list.
+        pause(SETTLE).await;
+        let shot = self.shoot("ukryte").await;
+        self.activate("win.hide-imported");
+        let back = until(WAIT, || {
+            hidden() == 0
+                && self
+                    .window
+                    .shown_list()
+                    .is_some_and(|l| l.shots().len() == before)
+        })
+        .await;
+        self.tell_shots("12", "back");
+        match shot {
+            _ if !back => Outcome::Fails("po wyłączeniu nie wszystkie ujęcia wracają".to_owned()),
+            Err(why) => Outcome::Fails(why),
+            Ok(()) => Outcome::Works(format!(
+                "{}: „{note}”; po wyłączeniu wszystkie wracają",
+                counted(count, ["ujęcie ukryte", "ujęcia ukryte", "ujęć ukrytych"])
+            )),
+        }
+    }
+
+    /// 14 (`start`): the card was in the reader when the app started, and
+    /// copies of some of its shots on the disk: each shot, for the script.
+    fn known_at_the_start(&self) -> Outcome {
+        fact("14", &["run"]);
+        self.tell_shots("14", "shot");
+        let marked = self.window.shown_list().map_or(0, |list| {
+            list.shots().iter().filter(|shot| shot.imported()).count()
+        });
+        Outcome::Works(format!(
+            "przy każdym starcie {}",
+            counted(
+                marked,
+                ["ujęcie oznaczone", "ujęcia oznaczone", "ujęć oznaczonych"]
+            )
+        ))
     }
 
     /// 9 (phase 2): each view fits at each width, light and dark, and the

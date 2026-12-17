@@ -123,6 +123,51 @@ pub(crate) const MAX_DEPTH: usize = 32;
 /// How often progress is reported.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
+/// `HARVEST_DEBUG_MEETING=1` makes the end of a scan and that of looking
+/// through the photos on disk meet (debug builds, for the trial on a real
+/// card): the photos on disk are looked through once a scan has looked for
+/// its files among them, and the scan tells what it found after that.
+#[cfg(debug_assertions)]
+pub(crate) mod meeting {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    static RECOGNIZED: AtomicBool = AtomicBool::new(false);
+    static LOOKED_THROUGH: AtomicBool = AtomicBool::new(false);
+
+    /// Waits for `what`, for as long as a large card is read at most.
+    fn wait_for(what: &AtomicBool) {
+        let started = Instant::now();
+        while !what.load(Ordering::Relaxed) && started.elapsed() < Duration::from_secs(120) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn asked() -> bool {
+        std::env::var_os("HARVEST_DEBUG_MEETING").is_some()
+    }
+
+    /// A scan has looked for its files among the photos on disk.
+    pub(crate) fn recognized() {
+        if asked() {
+            RECOGNIZED.store(true, Ordering::Relaxed);
+            wait_for(&LOOKED_THROUGH);
+            // The window hears of it before it hears of the scan.
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+
+    pub(crate) fn before_looking_through() {
+        if asked() {
+            wait_for(&RECOGNIZED);
+        }
+    }
+
+    pub(crate) fn looked_through() {
+        LOOKED_THROUGH.store(true, Ordering::Relaxed);
+    }
+}
+
 /// Scans `root` and the folders in it on a new thread, each file told by
 /// the photos on disk of `database` when there is one (D46). Setting
 /// `stop` ends the scan without a [`Event::Finished`].
@@ -197,6 +242,10 @@ fn run(root: &Path, database: Option<&Path>, stop: &AtomicBool, tx: &async_chann
             db::Database::open(database).and_then(|db| on_disk::recognize(&db, &mut files))
     {
         glib::g_warning!("harvest", "cannot tell the shots imported already: {e}");
+    }
+    #[cfg(debug_assertions)]
+    if database.is_some() {
+        meeting::recognized();
     }
     in_order(&mut files);
     glib::g_debug!(

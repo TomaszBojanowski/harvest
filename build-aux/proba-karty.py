@@ -10,10 +10,15 @@
 #   proba-karty.py stan KARTA PLIK
 #       the files and folders of the card, with sizes and times, and the
 #       sums of a few of them, into PLIK (JSON)
+#   proba-karty.py kopie KARTA KATALOG SHOTS
+#       copies of a few files of the card in KATALOG, as if another program
+#       had made them, with the list of the shots in KATALOG.json; the path
+#       of the smallest video of H.265 in SHOTS/h265
 #   proba-karty.py czuwaj PRACA LOG
 #       while the app runs: a line for each scenario as it ends, and the
 #       files of the destination with their sums each time the app asks
 #       for a look (PRACA/shots/wait-NAME), into PRACA/migawki/NAME.json;
+#       with the name zmien-kopie it changes the time of one copy after that;
 #       ends when PRACA/koniec is there or its parent is gone
 #   proba-karty.py ocen PRACA KARTA ETYKIETA LOG WYNIK START
 #       the table of the scenarios, WYNIK.md, WYNIK.tsv and the picture of
@@ -23,6 +28,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -30,6 +36,8 @@ import time
 
 CAMERA = "DC-S5M2"
 SHIFT = 3600
+# How many times the app starts with copies on the disk, as in proba-karty.sh.
+STARTS = 5
 PHOTO = {"jpg", "jpeg", "heic", "heif", "hif", "hsp", "avif", "png", "tif", "tiff", "webp"}
 RAW = {"rw2", "raw", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2",
        "orf", "raf", "pef", "srw", "rwl", "3fr", "iiq", "x3f", "erf", "kdc", "mrw"}
@@ -38,10 +46,12 @@ TITLES = {
     "0": "Karta", "1": "Skan", "2": "Pierwsze otwarcie", "3": "Import z weryfikacją",
     "4": "Już zaimportowane", "5": "Korekta zegara DC-S5M2", "6": "Zmiana nazw i cofnięcie",
     "7": "Bramka usuwania", "8": "Miejsce niedostępne dla piaskownicy", "9": "Wygląd",
-    "10": "Miniatury", "11": "Duży podgląd", "U": "Usuwanie i wysuwanie odrzucone",
+    "10": "Miniatury", "11": "Duży podgląd", "12": "Ukrywanie już zaimportowanych",
+    "13": "Cofnięcie nazw w części", "14": "Rozpoznanie przy starcie", "U": "Usuwanie i wysuwanie odrzucone",
     "K": "Karta nietknięta",
 }
-ORDER = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "U", "K"]
+ORDER = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
+         "U", "K"]
 # What the app writes to the log that is not its own: the X server, the
 # graphics, the sound and the buses of the trial.
 NOISE = re.compile(r"DRI3|radv|MESA|libEGL|accessibility bus|a11y|ALSOFT|PipeWire|"
@@ -59,12 +69,15 @@ SHOTS = [
     ("import-1000", "9 · Import 1000 px"), ("import-ciemny", "9 · Import, ciemny"),
     ("rename-ciemny", "9 · Zmień nazwy, ciemny"), ("log-ciemny", "9 · Dziennik, ciemny"),
     ("duzy", "11 · duży podgląd: zdjęcie"), ("duzy-film", "11 · duży podgląd: film"),
+    ("ukryte", "12 · ukryte już zaimportowane"), ("cofniete", "13 · cofnięte w części"),
 ]
 MANUAL = [
     "wyjęcie karty w trakcie importu i „Dokończ import”",
     "druga karta w trakcie importu (kolejka)",
     "wysyłka do Immicha",
-    "usuwanie z karty, na zapasowej karcie",
+    "usuwanie z karty, na zapasowej karcie; z „Usuwaj dopiero po wysłaniu do Immicha” raz "
+    "z jednym zdjęciem w koszu Immicha: nic nie może zniknąć z karty",
+    "ukrywanie na co dzień: czy liczba pod listą wystarcza, żeby o nim pamiętać",
 ]
 
 
@@ -154,6 +167,59 @@ def card_state(card, out):
         json.dump({"listing": listing, "sums": sums}, file)
 
 
+def copies_elsewhere(card, out, shots):
+    """What `kopie` writes: copies in OUT, as if made by another program, of
+    the two smallest photos alone, the smallest pair and the smallest video
+    of up to 500 MB, each with a time of its own; in OUT.json which they
+    are, and in SHOTS/h265 the smallest video of H.265, if there is one."""
+    files, pairs = media(card)
+    raws = set(pairs.values())
+    by_size = sorted(files, key=lambda path: files[path][1])
+    alone = [p for p in by_size if files[p][0] == "photo" and p not in pairs][:12]
+    paired = [p for p in by_size if p in pairs][:3]
+    videos = [p for p in by_size if files[p][0] == "video"]
+    small = [p for p in videos if files[p][1] <= 500_000_000][:3]
+    times = exif_times(card, alone + paired + small + [pairs[p] for p in paired])
+    timed = [p for p in alone + paired + small if times.get(p, (None, ""))[0]]
+    chosen = [p for p in timed if p in alone][:2]
+    pair = next((p for p in timed if p in paired), None)
+    if pair:
+        chosen += [pair, pairs[pair]]
+    chosen += [p for p in timed if p in small][:1]
+    os.makedirs(out)
+    for path in chosen:
+        target = os.path.join(out, path.replace("/", "_"))
+        with os.fdopen(opened(os.path.join(card, path)), "rb") as source:
+            with open(target, "wb") as copy:
+                shutil.copyfileobj(source, copy, 1 << 20)
+        os.utime(target, ns=(files[path][2], files[path][2]))
+    with open(out + ".json", "w") as file:
+        json.dump([p for p in chosen if p not in raws], file)
+    h265 = next((p for p in videos if is_h265(os.path.join(card, p))), None)
+    if h265:
+        with open(os.path.join(shots, "h265"), "w") as file:
+            file.write(h265)
+
+
+def is_h265(path):
+    out = subprocess.run(["exiftool", "-s3", "-CompressorID", path],
+                         capture_output=True, text=True, check=False)
+    return out.stdout.strip() in ("hvc1", "hev1")
+
+
+def change_a_copy(destination, files):
+    """The time of one photo of FILES moved by a minute, as an edit would:
+    which one, and the files that go with it by their names."""
+    photos = sorted(path for path in files if extension(path) in PHOTO)
+    if not photos:
+        return None
+    path = os.path.join(destination, photos[0])
+    info = os.stat(path)
+    os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns + 60_000_000_000))
+    stem = os.path.splitext(photos[0])[0].lower()
+    return sorted(p for p in files if os.path.splitext(p)[0].lower() == stem)
+
+
 def snapshot(destination):
     """The files of the destination with their sizes, times and sums."""
     found = {}
@@ -178,6 +244,8 @@ def watch(work, log):
             with open(marker) as file:
                 destination = file.read().strip()
             taken = {"destination": destination, "files": snapshot(destination)}
+            if name == "wait-zmien-kopie":
+                taken["changed"] = change_a_copy(destination, taken["files"])
             with open(os.path.join(work, "migawki", name[5:] + ".json"), "w") as file:
                 json.dump(taken, file)
             os.remove(marker)
@@ -282,7 +350,9 @@ class Trial:
             elif line.startswith("harvest: trial: fact\t"):
                 self.facts.setdefault(parts[1], []).append(parts[2:])
             elif line.startswith("harvest: trial: result\t"):
-                self.results[parts[1]] = (parts[2], parts[3] if len(parts) > 3 else "")
+                # A scenario of several starts works when each of them does.
+                if self.results.get(parts[1], ("",))[0] != "NIE DZIAŁA":
+                    self.results[parts[1]] = (parts[2], parts[3] if len(parts) > 3 else "")
             elif NOISE.search(line):
                 self.noise += 1
             elif WARNING.search(line):
@@ -430,19 +500,28 @@ class Trial:
         seen.append("sprawdzone: " + ", ".join(k for k, on_card in kinds if chosen & set(on_card)))
         return wrong, seen
 
+    def copied(self):
+        """The files of the card with a copy in the destination at the end of
+        the first start."""
+        final = next((self.snaps[n] for n in ("po-czesciowym", "po-cofnieciu", "po-filmie")
+                      if n in self.snaps), None)
+        return None if final is None else set(self.sources_of(final).values())
+
+    def is_copied(self, path, copied):
+        """The shot of PATH, with its RAW file, is among COPIED."""
+        return path in copied and self.pairs.get(path, path) in copied
+
     def check_4(self):
         wrong, seen = [], []
-        final = self.snaps.get("po-cofnieciu") or self.snaps.get("po-filmie")
-        if not final:
+        copied = self.copied()
+        if copied is None:
             return ["nie ma migawki miejsca docelowego"], seen
-        copied = set(self.sources_of(final).values())
         shots = self.fact("4", "shot")
         if not shots:
             return ["program nie podał ujęć"], seen
         marked = 0
         for path, mark, selected in shots:
-            files = [path] + ([self.pairs[path]] if path in self.pairs else [])
-            imported = all(f in copied for f in files)
+            imported = self.is_copied(path, copied)
             marked += imported
             if (mark == "oznaczone") != imported:
                 wrong.append(f"{path}: {mark}, a kopie na dysku: {imported}")
@@ -522,6 +601,103 @@ class Trial:
         order = "".join(kind for _, kind in sorted(order))
         seen.append(f"{files_counted(len(expected))} na dysku jak w tabeli, kolejność {order} "
                     "(Z zdjęcie, F film), cofnięcie przywraca nazwy")
+        return wrong, seen
+
+    def check_10(self):
+        wrong = []
+        marker = os.path.join(self.work, "shots", "h265")
+        if not os.path.exists(marker):
+            return wrong, ["na karcie nie ma filmu H.265"]
+        with open(marker) as file:
+            wanted = file.read().strip()
+        if [f[0] for f in self.fact("10", "h265")] != [wanted]:
+            wrong.append(f"film H.265 {wanted}: bez miniatury")
+        return wrong, []
+
+    def check_12(self):
+        wrong, seen = [], []
+        copied = self.copied()
+        shown, back = self.fact("12", "shown"), self.fact("12", "back")
+        if copied is None or not back:
+            return ["nie ma czego porównać"], seen
+        mains = set(self.files) - set(self.pairs.values())
+        imported = {p for p in mains if self.is_copied(p, copied)}
+        visible = {path for path, _, _ in shown}
+        for path in sorted(visible & imported):
+            wrong.append(f"{path}: widoczne, a ma kopię na dysku")
+        for path in sorted(mains - imported - visible):
+            wrong.append(f"{path}: ukryte, a nie ma kopii na dysku")
+        for path, _, selected in shown:
+            if selected != "zaznaczone":
+                wrong.append(f"{path}: nowe i {selected}")
+        for note, where in self.fact("12", "note")[:1]:
+            if where == "linia" and str(len(imported)) not in re.findall(r"\d+", note):
+                wrong.append(f"„{note}”, a ukrytych powinno być {len(imported)}")
+        if {path for path, _, _ in back} != mains:
+            wrong.append(f"po wyłączeniu widać {len(back)} z {len(mains)} ujęć")
+        for path, _, selected in back:
+            if (selected == "zaznaczone") == (path in imported):
+                wrong.append(f"{path}: po wyłączeniu {selected}")
+        seen.append(counted(len(visible), "widoczne ujęcie nie ma", "widoczne ujęcia nie mają",
+                            "widocznych ujęć nie ma") + " kopii na dysku, każde ukryte ma")
+        return wrong, seen
+
+    def check_13(self):
+        wrong, seen = [], []
+        before, renamed, after = (self.snaps.get(n) for n in
+                                  ("przed-zmiana", "zmien-kopie", "po-czesciowym"))
+        if not (before and renamed and after) or not renamed.get("changed"):
+            return ["nie ma migawek cofnięcia w części"], seen
+        stay = renamed["changed"]
+        told = sorted(title for title, _ in self.fact("13", "left"))
+        if told != sorted(os.path.basename(path) for path in stay):
+            wrong.append(f"szczegóły: {told}, a zostały {stay}")
+        # A copy is told by its sum: two of one sum may take each other's place.
+        sums = {path: digest for path, (_, _, digest) in renamed["files"].items()}
+        old = {path: digest for path, (_, _, digest) in before["files"].items()}
+        now = {path: digest for path, (_, _, digest) in after["files"].items()}
+        for path in stay:
+            if now.pop(path, None) != sums[path]:
+                wrong.append(f"{path}: nie ma go pod nową nazwą")
+        rest = {path: digest for path, digest in now.items() if old.get(path) == digest}
+        if len(rest) != len(now) or len(now) + len(stay) != len(old):
+            wrong.append(f"stare nazwy ma {files_counted(len(rest))} z "
+                         f"{len(old) - len(stay)}")
+        seen.append(f"skrypt zmienił {os.path.basename(stay[0])}; z nową nazwą "
+                    f"{files_counted(len(stay))}, ze starą {files_counted(len(rest))}")
+        return wrong, seen
+
+    def check_14(self):
+        wrong, seen = [], []
+        with open(os.path.join(self.work, "kopie.json")) as file:
+            chosen = json.load(file)
+        if not chosen:
+            return [], ["na karcie nie ma ujęć z datą do skopiowania"]
+        # Shots of the same bytes are known by the same copy.
+        sums = {(self.files[p][1], self.card_sum(p)) for p in chosen}
+        sizes = {size for size, _ in sums}
+        runs, current = [], []
+        for fact in self.facts.get("14", []):
+            if fact[0] == "run":
+                current = []
+                runs.append(current)
+            else:
+                current.append(fact[1:])
+        if len(runs) != STARTS:
+            wrong.append(f"uruchomień: {len(runs)} z {STARTS}")
+        for number, shots in enumerate(runs, 1):
+            if len(shots) != self.shots_on_card():
+                wrong.append(f"start {number}: {len(shots)} ujęć")
+            for path, mark, selected in shots:
+                size = self.files[path][1]
+                known = path in chosen or (path not in self.pairs and size in sizes
+                                           and (size, self.card_sum(path)) in sums)
+                if (mark == "oznaczone") != known or (selected == "zaznaczone") == known:
+                    wrong.append(f"start {number}, {path}: {mark} i {selected}, "
+                                 f"a kopia na dysku: {known}")
+        seen.append(f"{counted(len(chosen), 'ujęcie skopiowane', 'ujęcia skopiowane', 'ujęć skopiowanych')}"
+                    f" poza Harvestem; {counted(len(runs), 'start', 'starty', 'startów')} pod rząd, "
+                    "w dwóch koniec skanu i przeglądania dysku spotykają się na pewno")
         return wrong, seen
 
     def check_8(self):
@@ -631,6 +807,8 @@ def main():
     command, args = sys.argv[1], sys.argv[2:]
     if command == "stan":
         card_state(*args)
+    elif command == "kopie":
+        copies_elsewhere(*args)
     elif command == "czuwaj":
         watch(*args)
     elif command == "ocen":

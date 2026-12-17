@@ -197,6 +197,8 @@ pub(crate) fn start(
     let spawned = thread::Builder::new()
         .name("on-disk".into())
         .spawn(move || {
+            #[cfg(debug_assertions)]
+            scan::meeting::before_looking_through();
             let started = Instant::now();
             let result = Database::open(&database).and_then(|mut database| {
                 let mut roots: Vec<PathBuf> = database
@@ -230,6 +232,8 @@ pub(crate) fn start(
             }
             // The window may be gone.
             let _ = sender.send_blocking(Event::Over);
+            #[cfg(debug_assertions)]
+            scan::meeting::looked_through();
         });
     if let Err(e) = spawned {
         glib::g_warning!("harvest", "cannot look through the photos on disk: {e}");

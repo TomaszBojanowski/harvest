@@ -16,7 +16,8 @@
 # updated in the installation of trials in ~/.cache/harvest/flatpak/user,
 # on an invisible X server and a private session bus, with a home of its
 # own in ~/.cache/harvest/proby, where the clock of DC-S5M2 is corrected by
-# +01:00:00. It starts twice in that home, and its window goes through the
+# +01:00:00. It starts twice in that home, and five times more in homes with
+# copies of some shots made outside Harvest, and its window goes through the
 # scenarios of src/ui/window/tour/card_trial.rs by itself, with the clicks
 # and keys of the tour; build-aux/proba-karty.py checks what it did on the
 # card and on the disk. A new feature of a release gets a scenario there.
@@ -50,6 +51,8 @@ work=$cache/proby
 home=$work/home
 out=$cache/raporty/proba-karty-$(date +%Y%m%d-%H%M%S)
 build=${PROBA_KARTY_BUILD:-}
+# As STARTS in proba-karty.py.
+starts=5
 started=$(date +%s)
 export FLATPAK_USER_DIR="$cache/flatpak/user"
 export FLATPAK_SYSTEM_DIR="$HOME/.local/share/flatpak"
@@ -83,8 +86,8 @@ echo "Karta: $card ($(findmnt -n -o FSTYPE,SIZE -T "$card" | tail -n 1 | tr -s '
 
 if [ -n "$build" ]; then
     echo "Program: build debug $build"
-    pictures=$home/.cache/harvest/Pictures
-    settings=$home/.config/glib-2.0/settings
+    pictures=.cache/harvest/Pictures
+    settings=.config/glib-2.0/settings
 else
     if ! [ -d "$repo" ]; then
         echo "Nie ma repozytorium prób $repo" >&2
@@ -99,8 +102,8 @@ else
     echo "Program: Flatpak $ref, $(flatpak --user info --show-commit "$ref" | cut -c1-12)"
     # The copies go where a debug build in its sandbox may rename: the
     # cache folder of the app (src/guard.rs).
-    pictures=$home/.var/app/$app/cache/harvest/Pictures
-    settings=$home/.var/app/$app/config/glib-2.0/settings
+    pictures=.var/app/$app/cache/harvest/Pictures
+    settings=.var/app/$app/config/glib-2.0/settings
 fi
 
 xvfb=
@@ -111,16 +114,20 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 rm -rf "$work"
-mkdir -p "$home/.config/gtk-4.0" "$home/.var/app/$app/config/gtk-4.0" "$pictures" "$settings" \
-    "$work/runtime" "$work/shots" "$work/card" "$(dirname "$out")"
+mkdir -p "$work/runtime" "$work/shots" "$work/card" "$(dirname "$out")"
 chmod 700 "$work/runtime"
-printf 'XDG_PICTURES_DIR="%s"\n' "$pictures" > "$home/.config/user-dirs.dirs"
-for gtk in "$home/.config/gtk-4.0" "$home/.var/app/$app/config/gtk-4.0"; do
-    printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
-        'gtk-decoration-layout=:minimize,maximize,close' > "$gtk/settings.ini"
+# The home of the scenarios, and one for each start with copies on the disk.
+for at in "$home" $(seq -f "$work/start-%g" "$starts"); do
+    mkdir -p "$at/.config/gtk-4.0" "$at/.var/app/$app/config/gtk-4.0" "$at/$pictures" \
+        "$at/$settings"
+    printf 'XDG_PICTURES_DIR="%s"\n' "$at/$pictures" > "$at/.config/user-dirs.dirs"
+    for gtk in "$at/.config/gtk-4.0" "$at/.var/app/$app/config/gtk-4.0"; do
+        printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' \
+            'gtk-decoration-layout=:minimize,maximize,close' > "$gtk/settings.ini"
+    done
+    printf '%s\n' '[me/bojanowski/Harvest]' "clock-shifts={'DC-S5M2': int64 3600}" \
+        'notify=false' 'auto-import=false' 'eject-after-import=false' > "$at/$settings/keyfile"
 done
-printf '%s\n' '[me/bojanowski/Harvest]' "clock-shifts={'DC-S5M2': int64 3600}" \
-    'notify=false' 'auto-import=false' 'eject-after-import=false' > "$settings/keyfile"
 printf '%s\n' '<busconfig>' '  <type>session</type>' '  <listen>unix:tmpdir=/tmp</listen>' \
     '  <auth>EXTERNAL</auth>' '  <policy context="default">' \
     '    <allow send_destination="*" eavesdrop="true"/>' '    <allow eavesdrop="true"/>' \
@@ -136,7 +143,7 @@ done
 # As root of a namespace of users and mounts: the card read-only in a place
 # of its own, the cards and disks of the computer hidden, the card alone in
 # /run/media, read-only. There the script reads the card, watches, and
-# starts the app twice as the user.
+# starts the app as the user.
 cat > "$work/inside.sh" << 'INSIDE'
 set -eu
 # Ctrl+C: the app it reaches ends, and nothing more starts.
@@ -155,26 +162,43 @@ if touch "$seen/.harvest-proba" 2> /dev/null; then
 fi
 check() { python3 -I "$here/proba-karty.py" "$@"; }
 check stan "$seen" "$work/przed.json"
+check kopie "$seen" "$work/kopie" "$work/shots"
 echo "Próby trwają kilka minut; okno jest niewidoczne."
 check czuwaj "$work" "$log" &
 watcher=$!
-for phase in 1 2; do
+# trial PHASE HOME [VARIABLE=VALUE]: a start of the app.
+trial() {
+    phase=$1 at=$2 more=${3:-HARVEST_TRIAL=1}
     if [ -n "$build" ]; then
         set -- env GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR="$build/data" \
             HARVEST_LOCALEDIR="$build/po" GSK_RENDERER=cairo HARVEST_DEBUG_SIZE=1400x900 \
             HARVEST_DEBUG_TOUR=card-trial HARVEST_TOUR_CARD="$label" \
-            HARVEST_TRIAL_OUT="$work/shots" HARVEST_TRIAL_PHASE=$phase \
+            HARVEST_TRIAL_OUT="$work/shots" HARVEST_TRIAL_PHASE="$phase" "$more" \
             ${PROBA_KARTY_USUN:+HARVEST_TRIAL_TRY_DELETE=1} "$build/src/harvest"
     else
         set -- flatpak run --user --filesystem="$work/shots" --env=GSK_RENDERER=cairo \
             --env=HARVEST_DEBUG_SIZE=1400x900 --env=HARVEST_DEBUG_TOUR=card-trial \
             --env=HARVEST_TOUR_CARD="$label" --env=HARVEST_TRIAL_OUT="$work/shots" \
-            --env=HARVEST_TRIAL_PHASE=$phase \
+            --env=HARVEST_TRIAL_PHASE="$phase" --env="$more" \
             ${PROBA_KARTY_USUN:+--env=HARVEST_TRIAL_TRY_DELETE=1} "$ref"
     fi
-    unshare --user --map-user="$uid" --map-group="$gid" \
+    HOME=$at XDG_CONFIG_HOME=$at/.config XDG_DATA_HOME=$at/.local/share \
+        XDG_CACHE_HOME=$at/.cache XDG_STATE_HOME=$at/.local/state \
+        unshare --user --map-user="$uid" --map-group="$gid" \
         dbus-run-session --config-file="$work/bus.conf" -- timeout --foreground 1200 "$@" >> "$log" 2>&1 ||
         echo "harvest: trial: the app of phase $phase ended with $?" >> "$log"
+}
+trial 1 "$HOME"
+trial 2 "$HOME"
+# Copies made outside Harvest, in a folder the pattern does not give, are on
+# the disk before the app starts with the card in. At the last two starts the
+# ends of the scan and of looking through the disk meet for sure.
+for n in $(seq "$starts"); do
+    cp -al "$work/kopie" "$work/start-$n/$pictures/Inny program"
+    case $n in
+        4 | 5) trial start "$work/start-$n" HARVEST_DEBUG_MEETING=1 ;;
+        *) trial start "$work/start-$n" ;;
+    esac
 done
 touch "$work/koniec"
 wait "$watcher"
@@ -188,7 +212,8 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$work/displa
     XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" \
     XDG_STATE_HOME="$home/.local/state" card="$card" label="$label" options="$options" \
     work="$work" here="$here" uid="$(id -u)" gid="$(id -g)" user="$user" log="$out.log" \
-    out="$out" started="$started" build="$build" ref="$ref" \
+    out="$out" started="$started" build="$build" ref="$ref" starts="$starts" \
+    pictures="$pictures" \
     PROBA_KARTY_USUN="${PROBA_KARTY_USUN:-}" \
     unshare --user --map-root-user --mount sh "$work/inside.sh" || status=$?
 if [ "$status" -eq 130 ]; then
