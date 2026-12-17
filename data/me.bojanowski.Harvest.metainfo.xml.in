@@ -64,6 +64,17 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.6.0" date="2026-12-17">
+      <description>
+        <ul>
+          <li>Already imported photos and videos from a card can be hidden</li>
+          <li>After a rename is undone in part, the Log lists the files that kept their new names and says why</li>
+          <li>The window no longer stutters with a long history of imports</li>
+          <li>Photos already on disk are no longer shown as new when the app starts with a card in the reader</li>
+          <li>Before deleting from a card, Harvest asks Immich again whether it still has every file</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-17">
       <description>
         <ul>
