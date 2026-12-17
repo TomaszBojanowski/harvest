@@ -43,6 +43,9 @@ that was interrupted is undone at the next start.
 When automatic import is on, a card inserted during another import waits for
 its turn and is then imported by itself.
 
+Already imported photos and videos can be hidden, so a card shows only what
+is new.
+
 Website, with the steps from the card to the server: <https://harvest.bojanowski.me>
 
 ## <a href="https://immich.app"><img src="website/immich-logo.svg" alt="Immich" height="24"></a> Upload to Immich
