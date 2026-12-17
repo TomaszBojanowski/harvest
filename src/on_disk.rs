@@ -48,10 +48,16 @@ pub(crate) enum OnDisk {
 
 /// What the photos on disk in `database` say of each of `files`, by key;
 /// a copy is only looked at with `stat`. A file in a folder chosen as a
-/// source that is itself among the photos on disk is its own copy.
+/// source that is itself among the photos on disk is its own copy. A file
+/// without a key that an import marked has its copy while that is in place.
 pub(crate) fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbError> {
     for file in files {
         let Some(key) = &file.key else {
+            if let OnDisk::There(copy) = &file.on_disk
+                && !in_place(copy, file.size)
+            {
+                file.on_disk = OnDisk::Gone(copy.clone());
+            }
             continue;
         };
         let copies = database.copies_of(key)?;
@@ -823,6 +829,34 @@ mod tests {
                 OnDisk::New,
             ]
         );
+    }
+
+    /// An import marks each file it verified, one without a key too, which
+    /// is not looked for by that: its copy is.
+    #[test]
+    fn a_file_without_a_key_has_its_copy_while_that_is_in_place() {
+        if !exiv2() {
+            return;
+        }
+        let dir = TestDir::new();
+        let copies = photos(&dir, "Obrazy/2026");
+        let database = database(&dir);
+        let copy = copies.join("P1000004.JPG");
+        let card = photos(&dir, "card");
+        let events = scan::start(card, None, Arc::new(AtomicBool::new(false)));
+        let mut files = loop {
+            if let scan::Event::Finished(contents) = events.recv_blocking().unwrap() {
+                break contents.unwrap().files;
+            }
+        };
+        files.retain(|file| file.key.is_none());
+        assert_eq!(files.len(), 1);
+        files[0].on_disk = OnDisk::There(copy.clone());
+        recognize(&database, &mut files).unwrap();
+        assert_eq!(files[0].on_disk, OnDisk::There(copy.clone()));
+        fs::remove_file(&copy).unwrap();
+        recognize(&database, &mut files).unwrap();
+        assert_eq!(files[0].on_disk, OnDisk::Gone(copy));
     }
 
     /// A copy moved and linked back is the copy, for what is on the card
