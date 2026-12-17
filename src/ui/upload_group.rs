@@ -561,6 +561,8 @@ fn failed_texts(error: &str) -> (String, Option<String>) {
         queue::SIDECAR => gettext("The XMP file of the photo could not be read"),
         queue::UNSUPPORTED => gettext("Immich does not support this format"),
         queue::TOO_LARGE => gettext("The file is too large for the server"),
+        queue::GONE => gettext("It is no longer on the server"),
+        queue::IN_TRASH => trash_text(1),
         other => {
             return (
                 gettext("Immich refused the file"),

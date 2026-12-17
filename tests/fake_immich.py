@@ -7,7 +7,9 @@
 # sums of the files it took and its albums, nothing else; an address with
 # a path, as in …/other, has files of its own, and one as in …/slow takes its
 # time. One as in …/revoked refuses "good-key" from the third upload on,
-# as after that key was deleted, and takes another key.
+# as after that key was deleted, and takes another key. One as in …/loses
+# has lost a file, once, when it is asked about files it has all of, as
+# before a deletion from a card.
 # With SECONDS each upload takes that long, read at a steady pace, so that
 # the app sees the bytes of a file go as from a slower server, and the
 # files NAME are too large.
@@ -32,6 +34,7 @@ PERMISSIONS = {
 accounts = {}  # path: {sum: the name of the asset}
 albums = {}  # path: [album]
 uploads = {}  # path: the uploads asked for
+lost = set()  # the paths that lost a file
 
 args = sys.argv[1:]
 port = 0
@@ -120,6 +123,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif not self.may("asset.upload"):
             pass
         elif path == "/api/assets/bulk-upload-check":
+            asked = [f["checksum"] for f in json.loads(body)["assets"]]
+            if "/loses" in self.account and self.account not in lost and taken.keys() >= set(asked):
+                lost.add(self.account)
+                del taken[asked[0]]
             results = [known(taken, f) for f in json.loads(body)["assets"]]
             self.answer(200, {"results": results})
         elif path == "/api/assets":

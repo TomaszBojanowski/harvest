@@ -150,6 +150,7 @@ impl Tour {
         })
         .await;
         self.check(again, "the card is read again once its files are back");
+        self.asked_on_the_server(&root, &kept).await;
         self.done_ejects(&root).await;
         if let Some(row) = self.in_sidebar(&Target::Source(folder.clone())).await {
             row.activate();
@@ -194,6 +195,87 @@ impl Tour {
                 self.imp().split_view.set_show_sidebar(false);
             }
         }
+    }
+
+    /// “Delete only after the upload” (D87): the server has lost one of the
+    /// files since they were uploaded, so none is deleted, the gate closes
+    /// and the file is told as not uploaded; uploaded again, it opens it and
+    /// all of them go.
+    async fn asked_on_the_server(&self, root: &Path, kept: &Kept) {
+        let summary = &self.imp().summary_page;
+        let gate = summary.gate_card();
+        let (delete, _) = gate.buttons();
+        let Some(server) = var("HARVEST_TOUR_IMMICH") else {
+            self.check(false, "there is an Immich server for the tour");
+            return;
+        };
+        // Of this run alone: they go on next to each other.
+        self.set_server(
+            &format!("{server}/loses-{}", std::process::id()),
+            "good-key",
+        )
+        .await;
+        let settings = self.window.settings().clone();
+        let set = settings.set_boolean("eject-after-import", false).is_ok()
+            && settings.set_boolean("delete-after-upload", true).is_ok();
+        self.activate("win.select-all");
+        self.start_import("date").await;
+        until(WAIT, || self.page() == "summary").await;
+        let import = self.window.with_database(|db| db.latest_import());
+        let Some(Ok(Some(import))) = import else {
+            self.check(false, "there is an import to delete after its upload");
+            return;
+        };
+        let upload = || {
+            WidgetExt::activate_action(&self.window, "win.upload-now", Some(&import.to_variant()))
+                .is_ok()
+        };
+        let closed = until(WAIT, || delete.is_mapped() && !delete.is_sensitive()).await;
+        let opens = upload() && until(WAIT, || delete.is_sensitive()).await;
+        self.check(
+            set && closed && opens && self.left(root).len() == 5,
+            &format!("the gate opens once the files are uploaded: {closed} {opens}"),
+        );
+        let answered = self.delete("delete").await;
+        let why = ["It is no longer on the server", "Nie ma go już na serwerze"];
+        self.expect(
+            "a file the server has lost keeps all of them on the card, and is told",
+            || {
+                let told = texts(summary.upcast_ref());
+                let running = self.window.deletion_is_running();
+                let lost = told.iter().any(|text| why.contains(&text.as_str()));
+                (running, delete.is_sensitive(), gate.texts(), lost)
+            },
+            |(running, open, gate, lost)| {
+                !running && !open && *lost && gate.iter().any(|text| text.contains('1'))
+            },
+        )
+        .await;
+        let left = self.left(root).len();
+        self.check(
+            answered && left == 5,
+            &format!("nothing is deleted then: {left} files on the card"),
+        );
+        let opens = upload() && until(WAIT, || delete.is_sensitive()).await;
+        let answered = opens && self.delete("delete").await;
+        let gone = until(WAIT, || {
+            !self.window.deletion_is_running() && self.left(root).is_empty()
+        })
+        .await;
+        self.check(
+            answered && gone,
+            &format!("uploaded again, they all go: {:?}", self.left(root)),
+        );
+        self.background_over("the settings are put back").await;
+        let back = settings.set_boolean("delete-after-upload", false).is_ok()
+            && settings.set_string("immich-server", "").is_ok();
+        self.check(back, "the server and the setting are put back");
+        kept.put_back();
+        summary.done_button().activate();
+        self.window.card_changed(root);
+        let again = until(WAIT, || self.shows_shots(SHOTS)).await;
+        self.check(again, "the card is read once more with its files back");
+        self.imp().toast_overlay.dismiss_all();
     }
 
     /// “Done” ejects the card that stayed as its files could be deleted, when

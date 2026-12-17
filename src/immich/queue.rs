@@ -21,7 +21,7 @@ use crate::db::{Database, DbError, ForAlbum, Upload, Uploaded};
 use crate::pattern::AlbumName;
 
 /// How many files the server is asked about at once.
-const ASKED: usize = 500;
+pub(crate) const ASKED: usize = 500;
 /// When a file that could not go, or a pass that the server or the network
 /// broke off, is tried again; then only after a start of the program, the
 /// return of the network or “Upload Now”.
@@ -38,6 +38,10 @@ pub(crate) const UNREADABLE: &str = "unreadable";
 pub(crate) const SIDECAR: &str = "sidecar";
 pub(crate) const UNSUPPORTED: &str = "unsupported";
 pub(crate) const TOO_LARGE: &str = "too_large";
+/// Uploaded once, the file was not on the server, or in its trash, when that
+/// was asked again before a deletion from the card (D87).
+pub(crate) const GONE: &str = "gone";
+pub(crate) const IN_TRASH: &str = "in_trash";
 
 /// How often the bytes on their way are told.
 const TOLD_EVERY: Duration = Duration::from_millis(200);

@@ -16,7 +16,9 @@ use crate::db::file_name;
 use crate::deletion::Why;
 use crate::deletion::gate::{Gate, Unmet};
 use crate::deletion::look::Look;
+use crate::immich::ImmichError;
 use crate::ui::count;
+use crate::ui::immich_text::{detail, error_texts};
 use crate::ui::smooth_bar::SmoothBar;
 use crate::ui::system_said;
 
@@ -34,6 +36,12 @@ pub(crate) enum Stopped {
     Card(String),
     /// What was deleted could not be written down.
     Database(String),
+    /// The Immich server did not say whether it has the files (D87).
+    Server(ImmichError),
+    /// There is no key to ask it with.
+    NoKey,
+    /// The keyring did not give the key, with what it said.
+    Keyring(String),
 }
 
 impl Stopped {
@@ -451,6 +459,21 @@ fn stopped_texts(stopped: &Stopped, card: &str) -> (String, Option<String>, Opti
             None,
             Some(system_said(e)),
         ),
+        Stopped::Server(e) => {
+            let (title, rest) = error_texts(e);
+            let rest = (!rest.is_empty()).then_some(rest);
+            (title, rest, Some(detail(e)))
+        }
+        Stopped::NoKey => (
+            gettext("There is no API key for the Immich server"),
+            None,
+            None,
+        ),
+        Stopped::Keyring(e) => (
+            gettext("Cannot read the key from the keyring"),
+            None,
+            Some(system_said(e)),
+        ),
     }
 }
 
@@ -785,6 +808,27 @@ mod tests {
         let told = texts(&facts);
         assert_eq!(told[0].1, "Deletion stopped: 60 of 140 files were deleted.");
         assert_eq!(told.len(), 2, "{told:?}");
+        // The server was not asked: they can be deleted once it answers.
+        let server = [
+            (
+                Stopped::Server(ImmichError::Unreachable("timeout".to_owned())),
+                "The Immich server does not answer: 60 of 140 files were deleted.",
+            ),
+            (
+                Stopped::NoKey,
+                "There is no API key for the Immich server: 60 of 140 files were deleted.",
+            ),
+            (
+                Stopped::Keyring("locked".to_owned()),
+                "Cannot read the key from the keyring: 60 of 140 files were deleted.",
+            ),
+        ];
+        for (stopped, row) in server {
+            facts.stopped = Some(stopped);
+            let told = texts(&facts);
+            assert_eq!(told[0], (Mark::Warning, row.to_owned()));
+            assert_eq!(told.len(), 2, "{told:?}");
+        }
         facts.look.gate = Gate::Done {
             deleted: 140,
             stay: 0,

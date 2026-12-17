@@ -137,7 +137,7 @@ impl Import {
         let request = Request {
             import: self.id,
             root: &root,
-            after_upload: false,
+            after_upload: None,
             server: None,
         };
         run(&self.database(), steps, &request, stop, || NOW, |_, _| {})
@@ -274,7 +274,7 @@ fn the_files_of_the_plan_are_deleted_and_nothing_else() {
     let request = Request {
         import: import.id,
         root: &root,
-        after_upload: false,
+        after_upload: None,
         server: None,
     };
     let stop = AtomicBool::new(false);
@@ -308,6 +308,184 @@ fn the_files_of_the_plan_are_deleted_and_nothing_else() {
     let database = import.database();
     assert_eq!(database.deleted_at(import.id).unwrap(), Some(NOW));
     assert!(database.deletions_broken_off().unwrap().is_empty());
+}
+
+const SERVER: &str = "https://photos.example.org";
+
+impl Import {
+    /// Every file of it was uploaded to `SERVER`.
+    fn upload(&self) {
+        let database = self.database();
+        let to = UploadTo {
+            server: SERVER.to_owned(),
+            album: None,
+        };
+        database.queue_import(self.id, &to).unwrap();
+        for file in database.files(self.id).unwrap() {
+            let uploaded = Uploaded {
+                asset: "asset",
+                already: false,
+                trashed: false,
+            };
+            database.upload_done(SERVER, file.id, &uploaded).unwrap();
+        }
+    }
+
+    /// Deletes its files only after their upload, with `ask` as the server.
+    fn run_asking(
+        &self,
+        steps: &impl Steps,
+        stop: &AtomicBool,
+        ask: &Ask<'_>,
+    ) -> Result<Outcome, Refused> {
+        let root = self.root();
+        let request = Request {
+            import: self.id,
+            root: &root,
+            after_upload: Some(ask),
+            server: Some(SERVER),
+        };
+        run(&self.database(), steps, &request, stop, || NOW, |_, _| {})
+    }
+
+    /// Why its files were not uploaded, by their names.
+    fn not_uploaded(&self) -> Vec<(String, String)> {
+        let uploads = self.database().uploads_of(self.id).unwrap();
+        assert_eq!(uploads.waiting, 0, "nothing is uploaded again by itself");
+        (uploads.failed.into_iter())
+            .map(|failed| (failed.target_path, failed.error))
+            .collect()
+    }
+}
+
+fn sum_of(name: &str) -> String {
+    hex(&Sha1::digest(bytes_of(name)))
+}
+
+fn there(trashed: bool) -> Known {
+    Known::There {
+        asset: "asset".to_owned(),
+        trashed,
+    }
+}
+
+/// The server is asked about every file by its sum before the first copy
+/// is read, and has them all: they go (D87).
+#[test]
+fn the_server_is_asked_about_every_file_before_the_first_goes() {
+    let import = Import::new(&THREE);
+    import.upload();
+    let steps = Failing::default();
+    let asked = RefCell::new(Vec::new());
+    let ask = |sums: &[&str]| {
+        assert!(steps.said.borrow().is_empty(), "asked after a file");
+        asked
+            .borrow_mut()
+            .extend(sums.iter().map(|s| s.to_string()));
+        Ok(vec![there(false); sums.len()])
+    };
+    let outcome = import
+        .run_asking(&steps, &AtomicBool::new(false), &ask)
+        .unwrap();
+    assert_eq!((outcome.deleted, outcome.stopped.is_none()), (3, true));
+    assert_eq!(*asked.borrow(), THREE.map(sum_of));
+    assert!(import.left_on_card().is_empty());
+}
+
+/// One file gone from the server, or in its trash, keeps all of them on the
+/// card: it is told as not uploaded, and once it is there again they go.
+#[test]
+fn a_file_gone_from_the_server_keeps_all_on_the_card() {
+    for (answer, why) in [(Known::New, queue::GONE), (there(true), queue::IN_TRASH)] {
+        let import = Import::new(&THREE);
+        import.upload();
+        let missing = sum_of("P1.RW2");
+        let ask = |sums: &[&str]| {
+            let of = |sum: &&str| match **sum == missing {
+                true => answer.clone(),
+                false => there(false),
+            };
+            Ok(sums.iter().map(of).collect())
+        };
+        let steps = Failing::default();
+        let go = AtomicBool::new(false);
+        let refused = import.run_asking(&steps, &go, &ask);
+        let closed = Gate::Closed(vec![Unmet::NotUploaded(1)]);
+        assert!(
+            matches!(&refused, Err(Refused::Gate(gate)) if *gate == closed),
+            "{refused:?}"
+        );
+        assert_eq!(import.left_on_card(), THREE);
+        assert!(steps.said.borrow().is_empty());
+        let expected = [("P1.RW2".to_owned(), why.to_owned())];
+        assert_eq!(import.not_uploaded(), expected);
+        let database = import.database();
+        assert!(database.deletions_broken_off().unwrap().is_empty());
+        // The gate is closed before the server is asked again.
+        let again = |_: &[&str]| -> Result<Vec<Known>, ImmichError> { panic!("asked again") };
+        assert!(matches!(
+            import.run_asking(&steps, &go, &again),
+            Err(Refused::Gate(_))
+        ));
+        // Uploaded again.
+        import.upload();
+        let all = |sums: &[&str]| Ok(vec![there(false); sums.len()]);
+        assert_eq!(import.run_asking(&steps, &go, &all).unwrap().deleted, 3);
+    }
+}
+
+/// A server that does not answer keeps the files on the card, and what is
+/// known of them stays.
+#[test]
+fn a_server_that_does_not_answer_keeps_all_on_the_card() {
+    let import = Import::new(&THREE);
+    import.upload();
+    let steps = Failing::default();
+    let ask = |_: &[&str]| Err(ImmichError::Unreachable("no route".to_owned()));
+    let refused = import.run_asking(&steps, &AtomicBool::new(false), &ask);
+    assert!(matches!(
+        refused,
+        Err(Refused::Server(ImmichError::Unreachable(_)))
+    ));
+    assert_eq!(import.left_on_card(), THREE);
+    assert!(steps.said.borrow().is_empty() && import.not_uploaded().is_empty());
+    assert_eq!(import.states(), [FileState::Uploaded; 3]);
+    assert!(import.database().deletions_broken_off().unwrap().is_empty());
+}
+
+/// More files than the server is asked about at once: cancelled after the
+/// first portion, or with a file of the last one missing, all stay.
+#[test]
+fn every_portion_is_asked_about_before_the_first_file_goes() {
+    let names: Vec<String> = (0..queue::ASKED + 2).map(|i| format!("P{i}.JPG")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let import = Import::new(&names);
+    import.upload();
+    let steps = Failing::default();
+    let portions = RefCell::new(Vec::new());
+    let stop = AtomicBool::new(false);
+    let cancelled = |sums: &[&str]| {
+        portions.borrow_mut().push(sums.len());
+        stop.store(true, Ordering::Relaxed);
+        Ok(vec![there(false); sums.len()])
+    };
+    let outcome = import.run_asking(&steps, &stop, &cancelled).unwrap();
+    assert!(matches!(outcome.stopped, Some(Why::Cancelled)));
+    assert_eq!(*portions.borrow(), [queue::ASKED]);
+    assert_eq!(import.left_on_card().len(), names.len());
+    // Missing in the second portion alone.
+    let gone = |sums: &[&str]| {
+        let answer = if sums.len() == 2 {
+            Known::New
+        } else {
+            there(false)
+        };
+        Ok(vec![answer; sums.len()])
+    };
+    let refused = import.run_asking(&steps, &AtomicBool::new(false), &gone);
+    assert!(matches!(refused, Err(Refused::Gate(_))));
+    assert_eq!(import.left_on_card().len(), names.len());
+    assert!(steps.said.borrow().is_empty());
 }
 
 /// A closed gate is asked again before the first file.
@@ -1087,7 +1265,7 @@ fn a_deletion_on_a_thread_tells_how_far_it_got() {
     let task = |card: PathBuf| Task {
         import: import.id,
         card,
-        after_upload: false,
+        after_upload: None,
         server: None,
     };
     let run = |card: PathBuf| {
@@ -1147,7 +1325,7 @@ impl Image {
         let request = Request {
             import: self.import.id,
             root: &root,
-            after_upload: false,
+            after_upload: None,
             server: None,
         };
         let stop = AtomicBool::new(false);

@@ -209,6 +209,27 @@ impl Database {
         Ok(())
     }
 
+    /// A file uploaded to `server` is not there any more, for this reason:
+    /// it counts as one that could not go, and waits for nothing until it is
+    /// uploaded again (D87).
+    pub(crate) fn lost_on_server(&self, server: &str, file: i64, why: &str) -> Result<(), DbError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        let changed = transaction.execute(
+            "UPDATE uploads SET state = 'failed', error = ?3, asset_id = NULL, already = 0,
+                trashed = 0, in_album = 0
+             WHERE file_id = ?1 AND server = ?2 AND state = 'done'",
+            params![file, server, why],
+        )?;
+        if changed > 0 {
+            transaction.execute(
+                "UPDATE files SET state = 'verified' WHERE id = ?1 AND state = 'uploaded'",
+                [file],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// How far the uploads of `import` got.
     pub(crate) fn uploads_of(&self, import: i64) -> Result<ImportUploads, DbError> {
         let mut uploads = self.connection.query_row(

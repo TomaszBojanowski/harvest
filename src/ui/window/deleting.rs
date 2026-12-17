@@ -25,6 +25,7 @@ use crate::db::{self, Database, ImportListing, file_name};
 use crate::deletion::gate::Gate;
 use crate::deletion::look::{self, Look};
 use crate::deletion::{self, Event, OpenCard, Outcome, RealSteps, Refused, Steps, Task, Why};
+use crate::immich::keyring;
 use crate::import::unix_now;
 use crate::sources;
 use crate::ui::count;
@@ -329,13 +330,16 @@ impl HarvestWindow {
         }
         self.update_import_actions();
         self.show_gate(import);
-        let task = Task {
+        let server = self.immich_server();
+        // Asked about the files first, when they may go only after their
+        // upload (D87).
+        let asked = server.clone().filter(|_| self.deletes_after_upload());
+        let mut task = Task {
             import,
             card: card.clone(),
-            after_upload: self.deletes_after_upload(),
-            server: self.immich_server().map(|s| s.as_str().to_owned()),
+            after_upload: None,
+            server: server.map(|s| s.as_str().to_owned()),
         };
-        let events = deletion::start(WindowSteps, task, db::default_path(), stop);
         // Weak, so that a deletion does not keep the window.
         let window = self.downgrade();
         #[cfg(debug_assertions)]
@@ -343,6 +347,23 @@ impl HarvestWindow {
         glib::spawn_future_local(async move {
             #[cfg(debug_assertions)]
             let _working = working;
+            if let Some(server) = asked {
+                let key = match keyring::load(&server).await {
+                    Ok(Some(key)) => Ok(key),
+                    Ok(None) => Err(Stopped::NoKey),
+                    Err(e) => Err(Stopped::Keyring(e.to_string())),
+                };
+                match key {
+                    Ok(key) => task.after_upload = Some((server, key)),
+                    Err(stopped) => {
+                        if let Some(window) = window.upgrade() {
+                            window.deletion_not_started(import, &card, stopped);
+                        }
+                        return;
+                    }
+                }
+            }
+            let events = deletion::start(WindowSteps, task, db::default_path(), stop);
             while let Ok(event) = events.recv().await {
                 let Some(window) = window.upgrade() else {
                     break;
@@ -361,8 +382,6 @@ impl HarvestWindow {
     }
 
     fn deletion_over(&self, import: i64, card: &Path, result: &Result<Outcome, Refused>) {
-        let deleting = &self.imp().deleting;
-        let close = deleting.run.take().is_some_and(|run| run.close_after);
         let (stopped, gone) = match result {
             Ok(outcome) => {
                 glib::g_message!(
@@ -387,6 +406,10 @@ impl HarvestWindow {
                     }
                     Refused::NotACard => None,
                     Refused::Card(e) => Some(Stopped::Card(e.to_string())),
+                    Refused::Server(e) => {
+                        glib::g_message!("harvest", "nothing deleted, Immich: {e}");
+                        Some(Stopped::Server(e.clone()))
+                    }
                     Refused::Database(e) => Some(Stopped::Database(e.to_string())),
                 };
                 (stopped, 0)
@@ -399,13 +422,37 @@ impl HarvestWindow {
             }) => Some(file_name(&copy.to_string_lossy()).to_owned()),
             _ => None,
         };
+        let ended = matches!(result, Ok(outcome) if outcome.stopped.is_none());
+        self.deletion_told(import, card, stopped, gone, changed.as_deref(), ended);
+    }
+
+    /// The deletion of the files of `import` did not start, as the server
+    /// could not be asked about them.
+    fn deletion_not_started(&self, import: i64, card: &Path, stopped: Stopped) {
+        glib::g_message!("harvest", "nothing deleted, no key of Immich: {stopped:?}");
+        self.deletion_told(import, card, Some(stopped), 0, None, false);
+    }
+
+    /// Says how a deletion went: why it `stopped`, how many files are `gone`
+    /// from `card`, the copy that `changed`, and whether it `ended` with
+    /// nothing in its way.
+    fn deletion_told(
+        &self,
+        import: i64,
+        card: &Path,
+        stopped: Option<Stopped>,
+        gone: usize,
+        changed: Option<&str>,
+        ended: bool,
+    ) {
+        let deleting = &self.imp().deleting;
+        let close = deleting.run.take().is_some_and(|run| run.close_after);
         let name = (deleting.known.borrow().get(&import)).map(|known| known.card.clone());
         let name = name.unwrap_or_default();
         if gone > 0 || stopped.is_some() || changed.is_some() {
-            let (title, body) = notification(gone, &name, stopped.as_ref(), changed.as_deref());
+            let (title, body) = notification(gone, &name, stopped.as_ref(), changed);
             self.tell(Of::Deletion(import), &title, body.as_deref());
         }
-        let ended = matches!(result, Ok(outcome) if outcome.stopped.is_none());
         if let Some(stopped) = stopped {
             deleting.stopped.borrow_mut().insert(import, stopped);
         }
@@ -423,6 +470,8 @@ impl HarvestWindow {
         }
         self.card_changed(card);
         self.show_gates();
+        // What is not on the server any more is among what was not uploaded.
+        self.show_uploads();
         self.imp().summary_page.leave_gate();
         self.imp().journal_summary.leave_gate();
         self.settle_if_asked();

@@ -5,7 +5,9 @@
 //!
 //! The files are those of the plan of the import, one after the other, never
 //! a folder. Each is compared with the plan, and its copy is read from the
-//! disk once more, before it goes; what is in doubt stays. Everything on the
+//! disk once more, before it goes; what is in doubt stays. When they may go
+//! only after their upload, the Immich server is asked about all of them
+//! first (D87). Everything on the
 //! card is reached from its open root, no link is followed, and nothing is
 //! deleted but through [`Root`], which [`guard`] keeps off real cards while
 //! the app is developed; [`OpenCard`] only looks.
@@ -31,6 +33,7 @@ use gate::{Card, Facts, FileFacts, Gate, gate};
 use crate::at::{self, Stat};
 use crate::copy::{self, Fs, RealFs};
 use crate::db::{CardFile, CardImport, Database, DbError};
+use crate::immich::{Address, ApiKey, Client, ImmichError, Known, queue};
 use crate::import::{same_time, unix_now};
 
 /// The open root of a card, to look at what is there.
@@ -156,12 +159,16 @@ pub(crate) struct RealSteps;
 
 impl Steps for RealSteps {}
 
+/// What the Immich server says of files with these sums, in their order.
+pub(crate) type Ask<'a> = dyn Fn(&[&str]) -> Result<Vec<Known>, ImmichError> + 'a;
+
 /// What is deleted.
 pub(crate) struct Request<'a> {
     pub(crate) import: i64,
     pub(crate) root: &'a Root,
-    /// “Delete only after the upload”.
-    pub(crate) after_upload: bool,
+    /// “Delete only after the upload”: the server is asked about every file
+    /// before the first one goes (D87).
+    pub(crate) after_upload: Option<&'a Ask<'a>>,
     /// The address of the Immich server of the settings.
     pub(crate) server: Option<&'a str>,
 }
@@ -208,6 +215,8 @@ pub(crate) enum Refused {
     NotACard,
     /// The root of the card cannot be opened for it.
     Card(io::Error),
+    /// The server did not say whether it has the files.
+    Server(ImmichError),
     Database(DbError),
 }
 
@@ -225,7 +234,8 @@ pub(crate) struct Task {
     pub(crate) import: i64,
     /// Where the card is.
     pub(crate) card: PathBuf,
-    pub(crate) after_upload: bool,
+    /// “Delete only after the upload”: the key of the server to ask.
+    pub(crate) after_upload: Option<(Address, ApiKey)>,
     pub(crate) server: Option<String>,
 }
 
@@ -247,10 +257,14 @@ pub(crate) fn start(
             .map_err(Refused::Card)
             .and_then(|root| {
                 let database = Database::open(&database)?;
+                let client = task.after_upload.map(|(at, key)| Client::new(at, key));
+                let ask = client
+                    .as_ref()
+                    .map(|client| move |sums: &[&str]| client.known(sums));
                 let request = Request {
                     import: task.import,
                     root: &root,
-                    after_upload: task.after_upload,
+                    after_upload: ask.as_ref().map(|ask| ask as &Ask<'_>),
                     server: task.server.as_deref(),
                 };
                 let progress = |done, of| tell(Event::Progress(done, of));
@@ -354,15 +368,26 @@ pub(crate) fn run(
     now: impl Fn() -> i64,
     mut tell: impl FnMut(usize, usize),
 ) -> Result<Outcome, Refused> {
-    let import = database.card_import(request.import, request.server)?;
-    match gate_of(&import, Some(request.root), request.after_upload) {
-        Some(Gate::Open { .. }) => {}
-        Some(closed) => return Err(Refused::Gate(closed)),
-        None => return Err(Refused::NotACard),
+    let import = open_import(database, request)?;
+    let files: Vec<&CardFile> = import.files.iter().filter(|f| f.is_left()).collect();
+    if let Some(ask) = request.after_upload
+        && !all_on_server(
+            database,
+            ask,
+            request.server.unwrap_or_default(),
+            &files,
+            stop,
+        )?
+    {
+        // Their gate is closed now, unless it was cancelled meanwhile.
+        open_import(database, request)?;
+        return Ok(Outcome {
+            stopped: Some(Why::Cancelled),
+            ..Outcome::default()
+        });
     }
     database.deletion_starts(request.import, now())?;
     let mut outcome = Outcome::default();
-    let files: Vec<&CardFile> = import.files.iter().filter(|f| f.is_left()).collect();
     let mut buffer = vec![0; copy::CHUNK];
     for (done, file) in files.iter().enumerate() {
         let result = if stop.load(Ordering::Relaxed) {
@@ -413,6 +438,53 @@ pub(crate) fn run(
         outcome.stopped.get_or_insert(Why::Database(e));
     }
     Ok(outcome)
+}
+
+/// The import of `request`, when its gate is open.
+fn open_import(database: &Database, request: &Request<'_>) -> Result<CardImport, Refused> {
+    let import = database.card_import(request.import, request.server)?;
+    match gate_of(&import, Some(request.root), request.after_upload.is_some()) {
+        Some(Gate::Open { .. }) => Ok(import),
+        Some(closed) => Err(Refused::Gate(closed)),
+        None => Err(Refused::NotACard),
+    }
+}
+
+/// `server` has every one of `files` now, not in its trash, asked with `ask`
+/// by their sums: the database only tells what it had when they went. One
+/// it does not have is written down as not uploaded; it is not uploaded by
+/// itself, as it may have been deleted there on purpose (D87). False with
+/// such a file, and when `stop` is set before all were asked about.
+fn all_on_server(
+    database: &Database,
+    ask: &Ask<'_>,
+    server: &str,
+    files: &[&CardFile],
+    stop: &AtomicBool,
+) -> Result<bool, Refused> {
+    let mut all = true;
+    for portion in files.chunks(queue::ASKED) {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        // The gate is open: each has a sum.
+        let sums: Vec<&str> = portion
+            .iter()
+            .map(|file| file.sha1.as_deref().unwrap_or_default())
+            .collect();
+        let known = ask(&sums).map_err(Refused::Server)?;
+        let mut answers = known.iter();
+        for file in portion {
+            let why = match answers.next() {
+                Some(Known::There { trashed: false, .. }) => continue,
+                Some(Known::There { trashed: true, .. }) => queue::IN_TRASH,
+                Some(Known::New | Known::Unsupported) | None => queue::GONE,
+            };
+            database.lost_on_server(server, file.id, why)?;
+            all = false;
+        }
+    }
+    Ok(all)
 }
 
 /// Deletes one file, when it is the one of the plan and its copy is the one

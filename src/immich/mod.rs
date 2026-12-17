@@ -14,11 +14,9 @@ pub(crate) mod queue;
 use std::fmt;
 
 pub(crate) use address::{Address, AddressError};
-#[cfg(debug_assertions)]
-pub(crate) use client::Known;
 #[cfg(test)]
 pub(crate) use client::Version;
-pub(crate) use client::{Client, Connection, ImmichError};
+pub(crate) use client::{Client, Connection, ImmichError, Known};
 
 /// The key of an account. It is only ever sent in the header of a request
 /// and kept in the keyring: printed, it says nothing (D53).
