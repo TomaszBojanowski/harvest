@@ -14,9 +14,9 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use crate::copy::RealFs;
-use crate::db::{self, Database, RenameListing, RenameState};
+use crate::db::{self, Database, FileOfRename, RenameListing, RenameState, RenamedState};
 use crate::import::unix_now;
-use crate::rename::run::{self, CannotUndo, Recovered};
+use crate::rename::run::{self, CannotUndo, Recovered, TakenBack};
 use crate::ui::count;
 use crate::ui::{database_said, system_said};
 
@@ -164,7 +164,7 @@ impl HarvestWindow {
                 window.pause_browsing_for_rename(false);
                 window.action_set_enabled("win.undo-rename-id", true);
                 match undone {
-                    Ok(taken) => window.toast(&undone_text(taken.back as u64, taken.of as u64)),
+                    Ok(taken) => window.undone(id, &taken),
                     Err(e) => window.toast(&not_undone_text(&e)),
                 }
                 window.update_undo_rename();
@@ -173,6 +173,39 @@ impl HarvestWindow {
                 window.refresh_rename_details();
             }
         ));
+    }
+
+    /// Rename `id` was undone: a toast says so, with the numbers of the Log.
+    /// When some files kept their new names, its button shows which (D86).
+    fn undone(&self, id: i64, taken: &TakenBack) {
+        // Not listed while something is still to be taken back.
+        let listed = self.listed_rename(id);
+        let (back, of) = listed
+            .as_ref()
+            .map_or((taken.back as u64, taken.of as u64), |r| (r.back, r.files));
+        let toast = adw::Toast::new(&undone_text(back, of));
+        if listed.is_some() && back < of {
+            toast.set_button_label(Some(&gettext("_Show")));
+            toast.set_action_name(Some("win.show-rename"));
+            toast.set_action_target_value(Some(&id.to_variant()));
+        }
+        self.imp().toast_overlay.add_toast(toast);
+    }
+
+    fn listed_rename(&self, id: i64) -> Option<RenameListing> {
+        let renames = self.read_database("the renames", |database| database.renames())?;
+        renames.into_iter().find(|rename| rename.id == id)
+    }
+
+    /// Shows the details of rename `id` in the Log.
+    pub(super) fn show_rename(&self, id: i64) {
+        let Some(rename) = self.listed_rename(id) else {
+            return;
+        };
+        self.imp().view_stack.set_visible_child_name("log");
+        // “Back” from them leads to the list, whatever was shown before.
+        self.imp().journal_view.pop_to_tag("imports");
+        self.open_rename(rename);
     }
 
     /// At the start: renames that were broken off are taken back (D62).
@@ -248,7 +281,8 @@ impl HarvestWindow {
     }
 
     /// The details of a rename: what it did, the files with their new names
-    /// over the old ones, and “Undo Rename” while it is done.
+    /// over the old ones, and “Undo Rename” while it is done. Undone in part,
+    /// it has the files that kept their new names alone, and says why (D86).
     fn show_rename_details(&self, rename: RenameListing) {
         let imp = self.imp();
         let files = self
@@ -256,6 +290,11 @@ impl HarvestWindow {
                 database.files_of_rename(rename.id)
             })
             .unwrap_or_default();
+        let left = left_by_undo(&rename, &files);
+        let left_out = !left.is_empty();
+        let files = if left_out { left } else { files };
+        imp.renamed_left.set_visible(left_out);
+        imp.renamed_left.set_label(&left_text(files.len()));
         imp.renamed_title.set_label(&renamed_title(&rename));
         let folder = crate::sources::display_path(Path::new(&rename.root), &glib::home_dir());
         imp.renamed_subtitle.set_label(&format!(
@@ -292,10 +331,7 @@ impl HarvestWindow {
         let Some(shown) = shown else {
             return;
         };
-        let renames = self.read_database("the renames", |database| database.renames());
-        if let Some(rename) =
-            renames.and_then(|renames| renames.into_iter().find(|r| r.id == shown))
-        {
+        if let Some(rename) = self.listed_rename(shown) {
             self.show_rename_details(rename);
         }
     }
@@ -340,6 +376,32 @@ impl HarvestWindow {
 
 /// How many files the details of a rename list.
 const SHOWN_FILES: usize = 200;
+
+/// The files that kept their new names when `rename` was undone, as the Log
+/// counts them: without the comments of gThumb that went with them.
+fn left_by_undo(rename: &RenameListing, files: &[FileOfRename]) -> Vec<FileOfRename> {
+    if rename.state != RenameState::Undone {
+        return Vec::new();
+    }
+    (files.iter())
+        .filter(|file| file.state == RenamedState::Failed)
+        .filter(|file| !file.old_path.contains("/.comments/"))
+        .cloned()
+        .collect()
+}
+
+/// Why so many files have their new names after the undo of a rename.
+fn left_text(files: usize) -> String {
+    ngettext(
+        // Translators: over the files that did not get their old names back
+        // when a rename was undone. Companion files are sidecars and RAW
+        // files, renamed with their photo or not at all.
+        "{n} file kept its new name. Since the rename it or its companion files were changed or moved, or an old name was taken.",
+        "{n} files kept their new names. Since the rename they or their companion files were changed or moved, or an old name was taken.",
+        count(files),
+    )
+    .replace("{n}", &files.to_string())
+}
 
 /// “Renamed 312 files”, or what was undone of it.
 fn renamed_title(rename: &RenameListing) -> String {
@@ -455,6 +517,40 @@ pub(super) fn stop_rename_heading() -> String {
 mod tests {
     use super::*;
     use crate::testutil::TestDir;
+
+    #[test]
+    fn the_files_left_by_an_undo_are_those_with_new_names() {
+        let file = |name: &str, state| FileOfRename {
+            position: 0,
+            kit: 0,
+            old_path: format!("/home/ala/Obrazy/{name}"),
+            temp_path: String::new(),
+            new_path: String::new(),
+            size: 1,
+            mtime_ns: 0,
+            inode: 0,
+            state,
+        };
+        let files = [
+            file("a.jpg", RenamedState::Undone),
+            file("b.jpg", RenamedState::Failed),
+            file(".comments/b.jpg.xml", RenamedState::Failed),
+        ];
+        let rename = |state| RenameListing {
+            id: 1,
+            started_at: 0,
+            root: "/home/ala/Obrazy".to_owned(),
+            state,
+            files: 2,
+            back: 1,
+        };
+        let left = left_by_undo(&rename(RenameState::Undone), &files);
+        assert_eq!(left, files[1..2]);
+        assert!(left_by_undo(&rename(RenameState::Done), &files).is_empty());
+        assert!(left_by_undo(&rename(RenameState::Undone), &files[..1]).is_empty());
+        assert!(left_text(1).starts_with("1 file kept its new name."));
+        assert!(left_text(3).starts_with("3 files kept their new names."));
+    }
 
     #[test]
     fn a_folder_opened_from_files_is_renamed_only_in_the_destination() {

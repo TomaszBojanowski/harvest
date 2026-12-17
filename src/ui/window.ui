@@ -640,6 +640,14 @@
                                                       </object>
                                                     </child>
                                                     <child>
+                                                      <!-- Why these files kept their new names (D86). -->
+                                                      <object class="GtkLabel" id="renamed_left">
+                                                        <property name="visible">False</property>
+                                                        <property name="wrap">True</property>
+                                                        <property name="xalign">0</property>
+                                                      </object>
+                                                    </child>
+                                                    <child>
                                                       <object class="GtkListBox" id="renamed_list">
                                                         <property name="selection-mode">none</property>
                                                         <style>

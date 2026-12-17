@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 20:48+0100\n"
+"POT-Creation-Date: 2026-12-17 21:08+0100\n"
 "PO-Revision-Date: 2026-12-13 10:18+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1290,7 +1290,7 @@ msgstr "_Dokończ import"
 msgid "_Eject Card"
 msgstr "_Wysuń kartę"
 
-#: src/ui/import-summary.ui:230 src/ui/window.ui:679
+#: src/ui/import-summary.ui:230 src/ui/window.ui:687
 msgid "_Open in Files"
 msgstr "_Otwórz w Plikach"
 
@@ -2770,7 +2770,8 @@ msgid "Import from {card} finished"
 msgstr "Zakończono import z karty {card}"
 
 #. Translators: the button of that toast, which shows the import in the Log.
-#: src/ui/window/auto_import.rs:268 src/ui/window.ui:424
+#: src/ui/window/auto_import.rs:268 src/ui/window/renaming.rs:188
+#: src/ui/window.ui:424
 msgid "_Show"
 msgstr "_Pokaż"
 
@@ -3287,10 +3288,31 @@ msgstr "_Kontynuuj zmianę nazw"
 msgid "_Undo"
 msgstr "_Cofnij"
 
+#. Translators: over the files that did not get their old names back
+#. when a rename was undone. Companion files are sidecars and RAW
+#. files, renamed with their photo or not at all.
+#: src/ui/window/renaming.rs:399
+#, rust-format
+msgid ""
+"{n} file kept its new name. Since the rename it or its companion files were "
+"changed or moved, or an old name was taken."
+msgid_plural ""
+"{n} files kept their new names. Since the rename they or their companion "
+"files were changed or moved, or an old name was taken."
+msgstr[0] ""
+"{n} plik został z nową nazwą. Od zmiany nazw ten plik lub jego pliki "
+"towarzyszące zostały zmienione lub przeniesione albo stara nazwa jest zajęta."
+msgstr[1] ""
+"{n} pliki zostały z nowymi nazwami. Od zmiany nazw te pliki lub ich pliki "
+"towarzyszące zostały zmienione lub przeniesione albo stara nazwa jest zajęta."
+msgstr[2] ""
+"{n} plików zostało z nowymi nazwami. Od zmiany nazw te pliki lub ich pliki "
+"towarzyszące zostały zmienione lub przeniesione albo stara nazwa jest zajęta."
+
 #. / “Renamed 312 files”: the toast of a rename and the title of its details.
 #. Translators: a toast after renaming files, and the title of the
 #. details of the rename in the Log.
-#: src/ui/window/renaming.rs:356
+#: src/ui/window/renaming.rs:418
 #, rust-format
 msgid "Renamed {n} file"
 msgid_plural "Renamed {n} files"
@@ -3299,7 +3321,7 @@ msgstr[1] "Zmieniono nazwy {n} plików"
 msgstr[2] "Zmieniono nazwy {n} plików"
 
 #. Translators: under the files listed in the details of a rename.
-#: src/ui/window/renaming.rs:364
+#: src/ui/window/renaming.rs:426
 #, rust-format
 msgid "and {n} more file"
 msgid_plural "and {n} more files"
@@ -3307,29 +3329,29 @@ msgstr[0] "i jeszcze {n} plik"
 msgstr[1] "i jeszcze {n} pliki"
 msgstr[2] "i jeszcze {n} plików"
 
-#: src/ui/window/renaming.rs:386
+#: src/ui/window/renaming.rs:448
 msgid "it was not finished"
 msgstr "nie została dokończona"
 
-#: src/ui/window/renaming.rs:387
+#: src/ui/window/renaming.rs:449
 msgid "a later rename has moved some of its files: undo that first"
 msgstr "późniejsza zmiana nazw dotyczy jej plików, najpierw cofnij tamtą"
 
-#: src/ui/window/renaming.rs:388
+#: src/ui/window/renaming.rs:450
 msgid "another rename is going on there"
 msgstr "trwa tam inna zmiana nazw"
 
-#: src/ui/window/renaming.rs:390
+#: src/ui/window/renaming.rs:452
 msgid "the folder is on the card of a camera"
 msgstr "katalog jest na karcie aparatu"
 
 #. Translators: {reason} says why a rename cannot be undone.
-#: src/ui/window/renaming.rs:399
+#: src/ui/window/renaming.rs:461
 #, rust-format
 msgid "The rename cannot be undone: {reason}"
 msgstr "Nie można cofnąć zmiany nazw: {reason}"
 
-#: src/ui/window/renaming.rs:411
+#: src/ui/window/renaming.rs:473
 #, rust-format
 msgid "Undid {done} of {n} file"
 msgid_plural "Undid {done} of {n} files"
@@ -3337,7 +3359,7 @@ msgstr[0] "Cofnięto {done} z {n} pliku"
 msgstr[1] "Cofnięto {done} z {n} plików"
 msgstr[2] "Cofnięto {done} z {n} plików"
 
-#: src/ui/window/renaming.rs:421
+#: src/ui/window/renaming.rs:483
 #, rust-format
 msgid "Undid the rename of {n} file"
 msgid_plural "Undid the rename of {n} files"
@@ -3346,14 +3368,14 @@ msgstr[1] "Cofnięto zmianę nazw {n} plików"
 msgstr[2] "Cofnięto zmianę nazw {n} plików"
 
 #. Translators: a toast at the start: {folder} is a folder.
-#: src/ui/window/renaming.rs:434
+#: src/ui/window/renaming.rs:496
 #, rust-format
 msgid "An interrupted rename in {folder} was undone"
 msgstr "Przerwana zmiana nazw w katalogu {folder} została cofnięta"
 
 #. Translators: a toast at the start: {folder} is a folder that is
 #. not there, or cannot be written now.
-#: src/ui/window/renaming.rs:438
+#: src/ui/window/renaming.rs:500
 #, rust-format
 msgid "A rename in {folder} that was broken off is undone at the next start"
 msgstr ""
@@ -3361,7 +3383,7 @@ msgstr ""
 "uruchomieniu"
 
 #. / The heading of the question on closing the window during a rename.
-#: src/ui/window/renaming.rs:451
+#: src/ui/window/renaming.rs:513
 msgid "Stop the Rename?"
 msgstr "Czy przerwać zmianę nazw?"
 
@@ -3460,18 +3482,18 @@ msgstr "Nie ma katalogu {path}"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
-#: src/ui/window/shot_list.rs:846
+#: src/ui/window/shot_list.rs:880
 #, rust-format
 msgid "Select session: {session}"
 msgstr "Zaznacz sesję: {session}"
 
-#: src/ui/window/shot_list.rs:852 src/ui/window/shot_list.rs:868
+#: src/ui/window/shot_list.rs:886 src/ui/window/shot_list.rs:902
 msgid "No Date"
 msgstr "Bez daty"
 
 #. Translators: the short date of a session in the import panel, in the
 #. codes of g_date_time_format(): in Polish “%-d %b”.
-#: src/ui/window/shot_list.rs:857
+#: src/ui/window/shot_list.rs:891
 msgid "%b %-d"
 msgstr "%-d %b"
 
@@ -3479,18 +3501,18 @@ msgstr "%-d %b"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:879
+#: src/ui/window/shot_list.rs:913
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:884
+#: src/ui/window/shot_list.rs:918
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:932
+#: src/ui/window/shot_list.rs:966
 #, rust-format
 msgid "{n} imported already"
 msgid_plural "{n} imported already"
@@ -3502,12 +3524,12 @@ msgstr[2] "{n} już zaimportowanych"
 #. / before (D46).
 #. Translators: in the header of a session whose photos and videos were
 #. all imported before.
-#: src/ui/window/shot_list.rs:946
+#: src/ui/window/shot_list.rs:980
 msgid "Imported already"
 msgstr "Już zaimportowane"
 
 #. / “3 sessions”, for the subtitle of the window.
-#: src/ui/window/shot_list.rs:951
+#: src/ui/window/shot_list.rs:985
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"
@@ -3627,7 +3649,7 @@ msgstr "Cofnij ostatnią zmianę nazw"
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:317 src/ui/window.ui:698
+#: src/ui/window.ui:317 src/ui/window.ui:706
 msgid "Import"
 msgstr "Import"
 
@@ -3651,6 +3673,6 @@ msgstr "Dziennik jest pusty"
 msgid "Imports and renames will appear here."
 msgstr "Tutaj pojawią się importy i zmiany nazw."
 
-#: src/ui/window.ui:667
+#: src/ui/window.ui:675
 msgid "_Undo Rename"
 msgstr "_Cofnij zmianę nazw"

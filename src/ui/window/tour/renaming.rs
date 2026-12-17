@@ -402,7 +402,7 @@ impl Tour {
             .and_then(|a| a.action_name());
         Some(match action.as_deref() {
             Some("win.undo-rename-id") => Target::ToastUndo,
-            Some("app.show-import") => Target::ToastShow,
+            Some("app.show-import" | "win.show-rename") => Target::ToastShow,
             _ => Target::ToastDismiss,
         })
     }
@@ -554,6 +554,7 @@ impl Tour {
         self.rename_opened(&folder).await;
         self.rename_broken_off(&folder, &before).await;
         self.rename_in_log(&folder, &before).await;
+        self.rename_undone_in_part(&folder, &before).await;
         self.opened_during_a_rename(&folder, &before).await;
         self.closed_during_a_rename(&folder, &before).await;
         self.check(sums(&folder) == before, "the files are as they were");
@@ -1614,6 +1615,110 @@ impl Tour {
             |m| *m,
         )
         .await;
+    }
+
+    /// A file changed after a rename keeps its new name when that is undone
+    /// (D86): the toast leads to the details, which list that file alone and
+    /// say why; the other files have their old names.
+    async fn rename_undone_in_part(
+        &self,
+        folder: &Path,
+        before: &BTreeMap<String, (String, SystemTime)>,
+    ) {
+        let imp = self.imp();
+        let page = self.rename_page();
+        imp.toast_overlay.dismiss_all();
+        until(WAIT, || page.imp().rename_button.is_sensitive()).await;
+        page.activate_action("rename.run", None).ok();
+        self.renamed().await;
+        imp.toast_overlay.dismiss_all();
+        let files = self.window.with_database(|db| {
+            let last = db.last_rename()?.unwrap_or_default();
+            db.files_of_rename(last)
+        });
+        let files = files.and_then(Result::ok).unwrap_or_default();
+        // One that goes with no other.
+        let alone = files
+            .iter()
+            .find(|file| files.iter().filter(|f| f.kit == file.kit).count() == 1);
+        let Some(file) = alone else {
+            self.check(false, "a file of the rename that goes with no other");
+            return;
+        };
+        let set_time = |path: &str, time: SystemTime| {
+            fs::File::options()
+                .write(true)
+                .open(path)
+                .and_then(|f| f.set_modified(time))
+        };
+        let time = fs::metadata(&file.new_path).and_then(|m| m.modified());
+        let Ok(time) = time else {
+            self.check(false, "the time of a renamed file");
+            return;
+        };
+        let later = time + Duration::from_secs(60);
+        self.check(
+            set_time(&file.new_path, later).is_ok(),
+            "a renamed file is changed",
+        );
+        self.background_over("the undo of a rename").await;
+        WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+        let show = || {
+            find_all::<gtk::Button>(imp.toast_overlay.upcast_ref())
+                .into_iter()
+                .find(|b| b.action_name().as_deref() == Some("win.show-rename"))
+        };
+        self.expect(
+            "a toast says that 4 of 5 files have their old names, with a button",
+            || (self.toast_texts(), show().is_some()),
+            |(texts, button)| *button && (texts.iter()).any(|t| t.contains('4') && t.contains('5')),
+        )
+        .await;
+        if let Some(button) = show() {
+            button.activate();
+        }
+        let names = (
+            crate::db::file_name(&file.new_path).to_owned(),
+            crate::db::file_name(&file.old_path).to_owned(),
+        );
+        self.expect(
+            "it shows the details of the rename: the file left alone, and why",
+            || {
+                let rows: Vec<(String, String)> =
+                    find_all::<adw::ActionRow>(imp.renamed_list.upcast_ref())
+                        .iter()
+                        .map(|row| {
+                            let old = row.subtitle().unwrap_or_default();
+                            (row.title().to_string(), old.to_string())
+                        })
+                        .collect();
+                let left = &imp.renamed_left;
+                let why = left.is_mapped().then(|| left.label().to_string());
+                (imp.journal_view.visible_page_tag(), rows, why)
+            },
+            |(tag, rows, why)| {
+                tag.as_deref() == Some("rename")
+                    && *rows == [names.clone()]
+                    && why.as_ref().is_some_and(|why| why.starts_with("1 "))
+            },
+        )
+        .await;
+        self.survey("the details of a rename undone in part", || {
+            self.current_targets(&[])
+        })
+        .await;
+        imp.toast_overlay.dismiss_all();
+        self.window.journal_back();
+        // As it was, for the steps to come.
+        let put_back = fs::rename(&file.new_path, &file.old_path)
+            .and_then(|()| set_time(&file.old_path, time));
+        self.check(
+            put_back.is_ok() && sums(folder) == *before,
+            "the others have their old names",
+        );
+        imp.view_stack.set_visible_child_name("rename");
+        self.rename_page().look_again();
+        self.background_over("the folder is read again").await;
     }
 
     /// A notification of an import listed under a newer rename shows that

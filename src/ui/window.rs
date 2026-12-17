@@ -146,6 +146,8 @@ mod imp {
         #[template_child]
         pub(crate) renamed_subtitle: TemplateChild<gtk::Label>,
         #[template_child]
+        pub(crate) renamed_left: TemplateChild<gtk::Label>,
+        #[template_child]
         pub(crate) renamed_list: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub(crate) renamed_more: TemplateChild<gtk::Label>,
@@ -227,6 +229,9 @@ mod imp {
         pub(crate) busy: busy::Busy,
     }
 
+    /// What an action does with the number of a rename or of an import.
+    type OfId = fn(&super::HarvestWindow, i64);
+
     #[glib::object_subclass]
     impl ObjectSubclass for HarvestWindow {
         const NAME: &'static str = "HarvestWindow";
@@ -250,16 +255,30 @@ mod imp {
                 }
                 window.undo_last_rename();
             });
-            // The rename with this number.
-            klass.install_action(
-                "win.undo-rename-id",
-                Some(glib::VariantTy::INT64),
-                |window, _, id| {
-                    if let Some(id) = id.and_then(|i| i.get::<i64>()) {
-                        window.undo_rename(id);
-                    }
-                },
-            );
+            // With the number of a rename or of an import of the Log.
+            let of_id: [(&str, OfId); 4] = [
+                ("win.undo-rename-id", |window, rename| {
+                    window.undo_rename(rename)
+                }),
+                ("win.show-rename", |window, rename| {
+                    window.show_rename(rename)
+                }),
+                ("win.upload-now", |window, import| window.upload_now(import)),
+                ("win.delete-from-card", |window, import| {
+                    window.ask_to_delete(import)
+                }),
+            ];
+            for (action, act) in of_id {
+                klass.install_action(
+                    action,
+                    Some(glib::VariantTy::INT64),
+                    move |window, _, id| {
+                        if let Some(id) = id.and_then(|id| id.get::<i64>()) {
+                            act(window, id);
+                        }
+                    },
+                );
+            }
             klass.install_action_async("win.choose-folder", None, |window, _, _| async move {
                 window.choose_folder().await;
             });
@@ -332,26 +351,6 @@ mod imp {
             klass.install_action("win.open-destination", None, |window, _, _| {
                 window.open_destination();
             });
-            // The files of the import with this number.
-            klass.install_action(
-                "win.upload-now",
-                Some(glib::VariantTy::INT64),
-                |window, _, import| {
-                    if let Some(import) = import.and_then(|i| i.get::<i64>()) {
-                        window.upload_now(import);
-                    }
-                },
-            );
-            // The import whose files are deleted from its card.
-            klass.install_action(
-                "win.delete-from-card",
-                Some(glib::VariantTy::INT64),
-                |window, _, import| {
-                    if let Some(import) = import.and_then(|i| i.get::<i64>()) {
-                        window.ask_to_delete(import);
-                    }
-                },
-            );
             klass.install_action("win.eject", None, |window, _, _| {
                 window.eject_shown();
             });
