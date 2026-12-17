@@ -553,6 +553,16 @@ impl Database {
             .query_row("SELECT max(id) FROM imports", [], |row| row.get(0))?)
     }
 
+    /// The name of the source of an import (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(crate) fn rename_source(&self, import: i64, label: &str) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE imports SET source_label = ?2 WHERE id = ?1",
+            params![import, label],
+        )?;
+        Ok(())
+    }
+
     /// The time of the camera and the shift of each file of an import, in
     /// the order of its plan (tests).
     #[cfg(test)]
@@ -595,8 +605,26 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// Every import, the latest first, with the numbers of its files.
+    /// Every import, the latest first, with the numbers of its files: it
+    /// goes through the files of all of them, so not on the main loop.
     pub(crate) fn imports(&self) -> Result<Vec<ImportListing>, DbError> {
+        self.listings(None)
+    }
+
+    /// Import `import` as [`Database::imports`] lists it, through its own
+    /// files alone.
+    pub(crate) fn import_listing(&self, import: i64) -> Result<Option<ImportListing>, DbError> {
+        Ok(self.listings(Some(import))?.pop())
+    }
+
+    fn listings(&self, only: Option<i64>) -> Result<Vec<ImportListing>, DbError> {
+        // Without a number every import is asked for; `= ?1 OR ?1 IS NULL`
+        // would go through all of them for one.
+        let of = if only.is_some() {
+            "WHERE i.id = ?1"
+        } else {
+            "WHERE ?1 IS NULL"
+        };
         let not_again =
             (crate::import::NOT_TRIED_AGAIN.map(|issue| format!("'{issue}'"))).join(", ");
         let mut query = self.connection.prepare(&format!(
@@ -612,6 +640,7 @@ impl Database {
                 coalesce(sum(u.state = 'waiting'), 0)
              FROM imports i LEFT JOIN files f ON f.import_id = i.id
                 LEFT JOIN uploads u ON u.file_id = f.id
+             {of}
              GROUP BY i.id ORDER BY i.started_at DESC, i.id DESC"
         ))?;
         let mut first = self.connection.prepare(
@@ -621,7 +650,7 @@ impl Database {
                 AND state IN ('verified', 'uploaded', 'deleted_from_card')
              ORDER BY position LIMIT 1",
         )?;
-        let rows = query.query_map([], |row| {
+        let rows = query.query_map([only], |row| {
             let state: String = row.get(7)?;
             Ok(ImportListing {
                 id: row.get(0)?,
@@ -1765,6 +1794,12 @@ mod tests {
             Some("2026/b.JPG")
         );
         assert!(listed[0].photo.is_none());
+        // One alone is the same as in the list.
+        for import in &listed {
+            let alone = database.import_listing(import.id).unwrap();
+            assert_eq!(alone.as_ref(), Some(import));
+        }
+        assert_eq!(database.import_listing(second + 1).unwrap(), None);
     }
 
     /// The schema still lets `failed` in, a state no version wrote.

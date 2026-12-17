@@ -5,9 +5,11 @@
 //! layout of the summary of an import (D45), with the button back and its
 //! title in the header bar of the window. Over the list, only while the
 //! photos on disk are looked through, how far that got (D49). The list is
-//! read from the database when the view is shown and when an import ends.
+//! read from the database when the view is shown and when an import ends,
+//! on another thread: with a long history that takes a moment.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -18,7 +20,7 @@ use super::HarvestWindow;
 use super::clock::{capitalized, clock_text};
 use super::job::{Asked, duration_text, summary_details};
 use crate::dates::LocalTime;
-use crate::db::{DbError, ImportListing, ImportState, RenameListing, RenameState};
+use crate::db::{self, Database, DbError, ImportListing, ImportState, RenameListing, RenameState};
 use crate::import;
 use crate::sources::{self, Source};
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
@@ -40,12 +42,27 @@ impl JournalRow {
     }
 }
 
+/// What the list of the Log is made of.
+type Read = Result<(Vec<ImportListing>, Vec<RenameListing>), DbError>;
+
+/// How the list of the Log is read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Reading {
+    #[default]
+    Idle,
+    UnderWay,
+    /// Something changed meanwhile: it is read once more after that.
+    Again,
+}
+
 /// The name of the widget of a row of the list (debug builds look for it).
 pub(super) const ROW_NAME: &str = "journal-row";
 
 impl HarvestWindow {
     pub(super) fn setup_journal(&self) {
         let imp = self.imp();
+        // Not known to be empty until it is read.
+        imp.journal_stack.set_visible_child_name("imports");
         imp.journal_list.set_factory(Some(&row_factory()));
         imp.journal_list.set_header_factory(Some(&month_factory()));
         imp.journal_list.connect_activate(glib::clone!(
@@ -100,16 +117,50 @@ impl HarvestWindow {
     }
 
     /// Reads the imports again into the list, unless the details of one
-    /// are shown; a list with nothing new stays as it is, where it was
-    /// scrolled to.
+    /// are shown, on another thread; until then the list is as it was.
     pub(super) fn show_journal(&self) {
         let imp = self.imp();
         if imp.journal_shown.borrow().is_some() {
             return;
         }
-        let read = self
-            .try_database(|database| Ok::<_, DbError>((database.imports()?, database.renames()?)));
-        let (mut imports, renames) = match read.and_then(|read| read) {
+        if imp.journal_reading.get() != Reading::Idle {
+            imp.journal_reading.set(Reading::Again);
+            return;
+        }
+        imp.journal_reading.set(Reading::UnderWay);
+        let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("reading the Log");
+        glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
+            let read = gio::spawn_blocking(|| -> Read {
+                let database = Database::open(&db::default_path())?;
+                Ok((database.imports()?, database.renames()?))
+            })
+            .await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            if let Ok(read) = read {
+                window.list_journal(read);
+            }
+            if window.imp().journal_reading.replace(Reading::Idle) == Reading::Again {
+                window.show_journal();
+            }
+        });
+    }
+
+    /// Puts what was read into the list, unless the details of an import
+    /// are shown by now; a list with nothing new stays as it is, where it
+    /// was scrolled to.
+    fn list_journal(&self, read: Read) {
+        let imp = self.imp();
+        if imp.journal_shown.borrow().is_some() {
+            return;
+        }
+        let started = Instant::now();
+        let (mut imports, renames) = match read {
             Ok(read) => {
                 imp.journal_banner.set_revealed(false);
                 read
@@ -121,13 +172,8 @@ impl HarvestWindow {
                 return;
             }
         };
-        // One left running by a program that ended has stopped.
-        if !self.import_is_running() {
-            for import in &mut imports {
-                if import.state == ImportState::Running {
-                    import.state = ImportState::Interrupted;
-                }
-            }
+        for import in &mut imports {
+            self.stop_if_left(import);
         }
         let rows: Vec<JournalRow> = imports
             .into_iter()
@@ -178,10 +224,27 @@ impl HarvestWindow {
         let flat = gtk::FlattenListModel::new(Some(months));
         imp.journal_list
             .set_model(Some(&gtk::NoSelection::new(Some(flat))));
+        glib::g_debug!(
+            "harvest",
+            "the Log listed in {:.1} ms",
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+    }
+
+    /// An import left running by a program that ended has stopped.
+    fn stop_if_left(&self, import: &mut ImportListing) {
+        if import.state == ImportState::Running && !self.import_is_running() {
+            import.state = ImportState::Interrupted;
+        }
     }
 
     /// Counts the files that wait for their upload again, under the rows.
     pub(super) fn show_waiting(&self) {
+        // What is being read may have the numbers from before.
+        if self.imp().journal_reading.get() != Reading::Idle {
+            self.imp().journal_reading.set(Reading::Again);
+            return;
+        }
         let Some(Ok(waiting)) = self.with_database(|db| db.waiting_by_import()) else {
             return;
         };
@@ -238,21 +301,6 @@ impl HarvestWindow {
         true
     }
 
-    /// The position of the import `import` in the list of the Log, where
-    /// renames are listed between the imports.
-    pub(super) fn journal_position_of(&self, import: i64) -> Option<u32> {
-        let model = self.imp().journal_list.model()?;
-        (0..model.n_items()).find(|&position| {
-            model
-                .item(position)
-                .and_downcast::<glib::BoxedAnyObject>()
-                .is_some_and(|o| {
-                    o.try_borrow::<JournalRow>()
-                        .is_ok_and(|row| row.id() == import)
-                })
-        })
-    }
-
     /// Shows the details of the import at `position` of the list.
     pub(crate) fn open_import_at(&self, position: u32) {
         let imp = self.imp();
@@ -268,22 +316,27 @@ impl HarvestWindow {
             self.open_rename(rename);
             return;
         }
-        let Some(import) = entry
-            .and_then(|o| {
-                o.try_borrow::<JournalRow>()
-                    .ok()
-                    .map(|row| row.import.clone())
-            })
-            // The one running shows its own screen on its source.
-            .filter(|import| import.state != ImportState::Running)
-        else {
-            return;
-        };
-        if self.show_details(import)
-            && imp.journal_view.visible_page_tag().as_deref() != Some("details")
-        {
-            imp.journal_view.push_by_tag("details");
+        let import = entry.and_then(|o| o.try_borrow::<JournalRow>().ok().map(|row| row.id()));
+        if let Some(import) = import {
+            self.open_logged_import(import);
         }
+    }
+
+    /// Shows the details of import `import`, unless it is under way: that
+    /// one shows its own screen on its source. False when it is not shown.
+    pub(super) fn open_logged_import(&self, import: i64) -> bool {
+        let Some(mut import) = self.listed_import(import) else {
+            return false;
+        };
+        self.stop_if_left(&mut import);
+        if import.state == ImportState::Running || !self.show_details(import) {
+            return false;
+        }
+        let view = &self.imp().journal_view;
+        if view.visible_page_tag().as_deref() != Some("details") {
+            view.push_by_tag("details");
+        }
+        true
     }
 
     /// The page of details has the focus once it is on screen, so that
@@ -333,9 +386,9 @@ impl HarvestWindow {
         }
     }
 
+    /// Import `id` as the list has it, read alone.
     pub(super) fn listed_import(&self, id: i64) -> Option<ImportListing> {
-        let imports = self.read_database("the imports", |database| database.imports())?;
-        imports.into_iter().find(|import| import.id == id)
+        self.read_database("the import", |database| database.import_listing(id))?
     }
 
     /// Fills the page of details with `import`; false when it cannot be

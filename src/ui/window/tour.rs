@@ -2366,6 +2366,13 @@ impl Tour {
         .await;
     }
 
+    /// The list of the Log has what the database has.
+    async fn log_read(&self) {
+        let reading = &self.imp().journal_reading;
+        let read = until(WAIT, || reading.get() == super::journal::Reading::Idle).await;
+        self.check(read, "the Log is read");
+    }
+
     /// Opens the details of the latest import in the Log, and waits for
     /// them.
     async fn open_latest(&self) {
@@ -2374,6 +2381,7 @@ impl Tour {
         if imp.journal_view.visible_page_tag().as_deref() == Some("details") {
             self.back_to_the_list().await;
         }
+        self.log_read().await;
         let _ = imp
             .journal_list
             .activate_action("list.activate-item", Some(&0u32.to_variant()));
@@ -4643,6 +4651,13 @@ impl Tour {
     async fn journal(&self) {
         self.unreadable_log().await;
         let imp = self.imp();
+        if self
+            .window
+            .with_database(|db| db.latest_import().ok().flatten())
+            != Some(None)
+        {
+            self.log_read_apart().await;
+        }
         let imports = self
             .window
             .with_database(|db| db.imports().map(|i| i.len()).unwrap_or(0))
@@ -4816,16 +4831,47 @@ impl Tour {
             })
     }
 
-    /// Opens the row at `position` of the Log again, first with the focus
-    /// nowhere, then on a button outside the Log, as when the row that had
-    /// it was drawn again or the Log came from the view switcher, and last
-    /// so while the Log still counts another of its pages, hidden, as the
-    /// one with the focus, as when that page went with the focus still in
-    /// it; the page `tag` it opens takes the focus each time. Ends on the
-    /// list.
+    /// The Log goes through the files of every import, so it is read on
+    /// another thread: asked to show what changed in the database, the list
+    /// is as it was until the main loop runs again, then has it.
+    async fn log_read_apart(&self) {
+        self.background_over("the Log is read").await;
+        let name = |name: &str| {
+            self.window.with_database(|db| {
+                let import = db.latest_import()?.unwrap_or_default();
+                let listing = db.import_listing(import)?;
+                db.rename_source(import, name)?;
+                Ok::<_, crate::db::DbError>(listing.map(|listing| listing.source_label))
+            })
+        };
+        let listed = |name: &str| {
+            self.window
+                .journal_rows()
+                .0
+                .iter()
+                .any(|r| r.contains(name))
+        };
+        let before = name("CHANGED");
+        let Some(Ok(Some(before))) = before else {
+            self.check(false, &format!("the latest import has a name: {before:?}"));
+            return;
+        };
+        self.window.show_journal();
+        let at_once = listed("CHANGED");
+        let then = until(WAIT, || listed("CHANGED")).await;
+        self.check(
+            !at_once && then,
+            &format!("the Log is read while the window goes on: {at_once} {then}"),
+        );
+        let put_back = name(&before).is_some_and(|put| put.is_ok());
+        self.window.show_journal();
+        let gone = until(WAIT, || !listed("CHANGED")).await;
+        self.check(put_back && gone, "the name of the import is as it was");
+    }
+
     /// A Log whose database cannot be read says why over the list and is
     /// not taken for an empty one: the database held by another program
-    /// when the window opens it, then a file that is no database, then one
+    /// when the Log is read, then a file that is no database, then one
     /// of a newer version of the app; once it is back, the Log is read as
     /// before.
     async fn unreadable_log(&self) {
@@ -4833,10 +4879,15 @@ impl Tour {
         self.background_over("the database is used by nothing else")
             .await;
         let path = crate::db::default_path();
-        let said = |what: &str| {
-            imp.journal_banner.is_revealed()
-                && imp.journal_banner.title().contains(what)
-                && imp.journal_stack.visible_child_name().as_deref() != Some("empty")
+        let said = async |what: &[&str]| {
+            self.window.show_journal();
+            until(WAIT, || {
+                let title = imp.journal_banner.title();
+                imp.journal_banner.is_revealed()
+                    && what.iter().any(|what| title.contains(what))
+                    && imp.journal_stack.visible_child_name().as_deref() != Some("empty")
+            })
+            .await
         };
         self.window.forget_database();
         let lock = rusqlite::Connection::open(&path).and_then(|other| {
@@ -4844,26 +4895,22 @@ impl Tour {
             other.execute_batch("BEGIN EXCLUSIVE")?;
             Ok(other)
         });
-        self.window.show_journal();
         // SQLite says it in English.
-        let locked = said("database is locked");
+        let locked = said(&["database is locked"]).await;
         drop(lock);
         let aside = path.with_extension("aside");
         let damaged_file = std::fs::rename(&path, &aside).is_ok()
             && std::fs::write(&path, b"not a database, but text").is_ok();
-        self.window.show_journal();
-        let damaged = said("not a database");
+        let damaged = said(&["not a database"]).await;
         // As after a Flatpak older than the one before was installed.
         let newer = std::fs::remove_file(&path).is_ok()
             && rusqlite::Connection::open(&path)
                 .and_then(|other| other.pragma_update(None, "user_version", 99))
                 .is_ok();
-        self.window.show_journal();
-        let told = ["made by a newer version", "z\u{a0}nowszej wersji"].map(said);
-        let newer = newer && told.contains(&true);
+        let newer = newer && said(&["made by a newer version", "z\u{a0}nowszej wersji"]).await;
         let back = std::fs::rename(&aside, &path).is_ok();
         self.window.show_journal();
-        let read = !imp.journal_banner.is_revealed();
+        let read = until(WAIT, || !imp.journal_banner.is_revealed()).await;
         self.check(
             locked && damaged_file && damaged && newer && back && read,
             &format!(
@@ -4873,6 +4920,13 @@ impl Tour {
         );
     }
 
+    /// Opens the row at `position` of the Log again, first with the focus
+    /// nowhere, then on a button outside the Log, as when the row that had
+    /// it was drawn again or the Log came from the view switcher, and last
+    /// so while the Log still counts another of its pages, hidden, as the
+    /// one with the focus, as when that page went with the focus still in
+    /// it; the page `tag` it opens takes the focus each time. Ends on the
+    /// list.
     pub(super) async fn log_page_takes_focus(&self, position: u32, tag: &str, place: &str) {
         let imp = self.imp();
         let other = if tag == "details" {

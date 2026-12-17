@@ -79,13 +79,11 @@ impl HarvestWindow {
             return;
         }
         imp.view_stack.set_visible_child_name("log");
-        if let Some(position) = self.journal_position_of(import) {
-            // “Back” from it leads to the list, not to a rename shown before.
-            if imp.journal_view.visible_page_tag().as_deref() == Some("rename") {
-                imp.journal_view.pop_to_tag("imports");
-            }
-            self.open_import_at(position);
-        } else {
+        // “Back” from it leads to the list, not to a rename shown before.
+        if imp.journal_view.visible_page_tag().as_deref() == Some("rename") {
+            imp.journal_view.pop_to_tag("imports");
+        }
+        if !self.open_logged_import(import) {
             glib::g_message!("harvest", "no import {import} to show");
         }
     }

@@ -222,6 +222,7 @@ mod imp {
         pub(crate) ejecting: ejecting::Ejecting,
         /// The rows the Log lists.
         pub(crate) journal_rows: RefCell<Vec<journal::JournalRow>>,
+        pub(crate) journal_reading: Cell<journal::Reading>,
         /// The import whose details the Log shows.
         pub(crate) journal_shown: RefCell<Option<crate::db::ImportListing>>,
         /// The work under way in the background (debug builds).
