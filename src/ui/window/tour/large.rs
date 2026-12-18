@@ -79,10 +79,10 @@ impl Tour {
         // All but the last one are selected after it, by Space and back by
         // the check box.
         let last = format!("{}.", &before[..SHOTS - 1]);
-        let check = || {
-            (find_all::<gtk::CheckButton>(dialog.upcast_ref()).first())
-                .is_some_and(gtk::CheckButton::is_active)
-        };
+        let button = find_all::<gtk::CheckButton>(dialog.upcast_ref())
+            .first()
+            .cloned();
+        let check = || button.as_ref().is_some_and(gtk::CheckButton::is_active);
         self.large_key(Key::space);
         self.expect(
             "Space clears the shot shown large, on its tile too",
@@ -90,13 +90,22 @@ impl Tour {
             |(selected, check)| *selected == last && !check,
         )
         .await;
-        if let Some(button) = find_all::<gtk::CheckButton>(dialog.upcast_ref()).first() {
-            button.activate();
-        }
+        // Clicked only once it can be, as a person would; what it did at
+        // once is told too, when the selection is not as it should be.
+        self.expect(
+            "the check box can be clicked",
+            || button.as_ref().map(|b| (b.is_mapped(), b.is_sensitive())),
+            |seen| *seen == Some((true, true)),
+        )
+        .await;
+        let at_once = button.as_ref().map(|b| {
+            b.activate();
+            (self.selected(), b.is_active())
+        });
         self.expect(
             "the check box selects it again",
-            || (self.selected(), check()),
-            |(selected, check)| *selected == before && *check,
+            || (self.selected(), check(), at_once.clone()),
+            |(selected, check, _)| *selected == before && *check,
         )
         .await;
         // A file that went away meanwhile.
