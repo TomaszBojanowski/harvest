@@ -2256,6 +2256,7 @@ impl Tour {
         // go one at a time until a file is copied, then none until the tour
         // lets them go on.
         hold();
+        let told_before = self.imp().announced.borrow().len();
         self.start_import("date").await;
         let progress = self.imp().progress_page.get();
         let copied = let_until(|| progress.verified() >= 1).await;
@@ -2291,16 +2292,11 @@ impl Tour {
 
         let finished = until(WAIT, || self.page() == "summary").await;
         self.check(finished, "the import ends with the summary");
-        let told = self
-            .imp()
-            .announced
-            .borrow()
-            .last()
-            .cloned()
-            .unwrap_or_default();
+        // Once, by this import.
+        let told = self.imp().announced.borrow()[told_before..].to_vec();
         self.check(
-            told.contains('4') || told.contains('5'),
-            &format!("a screen reader is told how many files the import copied: {told}"),
+            matches!(&told[..], [one] if one.contains('5') && !one.contains('4')),
+            &format!("a screen reader is told how many files the import copied: {told:?}"),
         );
         let done = self.imp().summary_page.done_button();
         self.expect(
@@ -2322,7 +2318,7 @@ impl Tour {
         );
         let headline = self.imp().summary_page.headline();
         self.check(
-            headline.contains('4') || headline.contains('5'),
+            headline.contains('5') && !headline.contains('4'),
             &format!("the summary counts the files: {headline}"),
         );
         self.check_copies(5);
