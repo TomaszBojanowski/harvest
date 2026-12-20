@@ -152,7 +152,9 @@ impl Tour {
         self.expect("both cards are found", || cards().len(), |n| *n == 2)
             .await;
         let found = cards();
-        let first = found.iter().find(|c| c.name == "LUMIX").cloned();
+        let first = (found.iter())
+            .find(|c| Some(&c.name) == self.card.as_ref())
+            .cloned();
         let second = found.iter().find(|c| c.name == second_name).cloned();
         let (Some(first), Some(second)) = (first, second) else {
             self.check(false, &format!("the two cards: {found:?}"));

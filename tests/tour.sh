@@ -7,7 +7,7 @@
 # no source at all, and with a large card made of copies of the test card,
 # alone, which the tour scrolls through; at 1200 and 360 px, in English and
 # in Polish. Two more runs, in English and in Polish, have two copies of
-# the test card, LUMIX and R&D, for a card inserted during an
+# the test card, TESTCARD and R&D, for a card inserted during an
 # import or a deletion, which waits for its turn (D77); their root is in
 # memory, as in a Flatpak, for a destination it has no access to, and their
 # pictures are on the disk, in the folder the tests run in. One more closes
@@ -25,11 +25,14 @@
 # settings in memory. The cards of the computer stay out too: in a mount
 # namespace /run/media and /media get an empty file system of their own,
 # and the test
-# card is mounted in /run/media/USER as LUMIX, on ramfs (GIO does not list
+# card is mounted in /run/media/USER as TESTCARD, on ramfs (GIO does not list
 # tmpfs). /run/mount gets one too: libmount keeps there what it knows of the
 # mounts of the computer, GIO watches it, and a card put in or taken out of
 # the computer would tell the app that its mounts changed and drop the test
-# card of the same name. No system bus is in reach. The app then runs as the
+# card of the same name. Its name is that of no camera: the mount of a card
+# of the computer stays in the namespace under the empty file system, and
+# when that card is taken out, its path is gone from the mounts the app
+# sees too. No system bus is in reach. The app then runs as the
 # user again, in a user namespace of its own, and the tour fails when it
 # sees any volume but the test card.
 #
@@ -47,7 +50,7 @@
 # GStreamer, and gets 20 s to end after the tour is done.
 #
 # With HARVEST_TOUR_STRESS=DATA it runs only the test of load of the tour
-# (build-aux/obciazenie.sh), once: DATA/card is mounted as the card LUMIX,
+# (build-aux/obciazenie.sh), once: DATA/card is mounted as the card TESTCARD,
 # and the folders of DATA/folders, on ramfs too, are added and removed;
 # With HARVEST_TOUR_STRESS_CARD=FOLDER, the mount of the image of a card in
 # ~/.cache/harvest, that is the card, and the folders of DATA are as before.
@@ -309,7 +312,7 @@ tour() {
     mode=1 removed='' at='' limit=180 memory=''
     case $sources in
         cards)
-            card=LUMIX
+            card=TESTCARD
             # With the marks of markup in its name, as a card may have.
             second='R&D'
             mode=two-cards
@@ -319,16 +322,16 @@ tour() {
             mode=rename-close
             ;;
         card)
-            card=LUMIX
+            card=TESTCARD
             folders=$fixtures/karta
             ;;
         large)
-            card=LUMIX
+            card=TESTCARD
             from=$large
             keep=--preserve=timestamps
             ;;
         stress)
-            card=LUMIX
+            card=TESTCARD
             from=$HARVEST_TOUR_STRESS/card
             removed=$HARVEST_TOUR_STRESS/folders
             at=$work/folders

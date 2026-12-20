@@ -1,7 +1,7 @@
 # Test card
 
 `karta/` is a small camera card for the tour of the window (`tests/tour.sh`, which mounts a copy
-of it as the card LUMIX and adds it as a folder) and for the tests of the code.
+of it as the card TESTCARD and adds it as a folder) and for the tests of the code.
 
 | File in `DCIM/100TEST/` | What it is |
 |---|---|

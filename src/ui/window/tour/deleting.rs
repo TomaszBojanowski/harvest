@@ -174,7 +174,11 @@ impl Tour {
             let refused = until(WAIT, || self.question().is_some()).await;
             let heading = self.question().and_then(|d| d.heading());
             self.check(
-                refused && heading.as_ref().is_some_and(|h| h.contains("LUMIX")),
+                refused
+                    && heading
+                        .as_ref()
+                        .zip(self.card.as_ref())
+                        .is_some_and(|(h, card)| h.contains(card.as_str())),
                 &format!("a card that cannot be ejected says why: {heading:?}"),
             );
             if let Some(dialog) = self.question() {
@@ -901,8 +905,9 @@ impl Tour {
             // Its own, with the number of files, not the later one of the
             // card that stays.
             |t| {
+                let card = self.card.as_deref().unwrap_or("?");
                 t.iter()
-                    .any(|t| t.contains("LUMIX") && t.chars().any(|c| c.is_ascii_digit()))
+                    .any(|t| t.contains(card) && t.chars().any(|c| c.is_ascii_digit()))
             },
         )
         .await;

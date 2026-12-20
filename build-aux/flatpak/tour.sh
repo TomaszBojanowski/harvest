@@ -68,9 +68,9 @@ exit $status
 RUN
 cat > "$WORK/hidden.sh" << 'HIDDEN'
 . "$repo/build-aux/hide-cards.sh"
-mkdir -p "/run/media/$3/LUMIX"
-mount -t ramfs LUMIX "/run/media/$3/LUMIX"
-cp -R "$4/DCIM" "/run/media/$3/LUMIX/"
+mkdir -p "/run/media/$3/TESTCARD"
+mount -t ramfs TESTCARD "/run/media/$3/TESTCARD"
+cp -R "$4/DCIM" "/run/media/$3/TESTCARD/"
 u=$1 g=$2; shift 4
 exec unshare --user --map-user="$u" --map-group="$g" "$@"
 HIDDEN
@@ -87,7 +87,7 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$WORK/displa
     --env=GSK_RENDERER=cairo --env=GTK_A11Y=test --env=FIXTURES="$repo/tests/fixtures" \
     --env=TZ=Europe/Warsaw \
     --env=HARVEST_DEBUG_SIZE=1210x810 --env=HARVEST_DEBUG_TOUR=1 \
-    --env=HARVEST_DEBUG_FOLDERS="$repo/tests/fixtures/karta" --env=HARVEST_TOUR_CARD=LUMIX \
+    --env=HARVEST_DEBUG_FOLDERS="$repo/tests/fixtures/karta" --env=HARVEST_TOUR_CARD=TESTCARD \
     --env=HARVEST_TOUR_PORTAL="$WORK/portal" \
     --env=HARVEST_TOUR_IMMICH="$(cat "$WORK/immich")" \
     --env=HARVEST_TOUR_IMMICH_SECOND="$(cat "$WORK/immich-second")" $id || status=$?
