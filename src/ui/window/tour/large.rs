@@ -65,6 +65,10 @@ impl Tour {
             |(mapped, width, window)| *mapped && *width > 0 && width <= window,
         )
         .await;
+        self.survey_in(dialog.upcast_ref(), "the shot shown large", || {
+            vec![Target::LargeCheck, Target::Close]
+        })
+        .await;
         self.large_key(Key::Left);
         self.is_large("Left of the first shot stays at it", 0).await;
         // The video too, and the last one.

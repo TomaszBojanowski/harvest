@@ -288,6 +288,8 @@ enum Target {
     ToastShow,
     /// “Import” of the banner of a card that was in before the start (D77).
     BannerImport,
+    /// The check box of a shot shown large (D83).
+    LargeCheck,
     EjectCard,
     /// “Open in Files” on the summary.
     OpenCopies,
@@ -3606,6 +3608,11 @@ impl Tour {
             || widget.is_ancestor(&*self.imp().auto_banner)
         {
             Some(Target::BannerImport)
+        } else if (widget.dynamic_cast_ref::<gtk::Actionable>())
+            .and_then(|a| a.action_name())
+            .is_some_and(|action| action == "win.toggle-large")
+        {
+            Some(Target::LargeCheck)
         } else {
             self.target(widget)
         }
@@ -3729,7 +3736,7 @@ impl Tour {
         match action.as_str() {
             "win.open-renamed" => Some(Target::RenamedOpen),
             "win.undo-rename-id" => Some(Target::RenamedUndo),
-            "window.close" => Some(Target::Close),
+            "window.close" | "sheet.close" => Some(Target::Close),
             "win.toggle-session" => Some(Target::SessionCheck),
             "win.import" => Some(Target::Import),
             "win.hide-imported" => Some(Target::ShowImported),
