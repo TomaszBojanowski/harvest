@@ -155,8 +155,8 @@ seen=/run/media/$user/$label
 mkdir -p "$seen"
 mount --bind "$work/card" "$seen"
 mount -o "remount,bind,$options" "$seen"
-if touch "$seen/.harvest-proba" 2> /dev/null; then
-    rm -f "$seen/.harvest-proba"
+# Asked of the file system, not tried: nothing is written to the card.
+if [ -w "$seen" ]; then
     echo "Na karcie da się pisać: przerywam." >&2
     exit 3
 fi
