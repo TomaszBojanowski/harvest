@@ -434,6 +434,22 @@ fn a_file_gone_from_the_server_keeps_all_on_the_card() {
     }
 }
 
+/// An answer with fewer files than were asked about keeps them all on the
+/// card: of the file it says nothing of, the server may not have it.
+#[test]
+fn a_file_the_server_says_nothing_of_keeps_all_on_the_card() {
+    let import = Import::new(&THREE);
+    import.upload();
+    let steps = Failing::default();
+    let short = |sums: &[&str]| Ok(vec![there(false); sums.len() - 1]);
+    let refused = import.run_asking(&steps, &AtomicBool::new(false), &short);
+    assert!(matches!(refused, Err(Refused::Gate(_))), "{refused:?}");
+    assert_eq!(import.left_on_card(), THREE);
+    assert!(steps.said.borrow().is_empty());
+    let expected = [("P2.MP4".to_owned(), queue::GONE.to_owned())];
+    assert_eq!(import.not_uploaded(), expected);
+}
+
 /// A server that does not answer keeps the files on the card, and what is
 /// known of them stays.
 #[test]
