@@ -18,7 +18,8 @@ use super::upload_group::{UploadFacts, UploadGroup};
 use crate::db::{FileRecord, FileState, file_name};
 use crate::deletion::gate::{COPY_CHANGED, Gate};
 use crate::import::{
-    ISSUE_ABANDONED, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_NAME, ISSUE_TIME, Outcome, Stop,
+    ISSUE_ABANDONED, ISSUE_CANNOT_KEEP, ISSUE_CHANGED, ISSUE_EMPTY, ISSUE_MISMATCH, ISSUE_NAME,
+    ISSUE_NO_SPACE, ISSUE_TARGET_EXISTS, ISSUE_TIME, Outcome, Stop,
 };
 use crate::portal;
 use crate::ui::window::day_and_time;
@@ -890,11 +891,11 @@ pub(super) fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
         (ISSUE_CHANGED, false) => gettext("The file is gone or changed"),
         // Translators: of a file left when an import was ended.
         (ISSUE_ABANDONED, _) => gettext("Not copied: the rest was abandoned"),
-        ("no_space", _) => gettext("The disk ran out of space"),
-        ("mismatch", true) => gettext("The copy differed from the card twice"),
-        ("mismatch", false) => gettext("The copy differed from the original twice"),
-        ("target_exists", _) => gettext("A file with this name appeared"),
-        ("cannot_keep_files", _) => {
+        (ISSUE_NO_SPACE, _) => gettext("The disk ran out of space"),
+        (ISSUE_MISMATCH, true) => gettext("The copy differed from the card twice"),
+        (ISSUE_MISMATCH, false) => gettext("The copy differed from the original twice"),
+        (ISSUE_TARGET_EXISTS, _) => gettext("A file with this name appeared"),
+        (ISSUE_CANNOT_KEEP, _) => {
             gettext("The destination cannot keep files from being overwritten")
         }
         (ISSUE_TIME, _) => gettext("The disk did not keep the time of the file"),

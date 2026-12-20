@@ -60,6 +60,10 @@ pub(crate) const ISSUE_NAME: &str = "name";
 pub(crate) const ISSUE_TIME: &str = "time_not_kept";
 pub(crate) const ISSUE_CHANGED: &str = "source_changed";
 pub(crate) const ISSUE_ABANDONED: &str = "abandoned";
+pub(crate) const ISSUE_NO_SPACE: &str = "no_space";
+pub(crate) const ISSUE_MISMATCH: &str = "mismatch";
+pub(crate) const ISSUE_TARGET_EXISTS: &str = "target_exists";
+pub(crate) const ISSUE_CANNOT_KEEP: &str = "cannot_keep_files";
 
 /// The problems that trying a file again would not change: the summary
 /// and the list of imports in the Log (`Database::imports`) try again the
@@ -694,12 +698,12 @@ fn sidecar_part_name(import: i64, position: u64) -> String {
 fn issue_of(error: &CopyError) -> String {
     match error {
         CopyError::Source(e) => format!("{ISSUE_READ}{e}"),
-        CopyError::SourceChanged { .. } => "source_changed".to_owned(),
+        CopyError::SourceChanged { .. } => ISSUE_CHANGED.to_owned(),
         CopyError::Target(e) => format!("target: {e}"),
-        CopyError::NoSpace => "no_space".to_owned(),
-        CopyError::Mismatch => "mismatch".to_owned(),
-        CopyError::TargetExists => "target_exists".to_owned(),
-        CopyError::CannotKeepFiles => "cannot_keep_files".to_owned(),
+        CopyError::NoSpace => ISSUE_NO_SPACE.to_owned(),
+        CopyError::Mismatch => ISSUE_MISMATCH.to_owned(),
+        CopyError::TargetExists => ISSUE_TARGET_EXISTS.to_owned(),
+        CopyError::CannotKeepFiles => ISSUE_CANNOT_KEEP.to_owned(),
     }
 }
 
