@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 21:39+0100\n"
+"POT-Creation-Date: 2026-12-18 00:00+0100\n"
 "PO-Revision-Date: 2026-12-13 10:18+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1149,55 +1149,56 @@ msgstr "Każda kopia jest sprawdzana sumą kontrolną."
 msgid "_Start Import"
 msgstr "_Rozpocznij import"
 
-#: src/ui/import_panel.rs:429 src/ui/import_panel.rs:438
+#. Translators: above the session names used lately.
+#: src/ui/import_panel.rs:424
 msgid "Recent:"
 msgstr "Ostatnie:"
 
-#: src/ui/import_panel.rs:456
+#: src/ui/import_panel.rs:452
 msgid "Use This Name"
 msgstr "Użyj tej nazwy"
 
 #. Translators: the empty field of a session name, when the
 #. pattern of the path has {session}.
-#: src/ui/import_panel.rs:514
+#: src/ui/import_panel.rs:510
 msgid "Name (required by this pattern)"
 msgstr "Nazwa (wymagana przez ten wzorzec)"
 
 #. Translators: the empty field of a session name.
-#: src/ui/import_panel.rs:517
+#: src/ui/import_panel.rs:513
 msgid "Name (optional)"
 msgstr "Nazwa (opcjonalnie)"
 
 #. Translators: why “Start Import” cannot be clicked, for a screen reader.
-#: src/ui/import_panel.rs:679
+#: src/ui/import_panel.rs:675
 msgid "The pattern cannot work"
 msgstr "Ten wzorzec nie zadziała"
 
 #. Translators: why “Start Import” cannot be clicked, for a screen reader.
-#: src/ui/import_panel.rs:681
+#: src/ui/import_panel.rs:677
 msgid "Name every session first"
 msgstr "Najpierw nazwij każdą sesję"
 
 #. Translators: why “Start Import” cannot be clicked, for a screen reader.
-#: src/ui/import_panel.rs:683
+#: src/ui/import_panel.rs:679
 msgid "Not enough space on the disk"
 msgstr "Za mało miejsca na dysku"
 
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:750 src/ui/preferences.ui:106
+#: src/ui/import_panel.rs:751 src/ui/preferences.ui:106
 #: src/ui/rename-page.ui:228 src/ui/rename_page.rs:817 src/ui/window/job.rs:373
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
-#: src/ui/import_panel.rs:754 src/ui/preferences.ui:122
+#: src/ui/import_panel.rs:755 src/ui/preferences.ui:122
 #: src/ui/rename-page.ui:234 src/ui/rename_page.rs:818 src/ui/window/job.rs:374
 msgid "Videos"
 msgstr "Filmy"
 
-#: src/ui/import_panel.rs:766
+#: src/ui/import_panel.rs:767
 #, rust-format
 msgid ""
 "{n} file has 0 bytes ({files}). This is usually a sign of a damaged card: it "
@@ -1215,7 +1216,7 @@ msgstr[2] ""
 "{n} plików ma 0 bajtów ({files}). To zwykle objaw uszkodzonej karty: nie "
 "zostaną skopiowane."
 
-#: src/ui/import_panel.rs:778
+#: src/ui/import_panel.rs:779
 #, rust-format
 msgid ""
 "{n} file has a name that is not in UTF-8 and cannot be imported: {names}."
@@ -1229,7 +1230,7 @@ msgstr[2] ""
 
 #. Translators: the title of the import panel, a noun phrase (in Polish
 #. “Import 141 plików”).
-#: src/ui/import_panel.rs:791
+#: src/ui/import_panel.rs:792
 #, rust-format
 msgid "Import of {n} File"
 msgid_plural "Import of {n} Files"
@@ -1238,25 +1239,25 @@ msgstr[1] "Import {n} plików"
 msgstr[2] "Import {n} plików"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/import_panel.rs:809
+#: src/ui/import_panel.rs:810
 #, rust-format
 msgid "{free} free, enough"
 msgstr "Wolne: {free}, wystarczy"
 
 #. Translators: the free space on the disk of the destination
 #. folder, and the space the import needs with a margin.
-#: src/ui/import_panel.rs:813
+#: src/ui/import_panel.rs:814
 #, rust-format
 msgid "{free} free, {needed} needed"
 msgstr "Wolne: {free}, potrzeba: {needed}"
 
 #. Translators: how long an import takes, after “Estimated time:”.
-#: src/ui/import_panel.rs:826
+#: src/ui/import_panel.rs:827
 msgid "under a minute"
 msgstr "poniżej minuty"
 
 #. Translators: in the bar of the import panel.
-#: src/ui/import_panel.rs:832
+#: src/ui/import_panel.rs:833
 #, rust-format
 msgid "Estimated time: {time}"
 msgstr "Szacowany czas: {time}"

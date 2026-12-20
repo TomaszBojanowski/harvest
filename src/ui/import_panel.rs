@@ -399,9 +399,7 @@ impl ImportPanel {
             imp.sessions_group.remove(row);
         }
         if *imp.recent_names.borrow() != names {
-            while let Some(child) = list.first_child().and_then(|c| c.next_sibling()) {
-                list.remove(&child);
-            }
+            list.remove_all();
             for name in names {
                 list.append(&self.recent_button(name));
             }
@@ -416,29 +414,27 @@ impl ImportPanel {
     fn recent_widgets(&self) -> (&adw::PreferencesRow, &adw::WrapBox) {
         let imp = self.imp();
         let list = imp.recent_box.get_or_init(|| {
-            let list = adw::WrapBox::builder()
+            adw::WrapBox::builder()
                 .child_spacing(6)
                 .line_spacing(6)
-                .margin_top(9)
-                .margin_bottom(9)
-                .margin_start(12)
-                .margin_end(12)
-                .build();
-            // Translators: before the session names used lately.
-            let title = gtk::Label::builder()
-                .label(gettext("Recent:"))
-                .valign(gtk::Align::Center)
-                .css_classes(["caption", "dimmed"])
-                .build();
-            list.append(&title);
-            list
+                .build()
         });
         let row = imp.recent_row.get_or_init(|| {
+            // Translators: above the session names used lately.
+            let title = gettext("Recent:");
+            let label = gtk::Label::builder()
+                .label(&title)
+                .xalign(0.0)
+                .css_classes(["caption", "dimmed"])
+                .build();
+            let content = row_box();
+            content.append(&label);
+            content.append(list);
             adw::PreferencesRow::builder()
-                .title(gettext("Recent:"))
+                .title(title)
                 .activatable(false)
                 .focusable(false)
-                .child(list)
+                .child(&content)
                 .build()
         });
         (row, list)
@@ -685,6 +681,18 @@ impl NotYet {
     }
 }
 
+/// What a row of the sessions has: a title above something else.
+fn row_box() -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .margin_top(9)
+        .margin_bottom(9)
+        .margin_start(12)
+        .margin_end(12)
+        .build()
+}
+
 /// A row with the day and hours of `session` above an empty field. The
 /// field is named after them for a screen reader.
 fn session_row(session: &SessionFacts) -> SessionRow {
@@ -695,14 +703,7 @@ fn session_row(session: &SessionFacts) -> SessionRow {
         .build();
     let entry = gtk::Entry::builder().hexpand(true).build();
     entry.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .margin_top(9)
-        .margin_bottom(9)
-        .margin_start(12)
-        .margin_end(12)
-        .build();
+    let content = row_box();
     content.append(&title);
     content.append(&entry);
     let row = adw::PreferencesRow::builder()

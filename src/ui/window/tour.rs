@@ -1844,6 +1844,32 @@ impl Tour {
         self.check(right, "the photos have XMP sidecars and the video none");
     }
 
+    /// Names too long for one line: each line of them starts at the edge of
+    /// their title, which is above them.
+    async fn recent_names_in_lines(&self) {
+        let panel = self.window.import_panel();
+        let Some(mut facts) = panel.imp().facts.borrow().clone() else {
+            return;
+        };
+        facts.recent_names = ["Hel", "Gdynia", "Sopot", "Puck", "Jurata", "Jastarnia"]
+            .map(|place| format!("{place}, a walk by the sea"))
+            .to_vec();
+        panel.show_facts(facts);
+        self.expect(
+            "the recent names are in lines from one edge, under their title",
+            || lines_of_names(panel),
+            |lines| {
+                lines.as_ref().is_some_and(|(title, lines)| {
+                    lines.len() > 1
+                        && lines[0].1 >= title.1
+                        && lines.iter().all(|(left, _)| (left - title.0).abs() < 1.0)
+                })
+            },
+        )
+        .await;
+        self.window.update_import();
+    }
+
     /// The name of a session comes back on a button that fills a field.
     async fn recent_names(&self) {
         self.activate("win.import");
@@ -1872,6 +1898,7 @@ impl Tour {
             }
             None => self.check(false, "a recent session name is offered"),
         }
+        self.recent_names_in_lines().await;
         for row in &rows {
             row.entry.set_text("");
         }
@@ -5120,6 +5147,29 @@ async fn next_frame(window: &HarvestWindow) {
         let _ = sender.try_send(());
     });
     let _ = receiver.recv().await;
+}
+
+/// Where the title of the recent names in `panel` starts and ends, and the
+/// left edge and the top of each line of their buttons.
+type NameLines = ((f32, f32), Vec<(f32, f32)>);
+
+fn lines_of_names(panel: &crate::ui::import_panel::ImportPanel) -> Option<NameLines> {
+    let row = panel.imp().recent_row.get()?;
+    let title = (find_all::<gtk::Label>(row.upcast_ref()).into_iter())
+        .find(|label| label.has_css_class("dimmed"))?
+        .compute_bounds(row)?;
+    let mut lines: Vec<(f32, f32)> = Vec::new();
+    for button in find_all::<gtk::Button>(row.upcast_ref()) {
+        let at = button.compute_bounds(row).filter(|_| button.is_mapped())?;
+        match lines
+            .iter_mut()
+            .find(|(_, top)| (*top - at.y()).abs() < 1.0)
+        {
+            Some((left, _)) => *left = left.min(at.x()),
+            None => lines.push((at.x(), at.y())),
+        }
+    }
+    Some(((title.x(), title.y() + title.height()), lines))
 }
 
 /// The folder chooser of GTK `dialog` has made the bar of the path of its
