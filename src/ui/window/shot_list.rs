@@ -1101,7 +1101,7 @@ mod tests {
 
     /// One session of five photos with the second to the fourth imported
     /// already: without them its break would be three hours. The second was
-    /// selected by hand.
+    /// selected by hand, and the last, a new one, left out by hand.
     #[test]
     fn imported_shots_left_out_are_not_selected_and_split_no_session() {
         let taken = ["08:00", "08:15", "09:30", "10:45", "11:00"];
@@ -1128,6 +1128,7 @@ mod tests {
         let first = |shots: &[Shot]| {
             let mut selection = Selection::new(shots.iter().map(|s| !s.imported()).collect());
             selection.toggle(1);
+            selection.toggle(4);
             selection
         };
         let names = |listed: &Listed| -> Vec<String> {
@@ -1143,11 +1144,11 @@ mod tests {
                 .collect()
         };
         let all = listed(shots(), listing(false), first(&shots()));
-        let expected = ["P0.JPGx", "P1.JPGx", "P2.JPG.", "P3.JPG.", "P4.JPGx"];
+        let expected = ["P0.JPGx", "P1.JPGx", "P2.JPG.", "P3.JPG.", "P4.JPG."];
         assert_eq!(names(&all), expected);
         assert_eq!((all.hidden, all.sessions.len()), (0, 1));
         let hiding = listed(shots(), listing(true), first(&shots()));
-        assert_eq!(names(&hiding), ["P0.JPGx", "P4.JPGx"]);
+        assert_eq!(names(&hiding), ["P0.JPGx", "P4.JPG."]);
         assert_eq!((hiding.hidden, hiding.sessions.len()), (3, 1));
         assert!(hiding.selection.changed());
         // A shot hidden gives its place to the next one, or to the last.
