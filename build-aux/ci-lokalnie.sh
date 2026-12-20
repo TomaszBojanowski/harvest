@@ -231,7 +231,10 @@ import json, shlex, sys
 for k, v in json.load(open(sys.argv[1]))['env'].items():
     print(shlex.quote(f'--env={k}={v}'))" "$run/plan.json" | tr '\n' ' ')
 spinning=
-trap 'podman rm -f -t 0 "ci-lokalnie-$$" > /dev/null 2>&1 || true; [ -z "$spinning" ] || kill $spinning 2> /dev/null || true' EXIT
+trap 'podman rm -f -t 0 "ci-lokalnie-$$" > /dev/null 2>&1 || true; [ -z "$spinning" ] || kill $spinning 2> /dev/null || true; rm -rf "$run/src"' EXIT
+# Ctrl+C ends the rehearsal: the container runs in the background, which
+# the signal does not reach, and the trap above removes it.
+trap 'exit 130' INT TERM
 if [ "$slow" != off ]; then
     for _ in $(seq "$(taskset -c "$cores" nproc)"); do
         taskset -c "$cores" nice -n "$slow" sh -c 'while :; do :; done' &
@@ -250,7 +253,8 @@ timeout "$((timeout * 60))" podman run --rm --name "ci-lokalnie-$$" \
     --env HOME=/github/home --env CI=true --env GITHUB_ACTIONS=true \
     --env GITHUB_WORKSPACE=/__w/harvest/harvest \
     -v "$run/src:/src:ro" -v "$run:/ci:ro" -v "$run/out:/out" -v "$work/cache:/cache" \
-    "$tag" taskset -c "$cores" sh /ci/inside.sh > "$run/out/log.txt" 2>&1 || status=$?
+    "$tag" taskset -c "$cores" sh /ci/inside.sh > "$run/out/log.txt" 2>&1 &
+wait "$!" || status=$?
 took=$(($(date +%s) - started))
 rm -rf "$run/src"
 tests=$(grep -oE 'harvest:(tour|cargo-test) +(OK|FAIL) +[0-9.]+s' "$run/out/log.txt" | sort -u |
