@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::params;
 
+use super::renames::lexical;
 use super::{Database, DbError, FileState, ImportState, unknown_state};
 use crate::deletion::gate::COPY_CHANGED;
 
@@ -86,7 +87,9 @@ impl Database {
                 sha1: row.get(5)?,
                 issue: row.get(6)?,
                 source_changed: row.get(7)?,
-                copy: Path::new(&destination).join(target),
+                // As the photos on disk have it, also after a rename took
+                // it out of the folder of its import (D63).
+                copy: lexical(&Path::new(&destination).join(target)),
                 copy_mtime_ns: None,
                 stays: row.get(9)?,
                 uploaded: row.get(10)?,

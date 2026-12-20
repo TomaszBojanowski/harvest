@@ -1551,3 +1551,43 @@ fn copies_in_the_memory_of_a_sandbox_close_the_gate() {
     );
     assert_eq!(import.left_on_card(), THREE);
 }
+
+/// A copy that a rename took out of the folder of its import (D63, with
+/// `..` in its path in the log) is in its place for the gate.
+#[test]
+fn a_copy_renamed_out_of_the_folder_of_its_import_keeps_the_gate_open() {
+    use crate::db::{FileOfRename, NewRename, PlannedRename, RenameState, RenamedState};
+    let import = Import::new(&THREE);
+    let mut database = import.database();
+    let old = import.copy("P1.JPG");
+    let new = import.dir.path().join("elsewhere/P1.JPG");
+    fs::create_dir_all(new.parent().unwrap()).unwrap();
+    fs::rename(&old, &new).unwrap();
+    let file = FileOfRename {
+        position: 0,
+        kit: 0,
+        old_path: old.to_string_lossy().into_owned(),
+        temp_path: String::new(),
+        new_path: new.to_string_lossy().into_owned(),
+        size: bytes_of("P1.JPG").len() as u64,
+        mtime_ns: mtime(&new),
+        inode: 0,
+        state: RenamedState::Planned,
+    };
+    let root = import.dir.path().to_string_lossy().into_owned();
+    let rename = NewRename {
+        started_at: 1,
+        root: &root,
+        pattern: "{name}",
+        two_phases: false,
+        numbers: None,
+    };
+    let PlannedRename::Written(id) = database.plan_rename(&rename, &[file]).unwrap() else {
+        panic!("the rename is not written down");
+    };
+    (database.finish_rename(id, RenameState::Done, NOW, &[])).unwrap();
+    let target = database.files(import.id).unwrap()[0].target_path.clone();
+    assert_eq!(target, "../elsewhere/P1.JPG");
+    let gate = import.gate();
+    assert!(matches!(gate, Gate::Open { files: 3, .. }), "{gate:?}");
+}

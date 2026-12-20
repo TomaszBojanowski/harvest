@@ -547,7 +547,7 @@ fn follow(transaction: &Transaction<'_>, moves: &[(String, String)]) -> Result<(
 }
 
 /// `path` without `.` and `..`, as they read.
-fn lexical(path: &Path) -> PathBuf {
+pub(super) fn lexical(path: &Path) -> PathBuf {
     let mut clean = PathBuf::new();
     for part in path.components() {
         match part {
