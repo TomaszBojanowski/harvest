@@ -507,6 +507,8 @@ impl HarvestWindow {
         self.tell(Of::Import(import), &title, body.as_deref());
         let told = import_summary::end_announcement(&outcome, &source, card);
         self.mark_imported(&root, &destination, &files);
+        // Its sessions are the latest now.
+        imp.recent_names.take();
         // Until it is known.
         imp.summary_page.show_gate(None);
         imp.summary_page.show_facts(&SummaryFacts {

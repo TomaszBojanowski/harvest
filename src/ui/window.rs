@@ -39,6 +39,7 @@ mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
 
     use super::*;
+    use crate::session_names::NameUsed;
     use crate::ui::import_panel::ImportPanel;
     use crate::ui::import_progress::ImportProgress;
     use crate::ui::import_summary::ImportSummary;
@@ -201,6 +202,9 @@ mod imp {
         pub(crate) thumbnails: OnceCell<ThumbnailLoader>,
         /// The free space on the disk of the destination folder, once read.
         pub(crate) destination_free: Cell<Option<u64>>,
+        /// The names of the latest sessions for the import panel, once read
+        /// since it opened or an import ended.
+        pub(crate) recent_names: RefCell<Option<Vec<NameUsed>>>,
         /// A drag of the mouse across the tiles.
         pub(crate) dragging: RefCell<Option<selecting::Dragging>>,
         pub(crate) watcher: RefCell<Option<volumes::Watcher>>,

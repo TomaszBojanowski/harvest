@@ -15,6 +15,7 @@ use super::shot_list::session_label;
 use crate::db::{self, Database};
 use crate::import;
 use crate::scan::{Kind, MediaFile};
+use crate::session_names::NameUsed;
 use crate::shots::Shot;
 use crate::sources;
 use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts};
@@ -102,6 +103,7 @@ impl HarvestWindow {
     pub(super) fn open_import(&self) {
         if !self.import_is_open() {
             self.import_panel().reset_after();
+            self.imp().recent_names.take();
         }
         self.update_import();
         self.show_import_panel(true);
@@ -176,13 +178,25 @@ impl HarvestWindow {
             sessions,
             sample,
             speed: self.earlier_speed(),
-            recent_names: self
+            recent_names: self.recent_names(),
+            empty_files: import::empty_files(files_of_selected(shots, &selection)),
+            badly_named: import::badly_named_files(files_of_selected(shots, &selection)),
+        })
+    }
+
+    /// The names of the latest sessions. They are read from all the files
+    /// ever imported, so not at each change of the selection: once while
+    /// the panel is open, and again after an import.
+    fn recent_names(&self) -> Vec<NameUsed> {
+        let kept = self.imp().recent_names.borrow().clone();
+        kept.unwrap_or_else(|| {
+            let names = self
                 .read_database("the recent sessions", |database| {
                     database.recent_sessions(RECENT_NAMES)
                 })
-                .unwrap_or_default(),
-            empty_files: import::empty_files(files_of_selected(shots, &selection)),
-            badly_named: import::badly_named_files(files_of_selected(shots, &selection)),
+                .unwrap_or_default();
+            self.imp().recent_names.replace(Some(names.clone()));
+            names
         })
     }
 
