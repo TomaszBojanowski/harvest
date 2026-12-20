@@ -14,13 +14,16 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use crate::config;
+use crate::dates::LocalTime;
 use crate::immich::Address;
 use crate::import::{Patterns, space_needed, target_path};
 use crate::pattern::{self, Pattern, PatternError};
 use crate::scan::{Kind, MediaFile};
+use crate::session_names::{self, NameUsed};
 use crate::sidecar::Template;
 use crate::ui::count;
 use crate::ui::path_preview::{PathPreview, read_pattern, saved_patterns};
+use crate::ui::window::clock::day_of_name;
 
 /// The name of the toggle for a pattern that is not a preset.
 const CUSTOM: &str = "custom";
@@ -28,6 +31,9 @@ const CUSTOM: &str = "custom";
 /// The speed an import is estimated at, in bytes a second, until earlier
 /// imports say better: a card in a slow reader. It is never shown.
 pub(super) const ASSUMED_SPEED: u64 = 40_000_000;
+
+/// How many names used lately are offered for a session.
+const OFFERED_NAMES: usize = 6;
 
 /// The number `{counter}` shows in the preview.
 const PREVIEW_COUNTER: u64 = 1;
@@ -40,6 +46,8 @@ pub(crate) struct SessionFacts {
     pub(crate) key: String,
     /// “Oct 25, 09:10–10:05”.
     pub(crate) title: String,
+    /// When its first photo or video was taken, if that is known.
+    pub(crate) day: Option<LocalTime>,
     /// It has selected photos, and selected videos.
     pub(crate) photos: bool,
     pub(crate) videos: bool,
@@ -65,7 +73,7 @@ pub(crate) struct Facts {
     /// The selected files whose names are not in UTF-8.
     pub(crate) badly_named: Vec<String>,
     /// The session names used lately, the latest first.
-    pub(crate) recent_names: Vec<String>,
+    pub(crate) recent_names: Vec<NameUsed>,
     /// They are on a card, not in a folder.
     pub(crate) card: bool,
 }
@@ -130,8 +138,8 @@ mod imp {
         /// The row with the recent session names, under the sessions.
         pub(crate) recent_row: OnceCell<adw::PreferencesRow>,
         pub(crate) recent_box: OnceCell<adw::WrapBox>,
-        /// The names on it, and whether it is in the group now.
-        pub(crate) recent_names: RefCell<Vec<String>>,
+        /// Its buttons, and whether it is in the group now.
+        pub(crate) recent_buttons: RefCell<Vec<gtk::Button>>,
         pub(crate) recent_shown: Cell<bool>,
         /// The field and the toggles are set from each other.
         pub(crate) syncing: Cell<bool>,
@@ -341,8 +349,8 @@ impl ImportPanel {
             imp.warning_banner.set_title(&warnings.join(" "));
         }
         self.show_sessions(&facts.sessions);
-        self.show_recent(&facts.recent_names);
         imp.facts.replace(Some(facts));
+        self.show_recent();
         self.show_after();
         self.update_name_hints();
         self.update_preview();
@@ -381,6 +389,7 @@ impl ImportPanel {
                         .session_names
                         .borrow_mut()
                         .insert(key.clone(), entry.text().to_string());
+                    panel.offer_names();
                     panel.update_preview();
                 }
             ));
@@ -391,23 +400,51 @@ impl ImportPanel {
     }
 
     /// The session names used lately, as buttons under the sessions.
-    fn show_recent(&self, names: &[String]) {
+    fn show_recent(&self) {
         let imp = self.imp();
-        let (row, list) = self.recent_widgets();
+        let (row, _) = self.recent_widgets();
         // After the rows of the sessions, which may have been made again.
         if imp.recent_shown.replace(false) {
             imp.sessions_group.remove(row);
         }
-        if *imp.recent_names.borrow() != names {
-            list.remove_all();
-            for name in names {
-                list.append(&self.recent_button(name));
-            }
-            imp.recent_names.replace(names.to_vec());
-        }
-        if !names.is_empty() {
+        self.offer_names();
+        if !imp.recent_buttons.borrow().is_empty() {
             imp.sessions_group.add(row);
             imp.recent_shown.set(true);
+        }
+    }
+
+    /// Puts the names on the buttons, with the day of the session a click
+    /// gives them to: another one once that has a name. The buttons stay,
+    /// and with them the focus of the keyboard.
+    fn offer_names(&self) {
+        let imp = self.imp();
+        let names = {
+            let facts = imp.facts.borrow();
+            let Some(facts) = facts.as_ref() else {
+                return;
+            };
+            let day = (self.session_to_name())
+                .and_then(|session| facts.sessions.get(session))
+                .and_then(|session| session.day.as_ref());
+            session_names::offered(&facts.recent_names, day, OFFERED_NAMES, day_of_name)
+        };
+        let (_, list) = self.recent_widgets();
+        let mut buttons = imp.recent_buttons.borrow_mut();
+        while buttons.len() > names.len() {
+            if let Some(button) = buttons.pop() {
+                list.remove(&button);
+            }
+        }
+        while buttons.len() < names.len() {
+            let button = self.recent_button();
+            list.append(&button);
+            buttons.push(button);
+        }
+        for (button, name) in buttons.iter().zip(&names) {
+            if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+                label.set_label(name);
+            }
         }
     }
 
@@ -440,9 +477,8 @@ impl ImportPanel {
         (row, list)
     }
 
-    fn recent_button(&self, name: &str) -> gtk::Button {
+    fn recent_button(&self) -> gtk::Button {
         let label = gtk::Label::builder()
-            .label(name)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .max_width_chars(24)
             .css_classes(["caption"])
@@ -451,24 +487,28 @@ impl ImportPanel {
             .child(&label)
             .tooltip_text(gettext("Use This Name"))
             .build();
-        let name = name.to_owned();
         button.connect_clicked(glib::clone!(
             #[weak(rename_to = panel)]
             self,
-            move |_| panel.use_name(&name)
+            #[weak]
+            label,
+            move |_| panel.use_name(&label.label())
         ));
         button
     }
 
-    /// Puts `name` into the first session without one, or the last.
+    /// The session a name goes to: the first without one, or the last.
+    fn session_to_name(&self) -> Option<usize> {
+        let rows = self.imp().session_rows.borrow();
+        (rows.iter())
+            .position(|r| r.entry.text().trim().is_empty())
+            .or(rows.len().checked_sub(1))
+    }
+
     fn use_name(&self, name: &str) {
-        let entry = {
-            let rows = self.imp().session_rows.borrow();
-            rows.iter()
-                .find(|r| r.entry.text().trim().is_empty())
-                .or(rows.last())
-                .map(|r| r.entry.clone())
-        };
+        let entry = self
+            .session_to_name()
+            .map(|session| self.imp().session_rows.borrow()[session].entry.clone());
         if let Some(entry) = entry {
             entry.set_text(name);
         }
@@ -893,6 +933,7 @@ mod tests {
         let session = |photos, videos| SessionFacts {
             key: String::new(),
             title: String::new(),
+            day: None,
             photos,
             videos,
         };

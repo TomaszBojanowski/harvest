@@ -30,6 +30,9 @@ pub(crate) use renames::{
 };
 pub(crate) use uploads::{FailedUpload, ForAlbum, ImportUploads, Upload, UploadTo, Uploaded};
 
+use crate::dates::LocalTime;
+use crate::session_names::NameUsed;
+
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
 const MIGRATIONS: [&str; 16] = [
@@ -995,13 +998,32 @@ impl Database {
         )?)
     }
 
-    /// The session names used, the latest first.
-    pub(crate) fn recent_sessions(&self, limit: usize) -> Result<Vec<String>, DbError> {
+    /// The session names used, the latest first, with the days of their
+    /// files in the latest import that had them, by the corrected clock of
+    /// the camera (D79).
+    pub(crate) fn recent_sessions(&self, limit: usize) -> Result<Vec<NameUsed>, DbError> {
         let mut query = self.connection.prepare(
-            "SELECT session FROM files WHERE session IS NOT NULL AND session <> ''
-             GROUP BY session ORDER BY max(import_id) DESC, max(id) DESC LIMIT ?1",
+            "WITH latest AS (
+                 SELECT session, max(import_id) AS import, max(id) AS last
+                 FROM files WHERE session IS NOT NULL AND session <> ''
+                 GROUP BY session ORDER BY import DESC, last DESC LIMIT ?1
+             )
+             SELECT latest.session, group_concat(
+                 DISTINCT strftime('%Y:%m:%d', substr(taken, 1, 19), shift || ' seconds')
+             )
+             FROM latest JOIN files ON import_id = import AND files.session = latest.session
+             GROUP BY latest.session ORDER BY import DESC, last DESC",
         )?;
-        let names = query.query_map([limit as i64], |row| row.get(0))?;
+        let names = query.query_map([limit as i64], |row| {
+            let days: Option<String> = row.get(1)?;
+            let days = days.unwrap_or_default();
+            Ok(NameUsed {
+                name: row.get(0)?,
+                days: (days.split(','))
+                    .filter_map(|day| LocalTime::from_exif(&format!("{day} 00:00:00"), None))
+                    .collect(),
+            })
+        })?;
         Ok(names.collect::<Result<_, _>>()?)
     }
 
@@ -1918,8 +1940,60 @@ mod tests {
                 .plan_import(&import(), 0, |_| vec![named(session), file(1, "b.JPG")])
                 .unwrap();
         }
-        assert_eq!(database.recent_sessions(5).unwrap(), ["Hel", "Gdynia"]);
-        assert_eq!(database.recent_sessions(1).unwrap(), ["Hel"]);
+        let names = |limit| {
+            let used = database.recent_sessions(limit).unwrap();
+            used.into_iter().map(|u| u.name).collect::<Vec<_>>()
+        };
+        assert_eq!(names(5), ["Hel", "Gdynia"]);
+        assert_eq!(names(1), ["Hel"]);
+    }
+
+    /// The days of the photos of the session, by the corrected clock, and
+    /// only those of the latest import with the name.
+    #[test]
+    fn a_session_name_comes_with_the_days_of_its_session() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let taken = |name: &str, taken: Option<&str>, shift| NewFile {
+            session: Some(name.to_owned()),
+            taken: taken.map(str::to_owned),
+            shift,
+            ..file(0, "a.JPG")
+        };
+        let hour = 3_600;
+        for files in [
+            vec![taken("Hel", Some("2026-05-01 10:00:00"), 0)],
+            vec![
+                taken("Hel", Some("2026-12-13 22:00:00.25"), 0),
+                taken("Hel", Some("2026-12-13 23:30:00"), hour),
+                taken("Hel", None, 0),
+                taken("Gdynia", Some("2027-01-01 00:10:00"), -hour),
+                taken("Sopot", None, 0),
+            ],
+        ] {
+            let numbered = |(i, f): (usize, NewFile)| NewFile {
+                source_path: format!("DCIM/100/{i}.JPG"),
+                target_path: format!("2026/{i}.JPG"),
+                ..f
+            };
+            let files: Vec<_> = files.into_iter().enumerate().map(numbered).collect();
+            database.plan_import(&import(), 0, |_| files).unwrap();
+        }
+        let days = |used: &NameUsed| {
+            let mut days: Vec<_> = used.days.iter().map(LocalTime::iso).collect();
+            days.sort();
+            (used.name.clone(), days.join(" "))
+        };
+        let used: Vec<_> = (database.recent_sessions(5).unwrap().iter())
+            .map(days)
+            .collect();
+        let expected = [
+            ("Sopot", ""),
+            ("Gdynia", "2026-12-31 00:00:00"),
+            ("Hel", "2026-12-13 00:00:00 2026-12-14 00:00:00"),
+        ]
+        .map(|(name, days)| (name.to_owned(), days.to_owned()));
+        assert_eq!(used, expected);
     }
 
     #[test]

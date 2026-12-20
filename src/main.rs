@@ -22,6 +22,7 @@ mod portal;
 mod rename;
 mod scan;
 mod selection;
+mod session_names;
 mod sessions;
 mod shots;
 mod sidecar;

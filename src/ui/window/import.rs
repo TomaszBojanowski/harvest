@@ -19,8 +19,9 @@ use crate::shots::Shot;
 use crate::sources;
 use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts};
 
-/// How many session names the panel offers.
-const RECENT_NAMES: usize = 6;
+/// How many of the session names used lately the panel gets: more than it
+/// offers, as those that differ only in their day are one there.
+const RECENT_NAMES: usize = 30;
 
 impl HarvestWindow {
     pub(super) fn setup_import(&self) {
@@ -152,6 +153,9 @@ impl HarvestWindow {
             sessions.push(SessionFacts {
                 key: key.clone(),
                 title: session_label(&chosen),
+                day: (chosen.first())
+                    .and_then(|shot| shot.main.taken.as_ref())
+                    .map(|taken| taken.time.clone()),
                 photos: !chosen.iter().all(is_video),
                 videos: chosen.iter().any(is_video),
             });

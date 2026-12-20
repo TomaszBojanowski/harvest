@@ -87,9 +87,12 @@ use super::shot_list::{self, session_header};
 use super::sidebar::{choose_destination_title, choose_folder_title};
 use crate::application::debug::var;
 use crate::config::app_name;
+use crate::dates::LocalTime;
 use crate::db::{DiskFile, FileRecord, FileState, ImportState};
 use crate::import::Comparison;
 use crate::on_disk::{self, OnDisk};
+use crate::session_names::NameUsed;
+use crate::ui::import_panel::ImportPanel;
 use crate::ui::import_summary::ImportSummary;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
@@ -1420,7 +1423,7 @@ impl Tour {
 
     /// With a pattern that cannot work, a screen reader hears why “Start
     /// Import” cannot be clicked.
-    fn start_says_why(&self, panel: &crate::ui::import_panel::ImportPanel) {
+    fn start_says_why(&self, panel: &ImportPanel) {
         let start = panel.start_button();
         let why = crate::ui::import_panel::NotYet::Pattern.text();
         self.check(
@@ -1852,7 +1855,10 @@ impl Tour {
             return;
         };
         facts.recent_names = ["Hel", "Gdynia", "Sopot", "Puck", "Jurata", "Jastarnia"]
-            .map(|place| format!("{place}, a walk by the sea"))
+            .map(|place| NameUsed {
+                name: format!("{place}, a walk by the sea"),
+                days: Vec::new(),
+            })
             .to_vec();
         panel.show_facts(facts);
         self.expect(
@@ -1867,6 +1873,81 @@ impl Tour {
             },
         )
         .await;
+        self.window.update_import();
+    }
+
+    /// A name with the day of its session in it is offered with that of the
+    /// session a click gives it to, then with that of the next one; two that
+    /// differ only in their day are one.
+    async fn recent_names_with_days(&self) {
+        let panel = self.window.import_panel();
+        let rows = panel.imp().session_rows.borrow().clone();
+        let facts = panel.imp().facts.borrow().clone();
+        let (Some(mut facts), [first, second]) = (facts, &rows[..]) else {
+            self.check(false, "the panel has two sessions to name");
+            return;
+        };
+        let day = |text: &str| LocalTime::from_exif(&format!("{text} 10:00:00"), None);
+        facts.sessions[0].day = day("2026:10:25");
+        facts.sessions[1].day = day("2027:01:03");
+        let used = |name: &str, on: &str| NameUsed {
+            name: name.to_owned(),
+            days: day(on).into_iter().collect(),
+        };
+        facts.recent_names = vec![
+            used("A walk, December 13, 2026", "2026:12:13"),
+            used("Spacer 13 grudnia 2026", "2026:12:13"),
+            used("2026-12-13 Hel", "2026:12:13"),
+            used("2026-11-28 Hel", "2026:11:28"),
+        ];
+        for row in &rows {
+            row.entry.set_text("");
+        }
+        panel.show_facts(facts);
+        // A day in the words of another language is a part of the name.
+        let offered = |english: [&str; 2], iso: &str| {
+            let [walk, spacer] = english;
+            let names = names_offered(panel);
+            names == [walk, "Spacer 13 grudnia 2026", iso]
+                || names == ["A walk, December 13, 2026", spacer, iso]
+        };
+        self.expect(
+            "a recent name has the day of the first session",
+            || names_offered(panel),
+            |_| {
+                let names = ["A walk, October 25, 2026", "Spacer 25 października 2026"];
+                offered(names, "2026-10-25 Hel")
+            },
+        )
+        .await;
+        let buttons = (panel.recent_list())
+            .map(|list| find_all::<gtk::Button>(list.upcast_ref()))
+            .unwrap_or_default();
+        let Some(hel) = buttons.last() else {
+            return;
+        };
+        hel.grab_focus();
+        hel.activate();
+        self.expect(
+            "given to it, the name has that of the second one",
+            || (first.entry.text().to_string(), names_offered(panel)),
+            |(name, _)| {
+                let names = ["A walk, January 3, 2027", "Spacer 3 stycznia 2027"];
+                name == "2026-10-25 Hel" && offered(names, "2027-01-03 Hel")
+            },
+        )
+        .await;
+        self.check(hel.has_focus(), "the button keeps the focus");
+        hel.activate();
+        self.expect(
+            "the second session gets it with its day",
+            || second.entry.text().to_string(),
+            |name| name == "2027-01-03 Hel",
+        )
+        .await;
+        for row in &rows {
+            row.entry.set_text("");
+        }
         self.window.update_import();
     }
 
@@ -1899,6 +1980,7 @@ impl Tour {
             None => self.check(false, "a recent session name is offered"),
         }
         self.recent_names_in_lines().await;
+        self.recent_names_with_days().await;
         for row in &rows {
             row.entry.set_text("");
         }
@@ -5149,11 +5231,22 @@ async fn next_frame(window: &HarvestWindow) {
     let _ = receiver.recv().await;
 }
 
+/// The names on the buttons of `panel`, in their order.
+fn names_offered(panel: &ImportPanel) -> Vec<String> {
+    let Some(list) = panel.recent_list() else {
+        return Vec::new();
+    };
+    (find_all::<gtk::Button>(list.upcast_ref()).iter())
+        .filter_map(|button| button.child().and_downcast::<gtk::Label>())
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
 /// Where the title of the recent names in `panel` starts and ends, and the
 /// left edge and the top of each line of their buttons.
 type NameLines = ((f32, f32), Vec<(f32, f32)>);
 
-fn lines_of_names(panel: &crate::ui::import_panel::ImportPanel) -> Option<NameLines> {
+fn lines_of_names(panel: &ImportPanel) -> Option<NameLines> {
     let row = panel.imp().recent_row.get()?;
     let title = (find_all::<gtk::Label>(row.upcast_ref()).into_iter())
         .find(|label| label.has_css_class("dimmed"))?

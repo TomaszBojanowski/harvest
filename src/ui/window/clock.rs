@@ -73,13 +73,21 @@ pub(crate) fn capitalized(text: &str) -> String {
 
 /// “November 25, 2026”: a day with its year, in the Log.
 pub(crate) fn day_with_year(date: &glib::DateTime) -> String {
-    // Translators: a day with its year, in the title of the details of an
-    // import in the Log, in the codes of g_date_time_format(): in Polish
-    // “%-d %B %Y”.
-    let format = gettext("%B %-d, %Y");
-    date.format(&format)
+    date.format(&day_with_year_format())
         .map(|s| s.to_string())
         .unwrap_or_default()
+}
+
+/// The same of the clock of a camera, in the name of a session.
+pub(crate) fn day_of_name(time: &LocalTime) -> String {
+    day_text(time, &day_with_year_format())
+}
+
+fn day_with_year_format() -> String {
+    // Translators: a day with its year, in the title of the details of an
+    // import in the Log and in the names offered for a session, in the codes
+    // of g_date_time_format(): in Polish “%-d %B %Y”.
+    gettext("%B %-d, %Y")
 }
 
 /// “Nov 25, 2026”: a day with its year and the month short, in the table
