@@ -71,7 +71,7 @@ Dwa mechanizmy, oba w wersji 1:
 
 ### 4.3. Nazwa sesji
 - Token `{session}` we wzorcu.
-- Pole nazwy sesji z podpowiedziami: ostatnio użyte nazwy, posortowane od najświeższej.
+- Pole nazwy sesji z podpowiedziami: ostatnio użyte nazwy, posortowane od najświeższej. Nazwa z dniem swojej dawnej sesji jest podpowiadana z dniem sesji, do której trafi, a nazwy różniące się tylko dniem to jedna podpowiedź.
 - Każda grupa z 4.2 może dostać inną nazwę sesji.
 - Gdy wzorzec używa `{session}`, a grupa nie ma nazwy — prośba o nazwę przed startem importu.
 
@@ -148,7 +148,7 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - Przed wysyłką: sprawdzenie, które pliki serwer już ma (po SHA-1) — tych nie wysyła; pliku z kosza serwera nie wysyła ani nie przywraca (D54).
 - Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
 - Kolejka w bazie, wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu; czeka w trakcie importu, przy oszczędzaniu energii i w sieci mierzonej (D52).
-- Zmiana adresu serwera albo klucza w trakcie wysyłki: przebieg kończy bieżący plik i staje, a następny rusza z nowymi ustawieniami; po zmianie adresu na inny pliki, które czekały na dotychczasowy, czekają na nowy. Import, którego pliki czekają na koniec trwającego przebiegu, mówi „Czeka w kolejce” (D78).
+- Zmiana adresu serwera albo klucza w trakcie wysyłki: przebieg kończy pliki w drodze (najwyżej dwa, D88) i staje, a następny rusza z nowymi ustawieniami; po zmianie adresu na inny pliki, które czekały na dotychczasowy, czekają na nowy. Import, którego pliki czekają na koniec trwającego przebiegu, mówi „Czeka w kolejce” (D78).
 - Klucz tylko w bazie kluczy; adres `http://` tylko w sieci lokalnej; certyfikaty tylko z magazynu systemu, bez omijania błędów (D53).
 - Postęp w oknie, błędy w dzienniku.
 - Wysyłane są wyłącznie pliki w stanie `verified`. Ustawienie „wysyłaj automatycznie po imporcie” oznacza: po weryfikacji kopii (D28).
