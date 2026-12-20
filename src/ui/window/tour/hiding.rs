@@ -4,7 +4,8 @@
 //! “Hide Already Imported” of the menu of the bar takes those that are on
 //! disk out of the list and says how many they are, whatever was selected;
 //! with the rest imported too a page says so, and its “Show” brings all of
-//! them back, cleared.
+//! them back, cleared. During an import of the card it hides at once the
+//! shots of another source.
 
 use super::*;
 
@@ -139,6 +140,81 @@ impl Tour {
             "the copies gone from the disk, the shots are new again",
             || (gone, self.listed()),
             |(g, l)| *g && *l == names,
+        )
+        .await;
+        self.activate("win.select-all");
+        self.hiding_during_an_import(&pictures).await;
+    }
+
+    /// While the source shown is imported, the other one with the same
+    /// files, the card or the folder, is shown: a shot of it on disk is
+    /// hidden and shown again at once, not after the end of the import.
+    async fn hiding_during_an_import(&self, pictures: &std::path::Path) {
+        let (Some(folder), Some(card)) = (self.listed_folder(), self.card.clone()) else {
+            return;
+        };
+        let imported = self.title();
+        let other = if imported == folder { card } else { folder };
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        let file = list.shots()[0].main.path.clone();
+        let copy = pictures.join(file.file_name().unwrap_or_default());
+        let copied = std::fs::copy(&file, &copy).is_ok();
+        let _ = self
+            .window
+            .look_through_again(vec![pictures.to_owned()])
+            .recv()
+            .await;
+        hold();
+        self.start_import("date").await;
+        let Some(row) = self.in_sidebar(&Target::Source(other.clone())).await else {
+            go_on();
+            return;
+        };
+        row.activate();
+        let shown = until(WAIT, || self.title() == other && self.page() == "files").await;
+        self.check(
+            copied && shown,
+            &format!("a copy is on disk, and {other} is shown during the import of {imported}"),
+        );
+        self.activate("win.hide-imported");
+        self.expect(
+            "during an import, hiding takes a shot of another source away at once",
+            || (self.window.import_is_running(), self.listed().len()),
+            |(running, listed)| *running && *listed == SHOTS - 1,
+        )
+        .await;
+        self.activate("win.hide-imported");
+        self.expect(
+            "and shows it again at once",
+            || (self.window.import_is_running(), self.listed().len()),
+            |(running, listed)| *running && *listed == SHOTS,
+        )
+        .await;
+        go_on();
+        until(WAIT, || !self.window.import_is_running()).await;
+        let records = self.latest_files();
+        let mut gone = std::fs::remove_file(&copy).is_ok();
+        for record in &records {
+            let copy = self.window.destination().join(&record.target_path);
+            gone &= std::fs::remove_file(copy).is_ok();
+        }
+        if let Some(row) = self.in_sidebar(&Target::Source(imported.clone())).await {
+            row.activate();
+        }
+        self.leave_summary().await;
+        let _ = self
+            .window
+            .look_through_again(vec![pictures.to_owned()])
+            .recv()
+            .await;
+        self.expect(
+            "the copies of that import gone, its shots are new again",
+            || (gone, self.title(), self.listed()),
+            |(g, title, listed)| {
+                *g && *title == imported && listed.iter().all(|name| !name.ends_with(" i"))
+            },
         )
         .await;
         self.activate("win.select-all");

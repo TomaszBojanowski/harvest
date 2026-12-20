@@ -476,13 +476,16 @@ impl HarvestWindow {
 
     /// The shots of every source scanned are made again after a change of a
     /// setting, with their selection kept as when they are recognized again
-    /// (D46); during an import that waits for its end.
+    /// (D46); those of a source being imported once its import ends.
     pub(super) fn list_again(&self) {
-        if self.import_is_running() {
+        let importing = (self.job_source())
+            .filter(|_| self.import_is_running())
+            .map(|(source, _)| source);
+        if importing.is_some() {
             self.imp().recognize_later.set(true);
-            return;
         }
         let lists: Vec<Rc<ShotList>> = (self.imp().sources.borrow().iter())
+            .filter(|e| importing.as_ref() != Some(&e.source.path))
             .filter_map(|e| match &e.scan {
                 Some(Scan::Done { list, .. }) => Some(list.clone()),
                 _ => None,
