@@ -1151,6 +1151,53 @@ fn a_name_taken_during_the_import_moves_the_rest_of_the_pair() {
     );
 }
 
+/// Puts a file of its own, of `size` bytes, at `taken` when the import
+/// first reads the card: after the plan, before the copy gets its name.
+struct PutsAFileOfTheSameSize {
+    taken: PathBuf,
+    size: usize,
+    done: Mutex<bool>,
+}
+
+impl Fs for PutsAFileOfTheSameSize {
+    fn open_source(&self, path: &Path) -> io::Result<File> {
+        let mut done = self.done.lock().unwrap();
+        if !*done {
+            *done = true;
+            fs::create_dir_all(self.taken.parent().unwrap())?;
+            fs::write(&self.taken, vec![b'x'; self.size])?;
+        }
+        drop(done);
+        RealFs.open_source(path)
+    }
+}
+
+/// A file as long as the copy, but with other bytes, that turns up at its
+/// name is no copy of it: the copy goes next to it, and the file stays.
+#[test]
+fn a_file_of_the_same_size_at_the_name_is_no_duplicate() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE[..1]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let fs_taken = PutsAFileOfTheSameSize {
+        taken: destination.join("P1.JPG"),
+        size: PAIR_AND_MORE[0].1,
+        done: Mutex::new(false),
+    };
+    let mut db = database(&dir);
+    let (id, outcome) = import(&fs_taken, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(outcome.duplicates, 0);
+    assert_eq!(tree(&destination), ["P1-1.JPG", "P1.JPG"]);
+    assert_eq!(
+        fs::read(destination.join("P1.JPG")).unwrap(),
+        vec![b'x'; PAIR_AND_MORE[0].1]
+    );
+    let files = db.files(id).unwrap();
+    assert_eq!(files[0].target_path, "P1-1.JPG");
+}
+
 fn inode(path: &Path) -> u64 {
     fs::metadata(path).unwrap().ino()
 }
