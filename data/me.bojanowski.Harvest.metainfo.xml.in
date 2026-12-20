@@ -64,6 +64,15 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.7.1" date="2026-12-21">
+      <description>
+        <ul>
+          <li>The window keeps up with a long history of imports</li>
+          <li>An upload to Immich goes on by itself once the server is back, also with files renamed meanwhile</li>
+          <li>Deleting from the card is no longer blocked when the copies are whole but were moved, renamed or on a disk that was not connected</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-20">
       <description>
         <ul>
