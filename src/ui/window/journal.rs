@@ -142,8 +142,9 @@ impl HarvestWindow {
             let Some(window) = window.upgrade() else {
                 return;
             };
-            if let Ok(read) = read {
-                window.list_journal(read);
+            match read {
+                Ok(read) => window.list_journal(read),
+                Err(_) => glib::g_warning!("harvest", "the Log was not read: its thread panicked"),
             }
             if window.imp().journal_reading.replace(Reading::Idle) == Reading::Again {
                 window.show_journal();

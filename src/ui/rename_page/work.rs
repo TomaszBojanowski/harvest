@@ -117,6 +117,7 @@ pub(super) fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan
     if wish.continuous {
         counter.start = Database::open(database)
             .and_then(|database| database.next_number())
+            .inspect_err(|e| glib::g_warning!("harvest", "cannot read the counter: {e}"))
             .unwrap_or(1);
     }
     let asked = Asked {

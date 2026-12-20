@@ -166,10 +166,16 @@ impl Preview {
         glib::spawn_future_local(async move {
             let made = {
                 let key = key.clone();
-                gio::spawn_blocking(move || thumbs::from_copy(&cache, &key, &copy).ok())
-                    .await
-                    .ok()
-                    .flatten()
+                gio::spawn_blocking(move || {
+                    (thumbs::from_copy(&cache, &key, &copy))
+                        .inspect_err(|e| {
+                            eprintln!("harvest: no preview of {}: {e}", copy.display())
+                        })
+                        .ok()
+                })
+                .await
+                .ok()
+                .flatten()
             };
             let Some(preview) = preview.upgrade() else {
                 return;
