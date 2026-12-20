@@ -32,6 +32,7 @@ use gtk::{gio, glib};
 
 use crate::clock_shift::Shifts;
 use crate::config;
+use crate::db;
 use crate::pattern::split;
 use crate::rename::CannotOpen;
 use crate::rename::look::{self, Looked};
@@ -328,7 +329,7 @@ impl RenamePage {
     }
 
     fn database_path() -> PathBuf {
-        crate::db::default_path()
+        db::default_path()
     }
 
     fn setup(&self) {
@@ -1115,7 +1116,7 @@ impl RenamePage {
         let root = self.root();
         let into = destination.filter(|destination| {
             root.as_ref()
-                .is_some_and(|root| root.starts_with(destination) || destination.starts_with(root))
+                .is_some_and(|root| shares_files(root, destination))
         });
         self.imp().state.borrow_mut().importing = into;
         self.update_bar();
@@ -1846,9 +1847,33 @@ fn rename_label(moves: usize) -> String {
     ngettext("_Rename {n} File", "_Rename {n} Files", n).replace("{n}", &moves.to_string())
 }
 
+/// The folders `root` and `destination` are one in the other, by their real
+/// paths: either may have been chosen through a link.
+fn shares_files(root: &Path, destination: &Path) -> bool {
+    let (root, destination) = (db::real_path(root), db::real_path(destination));
+    root.starts_with(&destination) || destination.starts_with(&root)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An import goes into the folder of “Rename” also when one of them
+    /// was chosen through a link.
+    #[test]
+    fn an_import_into_a_folder_through_a_link_goes_into_it() {
+        let dir = crate::testutil::TestDir::new();
+        let real = dir.path().join("disk/Obrazy");
+        std::fs::create_dir_all(real.join("2026")).unwrap();
+        let link = dir.path().join("Obrazy");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(shares_files(&real.join("2026"), &link));
+        assert!(shares_files(&link, &real.join("2026")));
+        assert!(!shares_files(
+            &real.join("2026"),
+            &dir.path().join("disk/Inne")
+        ));
+    }
 
     /// A folder that cannot be written to is told with what the system
     /// said, without the number of its error, and that nothing changed.

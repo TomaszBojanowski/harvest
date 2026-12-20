@@ -469,14 +469,18 @@ impl Database {
             Ok((destination, target, source, session))
         })?;
         let mut imported = Imported::new();
+        // A rename has the real paths of the files.
+        let mut real: HashMap<String, PathBuf> = HashMap::new();
         for row in rows {
             let (destination, target, source, session) = row?;
             let Some(name) = Path::new(&source).file_name() else {
                 continue;
             };
             let name = name.to_string_lossy().into_owned();
+            let folder = (real.entry(destination))
+                .or_insert_with_key(|destination| real_path(Path::new(destination)));
             // Out of the destination after a rename, with `..`.
-            let at = lexical(&Path::new(&destination).join(target));
+            let at = lexical(&folder.join(target));
             imported.insert(at, (name, session));
         }
         Ok(imported)
@@ -489,6 +493,7 @@ fn follow(transaction: &Transaction<'_>, moves: &[(String, String)]) -> Result<(
     if moves.is_empty() {
         return Ok(());
     }
+    let moves = &as_chosen(transaction, moves)?;
     // All of them first, as files may swap their names.
     let mut taken = Vec::new();
     {
@@ -544,6 +549,41 @@ fn follow(transaction: &Transaction<'_>, moves: &[(String, String)]) -> Result<(
         }
     }
     Ok(())
+}
+
+/// `moves`, which have the real paths of the files, with those in the folder
+/// of an import that was chosen through a link put where the log of the
+/// import and the photos on disk have them: under the folder as chosen.
+fn as_chosen(
+    transaction: &Transaction<'_>,
+    moves: &[(String, String)],
+) -> Result<Vec<(String, String)>, DbError> {
+    let mut query = transaction.prepare("SELECT DISTINCT destination FROM imports")?;
+    let chosen = query.query_map([], |row| row.get::<_, String>(0))?;
+    let mut linked = Vec::new();
+    for chosen in chosen {
+        let chosen = PathBuf::from(chosen?);
+        let real = real_path(&chosen);
+        if real != chosen {
+            linked.push((real, chosen));
+        }
+    }
+    // The deepest first, of folders one in another.
+    linked.sort_by_key(|(real, _)| std::cmp::Reverse(real.components().count()));
+    let put = |path: &String| {
+        (linked.iter())
+            .find_map(|(real, chosen)| Some(chosen.join(Path::new(path).strip_prefix(real).ok()?)))
+            .map_or_else(|| path.clone(), |path| path.to_string_lossy().into_owned())
+    };
+    Ok(moves
+        .iter()
+        .map(|(from, to)| (put(from), put(to)))
+        .collect())
+}
+
+/// The path of `folder` without links, or as it reads when it is not there.
+pub(crate) fn real_path(folder: &Path) -> PathBuf {
+    folder.canonicalize().unwrap_or_else(|_| lexical(folder))
 }
 
 /// `path` without `.` and `..`, as they read.
@@ -718,6 +758,30 @@ mod tests {
         let imported = database.imported_files().unwrap();
         let copy = Path::new(&import.destination).join("2026/P1.JPG");
         assert_eq!(imported.len(), 1, "only verified copies: {imported:?}");
+        assert_eq!(imported.get(&copy), Some(&("P1.JPG".to_owned(), None)));
+    }
+
+    /// A folder of an import chosen through a link: its copies are known by
+    /// their real paths, those of a rename.
+    #[test]
+    fn the_copies_of_an_import_through_a_link_are_known_by_their_real_paths() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let real = dir.path().join("disk/Obrazy");
+        std::fs::create_dir_all(&real).unwrap();
+        let link = dir.path().join("Obrazy");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let import = crate::db::NewImport {
+            destination: link.to_string_lossy().into_owned(),
+            ..super::super::tests::import()
+        };
+        let files = vec![super::super::tests::file(0, "P1.JPG")];
+        let id = database.plan_import(&import, 0, |_| files).unwrap();
+        let rows = database.files(id).unwrap();
+        let verified = super::super::tests::verified("2026/P1.JPG", "abc", false, None);
+        database.mark_verified(rows[0].id, &verified).unwrap();
+        let imported = database.imported_files().unwrap();
+        let copy = real.canonicalize().unwrap().join("2026/P1.JPG");
         assert_eq!(imported.get(&copy), Some(&("P1.JPG".to_owned(), None)));
     }
 

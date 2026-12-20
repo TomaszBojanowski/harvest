@@ -1591,3 +1591,61 @@ fn a_copy_renamed_out_of_the_folder_of_its_import_keeps_the_gate_open() {
     let gate = import.gate();
     assert!(matches!(gate, Gate::Open { files: 3, .. }), "{gate:?}");
 }
+
+/// The folder of an import was chosen through a link, and “Rename” renames
+/// its copy by the real path of the folder: the log of the import and the
+/// photos on disk follow the file (D63), and the gate stays open.
+#[test]
+fn a_rename_by_the_real_path_of_a_linked_folder_follows_the_copies() {
+    use std::os::unix::fs::MetadataExt;
+
+    use crate::rename::Place;
+    use crate::rename::plan::{Move, Plan};
+    let import = Import::new(&THREE);
+    let link = import.dir.path().join("link");
+    std::os::unix::fs::symlink(import.dir.path(), &link).unwrap();
+    let chosen = link.join("photos");
+    let database = import.database();
+    database.execute_for_test(&format!(
+        "UPDATE imports SET destination = '{}';
+         UPDATE on_disk SET path = replace(path, '{}', '{}');",
+        chosen.display(),
+        import.dir.path().join("photos").display(),
+        chosen.display()
+    ));
+    drop(database);
+    assert!(matches!(import.gate(), Gate::Open { files: 3, .. }));
+    let copy = import.copy("P1.JPG");
+    let meta = fs::metadata(&copy).unwrap();
+    let plan = Plan {
+        moves: vec![Move {
+            kit: 0,
+            folder: PathBuf::new(),
+            old: "P1.JPG".to_owned(),
+            new_folder: PathBuf::new(),
+            new: "Q1.JPG".to_owned(),
+            size: meta.len(),
+            mtime_ns: mtime(&copy),
+            inode: meta.ino(),
+        }],
+        ..Plan::default()
+    };
+    // As the view opens the folder chosen in it, through the link.
+    let place = Place::open(&chosen).unwrap();
+    let stop = AtomicBool::new(false);
+    let request = crate::rename::run::Request {
+        place: &place,
+        plan: &plan,
+        pattern: "Q1",
+        now: NOW,
+        stop: &stop,
+        remove_empty: false,
+    };
+    let mut database = import.database();
+    crate::rename::run::run(&mut database, &RealFs, &request, |_, _| {}).unwrap();
+    assert!(import.dir.path().join("photos/Q1.JPG").exists());
+    let target = database.files(import.id).unwrap()[0].target_path.clone();
+    assert_eq!(target, "Q1.JPG");
+    let gate = import.gate();
+    assert!(matches!(gate, Gate::Open { files: 3, .. }), "{gate:?}");
+}
