@@ -145,18 +145,22 @@ impl Queue {
     }
 
     /// A pass at once, in which the upload of the file `waits` has its
-    /// answer only once the file `first` is over, after `then`.
+    /// answer only once the file `first` is over, after `then`. The pass
+    /// tells when `first` is over: the server would answer `waits` after
+    /// ten seconds anyway.
     fn pass_in_order(&self, first: &str, waits: &str, then: &dyn Fn()) -> Pass {
         let files = self.database().files(self.import).unwrap();
-        let first = (files.iter()).find(|f| f.target_path == first).unwrap().id;
+        let id = (files.iter()).find(|f| f.target_path == first).unwrap().id;
         let over = Arc::new(AtomicBool::new(false));
         self.fail_file(waits, Fault::Waits(over.clone()));
-        self.pass_telling(&AtomicBool::new(false), 0, &|event| {
-            if matches!(event, Event::File(file) if file == first) {
+        let pass = self.pass_telling(&AtomicBool::new(false), 0, &|event| {
+            if matches!(event, Event::File(file) if file == id) {
                 then();
                 over.store(true, Ordering::Relaxed);
             }
-        })
+        });
+        assert!(over.load(Ordering::Relaxed), "{first} was not told over");
+        pass
     }
 
     fn pass_stopped_by(&self, stop: &AtomicBool) -> Pass {
