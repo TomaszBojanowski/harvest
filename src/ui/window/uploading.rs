@@ -527,6 +527,7 @@ impl HarvestWindow {
             album: self.imp().uploading.album.borrow().clone(),
             server: self.immich_server().map(|s| s.as_str().to_owned()),
             in_log,
+            after_upload: self.deletes_after_upload(),
         })
     }
 }

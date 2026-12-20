@@ -299,6 +299,14 @@ impl FakeImmich {
         });
     }
 
+    /// The files with this sum are restored from the trash.
+    pub(super) fn restore(&self, sha1: &str) {
+        let mut state = self.state();
+        for asset in state.assets.iter_mut().filter(|asset| asset.sha1 == sha1) {
+            asset.trashed = false;
+        }
+    }
+
     /// The requests so far.
     pub(super) fn requests(&self) -> Vec<Request> {
         self.state().requests.clone()

@@ -66,6 +66,8 @@ pub(crate) struct UploadFacts {
     /// On its details in the Log, where an import made before there was a
     /// server can be uploaded.
     pub(crate) in_log: bool,
+    /// “Delete only after the upload” is on.
+    pub(crate) after_upload: bool,
 }
 
 /// A button of the row of the state.
@@ -290,6 +292,12 @@ impl UploadGroup {
     }
 }
 
+/// The files went to another server than that of the settings, or through
+/// another address of it, and the gate wants them on this one (D90).
+fn elsewhere(facts: &UploadFacts) -> bool {
+    facts.after_upload && facts.server.is_some() && facts.uploads.server != facts.server
+}
+
 /// What the rows say of `facts`.
 fn state_of(facts: &UploadFacts) -> State {
     let uploads = &facts.uploads;
@@ -316,10 +324,12 @@ fn state_of(facts: &UploadFacts) -> State {
             },
             subtitle,
             detail: None,
-            button: if uploads.failed.is_empty() {
-                Button::None
-            } else {
+            button: if !uploads.failed.is_empty() {
                 Button::TryAgain
+            } else if uploads.trashed > 0 || elsewhere(facts) {
+                Button::UploadNow
+            } else {
+                Button::None
             },
         };
     }
@@ -603,7 +613,33 @@ mod tests {
             album: None,
             server: Some(SERVER.to_owned()),
             in_log: false,
+            after_upload: false,
         }
+    }
+
+    /// A file found in the trash of the server may have been restored
+    /// there: “Upload Now” asks about it again (D90).
+    #[test]
+    fn a_file_in_the_trash_can_be_asked_about_again() {
+        let mut in_trash = facts(3, 3, 1);
+        in_trash.uploads.trashed = 1;
+        assert_eq!(told(&in_trash).2, Button::UploadNow);
+        assert_eq!(told(&facts(3, 3, 1)).2, Button::None);
+    }
+
+    /// Files uploaded through another address than that of the settings,
+    /// such as another one of the same server: with deletion only after the
+    /// upload, “Upload Now” asks the server of the settings about them
+    /// (D90).
+    #[test]
+    fn files_uploaded_elsewhere_can_go_to_this_server_before_a_deletion() {
+        let mut elsewhere = facts(3, 3, 0);
+        elsewhere.uploads.server = Some("http://192.168.1.10:2283".to_owned());
+        assert_eq!(told(&elsewhere).2, Button::None);
+        elsewhere.after_upload = true;
+        assert_eq!(told(&elsewhere).2, Button::UploadNow);
+        elsewhere.server = None;
+        assert_eq!(told(&elsewhere).2, Button::None);
     }
 
     fn told(facts: &UploadFacts) -> (String, String, Button) {
@@ -644,7 +680,13 @@ mod tests {
     #[test]
     fn an_upload_that_is_over_tells_what_went_and_what_was_there() {
         let is = |facts: &UploadFacts, title: &str, subtitle: &str| {
-            let expected = (title.to_owned(), subtitle.to_owned(), Button::None);
+            // Those in the trash can be asked about again.
+            let button = if facts.uploads.trashed > 0 {
+                Button::UploadNow
+            } else {
+                Button::None
+            };
+            let expected = (title.to_owned(), subtitle.to_owned(), button);
             assert_eq!(told(facts), expected);
         };
         let all = facts(140, 140, 12);

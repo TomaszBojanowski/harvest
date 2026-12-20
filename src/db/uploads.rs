@@ -308,7 +308,9 @@ impl Database {
 
     /// The verified files of `import` wait to go to `to`, also those deleted
     /// from the card since, whose copies are on disk, and those that failed
-    /// or waited for another server too (D55).
+    /// or waited for another server too (D55). The server is asked again
+    /// about those uploaded to another one, or through another address, and
+    /// those it had in its trash (D90).
     pub(crate) fn queue_import(&self, import: i64, to: &UploadTo) -> Result<(), DbError> {
         let server = &to.server;
         let transaction = self.connection.unchecked_transaction()?;
@@ -316,11 +318,22 @@ impl Database {
             "UPDATE imports SET upload_server = ?2, upload_album = ?3 WHERE id = ?1",
             params![import, server, to.album],
         )?;
+        let again = "file_id IN (SELECT id FROM files WHERE import_id = ?1)
+            AND (state IN ('waiting', 'failed')
+                OR state = 'done' AND (server <> ?2 OR trashed = 1))";
         transaction.execute(
-            "UPDATE uploads SET state = 'waiting', server = ?2, error = NULL, tries = 0,
-                tried_at = NULL
-             WHERE state IN ('waiting', 'failed')
-                AND file_id IN (SELECT id FROM files WHERE import_id = ?1)",
+            &format!(
+                "UPDATE files SET state = 'verified' WHERE state = 'uploaded'
+                 AND id IN (SELECT file_id FROM uploads WHERE {again})"
+            ),
+            params![import, server],
+        )?;
+        transaction.execute(
+            &format!(
+                "UPDATE uploads SET state = 'waiting', server = ?2, error = NULL, tries = 0,
+                    tried_at = NULL, asset_id = NULL, already = 0, trashed = 0, in_album = 0
+                 WHERE {again}"
+            ),
             params![import, server],
         )?;
         transaction.execute(
@@ -726,9 +739,11 @@ mod tests {
             }
         );
 
+        // Those uploaded to the old one, or in its trash, are asked about
+        // again (D90).
         database.queue_import(id, &to(SERVER)).unwrap();
         let uploads = database.uploads_of(id).unwrap();
-        assert_eq!((uploads.done, uploads.waiting), (2, 2));
+        assert_eq!((uploads.done, uploads.waiting, uploads.trashed), (0, 4, 0));
         assert_eq!(uploads.server.as_deref(), Some(SERVER));
         assert!(uploads.failed.is_empty());
         let waiting: Vec<i64> = database
@@ -737,13 +752,13 @@ mod tests {
             .iter()
             .map(|u| u.file)
             .collect();
-        assert_eq!(waiting, files[2..4]);
+        assert_eq!(waiting, files[..4]);
         assert_eq!(database.waiting_for(OLD).unwrap(), 0);
         // The Log lists how many wait.
         let listed = database.imports().unwrap();
-        assert_eq!((listed[0].files, listed[0].waiting), (5, 2));
+        assert_eq!((listed[0].files, listed[0].waiting), (5, 4));
         let waiting = database.waiting_by_import().unwrap();
-        assert_eq!(waiting, HashMap::from([(id, 2)]));
+        assert_eq!(waiting, HashMap::from([(id, 4)]));
     }
 
     /// The files on the server are for the album their import was planned

@@ -903,6 +903,32 @@ fn a_copy_renamed_during_a_pass_goes_by_its_new_name() {
     assert_eq!(queue.server.assets().len(), 3);
 }
 
+/// “Upload Now” takes files uploaded through another address and those
+/// found in the trash of the server: the server of the settings is asked
+/// about them again, and has them as soon as they are restored (D90).
+#[test]
+fn upload_now_asks_again_about_files_elsewhere_or_in_the_trash() {
+    let queue = three();
+    queue.server.has(&queue.sha1("a.JPG"), true);
+    queue.pass();
+    assert_eq!(queue.states(), ["done", "done", "done"]);
+    let here = queue.server.address().as_str().to_owned();
+    let elsewhere = "https://other.example.org";
+    let to = |server: &str| UploadTo {
+        server: server.to_owned(),
+        album: None,
+    };
+    let database = queue.database();
+    database.queue_import(queue.import, &to(elsewhere)).unwrap();
+    assert_eq!(database.waiting_for(elsewhere).unwrap(), 3);
+    assert_eq!(queue.files(), [FileState::Verified; 3]);
+    database.queue_import(queue.import, &to(&here)).unwrap();
+    queue.server.restore(&queue.sha1("a.JPG"));
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.already), (0, 3));
+    assert_eq!(queue.files(), [FileState::Uploaded; 3]);
+}
+
 /// More files than are asked about at once.
 #[test]
 fn a_long_queue_goes_in_portions() {
@@ -939,8 +965,9 @@ fn a_file_goes_to_the_server_it_waits_for_only() {
     assert_eq!(queue.states(), ["waiting"; 3]);
 }
 
-/// Queued for another server while a pass is under way, a file waits for
-/// that one: what this pass does with it counts for nothing.
+/// Queued for another server while a pass is under way, the files wait for
+/// that one: what this pass does with them counts for nothing, and the one
+/// it uploaded is asked about there too (D90).
 #[test]
 fn a_file_queued_for_another_server_meanwhile_waits_for_it() {
     let queue = three();
@@ -954,16 +981,9 @@ fn a_file_queued_for_another_server_meanwhile_waits_for_it() {
         };
         queue.database().queue_import(queue.import, &to).unwrap();
     });
-    assert_eq!(queue.states(), ["done", "waiting", "waiting"]);
-    assert_eq!(
-        queue.files(),
-        [
-            FileState::Uploaded,
-            FileState::Verified,
-            FileState::Verified
-        ]
-    );
-    assert_eq!(queue.database().waiting_for(other).unwrap(), 2);
+    assert_eq!(queue.states(), ["waiting"; 3]);
+    assert_eq!(queue.files(), [FileState::Verified; 3]);
+    assert_eq!(queue.database().waiting_for(other).unwrap(), 3);
 }
 
 /// A pass tells the imports its files are of: not one whose file is not
