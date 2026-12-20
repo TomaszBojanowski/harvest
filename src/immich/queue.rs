@@ -323,6 +323,14 @@ fn upload_due(
 ) -> Result<Ended, DbError> {
     let mut uploads = database.waiting_uploads(server.as_str())?;
     uploads.retain(|u| due(u.tries, u.tried_at).is_some_and(|at| at <= now));
+    // The files of a folder that is away, as on a disk unplugged, wait for
+    // it; they are not gone (D91).
+    let mut away = HashMap::new();
+    uploads.retain(|u| {
+        !*away
+            .entry(u.import)
+            .or_insert_with(|| !u.destination.is_dir())
+    });
     if uploads.is_empty() && database.files_for_albums(server.as_str())?.is_empty() {
         return Ok(Ended::Done);
     }

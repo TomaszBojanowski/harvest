@@ -41,6 +41,8 @@ pub(crate) struct ForAlbum {
 pub(crate) struct Upload {
     pub(crate) file: i64,
     pub(crate) import: i64,
+    /// The folder of its import.
+    pub(crate) destination: PathBuf,
     /// The copy on disk.
     pub(crate) copy: PathBuf,
     pub(crate) size: u64,
@@ -125,12 +127,13 @@ impl Database {
              ORDER BY u.tries, f.id",
         )?;
         let rows = query.query_map([server], |row| {
-            let destination: String = row.get(1)?;
+            let destination = PathBuf::from(row.get::<_, String>(1)?);
             let target: String = row.get(2)?;
             Ok(Upload {
                 file: row.get(0)?,
                 import: row.get(7)?,
-                copy: Path::new(&destination).join(target),
+                copy: destination.join(target),
+                destination,
                 size: row.get::<_, i64>(3)?.cast_unsigned(),
                 sha1: row.get(4)?,
                 tries: usize::try_from(row.get::<_, i64>(5)?).unwrap_or(0),
@@ -522,6 +525,7 @@ mod tests {
             Upload {
                 file: files[0].id,
                 import: id,
+                destination: "/home/u/Obrazy".into(),
                 copy: "/home/u/Obrazy/2026/a.JPG".into(),
                 size: 1000,
                 sha1: "aa".to_owned(),

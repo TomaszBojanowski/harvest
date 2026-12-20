@@ -929,6 +929,22 @@ fn upload_now_asks_again_about_files_elsewhere_or_in_the_trash() {
     assert_eq!(queue.files(), [FileState::Uploaded; 3]);
 }
 
+/// The folder of the import is away, as on a disk unplugged: its files
+/// wait for it and are not taken for gone, and go once it is back (D91).
+#[test]
+fn the_files_of_a_folder_away_wait_for_it() {
+    let queue = three();
+    let photos = queue.dir.path().join("photos");
+    let away = queue.dir.path().join("away");
+    std::fs::rename(&photos, &away).unwrap();
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.failed), (0, 0));
+    assert_eq!(queue.states(), ["waiting"; 3]);
+    std::fs::rename(&away, &photos).unwrap();
+    assert_eq!(queue.pass().sent, 3);
+    assert_eq!(queue.states(), ["done"; 3]);
+}
+
 /// More files than are asked about at once.
 #[test]
 fn a_long_queue_goes_in_portions() {
