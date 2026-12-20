@@ -74,6 +74,7 @@ if [ -n "$quick" ]; then
         }
     done
     HARVEST_TESTS_STRICT=1 sh tests/translations.sh po
+    HARVEST_TESTS_STRICT=1 python3 -I build-aux/third-party-licenses.py --check "$PWD"
     exit 0
 fi
 
