@@ -1264,7 +1264,6 @@ fn begin(number: &str) {
     eprintln!("harvest: trial: begin\t{number}");
 }
 
-/// What the script checks on its own.
 /// Where the title and each line of the buttons of `row` are, for the
 /// script: the edge of the title and where it ends, then the left edge and
 /// the top of each line.
@@ -1281,6 +1280,7 @@ fn tell_lines(name: &str, row: &adw::PreferencesRow) {
     fact("15", &parts);
 }
 
+/// What the script checks on its own.
 fn fact(number: &str, parts: &[&str]) {
     let parts: Vec<String> = parts.iter().map(|p| p.replace(['\t', '\n'], " ")).collect();
     eprintln!("harvest: trial: fact\t{number}\t{}", parts.join("\t"));

@@ -1394,12 +1394,6 @@ impl Tour {
         RootExt::set_focus(&self.window, None::<&gtk::Widget>);
     }
 
-    /// The import panel: the button of the bar opens it with the selected
-    /// files and the path of the first one. Each preset gives its pattern
-    /// and path, a session name goes into the path, a pattern that cannot
-    /// work says why and is not saved, and the link shows the tokens. Both
-    /// close buttons close it; it stays open across the width where it moves
-    /// from the side to the bottom.
     /// The eject button of the card in the sidebar, among `found`, is named
     /// by the card; a narrow window hides the sidebar.
     fn eject_named(&self, found: &[(Target, gtk::Widget)]) {
@@ -1454,6 +1448,12 @@ impl Tour {
         .await;
     }
 
+    /// The import panel: the button of the bar opens it with the selected
+    /// files and the path of the first one. Each preset gives its pattern
+    /// and path, a session name goes into the path, a pattern that cannot
+    /// work says why and is not saved, and the link shows the tokens. Both
+    /// close buttons close it; it stays open across the width where it moves
+    /// from the side to the bottom.
     async fn import_panel(&self) {
         let found = self
             .survey("the Import view", || self.import_targets(&[]))
@@ -5362,8 +5362,6 @@ async fn pause(milliseconds: u64) {
     glib::timeout_future(Duration::from_millis(milliseconds)).await;
 }
 
-/// The labels shown under `root` whose mnemonic, Alt with a letter, another
-/// one shown there has too.
 /// The accessible property `property` of `widget` is `value`, as GTK keeps
 /// it for a screen reader (`GTK_A11Y=test` in `tests/tour.sh`).
 #[allow(
@@ -5398,6 +5396,8 @@ fn accessible_is(
     false
 }
 
+/// The labels shown under `root` whose mnemonic, Alt with a letter, another
+/// one shown there has too.
 fn mnemonic_clashes(root: &gtk::Widget) -> Vec<String> {
     let mut seen: std::collections::HashMap<char, String> = std::collections::HashMap::new();
     let mut clashes = Vec::new();

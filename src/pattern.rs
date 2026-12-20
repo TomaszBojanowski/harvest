@@ -625,7 +625,6 @@ fn fitted(name: &str) -> String {
 
 /// `P1.JPG` as `P1` and `.JPG`. A dot at the start does not begin an
 /// extension.
-/// A name split before its last dot; a dot at the start begins no extension.
 pub(crate) fn split(name: &str) -> (&str, &str) {
     match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),

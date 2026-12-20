@@ -155,7 +155,6 @@ mod imp {
         pub(crate) read: Cell<u64>,
         pub(crate) verified: Cell<usize>,
         pub(crate) errors: Cell<usize>,
-        /// The files being worked on, by position.
         /// When this run started.
         pub(crate) started: Cell<Option<Instant>>,
         pub(crate) pace: RefCell<Pace>,

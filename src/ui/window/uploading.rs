@@ -142,8 +142,8 @@ impl HarvestWindow {
         }
     }
 
-    /// “Upload Now”: the files of `import` wait for the server of the
-    /// settings, whatever became of them so far, and go (D55).
+    /// “Upload Now”: the files of `import` that wait or failed go to the
+    /// server of the settings (D55); those uploaded stay as they are.
     pub(super) fn upload_now(&self, import: i64) {
         let Some(server) = self.immich_server() else {
             return;
@@ -396,7 +396,7 @@ impl HarvestWindow {
         let pass = match pass {
             Ok(pass) => pass,
             Err(e) => {
-                glib::g_warning!("harvest", "cannot read the uploads: {e}");
+                glib::g_warning!("harvest", "cannot read or write the uploads: {e}");
                 self.set_upload_status(Status::Idle);
                 return;
             }

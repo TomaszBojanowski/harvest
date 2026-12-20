@@ -114,7 +114,7 @@ pub(super) fn wait(connection: &Connection, file: i64) -> Result<(), rusqlite::E
 
 impl Database {
     /// The files that wait for `server`, those that could not go the least
-    /// often first, then in the order of their verification.
+    /// often first, then in the order they were planned in.
     pub(crate) fn waiting_uploads(&self, server: &str) -> Result<Vec<Upload>, DbError> {
         let mut query = self.connection.prepare(
             "SELECT f.id, i.destination, f.target_path, f.size, f.sha1, u.tries, u.tried_at,
