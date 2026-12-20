@@ -47,6 +47,11 @@ impl Tour {
             return;
         };
         let file = list.shots()[first].main.path.clone();
+        // Those of the shots left, a RAW+JPG pair with both.
+        let files_left: usize = (list.shots().iter().enumerate())
+            .filter(|(shot, _)| *shot != first)
+            .map(|(_, shot)| 1 + usize::from(shot.raw.is_some()))
+            .sum();
         let copy = pictures.join(file.file_name().unwrap_or_default());
         let copied = std::fs::copy(&file, &copy).is_ok();
         let pass = || self.window.look_through_again(vec![pictures.clone()]);
@@ -89,7 +94,7 @@ impl Tour {
         until(WAIT, || self.page() == "summary").await;
         let records = self.latest_files();
         self.check(
-            records.len() >= left.len() && !records.iter().any(|r| file.ends_with(&r.source_path)),
+            records.len() == files_left && !records.iter().any(|r| file.ends_with(&r.source_path)),
             &format!("the hidden shot is not imported: {} files", records.len()),
         );
         self.imp().summary_page.done_button().activate();
