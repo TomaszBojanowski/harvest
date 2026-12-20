@@ -294,6 +294,29 @@ fn the_margin_is_one_percent_of_the_import_and_at_least_100_mb() {
     assert_eq!(space_needed(u64::MAX), u64::MAX);
 }
 
+/// The room an import needs is that of the files it is going to write:
+/// one at its place on disk already takes none (D92).
+#[test]
+fn files_on_disk_already_need_no_room() {
+    let dir = TestDir::new();
+    let card = card(&dir, &[("P1.JPG", 1000), ("P2.JPG", 2000)]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let mut db = database(&dir);
+    let (_, first) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(first.is_clean(), "{first:?}");
+    let disk = |free| Disk { free, fat: false };
+    assert!(check(&disk(0), &request).is_ok());
+    // Its copy gone, one is to be written again.
+    fs::remove_file(destination.join("P2.JPG")).unwrap();
+    assert!(check(&disk(space_needed(2000)), &request).is_ok());
+    let short = space_needed(2000) - 1;
+    assert!(matches!(
+        check(&disk(short), &request),
+        Err(Refused::NoSpace { needed, .. }) if needed == space_needed(2000)
+    ));
+}
+
 #[test]
 fn an_import_that_does_not_fit_with_its_margin_does_not_start() {
     let dir = TestDir::new();

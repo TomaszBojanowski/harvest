@@ -251,9 +251,10 @@ pub(crate) fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refuse
         return Err(Refused::SessionsWithoutName(unnamed));
     }
     let folder = lasting_folder(&request.destination)?;
+    let to_write = to_write(&patterns, request);
     // Both checks make files of their own there: not for an import that is
     // going to find everything in place and write nothing.
-    let writes = !all_in_place(&patterns, request);
+    let writes = !to_write.is_empty();
     let large: Vec<String> = all_files(request)
         .filter(|f| f.size > FAT_MAX_FILE)
         .map(|f| f.name.clone())
@@ -262,13 +263,14 @@ pub(crate) fn check<F: Fs>(fs: &F, request: &Request) -> Result<Patterns, Refuse
     if writes && !large.is_empty() && !keeps(folder)? {
         return Err(Refused::TooLargeForFat(large));
     }
-    let size: u64 = all_files(request).map(|f| f.size).sum();
-    let needed = space_needed(size);
-    let free = fs.free_space(folder).map_err(Refused::Destination)?;
-    if free < needed {
-        return Err(Refused::NoSpace { needed, free });
-    }
     if writes {
+        // Those in place take no room (D92).
+        let size: u64 = to_write.iter().map(|f| f.size).sum();
+        let needed = space_needed(size);
+        let free = fs.free_space(folder).map_err(Refused::Destination)?;
+        if free < needed {
+            return Err(Refused::NoSpace { needed, free });
+        }
         copy::check_keeps_files(fs, folder).map_err(|e| match e {
             CopyError::CannotKeepFiles => Refused::CannotKeepFiles,
             other => Refused::Destination(other.system_error()),
@@ -296,17 +298,18 @@ pub(crate) fn badly_named_files<'a>(files: impl Iterator<Item = &'a MediaFile>) 
         .collect()
 }
 
-/// A file of the same size is already at the path of every file. A pattern
-/// with a counter gives new paths, so it never is.
-fn all_in_place(patterns: &Patterns, request: &Request) -> bool {
-    request.shots.iter().all(|shot| {
+/// The files of `request` without a file of their size at their path: all
+/// of those of a pattern with a counter, which gives new paths.
+fn to_write<'a>(patterns: &Patterns, request: &'a Request) -> Vec<&'a MediaFile> {
+    let mut files = Vec::new();
+    for shot in &request.shots {
         let pattern = shot.pattern(patterns);
-        !pattern.uses_counter()
-            && shot.files.iter().all(|file| {
-                let path = planned_path(pattern, request, file, &shot.session, 0);
-                same_size_file(&request.destination.join(path), file.size)
-            })
-    })
+        files.extend(shot.files.iter().filter(|file| {
+            let path = planned_path(pattern, request, file, &shot.session, 0);
+            pattern.uses_counter() || !same_size_file(&request.destination.join(path), file.size)
+        }));
+    }
+    files
 }
 
 /// The path of `file` in `request`, with the number `counter`.
