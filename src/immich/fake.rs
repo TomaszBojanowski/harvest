@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! An Immich server for the tests: what the app asks of one, in memory, on
-//! a port of this computer, with a request made to fail when a test asks.
+//! a port of this computer, with a request made to fail when a test asks. It
+//! answers several at once, as a server does.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -17,6 +18,11 @@ use super::Address;
 
 /// The key the server takes.
 pub(super) const KEY: &str = "good-key";
+
+/// The path of an upload.
+const UPLOAD: &str = "/api/assets";
+/// How long an upload waits for the other one of its pair.
+const PAIR: Duration = Duration::from_secs(2);
 
 /// What happens to a request instead of its answer.
 #[derive(Clone, Debug)]
@@ -36,6 +42,8 @@ pub(super) enum Fault {
     TakeThenCut,
     /// The answer comes after this time.
     Slow(Duration),
+    /// The answer comes once this is set, or after ten seconds.
+    Waits(Arc<AtomicBool>),
     /// Sets this once so many bytes of the body came, and goes on.
     Stops(Arc<AtomicBool>, u64),
 }
@@ -97,19 +105,44 @@ struct State {
     key: String,
     permissions: Vec<String>,
     version: (u32, u32),
-    /// A fault for the next request, or for the next one of a path.
-    faults: VecDeque<(Option<String>, Fault)>,
+    /// A fault for the next request, or for the next one of a path, or for
+    /// the next upload of the file with a sum.
+    faults: VecDeque<(For, Fault)>,
     requests: Vec<Request>,
     assets: Vec<Asset>,
     albums: Vec<Album>,
     /// The name of a file the server always fails on, and how often it did.
     stumbling: Option<String>,
     stumbled: usize,
+    /// The sums of the uploads under way, the most of them at once, and
+    /// whether two of the same file ever were.
+    under_way: Vec<String>,
+    most: usize,
+    same: bool,
+    /// The uploads wait for each other, two by two, before any of their
+    /// bytes is taken; so many came.
+    pairs: bool,
+    came: usize,
+}
+
+/// Which request a fault is for.
+#[derive(Debug)]
+enum For {
+    Any,
+    Path(String),
+    Upload(String),
+}
+
+/// The state, and what tells that another upload came.
+#[derive(Clone)]
+struct Shared {
+    state: Arc<Mutex<State>>,
+    came: Arc<Condvar>,
 }
 
 pub(super) struct FakeImmich {
     port: u16,
-    state: Arc<Mutex<State>>,
+    shared: Shared,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -118,7 +151,7 @@ impl FakeImmich {
     pub(super) fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let state = Arc::new(Mutex::new(State {
+        let state = State {
             key: KEY.to_owned(),
             permissions: vec!["all".to_owned()],
             version: (3, 4),
@@ -128,32 +161,43 @@ impl FakeImmich {
             albums: Vec::new(),
             stumbling: None,
             stumbled: 0,
-        }));
+            under_way: Vec::new(),
+            most: 0,
+            same: false,
+            pairs: false,
+            came: 0,
+        };
+        let shared = Shared {
+            state: Arc::new(Mutex::new(state)),
+            came: Arc::default(),
+        };
         let stop = Arc::new(AtomicBool::new(false));
         let thread = std::thread::spawn({
-            let (state, stop) = (state.clone(), stop.clone());
+            let (shared, stop) = (shared.clone(), stop.clone());
             move || {
-                for stream in listener.incoming() {
-                    if stop.load(Ordering::Relaxed) {
-                        break;
+                std::thread::scope(|scope| {
+                    for stream in listener.incoming() {
+                        if stop.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        if let Ok(stream) = stream {
+                            // A client that breaks off is no failure here.
+                            scope.spawn(|| drop(serve(&shared, stream)));
+                        }
                     }
-                    if let Ok(stream) = stream {
-                        // A client that breaks off is no failure here.
-                        let _ = serve(&state, stream);
-                    }
-                }
+                });
             }
         });
         Self {
             port,
-            state,
+            shared,
             stop,
             thread: Some(thread),
         }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap()
+        self.shared.state.lock().unwrap()
     }
 
     pub(super) fn address(&self) -> Address {
@@ -174,13 +218,35 @@ impl FakeImmich {
 
     /// The next request fails.
     pub(super) fn fail_next(&self, fault: Fault) {
-        self.state().faults.push_back((None, fault));
+        self.state().faults.push_back((For::Any, fault));
     }
 
     /// The next request for `path` fails.
     pub(super) fn fail_at(&self, path: &str, fault: Fault) {
-        let entry = (Some(path.to_owned()), fault);
+        let entry = (For::Path(path.to_owned()), fault);
         self.state().faults.push_back(entry);
+    }
+
+    /// The next upload of the file with the sum `sha1` fails.
+    pub(super) fn fail_upload(&self, sha1: &str, fault: Fault) {
+        let entry = (For::Upload(sha1.to_owned()), fault);
+        self.state().faults.push_back(entry);
+    }
+
+    /// From now on an upload is taken only once another one came, two by
+    /// two; one left alone for a while is taken then.
+    pub(super) fn pair_uploads(&self) {
+        self.state().pairs = true;
+    }
+
+    /// The most uploads that were under way at once.
+    pub(super) fn most_at_once(&self) -> usize {
+        self.state().most
+    }
+
+    /// Two uploads of the same file were under way at once.
+    pub(super) fn had_the_same_twice(&self) -> bool {
+        self.state().same
     }
 
     /// The server answers 500 to every upload of the file `name`.
@@ -250,7 +316,49 @@ impl Drop for FakeImmich {
     }
 }
 
-fn serve(state: &Mutex<State>, mut stream: TcpStream) -> std::io::Result<()> {
+/// An upload under way, from its head to its answer.
+struct UnderWay<'a> {
+    shared: &'a Shared,
+    sha1: String,
+}
+
+impl<'a> UnderWay<'a> {
+    /// Waits for the other one of its pair when uploads go in pairs.
+    fn new(shared: &'a Shared, sha1: String) -> Self {
+        let mut state = shared.state.lock().unwrap();
+        state.same |= state.under_way.contains(&sha1);
+        state.under_way.push(sha1.clone());
+        state.most = state.most.max(state.under_way.len());
+        state.came += 1;
+        if state.pairs {
+            let pair = state.came.next_multiple_of(2);
+            shared.came.notify_all();
+            drop(
+                (shared.came)
+                    .wait_timeout_while(state, PAIR, |state| state.came < pair)
+                    .unwrap(),
+            );
+        }
+        Self { shared, sha1 }
+    }
+}
+
+impl Drop for UnderWay<'_> {
+    fn drop(&mut self) {
+        let mut state = self.shared.state.lock().unwrap();
+        if let Some(at) = state.under_way.iter().position(|s| *s == self.sha1) {
+            state.under_way.remove(at);
+        }
+    }
+}
+
+/// The sum in the boundary of an upload, known before its body.
+fn sum_of(request: &Request) -> Option<String> {
+    let (_, sha1) = request.header("content-type")?.split_once("harvest-")?;
+    (request.path == UPLOAD).then(|| sha1.to_owned())
+}
+
+fn serve(shared: &Shared, mut stream: TcpStream) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut line = String::new();
     reader.read_line(&mut line)?;
@@ -277,15 +385,19 @@ fn serve(state: &Mutex<State>, mut stream: TcpStream) -> std::io::Result<()> {
         .header("content-length")
         .and_then(|n| n.parse().ok())
         .unwrap_or(0);
+    let sha1 = sum_of(&request);
     let fault = {
-        let mut state = state.lock().unwrap();
-        state
-            .faults
-            .iter()
-            .position(|(path, _)| path.as_ref().is_none_or(|p| *p == request.path))
+        let mut state = shared.state.lock().unwrap();
+        (state.faults.iter())
+            .position(|(to, _)| match to {
+                For::Any => true,
+                For::Path(path) => *path == request.path,
+                For::Upload(of) => sha1.as_ref() == Some(of),
+            })
             .and_then(|i| state.faults.remove(i))
             .map(|(_, fault)| fault)
     };
+    let under_way = sha1.map(|sha1| UnderWay::new(shared, sha1));
     let waits = request.header("expect").is_some();
     let refuses = matches!(
         fault,
@@ -307,32 +419,49 @@ fn serve(state: &Mutex<State>, mut stream: TcpStream) -> std::io::Result<()> {
     }
     let whole = request.body.len() as u64 == length;
 
-    let mut state = state.lock().unwrap();
-    state.requests.push(request.clone());
-    let (status, extra, answer) = match fault {
-        Some(Fault::Cut | Fault::CutAfter(_)) => return Ok(()),
-        Some(Fault::Status(status, body)) => (status, String::new(), body.to_owned()),
-        Some(Fault::RetryAfter(status, seconds)) => {
-            (status, format!("retry-after: {seconds}\r\n"), String::new())
-        }
-        Some(Fault::Redirect(status, to)) => (status, format!("location: {to}\r\n"), String::new()),
-        // A request broken off by the client has no answer.
-        _ if !whole => return Ok(()),
-        Some(Fault::TakeThenCut) => {
-            answer(&mut state, &request);
-            return Ok(());
-        }
-        Some(Fault::Slow(time)) => {
-            let (status, body) = answer(&mut state, &request);
-            drop(state);
-            std::thread::sleep(time);
-            (status, String::new(), body)
-        }
-        Some(Fault::Stops(..)) | None => {
-            let (status, body) = answer(&mut state, &request);
-            (status, String::new(), body)
+    let (status, extra, answer) = {
+        let mut state = shared.state.lock().unwrap();
+        state.requests.push(request.clone());
+        match fault {
+            Some(Fault::Cut | Fault::CutAfter(_)) => return Ok(()),
+            Some(Fault::Status(status, body)) => (status, String::new(), body.to_owned()),
+            Some(Fault::RetryAfter(status, seconds)) => {
+                (status, format!("retry-after: {seconds}\r\n"), String::new())
+            }
+            Some(Fault::Redirect(status, to)) => {
+                (status, format!("location: {to}\r\n"), String::new())
+            }
+            // A request broken off by the client has no answer.
+            _ if !whole => return Ok(()),
+            Some(Fault::TakeThenCut) => {
+                answer(&mut state, &request);
+                return Ok(());
+            }
+            Some(Fault::Slow(time)) => {
+                let (status, body) = answer(&mut state, &request);
+                drop(state);
+                std::thread::sleep(time);
+                (status, String::new(), body)
+            }
+            Some(Fault::Waits(set)) => {
+                let (status, body) = answer(&mut state, &request);
+                drop(state);
+                for _ in 0..2_000 {
+                    if set.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                (status, String::new(), body)
+            }
+            Some(Fault::Stops(..)) | None => {
+                let (status, body) = answer(&mut state, &request);
+                (status, String::new(), body)
+            }
         }
     };
+    // Before the app knows: its next upload may come at once.
+    drop(under_way);
     write!(
         stream,
         "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\

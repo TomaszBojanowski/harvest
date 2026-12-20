@@ -97,7 +97,7 @@ impl HarvestWindow {
         dialog.imp().key_saved.replace(Some(Box::new(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move || window.end_pass_after_file()
+            move || window.end_pass_after_files()
         ))));
         // The server or its key may be another one now.
         dialog.connect_closed(glib::clone!(

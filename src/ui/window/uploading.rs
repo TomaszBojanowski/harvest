@@ -34,12 +34,12 @@ const REFRESH: Duration = Duration::from_millis(200);
 pub(crate) struct Uploading {
     /// Set, it stops the pass under way.
     stop: RefCell<Option<Arc<AtomicBool>>>,
-    /// Set, the pass under way ends after its file (D78).
+    /// Set, the pass under way ends after its files under way (D78).
     ends: RefCell<Option<Arc<AtomicBool>>>,
     /// The address of the server in the settings, as it was last.
     server: RefCell<Option<String>>,
     /// The files that wait for the first address go to the second once the
-    /// pass under way has ended: its file under way goes to the first.
+    /// pass under way has ended: its files under way go to the first.
     moving: RefCell<Option<(String, String)>>,
     /// A pass was asked for while one was under way: it may not know of all
     /// the files, nor of another server.
@@ -49,8 +49,8 @@ pub(crate) struct Uploading {
     /// When the next one starts by itself.
     retry: RefCell<Option<glib::SourceId>>,
     pub(super) status: RefCell<Status>,
-    /// The file under way, and how much of it went.
-    under_way: Cell<(i64, u64)>,
+    /// The files under way, and how much of each went.
+    under_way: RefCell<Vec<(i64, u64)>>,
     /// The files of the pass that went so far, and all of them.
     files: Cell<(usize, usize)>,
     /// The imports the pass under way has files of, once it told them.
@@ -197,7 +197,7 @@ impl HarvestWindow {
 
     /// The address of the server changed in the settings (D78): what
     /// waited for the old one waits for the new one, and the pass under way
-    /// ends after its file. Without an address nothing is moved, and an
+    /// ends after its files under way. Without an address nothing is moved, and an
     /// address set later takes over nothing.
     pub(super) fn server_changed(&self) {
         let new = self.immich_server().map(|s| s.as_str().to_owned());
@@ -216,7 +216,7 @@ impl HarvestWindow {
                 self.move_waiting();
             }
         }
-        self.end_pass_after_file();
+        self.end_pass_after_files();
     }
 
     /// The files that waited for the address before wait for the new one.
@@ -231,8 +231,8 @@ impl HarvestWindow {
     }
 
     /// The server or its key changed: the pass under way ends after its
-    /// file, and the next one goes with the new settings (D78).
-    pub(super) fn end_pass_after_file(&self) {
+    /// files under way, and the next one goes with the new settings (D78).
+    pub(super) fn end_pass_after_files(&self) {
         let uploading = &self.imp().uploading;
         if let Some(ends) = uploading.ends.borrow().as_ref() {
             ends.store(true, Ordering::Relaxed);
@@ -356,20 +356,15 @@ impl HarvestWindow {
                         window.show_uploads_soon();
                     }
                     Event::Album => window.show_uploads_soon(),
-                    Event::File => {
+                    Event::File(file) => {
                         let uploading = &window.imp().uploading;
-                        uploading.under_way.set((0, 0));
+                        (uploading.under_way.borrow_mut()).retain(|(other, _)| *other != file);
                         let (done, files) = uploading.files.get();
                         uploading.files.set((done + 1, files));
                         window.show_uploads_soon();
                     }
-                    Event::Sent {
-                        bytes,
-                        time,
-                        file,
-                        of_file,
-                    } => {
-                        window.imp().uploading.under_way.set((file, of_file));
+                    Event::Sent { bytes, time, files } => {
+                        window.imp().uploading.under_way.replace(files);
                         let speed = (bytes as f64 / time.as_secs_f64().max(0.001)) as u64;
                         window.set_upload_status(Status::Running { speed: Some(speed) });
                     }
@@ -396,7 +391,7 @@ impl HarvestWindow {
         uploading.stop.replace(None);
         uploading.ends.replace(None);
         self.move_waiting();
-        uploading.under_way.set((0, 0));
+        uploading.under_way.take();
         uploading.imports.replace(None);
         let pass = match pass {
             Ok(pass) => pass,
@@ -414,6 +409,9 @@ impl HarvestWindow {
             pass.failed,
             pass.added
         );
+        if pass.pace.files > 0 {
+            glib::g_message!("harvest", "Immich: {}", pass.pace);
+        }
         if let Some(error) = &pass.album {
             glib::g_message!("harvest", "Immich: not in their albums: {error}");
         }
@@ -515,11 +513,13 @@ impl HarvestWindow {
             .with_database(|db| db.uploads_of(import))?
             .inspect_err(|e| glib::g_warning!("harvest", "cannot read the uploads: {e}"))
             .ok()?;
-        let (file, of_file) = self.imp().uploading.under_way.get();
-        if of_file > 0
-            && self.with_database(|db| db.has_file(import, file).unwrap_or(false)) == Some(true)
-        {
-            uploads.bytes_done += of_file;
+        for (file, sent) in self.imp().uploading.under_way.borrow().iter() {
+            if *sent > 0
+                && self.with_database(|db| db.has_file(import, *file).unwrap_or(false))
+                    == Some(true)
+            {
+                uploads.bytes_done += sent;
+            }
         }
         let imports = self.imp().uploading.imports.borrow();
         Some(UploadFacts {

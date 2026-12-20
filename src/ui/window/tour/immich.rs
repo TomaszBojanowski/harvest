@@ -979,7 +979,7 @@ impl Tour {
 
     /// The address changes while the files of an import go (D78). Typed in
     /// the preferences it is saved only once it is applied, with Enter, and
-    /// the pass goes on meanwhile; then the pass ends after the file under
+    /// the pass goes on meanwhile; then the pass ends after the files under
     /// way, and the rest goes to the new address, none to both. Typed and
     /// left without applying it, it is not saved.
     async fn address_changed_while_uploading(&self, server: &str) {
@@ -987,7 +987,7 @@ impl Tour {
             self.check(false, "there is a second Immich server for the tour");
             return;
         };
-        let account = format!("slow-moved-{}", std::process::id());
+        let account = format!("slower-moved-{}", std::process::id());
         let old = format!("{server}/{account}");
         let new = format!("{second}/{account}");
         let stored = match (Address::parse(&new), ApiKey::new("good-key")) {
@@ -1054,9 +1054,9 @@ impl Tour {
             &format!("the files of an import go while the address changes: {before} of {all}"),
         );
         self.check(
-            (before..=before + 1).contains(&old_has) && old_has < all && both == 0 && either == all,
+            (before..=before + 2).contains(&old_has) && old_has < all && both == 0 && either == all,
             &format!(
-                "the old address got the files up to the one under way, the new one the rest, none both: {on_old:?} {on_new:?} ({before} went before)"
+                "the old address got the files up to the two under way, the new one the rest, none both: {on_old:?} {on_new:?} ({before} went before)"
             ),
         );
         // Typed and left without applying it, it is not saved.
@@ -1076,14 +1076,14 @@ impl Tour {
     }
 
     /// The server is disconnected while the files of an import go (D78):
-    /// the file under way ends, the pass stops, and the files say that no
+    /// the files under way end, the pass stops, and the files say that no
     /// server is set. An address set later takes over none of them.
     async fn server_removed_while_uploading(&self, server: &str) {
         let Some(second) = var("HARVEST_TOUR_IMMICH_SECOND") else {
             self.check(false, "there is a second Immich server for the tour");
             return;
         };
-        let account = format!("slow-removed-{}", std::process::id());
+        let account = format!("slower-removed-{}", std::process::id());
         let old = format!("{server}/{account}");
         let later = format!("{second}/{account}");
         self.set_server(&old, "good-key").await;
@@ -1106,9 +1106,9 @@ impl Tour {
         let on_old = self.on_account(&old, import).await;
         let old_has = on_old.iter().filter(|there| **there).count() as u64;
         self.check(
-            some && stopped && (before..=before + 1).contains(&after) && after < all && old_has == after,
+            some && stopped && (before..=before + 2).contains(&after) && after < all && old_has == after,
             &format!(
-                "disconnected while files go, the server gets the file under way and the pass stops: {before} then {after} of {all}, {on_old:?}"
+                "disconnected while files go, the server gets the two files under way and the pass stops: {before} then {after} of {all}, {on_old:?}"
             ),
         );
         dialog.close();

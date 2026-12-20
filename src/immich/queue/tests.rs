@@ -10,7 +10,7 @@ use sha1::{Digest, Sha1};
 use super::*;
 use crate::copy::hex;
 use crate::db::{FileState, NewFile, NewImport, UploadTo, Verified};
-use crate::immich::fake::{FakeImmich, Fault, KEY};
+use crate::immich::fake::{Asset, FakeImmich, Fault, KEY};
 use crate::testutil::TestDir;
 
 const UPLOAD: &str = "/api/assets";
@@ -134,10 +134,29 @@ impl Queue {
     }
 
     fn pass_with(&self, stop: &AtomicBool, now: i64) -> Pass {
+        self.pass_telling(stop, now, &|_| {})
+    }
+
+    fn pass_telling(&self, stop: &AtomicBool, now: i64, tell: &dyn Fn(Event)) -> Pass {
         let address = self.server.address();
         let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
-        let reporter = Reporter::new(stop, &|_| {});
+        let reporter = Reporter::new(stop, tell);
         run(&self.database(), &client, &address, &reporter, now).unwrap()
+    }
+
+    /// A pass at once, in which the upload of the file `waits` has its
+    /// answer only once the file `first` is over, after `then`.
+    fn pass_in_order(&self, first: &str, waits: &str, then: &dyn Fn()) -> Pass {
+        let files = self.database().files(self.import).unwrap();
+        let first = (files.iter()).find(|f| f.target_path == first).unwrap().id;
+        let over = Arc::new(AtomicBool::new(false));
+        self.fail_file(waits, Fault::Waits(over.clone()));
+        self.pass_telling(&AtomicBool::new(false), 0, &|event| {
+            if matches!(event, Event::File(file) if file == first) {
+                then();
+                over.store(true, Ordering::Relaxed);
+            }
+        })
     }
 
     fn pass_stopped_by(&self, stop: &AtomicBool) -> Pass {
@@ -175,13 +194,34 @@ impl Queue {
         files.iter().map(|f| f.state).collect()
     }
 
-    /// The names of the files the server got.
+    /// The names of the files the server got, sorted: of two at once
+    /// either may be there first.
     fn on_server(&self) -> Vec<String> {
-        self.server
-            .assets()
-            .iter()
+        let assets = self.server.assets();
+        let mut names: Vec<_> = (assets.iter())
             .filter_map(|a| a.field("filename").map(str::to_owned))
-            .collect()
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// What the server got as the file `name`.
+    fn uploaded(&self, name: &str) -> Asset {
+        (self.server.assets().into_iter())
+            .find(|a| a.field("filename") == Some(name))
+            .unwrap()
+    }
+
+    /// The next upload of the file `name` fails.
+    fn fail_file(&self, name: &str, fault: Fault) {
+        self.server.fail_upload(&self.sha1(name), fault);
+    }
+
+    /// Every upload under way fails with it: two go at once.
+    fn fail_both(&self, fault: &Fault) {
+        for _ in 0..AT_ONCE {
+            self.server.fail_at(UPLOAD, fault.clone());
+        }
     }
 
     fn uploads_asked(&self) -> usize {
@@ -218,19 +258,23 @@ fn every_file_arrives_byte_for_byte() {
             added: 0,
             album: None,
             ended: Ended::Done,
-            next: None
+            next: None,
+            pace: pass.pace,
         }
     );
+    assert_eq!((pass.pace.files, pass.pace.bytes), (3, 370_010));
     let assets = queue.server.assets();
-    for (asset, name) in assets.iter().zip(&queue.names) {
-        assert_eq!(asset.field("filename"), Some(name.as_str()));
+    for name in &queue.names {
+        let asset = queue.uploaded(name);
         assert_eq!(asset.sha1, queue.sha1(name));
         assert_eq!(asset.bytes, std::fs::read(queue.copy(name)).unwrap());
         // Fields of servers the app does not know.
         assert_eq!(asset.fields.len(), 3, "{:?}", asset.fields);
     }
+    assert_eq!(assets.len(), 3);
     for field in ["fileCreatedAt", "fileModifiedAt"] {
-        assert_eq!(assets[0].field(field), Some("2026-10-14T17:46:40.123Z"));
+        let of_a = queue.uploaded("a.JPG");
+        assert_eq!(of_a.field(field), Some("2026-10-14T17:46:40.123Z"));
     }
     assert_eq!(queue.states(), ["done", "done", "done"]);
     assert_eq!(queue.files(), [FileState::Uploaded; 3]);
@@ -407,7 +451,8 @@ fn a_sidecar_goes_with_its_photo() {
     let pass = queue.pass();
     assert_eq!((pass.sent, pass.failed), (2, 1));
     assert_eq!(queue.states(), ["done", "done", "failed sidecar"]);
-    for (asset, name) in queue.server.assets().iter().zip(&queue.names) {
+    for name in &queue.names[..2] {
+        let asset = queue.uploaded(name);
         assert_eq!(asset.field("sidecarData"), Some(packet));
         assert_eq!(asset.sha1, queue.sha1(name));
         assert_eq!(asset.bytes, std::fs::read(queue.copy(name)).unwrap());
@@ -426,16 +471,16 @@ fn a_sidecar_goes_with_its_photo() {
 #[test]
 fn nothing_goes_twice_after_a_pass_broken_off() {
     let queue = three();
-    queue.server.fail_at(UPLOAD, Fault::TakeThenCut);
+    queue.fail_both(&Fault::TakeThenCut);
     let pass = queue.pass();
     assert!(
         matches!(pass.ended, Ended::Later(ImmichError::Unreachable(_))),
         "{pass:?}"
     );
     assert_eq!(queue.states(), ["waiting", "waiting", "waiting"]);
-    assert_eq!(queue.on_server(), ["a.JPG"]);
+    assert_eq!(queue.on_server(), ["a.JPG", "b.RW2"]);
     let pass = queue.pass_at(10);
-    assert_eq!((pass.sent, pass.already), (2, 1));
+    assert_eq!((pass.sent, pass.already), (1, 2));
     assert_eq!(pass.ended, Ended::Done);
     assert_eq!(queue.on_server(), ["a.JPG", "b.RW2", "c.MP4"]);
     // Not sent only to be refused: each went once.
@@ -447,8 +492,13 @@ fn nothing_goes_twice_after_a_pass_broken_off() {
     let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
     let waiting = queue.database().waiting_uploads(address.as_str());
     let stop = AtomicBool::new(false);
-    let reporter = Reporter::new(&stop, &|_| {});
-    client.upload(&waiting.unwrap()[0], &reporter).unwrap();
+    let sent = AtomicU64::new(0);
+    let of_file = OfFile {
+        stop: &stop,
+        sent: &sent,
+        last: Cell::new(Instant::now()),
+    };
+    client.upload(&waiting.unwrap()[0], &of_file).unwrap();
     let pass = queue.pass();
     assert_eq!((pass.sent, pass.already), (2, 1));
     assert_eq!(queue.server.assets().len(), 3);
@@ -497,7 +547,11 @@ fn what_can_go_later_waits() {
     ];
     for (path, fault) in faults {
         let queue = three();
-        queue.server.fail_at(path, fault.clone());
+        if path == UPLOAD {
+            queue.fail_both(&fault);
+        } else {
+            queue.server.fail_at(path, fault.clone());
+        }
         let pass = queue.pass();
         assert!(matches!(pass.ended, Ended::Later(_)), "{fault:?}: {pass:?}");
         assert_eq!(queue.states(), ["waiting"; 3], "{fault:?}");
@@ -505,7 +559,7 @@ fn what_can_go_later_waits() {
         assert_eq!(queue.server.assets().len(), 3, "{fault:?}");
     }
     let queue = three();
-    queue.server.fail_at(UPLOAD, Fault::RetryAfter(429, 7));
+    queue.fail_both(&Fault::RetryAfter(429, 7));
     let Ended::Later(error) = queue.pass().ended else {
         panic!("not later");
     };
@@ -559,14 +613,14 @@ fn a_file_the_server_stumbles_over_is_tried_a_few_times() {
 #[test]
 fn a_file_that_breaks_the_connection_goes_behind_the_others() {
     let queue = three();
-    queue.server.fail_at(UPLOAD, Fault::Cut);
+    queue.fail_file("a.JPG", Fault::Cut);
     let pass = queue.pass_at(0);
     assert!(matches!(pass.ended, Ended::Later(_)), "{pass:?}");
     assert_eq!(pass.next, Some(Duration::from_secs(10)));
-    assert_eq!(queue.pass_at(5).sent, 2);
+    assert_eq!(queue.pass_at(5).ended, Ended::Done);
     assert_eq!(queue.on_server(), ["b.RW2", "c.MP4"]);
     assert_eq!(queue.pass_at(10).ended, Ended::Done);
-    assert_eq!(queue.on_server(), ["b.RW2", "c.MP4", "a.JPG"]);
+    assert_eq!(queue.on_server(), ["a.JPG", "b.RW2", "c.MP4"]);
 }
 
 #[test]
@@ -608,7 +662,11 @@ fn what_stops_every_file_blocks_the_queue() {
     ];
     for (path, fault, error) in faults {
         let queue = three();
-        queue.server.fail_at(path, fault.clone());
+        if path == UPLOAD {
+            queue.fail_both(&fault);
+        } else {
+            queue.server.fail_at(path, fault.clone());
+        }
         assert_eq!(queue.pass().ended, Ended::Blocked(error), "{fault:?}");
         assert_eq!(queue.states(), ["waiting"; 3], "{fault:?}");
         // It was no fault of the files: they go at once.
@@ -620,6 +678,9 @@ fn what_stops_every_file_blocks_the_queue() {
         for body in ["<html>a page</html>", r#"{"results":[]}"#] {
             let queue = three();
             queue.server.fail_at(path, Fault::Status(200, body));
+            if path == UPLOAD {
+                queue.server.fail_at(path, Fault::Status(200, body));
+            }
             let ended = queue.pass().ended;
             assert!(
                 matches!(ended, Ended::Blocked(ImmichError::NotImmich(_))),
@@ -642,11 +703,9 @@ fn what_stops_every_file_blocks_the_queue() {
 #[test]
 fn what_is_about_one_file_fails_it_alone() {
     let queue = three();
-    queue
-        .server
-        .fail_at(UPLOAD, Fault::Status(413, "too large"));
+    queue.fail_file("a.JPG", Fault::Status(413, "too large"));
     let refused = r#"{"message":["bad name"],"statusCode":400}"#;
-    queue.server.fail_at(UPLOAD, Fault::Status(400, refused));
+    queue.fail_file("b.RW2", Fault::Status(400, refused));
     let pass = queue.pass();
     assert_eq!((pass.sent, pass.failed), (1, 2));
     assert_eq!(pass.ended, Ended::Done);
@@ -659,8 +718,12 @@ fn what_is_about_one_file_fails_it_alone() {
         ]
     );
     // Refused before the body: nothing of the film was sent.
-    let first = &queue.server.requests()[2];
-    assert_eq!((first.path.as_str(), first.length()), (UPLOAD, 0));
+    let requests = queue.server.requests();
+    let of_film = format!("harvest-{}", queue.sha1("a.JPG"));
+    let refused = (requests.iter())
+        .find(|r| (r.header("content-type")).is_some_and(|t| t.ends_with(&of_film)))
+        .unwrap();
+    assert_eq!((refused.path.as_str(), refused.length()), (UPLOAD, 0));
 
     let queue = three();
     let unsupported = r#"{"results":[
@@ -673,41 +736,147 @@ fn what_is_about_one_file_fails_it_alone() {
     assert_eq!(queue.states(), ["failed unsupported", "done", "done"]);
 }
 
-/// Told to stop, as when an import starts, a pass breaks off the file under
-/// way, which the server does not take, and the rest waits.
+/// Two files go at once, never more (D88): the server waits until both of a
+/// pair came before it takes the first byte of either.
 #[test]
-fn a_pass_told_to_stop_breaks_off_the_file_under_way() {
-    let queue = Queue::new(&[("a.MP4", 40_000_000), ("b.JPG", 10)]);
-    let stop = Arc::new(AtomicBool::new(false));
-    // Once the first bytes came, long before the last.
-    let told = Fault::Stops(stop.clone(), 1000);
-    queue.server.fail_at(UPLOAD, told);
-    let pass = queue.pass_stopped_by(&stop);
-    assert_eq!(pass.ended, Ended::Stopped, "{pass:?}");
-    assert_eq!(queue.states(), ["waiting", "waiting"]);
-    assert!(queue.server.assets().is_empty());
-    assert_eq!(queue.pass().ended, Ended::Done);
-    assert_eq!(queue.on_server(), ["a.MP4", "b.JPG"]);
+fn two_files_go_at_once_and_no_more() {
+    let names = ["a.JPG", "b.JPG", "c.JPG", "d.JPG", "e.JPG", "f.JPG"];
+    let queue = Queue::new(&names.map(|name| (name, 1000)));
+    queue.server.pair_uploads();
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.ended), (6, Ended::Done));
+    assert_eq!(queue.server.most_at_once(), 2);
+    assert_eq!(queue.states(), ["done"; 6]);
+    let mut there = queue.on_server();
+    there.sort();
+    assert_eq!(there, names);
 }
 
-/// Told to end after its file, as when the server or its key changes
-/// (D78), a pass finishes the file under way and takes no other.
+/// What is wrong with one of two files under way is about it alone: the
+/// other one arrives, and the rest goes.
 #[test]
-fn a_pass_told_to_end_finishes_its_file_and_takes_no_other() {
-    let queue = Queue::new(&[("a.MP4", 40_000_000), ("b.JPG", 10), ("c.JPG", 11)]);
+fn a_file_refused_beside_another_fails_alone() {
+    let queue = Queue::new(&[("a.JPG", 400), ("b.JPG", 500), ("c.JPG", 600)]);
+    queue.server.pair_uploads();
+    queue.fail_file("a.JPG", Fault::Status(413, "too large"));
+    let pass = queue.pass_in_order("a.JPG", "b.JPG", &|| {});
+    assert_eq!((pass.sent, pass.failed), (2, 1));
+    assert_eq!(pass.ended, Ended::Done);
+    assert_eq!(queue.server.most_at_once(), 2);
+    assert_eq!(queue.states(), ["failed too_large", "done", "done"]);
+}
+
+/// The connection of one of two files breaks: the other one arrives and
+/// counts as uploaded, no third one starts, and only the first one was
+/// tried.
+#[test]
+fn a_pass_broken_off_by_one_file_finishes_the_other() {
+    let queue = Queue::new(&[("a.JPG", 400), ("b.JPG", 500), ("c.JPG", 600)]);
+    queue.server.pair_uploads();
+    queue.fail_file("a.JPG", Fault::Cut);
+    let pass = queue.pass_in_order("a.JPG", "b.JPG", &|| {});
+    assert!(
+        matches!(pass.ended, Ended::Later(ImmichError::Unreachable(_))),
+        "{pass:?}"
+    );
+    assert_eq!(queue.states(), ["waiting", "done", "waiting"]);
+    assert_eq!(queue.uploads_asked(), 2);
+    let server = queue.server.address();
+    let waiting = queue.database().waiting_uploads(server.as_str()).unwrap();
+    // Behind the one that was not tried.
+    let tries: Vec<_> = (waiting.iter())
+        .map(|u| (u.copy == queue.copy("a.JPG"), u.tries))
+        .collect();
+    assert_eq!(tries, [(false, 0), (true, 1)]);
+    // Then the rest, and nothing twice.
+    assert_eq!(queue.pass_at(10).ended, Ended::Done);
+    assert_eq!(queue.states(), ["done"; 3]);
+    assert_eq!(queue.uploads_asked(), 4);
+    assert_eq!(queue.server.assets().len(), 3);
+}
+
+/// Told to stop, as when an import starts, a pass breaks off both files
+/// under way, which the server does not take, and the rest waits.
+#[test]
+fn a_pass_told_to_stop_breaks_off_both_files() {
+    let queue = Queue::new(&[("a.MP4", 40_000_000), ("b.MP4", 40_000_000), ("c.JPG", 10)]);
+    queue.server.pair_uploads();
+    let stop = Arc::new(AtomicBool::new(false));
+    let told = Fault::Stops(stop.clone(), 1000);
+    queue.fail_file("a.MP4", told);
+    let pass = queue.pass_stopped_by(&stop);
+    assert_eq!(pass.ended, Ended::Stopped, "{pass:?}");
+    assert_eq!(queue.server.most_at_once(), 2);
+    assert_eq!(queue.states(), ["waiting"; 3]);
+    assert!(queue.server.assets().is_empty());
+    assert_eq!(queue.pass().ended, Ended::Done);
+    assert_eq!(queue.server.assets().len(), 3);
+}
+
+/// The server or its key changes (D78) while two files are under way: both
+/// are finished, and no third one starts.
+#[test]
+fn a_pass_told_to_end_finishes_both_files() {
+    let queue = Queue::new(&[("a.MP4", 40_000_000), ("b.MP4", 4_000_000), ("c.JPG", 10)]);
+    queue.server.pair_uploads();
     let ends = Arc::new(AtomicBool::new(false));
-    // Once the first bytes came, long before the last.
-    queue
-        .server
-        .fail_at(UPLOAD, Fault::Stops(ends.clone(), 1000));
+    let told = Fault::Stops(ends.clone(), 1000);
+    queue.fail_file("a.MP4", told);
     let address = queue.server.address();
     let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
     let stop = AtomicBool::new(false);
     let reporter = Reporter::new(&stop, &|_| {}).ending(&ends);
     let pass = run(&queue.database(), &client, &address, &reporter, 0).unwrap();
     assert_eq!(pass.ended, Ended::Stopped, "{pass:?}");
-    assert_eq!(queue.states(), ["done", "waiting", "waiting"]);
-    assert_eq!(queue.on_server(), ["a.MP4"]);
+    assert_eq!(queue.states(), ["done", "done", "waiting"]);
+    assert_eq!(queue.server.assets().len(), 2);
+}
+
+/// How long the server took with each file once it had the last byte, the
+/// average and the longest, for the log (D88).
+#[test]
+fn a_pass_tells_how_long_it_waited_for_the_server() {
+    let queue = Queue::new(&[("a.JPG", 400), ("b.JPG", 500)]);
+    let slow = Fault::Slow(Duration::from_millis(400));
+    queue.fail_file("b.JPG", slow);
+    let pace = queue.pass().pace;
+    assert_eq!((pace.files, pace.bytes), (2, 900));
+    let wait = Duration::from_millis(400);
+    assert!(
+        pace.longest >= wait && pace.waited >= pace.longest,
+        "{pace:?}"
+    );
+    assert!(pace.time >= wait && pace.waited < 2 * wait, "{pace:?}");
+    let pace = Pace {
+        files: 223,
+        bytes: 2_940_494_888,
+        time: Duration::from_millis(75_400),
+        waited: Duration::from_millis(223 * 560),
+        longest: Duration::from_millis(1203),
+    };
+    assert_eq!(
+        pace.to_string(),
+        "2940.5 MB in 75.4 s, 39.0 MB/s, 2 files at once; waited for the server 560 ms a file \
+         on average, 1203 ms at most"
+    );
+}
+
+/// Two copies of the same bytes never go at the same time: the second one
+/// waits for the first, and the server has the file once.
+#[test]
+fn the_same_file_never_goes_twice_at_once() {
+    // Their bytes come from the letters of their names.
+    let queue = Queue::new(&[("ab.JPG", 900), ("ba.JPG", 900), ("c.JPG", 700)]);
+    let first = queue.sha1("ab.JPG");
+    assert_eq!(first, queue.sha1("ba.JPG"));
+    let slow = Fault::Slow(Duration::from_millis(300));
+    queue.fail_file("ab.JPG", slow);
+    let pass = queue.pass();
+    assert_eq!((pass.sent, pass.already), (2, 1));
+    assert_eq!(pass.ended, Ended::Done);
+    assert!(!queue.server.had_the_same_twice());
+    assert_eq!(queue.states(), ["done"; 3]);
+    assert_eq!(queue.server.assets().len(), 2);
 }
 
 /// More files than are asked about at once.
@@ -752,24 +921,15 @@ fn a_file_goes_to_the_server_it_waits_for_only() {
 fn a_file_queued_for_another_server_meanwhile_waits_for_it() {
     let queue = three();
     let other = "https://other.example.org";
-    let moved = Cell::new(false);
-    let tell = |event| {
-        if matches!(event, Event::File) && !moved.replace(true) {
-            let to = UploadTo {
-                server: other.to_owned(),
-                album: None,
-            };
-            queue.database().queue_import(queue.import, &to).unwrap();
-        }
-    };
-    let address = queue.server.address();
-    let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
-    let stop = AtomicBool::new(false);
-    let reporter = Reporter::new(&stop, &tell);
-    let fault = Fault::Status(413, "");
-    queue.server.fail_at(UPLOAD, Fault::Slow(Duration::ZERO));
-    queue.server.fail_at(UPLOAD, fault);
-    run(&queue.database(), &client, &address, &reporter, 0).unwrap();
+    // The answer for one comes after that, and a refusal for the last.
+    queue.fail_file("c.MP4", Fault::Status(413, ""));
+    queue.pass_in_order("a.JPG", "b.RW2", &|| {
+        let to = UploadTo {
+            server: other.to_owned(),
+            album: None,
+        };
+        queue.database().queue_import(queue.import, &to).unwrap();
+    });
     assert_eq!(queue.states(), ["done", "waiting", "waiting"]);
     assert_eq!(
         queue.files(),

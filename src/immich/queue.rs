@@ -2,13 +2,18 @@
 
 //! A pass over the files that wait for their upload (D52): what the server
 //! has is asked first, so that nothing goes twice, whatever broke off the
-//! pass before. Then the rest goes file by file, from the copies on disk.
+//! pass before. Then the rest goes in its order, two files at a time (D88),
+//! from the copies on disk. Each upload has a thread of its own; the
+//! database stays with the thread of the pass.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
+use std::panic::resume_unwind;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread::ScopedJoinHandle;
 use std::time::{Duration, Instant};
 
 use gtk::glib;
@@ -22,6 +27,9 @@ use crate::pattern::AlbumName;
 
 /// How many files the server is asked about at once.
 pub(crate) const ASKED: usize = 500;
+/// How many files go at once (D88): for most of the time of a file the
+/// server writes it down before it answers.
+const AT_ONCE: usize = 2;
 /// When a file that could not go, or a pass that the server or the network
 /// broke off, is tried again; then only after a start of the program, the
 /// return of the network or “Upload Now”.
@@ -54,17 +62,16 @@ pub(crate) enum Event {
         files: usize,
         imports: BTreeSet<i64>,
     },
-    /// One of them went, or could not.
-    File,
+    /// This one of them went, or could not.
+    File(i64),
     /// Files on the server were added to their albums.
     Album,
     /// So many bytes went since the pass started, in this time, and so
-    /// many of them of the file under way.
+    /// many of them of each file under way.
     Sent {
         bytes: u64,
         time: Duration,
-        file: i64,
-        of_file: u64,
+        files: Vec<(i64, u64)>,
     },
     Over(Result<Pass, DbError>),
 }
@@ -72,14 +79,14 @@ pub(crate) enum Event {
 /// Where a pass tells how it goes, and what stops it.
 pub(crate) struct Reporter<'a> {
     stop: &'a AtomicBool,
-    /// Set, the pass ends after the file under way (D78).
+    /// Set, the pass ends after the files under way (D78).
     ends: Option<&'a AtomicBool>,
     tell: &'a dyn Fn(Event),
     started: Instant,
+    /// The bytes of the files that are over.
     bytes: Cell<u64>,
-    file: Cell<i64>,
-    of_file: Cell<u64>,
-    told: Cell<Instant>,
+    /// The bytes told last, and when.
+    told: Cell<(u64, Instant)>,
 }
 
 impl<'a> Reporter<'a> {
@@ -91,13 +98,11 @@ impl<'a> Reporter<'a> {
             tell,
             started: now,
             bytes: Cell::new(0),
-            file: Cell::new(0),
-            of_file: Cell::new(0),
-            told: Cell::new(now),
+            told: Cell::new((0, now)),
         }
     }
 
-    /// The pass ends after the file under way once `ends` is set: the
+    /// The pass ends after the files under way once `ends` is set: the
     /// server or its key changed (D78).
     pub(crate) fn ending(mut self, ends: &'a AtomicBool) -> Self {
         self.ends = Some(ends);
@@ -106,33 +111,39 @@ impl<'a> Reporter<'a> {
 
     /// It is told to stop, or to end before the next file.
     fn ends(&self) -> bool {
-        self.stops() || self.ends.is_some_and(|ends| ends.load(Ordering::Relaxed))
+        self.stop.load(Ordering::Relaxed)
+            || self.ends.is_some_and(|ends| ends.load(Ordering::Relaxed))
     }
 
-    /// The file `file` is under way from now on.
-    fn begin(&self, file: i64) {
-        self.file.set(file);
-        self.of_file.set(0);
+    /// Tells the bytes on their way, of each of `files` under way, once in a
+    /// while when there are more of them.
+    fn sent(&self, files: Vec<(i64, u64)>) {
+        let bytes = self.bytes.get() + files.iter().map(|(_, sent)| sent).sum::<u64>();
+        let (before, at) = self.told.get();
+        if bytes > before && at.elapsed() >= TOLD_EVERY {
+            self.told.set((bytes, Instant::now()));
+            let time = self.started.elapsed();
+            (self.tell)(Event::Sent { bytes, time, files });
+        }
     }
 }
 
-impl Watch for Reporter<'_> {
+/// What the upload of one file, on its thread, is asked and tells.
+struct OfFile<'a> {
+    stop: &'a AtomicBool,
+    sent: &'a AtomicU64,
+    /// When the last of its bytes went.
+    last: Cell<Instant>,
+}
+
+impl Watch for OfFile<'_> {
     fn stops(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
     }
 
     fn sent(&self, bytes: u64) {
-        self.bytes.set(self.bytes.get() + bytes);
-        self.of_file.set(self.of_file.get() + bytes);
-        if self.told.get().elapsed() >= TOLD_EVERY {
-            self.told.set(Instant::now());
-            (self.tell)(Event::Sent {
-                bytes: self.bytes.get(),
-                time: self.started.elapsed(),
-                file: self.file.get(),
-                of_file: self.of_file.get(),
-            });
-        }
+        self.sent.fetch_add(bytes, Ordering::Relaxed);
+        self.last.set(Instant::now());
     }
 }
 
@@ -164,6 +175,44 @@ pub(crate) struct Pass {
     pub(crate) ended: Ended,
     /// When the next file that could not go is tried again by itself.
     pub(crate) next: Option<Duration>,
+    pub(crate) pace: Pace,
+}
+
+/// How fast the files sent went, for the log (D88).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Pace {
+    pub(crate) files: u32,
+    pub(crate) bytes: u64,
+    /// While files went, without the questions and the albums.
+    pub(crate) time: Duration,
+    /// From the last byte of a file to the answer of the server: of all the
+    /// files together, and the longest.
+    pub(crate) waited: Duration,
+    pub(crate) longest: Duration,
+}
+
+impl Pace {
+    fn add(&mut self, bytes: u64, waited: Duration) {
+        self.files += 1;
+        self.bytes += bytes;
+        self.waited += waited;
+        self.longest = self.longest.max(waited);
+    }
+}
+
+impl fmt::Display for Pace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let megabytes = self.bytes as f64 / 1e6;
+        let seconds = self.time.as_secs_f64();
+        write!(
+            f,
+            "{megabytes:.1} MB in {seconds:.1} s, {:.1} MB/s, {AT_ONCE} files at once; \
+             waited for the server {} ms a file on average, {} ms at most",
+            megabytes / seconds.max(0.001),
+            (self.waited / self.files.max(1)).as_millis(),
+            self.longest.as_millis()
+        )
+    }
 }
 
 /// When a pass that ended with `error`, the `tries`-th in a row, is tried
@@ -240,6 +289,7 @@ pub(crate) fn run(
         album: None,
         ended: Ended::Done,
         next: None,
+        pace: Pace::default(),
     };
     pass.ended = upload_due(database, client, server, reporter, now, &mut pass)?;
     pass.next = database
@@ -315,25 +365,86 @@ fn upload_portion(
         Ok(known) => known,
         Err(error) => return Ok(Some(ended_by(error))),
     };
-    for (upload, known) in portion.iter().zip(known) {
-        if reporter.ends() {
-            return Ok(Some(Ended::Stopped));
+    let begun = Instant::now();
+    let sent: Vec<AtomicU64> = portion.iter().map(|_| AtomicU64::new(0)).collect();
+    let files = Files {
+        database,
+        server,
+        reporter,
+        now,
+    };
+    let (over, overs) = mpsc::channel();
+    let ended = std::thread::scope(|scope| {
+        let mut waiting = portion.iter().zip(known).enumerate().peekable();
+        let mut under_way: Vec<(usize, ScopedJoinHandle<'_, Answer>)> = Vec::new();
+        let mut ended = None;
+        loop {
+            while ended.is_none() && under_way.len() < AT_ONCE {
+                // Two copies of the same bytes go one after the other.
+                let apart = |upload: &Upload| {
+                    (under_way.iter()).all(|(other, _)| portion[*other].sha1 != upload.sha1)
+                };
+                let Some((place, (upload, known))) = waiting.next_if(|(_, (u, _))| apart(u)) else {
+                    break;
+                };
+                if reporter.ends() {
+                    ended = Some(Ended::Stopped);
+                } else if known == Known::New {
+                    let over = Over(&over, place);
+                    let of_file = OfFile {
+                        stop: reporter.stop,
+                        sent: &sent[place],
+                        last: Cell::new(Instant::now()),
+                    };
+                    under_way.push((
+                        place,
+                        scope.spawn(move || {
+                            let _over = over;
+                            let answer = client.upload(upload, &of_file);
+                            (answer, of_file.last.get().elapsed())
+                        }),
+                    ));
+                } else {
+                    files.known(upload, known, pass)?;
+                }
+            }
+            if under_way.is_empty() {
+                return Ok(ended);
+            }
+            let place = overs.recv_timeout(TOLD_EVERY).ok();
+            let of = |place: usize| sent[place].load(Ordering::Relaxed);
+            if let Some(at) = under_way.iter().position(|(p, _)| Some(*p) == place) {
+                let (place, upload) = under_way.remove(at);
+                let answer = (upload.join()).unwrap_or_else(|panic| resume_unwind(panic));
+                reporter.bytes.set(reporter.bytes.get() + of(place));
+                let end = files.answered(&portion[place], answer, pass)?;
+                // The first that ends the pass says how.
+                ended = ended.or(end);
+            }
+            reporter.sent(
+                (under_way.iter())
+                    .map(|(place, _)| (portion[*place].file, of(*place)))
+                    .collect(),
+            );
         }
-        reporter.begin(upload.file);
-        let ended = settle(database, client, server, upload, known, reporter, pass)?;
-        (reporter.tell)(Event::File);
-        if let Some(Ended::Later(_)) = &ended {
-            // One that the server or the way to it cannot take must not
-            // hold back the others, nor be tried without end.
-            database.upload_tried(server.as_str(), upload.file, now)?;
-        }
-        match ended {
-            // The server stumbles over this file; the others may go.
-            None | Some(Ended::Later(ImmichError::Busy { status: 500, .. })) => {}
-            Some(ended) => return Ok(Some(ended)),
-        }
+    });
+    pass.pace.time += begun.elapsed();
+    ended
+}
+
+/// The answer to an upload, and how long the server took with it once it
+/// had the last byte.
+type Answer = (Result<Sent, NotSent>, Duration);
+
+/// Tells the pass that the upload of the file at this place is over, however
+/// its thread ended.
+struct Over<'a>(&'a mpsc::Sender<usize>, usize);
+
+impl Drop for Over<'_> {
+    fn drop(&mut self) {
+        // The pass may have gone with an error of the database.
+        let _ = self.0.send(self.1);
     }
-    Ok(None)
 }
 
 /// Adds the files on the server that are not in their albums yet, by the
@@ -450,67 +561,111 @@ fn add(
     Ok((there, refused))
 }
 
-/// Uploads one file, unless the server has it, and writes down how it went;
-/// how the pass ends, when it does with this file.
-fn settle(
-    database: &Database,
-    client: &Client,
-    server: &Address,
-    upload: &Upload,
-    known: Known,
-    reporter: &Reporter<'_>,
-    pass: &mut Pass,
-) -> Result<Option<Ended>, DbError> {
-    let mut fail = |why: &str| {
-        pass.failed += 1;
-        glib::g_message!("harvest", "Immich: a file is not uploaded: {why}");
-        database.upload_failed(server.as_str(), upload.file, why)
-    };
-    let (sent, trashed) = match known {
-        Known::Unsupported => {
-            fail(UNSUPPORTED)?;
-            return Ok(None);
-        }
-        Known::There { asset, trashed } => {
-            let already = true;
-            (Sent { asset, already }, trashed)
-        }
-        Known::New => match client.upload(upload, reporter) {
-            Ok(sent) => (sent, false),
-            Err(NotSent::Copy(Broken::Stopped)) => return Ok(Some(Ended::Stopped)),
+/// Writes down how each file of a pass went, and tells it.
+struct Files<'a> {
+    database: &'a Database,
+    server: &'a Address,
+    reporter: &'a Reporter<'a>,
+    now: i64,
+}
+
+impl Files<'_> {
+    /// The server has the file, or takes none of its kind.
+    fn known(&self, upload: &Upload, known: Known, pass: &mut Pass) -> Result<(), DbError> {
+        let Known::There { asset, trashed } = known else {
+            return self.failed(upload, UNSUPPORTED, pass);
+        };
+        let already = true;
+        self.done(upload, &Sent { asset, already }, trashed, pass)
+    }
+
+    /// What became of an upload; how the pass ends, when it does with this
+    /// file.
+    fn answered(
+        &self,
+        upload: &Upload,
+        (answer, waited): Answer,
+        pass: &mut Pass,
+    ) -> Result<Option<Ended>, DbError> {
+        let error = match answer {
+            Ok(sent) => {
+                glib::g_debug!(
+                    "harvest",
+                    "Immich: file {}, {} bytes: waited for the server {} ms",
+                    upload.file,
+                    upload.size,
+                    waited.as_millis()
+                );
+                pass.pace.add(upload.size, waited);
+                self.done(upload, &sent, false, pass)?;
+                return Ok(None);
+            }
             Err(NotSent::Copy(broken)) => {
-                fail(match broken {
+                let why = match broken {
+                    Broken::Stopped => {
+                        (self.reporter.tell)(Event::File(upload.file));
+                        return Ok(Some(Ended::Stopped));
+                    }
                     Broken::Missing => MISSING,
                     Broken::Unreadable => UNREADABLE,
                     Broken::Sidecar => SIDECAR,
-                    Broken::Changed | Broken::Stopped => CHANGED,
-                })?;
+                    Broken::Changed => CHANGED,
+                };
+                self.failed(upload, why, pass)?;
                 return Ok(None);
             }
-            Err(NotSent::Server(error)) => {
-                if let Meaning::File(why) = meaning(&error) {
-                    fail(&why)?;
-                    return Ok(None);
-                }
-                return Ok(Some(ended_by(error)));
-            }
-        },
-    };
-    if sent.already {
-        pass.already += 1;
-    } else {
-        pass.sent += 1;
+            Err(NotSent::Server(error)) => error,
+        };
+        if let Meaning::File(why) = meaning(&error) {
+            self.failed(upload, &why, pass)?;
+            return Ok(None);
+        }
+        (self.reporter.tell)(Event::File(upload.file));
+        let ended = ended_by(error);
+        if let Ended::Later(_) = &ended {
+            // One that the server or the way to it cannot take must not
+            // hold back the others, nor be tried without end.
+            (self.database).upload_tried(self.server.as_str(), upload.file, self.now)?;
+        }
+        Ok(match ended {
+            // The server stumbles over this file; the others may go.
+            Ended::Later(ImmichError::Busy { status: 500, .. }) => None,
+            ended => Some(ended),
+        })
     }
-    database.upload_done(
-        server.as_str(),
-        upload.file,
-        &Uploaded {
-            asset: &sent.asset,
-            already: sent.already,
-            trashed,
-        },
-    )?;
-    Ok(None)
+
+    fn done(
+        &self,
+        upload: &Upload,
+        sent: &Sent,
+        trashed: bool,
+        pass: &mut Pass,
+    ) -> Result<(), DbError> {
+        if sent.already {
+            pass.already += 1;
+        } else {
+            pass.sent += 1;
+        }
+        self.database.upload_done(
+            self.server.as_str(),
+            upload.file,
+            &Uploaded {
+                asset: &sent.asset,
+                already: sent.already,
+                trashed,
+            },
+        )?;
+        (self.reporter.tell)(Event::File(upload.file));
+        Ok(())
+    }
+
+    fn failed(&self, upload: &Upload, why: &str, pass: &mut Pass) -> Result<(), DbError> {
+        pass.failed += 1;
+        glib::g_message!("harvest", "Immich: a file is not uploaded: {why}");
+        (self.database).upload_failed(self.server.as_str(), upload.file, why)?;
+        (self.reporter.tell)(Event::File(upload.file));
+        Ok(())
+    }
 }
 
 /// A pass on a thread of its own; the channel tells how it goes.
