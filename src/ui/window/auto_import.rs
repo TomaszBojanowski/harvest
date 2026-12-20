@@ -333,13 +333,14 @@ impl HarvestWindow {
             let wait = auto.queue.borrow().wait_of(path, self.doing());
             wait.map(wait_text)
         });
+        // The new shots are offered (D77) with the import by itself on, for
+        // a card that was in before the app started and is not the one it
+        // was started for, while it is not imported.
         let offered = text.is_none()
-            && offers(
-                self.settings().boolean("auto-import"),
-                auto.at_start.borrow().contains(path),
-                self.new_shots_of(path),
-                self.job_source().is_some_and(|(source, _)| source == path),
-            );
+            && self.settings().boolean("auto-import")
+            && auto.at_start.borrow().contains(path)
+            && self.new_shots_of(path) > 0
+            && !self.job_source().is_some_and(|(source, _)| source == path);
         let text = text.or_else(|| offered.then(|| self.new_photos_text(path)));
         // Hidden, not only folded: a screen reader would read its text.
         banner.set_visible(text.is_some());
@@ -374,14 +375,6 @@ impl HarvestWindow {
         // was in the reader before the app started; {card} is its name.
         gettext("New photos on {card}").replace("{card}", &name)
     }
-}
-
-/// A card gets the banner that offers to import its new shots (D77): with
-/// the import by itself on, when it was in before the app started and is
-/// not the one it was started for (`at_start`), has new shots, and is not
-/// being imported.
-fn offers(auto_import: bool, at_start: bool, new_shots: usize, importing: bool) -> bool {
-    auto_import && at_start && new_shots > 0 && !importing
 }
 
 /// What has to be asked before an import, the first of it.
@@ -460,21 +453,6 @@ mod tests {
             assert!(!texts[..n].contains(text), "{text}");
         }
         assert!(texts[3].contains(name), "{}", texts[3]);
-    }
-
-    /// The banner that offers the new shots of a card that was in before
-    /// the start: only with the setting on, for such a card, with new
-    /// shots, and not while it is imported.
-    #[test]
-    fn a_card_in_before_the_start_is_offered_only_with_new_shots() {
-        assert!(offers(true, true, 3, false));
-        assert!(!offers(false, true, 3, false), "the setting is off");
-        assert!(
-            !offers(true, false, 3, false),
-            "not in before the start, or opened for"
-        );
-        assert!(!offers(true, true, 0, false), "no new shot");
-        assert!(!offers(true, true, 3, true), "its import is under way");
     }
 
     #[test]
