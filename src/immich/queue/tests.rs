@@ -879,6 +879,26 @@ fn the_same_file_never_goes_twice_at_once() {
     assert_eq!(queue.server.assets().len(), 2);
 }
 
+/// A copy renamed on disk while a pass goes on is uploaded under its new
+/// name, once the pass gets to it (D63).
+#[test]
+fn a_copy_renamed_during_a_pass_goes_by_its_new_name() {
+    let queue = three();
+    queue.pass_in_order("a.JPG", "b.RW2", &|| {
+        std::fs::rename(queue.copy("c.MP4"), queue.copy("d.MP4")).unwrap();
+        // What a rename writes down of an imported copy it moves.
+        let database = rusqlite::Connection::open(queue.dir.path().join("harvest.sqlite3"));
+        (database.unwrap())
+            .execute(
+                "UPDATE files SET target_path = 'd.MP4' WHERE target_path = 'c.MP4'",
+                [],
+            )
+            .unwrap();
+    });
+    assert_eq!(queue.states(), ["done"; 3]);
+    assert_eq!(queue.server.assets().len(), 3);
+}
+
 /// More files than are asked about at once.
 #[test]
 fn a_long_queue_goes_in_portions() {

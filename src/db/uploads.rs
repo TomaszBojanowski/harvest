@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{Database, DbError};
 
@@ -347,6 +347,23 @@ impl Database {
             [import],
         )?;
         Ok(())
+    }
+
+    /// Where the copy of `file` is now: a rename may have moved it since
+    /// it was read with its upload (D63).
+    pub(crate) fn copy_of(&self, file: i64) -> Result<Option<PathBuf>, DbError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT i.destination, f.target_path
+                 FROM files f JOIN imports i ON i.id = f.import_id WHERE f.id = ?1",
+                [file],
+                |row| {
+                    let (destination, target): (String, String) = (row.get(0)?, row.get(1)?);
+                    Ok(Path::new(&destination).join(target))
+                },
+            )
+            .optional()?)
     }
 
     /// The file is one of `import`.

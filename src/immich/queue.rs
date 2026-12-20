@@ -390,6 +390,7 @@ fn upload_portion(
                 if reporter.ends() {
                     ended = Some(Ended::Stopped);
                 } else if known == Known::New {
+                    let upload = files.as_now(upload)?;
                     let over = Over(&over, place);
                     let of_file = OfFile {
                         stop: reporter.stop,
@@ -400,7 +401,7 @@ fn upload_portion(
                         place,
                         scope.spawn(move || {
                             let _over = over;
-                            let answer = client.upload(upload, &of_file);
+                            let answer = client.upload(&upload, &of_file);
                             (answer, of_file.last.get().elapsed())
                         }),
                     ));
@@ -570,6 +571,16 @@ struct Files<'a> {
 }
 
 impl Files<'_> {
+    /// The file with its copy where it is now: names may change while
+    /// files wait in a pass (D63).
+    fn as_now(&self, upload: &Upload) -> Result<Upload, DbError> {
+        let copy = self.database.copy_of(upload.file)?;
+        Ok(Upload {
+            copy: copy.unwrap_or_else(|| upload.copy.clone()),
+            ..upload.clone()
+        })
+    }
+
     /// The server has the file, or takes none of its kind.
     fn known(&self, upload: &Upload, known: Known, pass: &mut Pass) -> Result<(), DbError> {
         let Known::There { asset, trashed } = known else {
