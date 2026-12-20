@@ -749,6 +749,36 @@ mod tests {
         assert_eq!(sum(&database), None);
     }
 
+    /// A disk mounted in a folder of the pictures is not mounted at a start:
+    /// its folder is there, empty. The sums of its copies from the imports
+    /// stay, and the gate takes the copies for theirs once it is back.
+    #[test]
+    fn the_sums_of_copies_on_a_disk_not_mounted_stay() {
+        let dir = TestDir::new();
+        let root = dir.path().join("Obrazy");
+        let copy = dir.write("Obrazy/NAS/P1.JPG", &[7; 1000]);
+        let mut database = database(&dir);
+        verified(&mut database, &root.join("NAS"), &copy);
+        let sum = |database: &Database| {
+            let photos = database.photos_on_disk().unwrap();
+            photos.first().map(|photo| photo.sha1.clone())
+        };
+        pass(&mut database, &root);
+        // Not mounted: an empty folder in its place.
+        let away = dir.path().join("away");
+        fs::rename(root.join("NAS"), &away).unwrap();
+        fs::create_dir(root.join("NAS")).unwrap();
+        assert_eq!(pass(&mut database, &root).gone, 0);
+        // Mounted again.
+        fs::remove_dir(root.join("NAS")).unwrap();
+        fs::rename(&away, root.join("NAS")).unwrap();
+        pass(&mut database, &root);
+        assert_eq!(sum(&database), Some(Some("aa".to_owned())));
+        let import = database.latest_import().unwrap().unwrap();
+        let card = database.card_import(import, None).unwrap();
+        assert!(card.files[0].copy_mtime_ns.is_some());
+    }
+
     /// The access to the folder was taken away: the sandbox has an empty
     /// one in its memory there, and says nothing of the files on the disk.
     #[test]

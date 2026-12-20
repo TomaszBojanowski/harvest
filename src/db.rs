@@ -904,7 +904,10 @@ impl Database {
     }
 
     /// Takes away the photos and videos gone from the disk, each unless
-    /// its time of modification changed meanwhile; says how many went.
+    /// its time of modification changed meanwhile; says how many went. A
+    /// copy with the sum of its import stays: a disk not mounted looks like
+    /// an empty folder, and its copies come back with it. Nothing takes it
+    /// for there: what reads it looks for the file first.
     pub(crate) fn remove_from_disk(
         &mut self,
         gone: &[(String, Option<i64>)],
@@ -912,8 +915,9 @@ impl Database {
         let transaction = self.connection.transaction()?;
         let mut removed = 0;
         {
-            let mut remove =
-                transaction.prepare("DELETE FROM on_disk WHERE path = ?1 AND mtime_ns IS ?2")?;
+            let mut remove = transaction.prepare(
+                "DELETE FROM on_disk WHERE path = ?1 AND mtime_ns IS ?2 AND sha1 IS NULL",
+            )?;
             for (path, mtime_ns) in gone {
                 removed += remove.execute(params![path, mtime_ns])?;
             }
