@@ -47,11 +47,12 @@ TITLES = {
     "4": "Już zaimportowane", "5": "Korekta zegara DC-S5M2", "6": "Zmiana nazw i cofnięcie",
     "7": "Bramka usuwania", "8": "Miejsce niedostępne dla piaskownicy", "9": "Wygląd",
     "10": "Miniatury", "11": "Duży podgląd", "12": "Ukrywanie już zaimportowanych",
-    "13": "Cofnięcie nazw w części", "14": "Rozpoznanie przy starcie", "U": "Usuwanie i wysuwanie odrzucone",
+    "13": "Cofnięcie nazw w części", "14": "Rozpoznanie przy starcie",
+    "15": "Podpowiedzi nazw sesji", "U": "Usuwanie i wysuwanie odrzucone",
     "K": "Karta nietknięta",
 }
 ORDER = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-         "U", "K"]
+         "15", "U", "K"]
 # What the app writes to the log that is not its own: the X server, the
 # graphics, the sound and the buses of the trial.
 NOISE = re.compile(r"DRI3|radv|MESA|libEGL|accessibility bus|a11y|ALSOFT|PipeWire|"
@@ -70,6 +71,7 @@ SHOTS = [
     ("rename-ciemny", "9 · Zmień nazwy, ciemny"), ("log-ciemny", "9 · Dziennik, ciemny"),
     ("duzy", "11 · duży podgląd: zdjęcie"), ("duzy-film", "11 · duży podgląd: film"),
     ("ukryte", "12 · ukryte już zaimportowane"), ("cofniete", "13 · cofnięte w części"),
+    ("nazwy-sesji", "15 · podpowiedzi nazw sesji"),
 ]
 MANUAL = [
     "wyjęcie karty w trakcie importu i „Dokończ import”",
@@ -295,6 +297,18 @@ def shifted(when, model):
         return when
     moment = datetime.datetime.strptime(when, "%Y-%m-%d %H:%M:%S")
     return (moment + datetime.timedelta(seconds=SHIFT)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def named_days(day):
+    """The name of the trial with DAY, as the Log writes a day in Polish and
+    in English."""
+    polish = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
+              "września", "października", "listopada", "grudnia"]
+    english = ["January", "February", "March", "April", "May", "June", "July", "August",
+               "September", "October", "November", "December"]
+    year, month, number = (int(part) for part in day.split("-"))
+    return [f"Próba {number} {polish[month - 1]} {year}",
+            f"Próba {english[month - 1]} {number}, {year}"]
 
 
 def parse_size(text):
@@ -698,6 +712,31 @@ class Trial:
         seen.append(f"{counted(len(chosen), 'ujęcie skopiowane', 'ujęcia skopiowane', 'ujęć skopiowanych')}"
                     f" poza Harvestem; {counted(len(runs), 'start', 'starty', 'startów')} pod rząd, "
                     "w dwóch koniec skanu i przeglądania dysku spotykają się na pewno")
+        return wrong, seen
+
+    def check_15(self):
+        wrong, seen = [], []
+        given = [g[0] for g in self.fact("15", "given")]
+        offered, taken = self.fact("15", "offered"), self.fact("15", "taken")
+        if not given or not offered or not taken:
+            return ["program nie podał nazw"], seen
+        exif = exif_times(self.card, [o[0] for o in offered])
+        days = []
+        for path, name in taken:
+            when = shifted(*exif.get(path, (None, "")))
+            # Without a time of the camera the time of the file counts.
+            when = when or datetime.datetime.fromtimestamp(
+                self.files[path][2] / 1e9).strftime("%Y-%m-%d")
+            day = when[:10]
+            days.append(day)
+            if name not in named_days(day):
+                wrong.append(f"sesja {path} z {day} dostała nazwę „{name}”")
+            buttons = next((o[1:] for o in offered if o[0] == path), [])
+            mine = [b for b in buttons if b.startswith("Próba")]
+            if len(mine) != 1 or mine[0] not in named_days(day):
+                wrong.append(f"dla sesji z {day} przyciski {buttons}")
+        seen.append(f"nazwy z pierwszego importu: {', '.join(sorted(set(given)))}; "
+                    f"propozycje z dniem sesji według ExifTool: {', '.join(days)}")
         return wrong, seen
 
     def check_8(self):

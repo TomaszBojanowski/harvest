@@ -14,7 +14,7 @@
 //!
 //! The app starts twice in the same home: `HARVEST_TRIAL_PHASE=1` from the
 //! first scan to the large preview, `2` sees the card again, hides what is
-//! imported and looks at the views. Then it starts a few times with
+//! imported, looks at the names offered for a session and at the views. Then it starts a few times with
 //! `start`, each in a home where copies of some shots are already, put
 //! there by the script. Nothing is deleted from the card and it is not ejected: in
 //! this mode the window refuses both (`deleting.rs`, `ejecting.rs`);
@@ -37,6 +37,7 @@ use crate::scan::{DateSource, Kind};
 use crate::shots::Shot;
 use crate::ui::preview::Preview;
 use crate::ui::rename_page::Preset;
+use crate::ui::window::clock::day_of_name;
 
 /// The camera whose clock the script corrects.
 const CAMERA: &str = "DC-S5M2";
@@ -44,6 +45,8 @@ const CAMERA: &str = "DC-S5M2";
 const IMPORT: u64 = 600_000;
 /// How long what a window shows may take to be ready: a card reads slowly.
 const READY: u64 = 30_000;
+/// What the names given to the sessions of the trial start with.
+const TRIAL_NAME: &str = "Próba";
 /// The widths of the window the views are looked at.
 const WIDTHS: [i32; 5] = [360, 600, 999, 1000, 1400];
 
@@ -96,6 +99,8 @@ impl Tour {
             report("4", self.imported_again().await);
             begin("12");
             report("12", self.hidden_in_trial().await);
+            begin("15");
+            report("15", self.names_in_trial().await);
             begin("9");
             report("9", self.look_at_widths().await);
             if var("HARVEST_TRIAL_TRY_DELETE").is_some() {
@@ -380,6 +385,7 @@ impl Tour {
         if !self.select_only(&chosen).await {
             return Outcome::Fails("wybrane ujęcia nie dają się zaznaczyć kliknięciami".to_owned());
         }
+        self.name_sessions().await;
         if !self.import_selected().await {
             return Outcome::Fails("import nie kończy się podsumowaniem".to_owned());
         }
@@ -414,6 +420,105 @@ impl Tour {
                 counted(chosen.len(), ["ujęcie", "ujęcia", "ujęć"]),
                 counted(copies, ["plik", "pliki", "plików"]),
             )),
+        }
+    }
+
+    /// Names each session of the import to come, with its day as the Log
+    /// writes one, for scenario 15 of the next start.
+    async fn name_sessions(&self) {
+        self.activate("win.import");
+        until(WAIT, || self.window.import_is_open()).await;
+        let panel = self.window.import_panel();
+        let days: Vec<_> = (panel.imp().facts.borrow().iter())
+            .flat_map(|facts| facts.sessions.iter().map(|s| s.day.clone()))
+            .collect();
+        let rows = panel.imp().session_rows.borrow().clone();
+        for (row, day) in rows.iter().zip(days) {
+            let day = day.map_or_else(String::new, |day| day_of_name(&day));
+            row.entry.set_text(format!("{TRIAL_NAME} {day}").trim());
+            fact("15", &["given", &row.entry.text()]);
+        }
+        self.activate("win.close-import");
+        until(WAIT, || !self.window.import_is_open()).await;
+    }
+
+    /// 15 (phase 2): the names of the first start are one button, with the
+    /// day of the first session to import now, and after a click with that
+    /// of the second one; the lines of the buttons start at one edge, under
+    /// their title. The script reads the days in the files of the card.
+    async fn names_in_trial(&self) -> Outcome {
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let selected = |i: &usize| list.selection().is_selected(*i);
+        let firsts: Vec<String> = (0..list.session_count())
+            .filter_map(|s| list.session_range(s)?.find(selected))
+            .map(|i| self.card_relative(&list.shots()[i].main.path))
+            .collect();
+        if firsts.is_empty() {
+            return Outcome::Skipped("na karcie nie zostało nic nowego do importu".to_owned());
+        }
+        self.activate("win.import");
+        if !until(WAIT, || self.window.import_is_open()).await {
+            return Outcome::Fails("panel importu się nie otwiera".to_owned());
+        }
+        let panel = self.window.import_panel();
+        let rows = panel.imp().session_rows.borrow().clone();
+        let button = || {
+            let list = panel.recent_list()?;
+            (find_all::<gtk::Button>(list.upcast_ref()).into_iter()).find(|button| {
+                let label = button.child().and_downcast::<gtk::Label>();
+                label.is_some_and(|label| label.label().starts_with(TRIAL_NAME))
+            })
+        };
+        let mut wrong = None;
+        for (n, (row, first)) in rows.iter().zip(&firsts).take(2).enumerate() {
+            fact(
+                "15",
+                &[
+                    &["offered", first][..],
+                    &names_offered(panel)
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
+                ]
+                .concat(),
+            );
+            let Some(button) = button() else {
+                wrong = Some("panel nie proponuje nazwy z pierwszego importu".to_owned());
+                break;
+            };
+            if n == 0 {
+                // In view, for the picture.
+                button.grab_focus();
+                pause(SETTLE).await;
+                if let Err(why) = self.shoot("nazwy-sesji").await {
+                    wrong = Some(why);
+                }
+                let lines = lines_of_names(panel);
+                let even = lines.as_ref().is_some_and(|((left, bottom), lines)| {
+                    (lines.iter()).all(|(x, top)| (x - left).abs() < 1.0 && top >= bottom)
+                });
+                if !even {
+                    wrong = Some(format!("przyciski nie są od jednej krawędzi: {lines:?}"));
+                }
+            }
+            button.activate();
+            until(WAIT, || !row.entry.text().is_empty()).await;
+            fact("15", &["taken", first, &row.entry.text()]);
+        }
+        let seen = format!(
+            "{} w panelu",
+            counted(rows.len(), ["sesja", "sesje", "sesji"])
+        );
+        for row in &rows {
+            row.entry.set_text("");
+        }
+        self.activate("win.close-import");
+        until(WAIT, || !self.window.import_is_open()).await;
+        match wrong {
+            Some(why) => Outcome::Fails(why),
+            None => Outcome::Works(seen),
         }
     }
 
