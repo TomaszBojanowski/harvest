@@ -12,14 +12,23 @@
 # the time zone is Europe/Warsaw, whatever that of the computer.
 #
 # Usage: FLATPAK_USER_DIR=… FLATPAK_SYSTEM_DIR=… build-aux/flatpak/tour.sh WORK
-# WORK is made anew; the log is in WORK/log.
+# WORK is made anew: a folder not there yet, an empty one or one of an
+# earlier run; any other is refused, as it may hold files of their own.
+# The log is in WORK/log.
 set -eu
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 id=me.bojanowski.Harvest.Devel
 : "${FLATPAK_USER_DIR:?}" "${FLATPAK_SYSTEM_DIR:?}"
 export FLATPAK_USER_DIR FLATPAK_SYSTEM_DIR
-WORK=$1
+WORK=${1:?usage: build-aux/flatpak/tour.sh WORK}
+mark=.harvest-flatpak-tour
+if [ -n "$(ls -A "$WORK" 2> /dev/null)" ] && ! [ -f "$WORK/$mark" ]; then
+    echo "$WORK has files this script did not make: give a new folder" >&2
+    exit 2
+fi
 rm -rf "$WORK"
+mkdir -p "$WORK"
+: > "$WORK/$mark"
 settings=$WORK/home/.var/app/$id/config/gtk-4.0
 mkdir -p "$WORK/home/.config" "$WORK/home/Pictures" "$settings" "$WORK/runtime"
 chmod 700 "$WORK/runtime"
