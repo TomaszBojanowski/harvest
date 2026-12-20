@@ -71,9 +71,18 @@ pub(crate) enum Event {
     Sent {
         bytes: u64,
         time: Duration,
-        files: Vec<(i64, u64)>,
+        files: Vec<UnderWay>,
     },
     Over(Result<Pass, DbError>),
+}
+
+/// A file on its way to the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct UnderWay {
+    pub(crate) file: i64,
+    pub(crate) import: i64,
+    /// Its bytes that went so far.
+    pub(crate) sent: u64,
 }
 
 /// Where a pass tells how it goes, and what stops it.
@@ -117,8 +126,8 @@ impl<'a> Reporter<'a> {
 
     /// Tells the bytes on their way, of each of `files` under way, once in a
     /// while when there are more of them.
-    fn sent(&self, files: Vec<(i64, u64)>) {
-        let bytes = self.bytes.get() + files.iter().map(|(_, sent)| sent).sum::<u64>();
+    fn sent(&self, files: Vec<UnderWay>) {
+        let bytes = self.bytes.get() + files.iter().map(|file| file.sent).sum::<u64>();
         let (before, at) = self.told.get();
         if bytes > before && at.elapsed() >= TOLD_EVERY {
             self.told.set((bytes, Instant::now()));
@@ -424,7 +433,11 @@ fn upload_portion(
             }
             reporter.sent(
                 (under_way.iter())
-                    .map(|(place, _)| (portion[*place].file, of(*place)))
+                    .map(|(place, _)| UnderWay {
+                        file: portion[*place].file,
+                        import: portion[*place].import,
+                        sent: of(*place),
+                    })
                     .collect(),
             );
         }

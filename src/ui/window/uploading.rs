@@ -19,7 +19,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use crate::db::{self, DbError, UploadTo};
-use crate::immich::queue::{self, Ended, Event, Pass};
+use crate::immich::queue::{self, Ended, Event, Pass, UnderWay};
 use crate::immich::{Address, ImmichError, keyring};
 use crate::pattern::AlbumName;
 use crate::ui::upload_group::{Status, UploadFacts, Wait, line_text, notification};
@@ -50,7 +50,7 @@ pub(crate) struct Uploading {
     retry: RefCell<Option<glib::SourceId>>,
     pub(super) status: RefCell<Status>,
     /// The files under way, and how much of each went.
-    under_way: RefCell<Vec<(i64, u64)>>,
+    under_way: RefCell<Vec<UnderWay>>,
     /// The files of the pass that went so far, and all of them.
     files: Cell<(usize, usize)>,
     /// The imports the pass under way has files of, once it told them.
@@ -358,7 +358,7 @@ impl HarvestWindow {
                     Event::Album => window.show_uploads_soon(),
                     Event::File(file) => {
                         let uploading = &window.imp().uploading;
-                        (uploading.under_way.borrow_mut()).retain(|(other, _)| *other != file);
+                        (uploading.under_way.borrow_mut()).retain(|other| other.file != file);
                         let (done, files) = uploading.files.get();
                         uploading.files.set((done + 1, files));
                         window.show_uploads_soon();
@@ -513,12 +513,9 @@ impl HarvestWindow {
             .with_database(|db| db.uploads_of(import))?
             .inspect_err(|e| glib::g_warning!("harvest", "cannot read the uploads: {e}"))
             .ok()?;
-        for (file, sent) in self.imp().uploading.under_way.borrow().iter() {
-            if *sent > 0
-                && self.with_database(|db| db.has_file(import, *file).unwrap_or(false))
-                    == Some(true)
-            {
-                uploads.bytes_done += sent;
+        for file in self.imp().uploading.under_way.borrow().iter() {
+            if file.import == import {
+                uploads.bytes_done += file.sent;
             }
         }
         let imports = self.imp().uploading.imports.borrow();

@@ -366,16 +366,6 @@ impl Database {
             .optional()?)
     }
 
-    /// The file is one of `import`.
-    pub(crate) fn has_file(&self, import: i64, file: i64) -> Result<bool, DbError> {
-        let found: i64 = self.connection.query_row(
-            "SELECT count(*) FROM files WHERE id = ?2 AND import_id = ?1",
-            [import, file],
-            |row| row.get(0),
-        )?;
-        Ok(found > 0)
-    }
-
     /// How many files of each import wait for their upload.
     pub(crate) fn waiting_by_import(&self) -> Result<HashMap<i64, u64>, DbError> {
         let mut query = self.connection.prepare(
