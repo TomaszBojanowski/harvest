@@ -548,8 +548,8 @@ impl Database {
         Ok(id)
     }
 
-    /// The latest import (debug builds, for the tour).
-    #[cfg(debug_assertions)]
+    /// The latest import (for the tests and the tour).
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn latest_import(&self) -> Result<Option<i64>, DbError> {
         Ok(self
             .connection
