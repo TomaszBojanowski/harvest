@@ -315,6 +315,7 @@ fn facts(file: &CardFile, root: Option<&OpenCard>) -> FileFacts {
         copy_in_place: copy_in_place(file, root).is_some(),
         stays: file.is_left() && stays(file, root),
         uploaded: file.uploaded,
+        upload_failed: file.upload_failed,
     }
 }
 

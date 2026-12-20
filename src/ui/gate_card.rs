@@ -389,6 +389,14 @@ fn unmet_text(unmet: Unmet, card: &str) -> String {
             ),
             n,
         ),
+        Unmet::UploadFailed(n) => with(
+            ngettext(
+                "{n} file was not uploaded to Immich",
+                "{n} files were not uploaded to Immich",
+                count(n),
+            ),
+            n,
+        ),
     }
 }
 
@@ -670,13 +678,20 @@ mod tests {
     /// the button.
     #[test]
     fn a_closed_gate_says_only_what_is_not_met() {
-        let unmet = vec![Unmet::Failed(2), Unmet::CardAway, Unmet::NotUploaded(12)];
+        let unmet = vec![
+            Unmet::Failed(2),
+            Unmet::CardAway,
+            Unmet::NotUploaded(12),
+            Unmet::UploadFailed(1),
+        ];
         let facts = facts(Gate::Closed(unmet));
-        // The upload is on its way, no warning (D83).
+        // The upload is on its way, no warning (D83); one that failed does
+        // not go by itself.
         let rows = [
             (Mark::Warning, "2 files were not copied"),
             (Mark::Warning, "Insert card LUMIX"),
             (Mark::Waiting, "12 files wait for their upload to Immich"),
+            (Mark::Warning, "1 file was not uploaded to Immich"),
         ]
         .map(|(mark, text)| (mark, text.to_owned()));
         assert_eq!(texts(&facts), rows);
@@ -698,6 +713,7 @@ mod tests {
             Unmet::CardReadOnly,
             Unmet::CopiesMissing(3),
             Unmet::NotUploaded(3),
+            Unmet::UploadFailed(3),
         ];
         let mut reasons: Vec<String> = all.map(|u| unmet_text(u, "LUMIX")).to_vec();
         assert!(reasons.iter().all(|r| !r.contains('{')), "{reasons:?}");

@@ -27,6 +27,9 @@ pub(crate) struct FileFacts {
     pub(crate) stays: bool,
     /// The server of the settings has it, not in its trash (D54).
     pub(crate) uploaded: bool,
+    /// Its upload failed, or the server has it in its trash: it is not
+    /// uploaded by itself (D87).
+    pub(crate) upload_failed: bool,
 }
 
 impl FileFacts {
@@ -72,8 +75,10 @@ pub(crate) enum Unmet {
     CardReadOnly,
     /// So many copies are not in their place.
     CopiesMissing(usize),
-    /// So many files are not on the server.
+    /// So many files wait for their upload.
     NotUploaded(usize),
+    /// So many files were not uploaded, and are not by themselves.
+    UploadFailed(usize),
 }
 
 /// What can be done with the files of an import that are on its card.
@@ -96,7 +101,7 @@ pub(crate) enum Gate {
 type Condition = fn(&Facts) -> Option<Unmet>;
 
 /// The conditions of D56, in its order.
-const CONDITIONS: [Condition; 8] = [
+const CONDITIONS: [Condition; 9] = [
     finished,
     without_errors,
     without_warnings,
@@ -105,6 +110,7 @@ const CONDITIONS: [Condition; 8] = [
     card_there,
     copies_in_place,
     uploaded,
+    not_uploaded,
 ];
 
 /// The gate of an import with these facts.
@@ -196,13 +202,24 @@ fn copies_in_place(facts: &Facts) -> Option<Unmet> {
     some(facts, missing, Unmet::CopiesMissing)
 }
 
-/// 8. When that was asked for, each of them is on the server.
+/// 8. When that was asked for, each of them is on the server: none waits
+///    for its upload,
 fn uploaded(facts: &Facts) -> Option<Unmet> {
     if !facts.after_upload {
         return None;
     }
-    let waits = |f: &FileFacts| f.is_left() && !f.uploaded;
+    let waits = |f: &FileFacts| f.is_left() && !f.uploaded && !f.upload_failed;
     some(facts, waits, Unmet::NotUploaded)
+}
+
+/// and none failed or is in the trash of the server, which are not
+/// uploaded by themselves (D87).
+fn not_uploaded(facts: &Facts) -> Option<Unmet> {
+    if !facts.after_upload {
+        return None;
+    }
+    let failed = |f: &FileFacts| f.is_left() && !f.uploaded && f.upload_failed;
+    some(facts, failed, Unmet::UploadFailed)
 }
 
 /// Each condition has tests of its own, in which all the others are met: a
@@ -223,6 +240,7 @@ mod tests {
             copy_in_place: true,
             stays: false,
             uploaded: false,
+            upload_failed: false,
         }
     }
 
@@ -443,5 +461,27 @@ mod tests {
         closed(&asked(0), Unmet::NotUploaded(140));
         closed(&asked(139), Unmet::NotUploaded(1));
         assert!(is_open(&asked(140)));
+    }
+
+    /// Of the files not on the server, those whose upload failed, or that
+    /// are in its trash, are not uploaded by themselves (D87): they are
+    /// told apart from those that wait.
+    #[test]
+    fn condition_8_tells_a_file_that_was_not_uploaded_from_one_that_waits() {
+        let mut facts = facts();
+        facts.after_upload = true;
+        for file in &mut facts.files[..137] {
+            file.state = FileState::Uploaded;
+            file.uploaded = true;
+        }
+        for file in &mut facts.files[137..139] {
+            file.upload_failed = true;
+        }
+        let unmet = vec![Unmet::NotUploaded(1), Unmet::UploadFailed(2)];
+        assert_eq!(gate(&facts), Gate::Closed(unmet));
+        facts.files[139].upload_failed = true;
+        closed(&gate(&facts), Unmet::UploadFailed(3));
+        facts.after_upload = false;
+        assert!(is_open(&gate(&facts)));
     }
 }

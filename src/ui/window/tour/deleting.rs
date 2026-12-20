@@ -199,8 +199,8 @@ impl Tour {
 
     /// “Delete only after the upload” (D87): the server has lost one of the
     /// files since they were uploaded, so none is deleted, the gate closes
-    /// and the file is told as not uploaded; uploaded again, it opens it and
-    /// all of them go.
+    /// and the file is told as not uploaded, not as one that waits; uploaded
+    /// again, it opens it and all of them go.
     async fn asked_on_the_server(&self, root: &Path, kept: &Kept) {
         let summary = &self.imp().summary_page;
         let gate = summary.gate_card();
@@ -238,6 +238,10 @@ impl Tour {
         );
         let answered = self.delete("delete").await;
         let why = ["It is no longer on the server", "Nie ma go już na serwerze"];
+        let reason = [
+            "1 file was not uploaded to Immich",
+            "1 pliku nie wysłano do Immicha",
+        ];
         self.expect(
             "a file the server has lost keeps all of them on the card, and is told",
             || {
@@ -247,7 +251,10 @@ impl Tour {
                 (running, delete.is_sensitive(), gate.texts(), lost)
             },
             |(running, open, gate, lost)| {
-                !running && !open && *lost && gate.iter().any(|text| text.contains('1'))
+                !running
+                    && !open
+                    && *lost
+                    && gate.iter().any(|text| reason.contains(&text.as_str()))
             },
         )
         .await;

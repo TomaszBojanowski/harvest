@@ -410,7 +410,8 @@ fn a_file_gone_from_the_server_keeps_all_on_the_card() {
         let steps = Failing::default();
         let go = AtomicBool::new(false);
         let refused = import.run_asking(&steps, &go, &ask);
-        let closed = Gate::Closed(vec![Unmet::NotUploaded(1)]);
+        // It does not wait: it is not uploaded by itself (D87).
+        let closed = Gate::Closed(vec![Unmet::UploadFailed(1)]);
         assert!(
             matches!(&refused, Err(Refused::Gate(gate)) if *gate == closed),
             "{refused:?}"

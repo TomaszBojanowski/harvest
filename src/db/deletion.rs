@@ -35,6 +35,8 @@ pub(crate) struct CardFile {
     pub(crate) copy_mtime_ns: Option<i64>,
     /// The server has it, not in its trash.
     pub(crate) uploaded: bool,
+    /// Its upload failed, or the server has it in its trash.
+    pub(crate) upload_failed: bool,
 }
 
 impl CardFile {
@@ -71,7 +73,8 @@ impl Database {
         let mut query = self.connection.prepare(
             "SELECT f.id, f.state, f.source_path, f.size, f.mtime_ns, f.sha1, f.error,
                 f.source_changed, f.target_path, f.stays,
-                coalesce(u.state = 'done' AND u.trashed = 0 AND u.server = ?2, 0)
+                coalesce(u.state = 'done' AND u.trashed = 0 AND u.server = ?2, 0),
+                coalesce(u.state = 'failed' OR (u.state = 'done' AND u.trashed = 1), 0)
              FROM files f LEFT JOIN uploads u ON u.file_id = f.id
              WHERE f.import_id = ?1 ORDER BY f.position",
         )?;
@@ -93,6 +96,7 @@ impl Database {
                 copy_mtime_ns: None,
                 stays: row.get(9)?,
                 uploaded: row.get(10)?,
+                upload_failed: row.get(11)?,
             })
         })?;
         let mut files = rows.collect::<Result<Vec<_>, _>>()?;
@@ -257,6 +261,26 @@ mod tests {
             .unwrap();
         database.upload_done(SERVER, file, &there(true)).unwrap();
         assert!(!uploaded(Some(SERVER)));
+    }
+
+    /// A file found in the trash of the server, or whose upload failed, is
+    /// not uploaded by itself: the gate tells it apart from one that waits.
+    #[test]
+    fn a_file_in_the_trash_or_failed_is_not_one_that_waits() {
+        let dir = TestDir::new();
+        let (database, id) = database(&dir);
+        let file = database.files(id).unwrap()[0].id;
+        let failed = || database.card_import(id, Some(SERVER)).unwrap().files[0].upload_failed;
+        assert!(!failed());
+        let in_trash = Uploaded {
+            asset: "asset-1",
+            already: true,
+            trashed: true,
+        };
+        database.upload_done(SERVER, file, &in_trash).unwrap();
+        assert!(failed());
+        database.lost_on_server(SERVER, file, "gone").unwrap();
+        assert!(failed());
     }
 
     #[test]
