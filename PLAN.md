@@ -257,9 +257,9 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D88). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **Gotowe do prób, 0.7.0:** przyciski „Ostatnie:” i „Zapisane:” od jednej krawędzi, pod podpisem; podpowiedź nazwy z datą tej sesji; wysyłka do Immicha po 2 pliki naraz (D88).
-- **Gałęzie:** `main`, lokalnie `0.7.0` i `wydanie-0.7.0`.
+- **Zrobione:** M1–M7 (D16–D88). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **W 0.7.0:** przyciski „Ostatnie:” i „Zapisane:” od jednej krawędzi, pod podpisem; podpowiedź nazwy z datą tej sesji; wysyłka do Immicha po 2 pliki naraz (D88).
+- **Gałęzie:** tylko `main`.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
 
 ### M1 — okno i podgląd karty
