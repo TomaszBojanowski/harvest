@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 14:40+0100\n"
+"POT-Creation-Date: 2026-12-20 16:11+0100\n"
 "PO-Revision-Date: 2026-12-13 10:18+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -391,10 +391,26 @@ msgid "Every import and rename is kept in the Log"
 msgstr "Każdy import i każda zmiana nazw zostają w Dzienniku"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:70
+msgid "Uploading to Immich is faster: two files go at once"
+msgstr "Wysyłka do Immicha jest szybsza: dwa pliki idą naraz"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:71
+msgid ""
+"A recently used session name with a date in it is offered with the date of "
+"the new session"
+msgstr "Ostatnio użyta nazwa sesji z datą jest podpowiadana z datą nowej sesji"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:72
+msgid ""
+"The buttons with recently used session names are lined up in the import panel"
+msgstr ""
+"Przyciski z ostatnio użytymi nazwami sesji są wyrównane w panelu importu"
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:79
 msgid "Already imported photos and videos from a card can be hidden"
 msgstr "Już zaimportowane zdjęcia i filmy z karty można ukryć"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:71
+#: data/me.bojanowski.Harvest.metainfo.xml.in:80
 msgid ""
 "After a rename is undone in part, the Log lists the files that kept their "
 "new names and says why"
@@ -402,11 +418,11 @@ msgstr ""
 "Po częściowym cofnięciu zmiany nazw Dziennik pokazuje pliki, które zostały "
 "z nowymi nazwami, i mówi dlaczego"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:72
+#: data/me.bojanowski.Harvest.metainfo.xml.in:81
 msgid "The window no longer stutters with a long history of imports"
 msgstr "Okno nie zacina się przy długiej historii importów"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:73
+#: data/me.bojanowski.Harvest.metainfo.xml.in:82
 msgid ""
 "Photos already on disk are no longer shown as new when the app starts with a "
 "card in the reader"
@@ -414,14 +430,14 @@ msgstr ""
 "Zdjęcia, które są już na dysku, nie są pokazywane jako nowe, gdy program "
 "startuje z kartą w czytniku"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:74
+#: data/me.bojanowski.Harvest.metainfo.xml.in:83
 msgid ""
 "Before deleting from a card, Harvest asks Immich again whether it still has "
 "every file"
 msgstr ""
 "Przed usunięciem z karty Harvest jeszcze raz pyta Immicha, czy ma każdy plik"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:81
+#: data/me.bojanowski.Harvest.metainfo.xml.in:90
 msgid ""
 "The corrected clock of a camera also moves its videos when files are "
 "renamed, and an import of videos alone says so"
@@ -429,7 +445,7 @@ msgstr ""
 "Poprawiony zegar aparatu przesuwa też filmy przy zmianie nazw, a import "
 "samych filmów o tym mówi"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:82
+#: data/me.bojanowski.Harvest.metainfo.xml.in:91
 msgid ""
 "The sidebar goes from the top of the window to the bottom, and the view "
 "switcher stays in one place over the content"
@@ -437,18 +453,18 @@ msgstr ""
 "Panel boczny sięga od góry do dołu okna, a przełącznik widoków stoi w jednym "
 "miejscu nad treścią"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:83
+#: data/me.bojanowski.Harvest.metainfo.xml.in:92
 msgid "Enter or a double click shows a photo large before it is imported"
 msgstr ""
 "Enter albo podwójne kliknięcie pokazuje zdjęcie w dużym rozmiarze, zanim "
 "zostanie zaimportowane"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:84
+#: data/me.bojanowski.Harvest.metainfo.xml.in:93
 msgid "A card opens at the first photos not imported yet"
 msgstr ""
 "Karta otwiera się na pierwszych zdjęciach, których jeszcze nie zaimportowano"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:85
+#: data/me.bojanowski.Harvest.metainfo.xml.in:94
 msgid ""
 "Clearer marks on the photos, shorter headers of the sessions and a Back "
 "button that says where it goes"
@@ -456,7 +472,7 @@ msgstr ""
 "Czytelniejsze oznaczenia na zdjęciach, krótsze nagłówki sesji i przycisk "
 "„Wstecz”, który mówi, dokąd wraca"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:92
+#: data/me.bojanowski.Harvest.metainfo.xml.in:101
 msgid ""
 "The clock of a camera can be corrected in Preferences: folders, names, "
 "sessions and renaming follow the corrected time, and the files are not "
@@ -466,7 +482,7 @@ msgstr ""
 "powstają według poprawionego czasu, także przy zmianie nazw, a pliki się nie "
 "zmieniają"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:93
+#: data/me.bojanowski.Harvest.metainfo.xml.in:102
 msgid ""
 "The files of an earlier import can be deleted from the card again once "
 "Harvest has its access to the destination folder back"
@@ -474,7 +490,7 @@ msgstr ""
 "Pliki z wcześniejszego importu znów można usunąć z karty, gdy Harvest "
 "odzyska dostęp do miejsca docelowego"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:94
+#: data/me.bojanowski.Harvest.metainfo.xml.in:103
 msgid ""
 "The banner that says Harvest has no access to the destination folder is "
 "shorter and fits a narrow window"
@@ -482,14 +498,14 @@ msgstr ""
 "Baner o braku dostępu do miejsca docelowego jest krótszy i mieści się "
 "w wąskim oknie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:95
+#: data/me.bojanowski.Harvest.metainfo.xml.in:104
 msgid ""
 "The upload line above the Log no longer shows numbers from the previous "
 "upload"
 msgstr ""
 "Wiersz o wysyłce nad Dziennikiem nie pokazuje już liczb poprzedniej wysyłki"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:96
+#: data/me.bojanowski.Harvest.metainfo.xml.in:105
 msgid ""
 "The view switcher is in the middle of the header bar, with icons, and the "
 "main menu is on the right"
@@ -497,17 +513,17 @@ msgstr ""
 "Przełącznik widoków jest na środku paska tytułowego, z ikonami, a menu "
 "główne po prawej"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:97
+#: data/me.bojanowski.Harvest.metainfo.xml.in:106
 msgid "The Rename view no longer lists files from the folder opened before"
 msgstr ""
 "Po otwarciu innego katalogu w „Zmień nazwy” lista nie pokazuje już nazw "
 "plików z poprzedniego"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:98
+#: data/me.bojanowski.Harvest.metainfo.xml.in:107
 msgid "Photos and buttons are no longer cut off in a window of medium width"
 msgstr "Zdjęcia i przyciski nie są już ucięte w oknie średniej szerokości"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:105
+#: data/me.bojanowski.Harvest.metainfo.xml.in:114
 msgid ""
 "An import no longer starts into a folder the Flatpak has no access to: the "
 "copies were only in memory and were gone once Harvest closed, while the "
@@ -517,7 +533,7 @@ msgstr ""
 "kopie były wtedy tylko w pamięci i znikały po zamknięciu Harvest, a pliki "
 "można było już usunąć z karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:106
+#: data/me.bojanowski.Harvest.metainfo.xml.in:115
 msgid ""
 "With automatic import on, a card inserted during an import or a deletion "
 "waits for its turn and is then imported by itself; a notification in the "
@@ -528,7 +544,7 @@ msgstr ""
 "w oknie mówi, że import przed nią się zakończył, i może go pokazać "
 "w Dzienniku"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:107
+#: data/me.bojanowski.Harvest.metainfo.xml.in:116
 msgid ""
 "A card that was in the reader before Harvest started offers its new photos "
 "in a banner, with a button that imports them"
@@ -536,7 +552,7 @@ msgstr ""
 "Dla karty, która była w czytniku przed uruchomieniem Harvest, baner "
 "z przyciskiem proponuje import nowych zdjęć"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:108
+#: data/me.bojanowski.Harvest.metainfo.xml.in:117
 msgid ""
 "Files whose upload waits behind another import say “Waiting in queue” "
 "instead of showing an upload that has not started"
@@ -544,7 +560,7 @@ msgstr ""
 "Przy plikach, których wysyłka czeka za innym importem, jest „Czeka "
 "w kolejce” zamiast wysyłki, która jeszcze nie ruszyła"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:109
+#: data/me.bojanowski.Harvest.metainfo.xml.in:118
 msgid ""
 "A new Immich server address or API key takes effect during an upload once "
 "the file being sent is done: the remaining files go to the new server, and "
@@ -554,7 +570,7 @@ msgstr ""
 "tylko skończy się bieżący plik: reszta plików idzie na nowy serwer, żaden na "
 "oba"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:110
+#: data/me.bojanowski.Harvest.metainfo.xml.in:119
 msgid ""
 "The notification of an import opens that import in the Log also when a later "
 "rename is listed above it"
@@ -562,7 +578,7 @@ msgstr ""
 "Powiadomienie o imporcie otwiera ten import w Dzienniku także wtedy, gdy nad "
 "nim jest późniejsza zmiana nazw"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:111
+#: data/me.bojanowski.Harvest.metainfo.xml.in:120
 msgid ""
 "A card with an ampersand or angle brackets in its name is named correctly in "
 "notifications in the window"
@@ -570,7 +586,7 @@ msgstr ""
 "Karta z ampersandem albo nawiasami ostrymi w nazwie ma poprawną nazwę "
 "w powiadomieniach w oknie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:118
+#: data/me.bojanowski.Harvest.metainfo.xml.in:127
 msgid ""
 "Closing the window during a rename now asks first, as during an import; "
 "stopping gives the files their old names back"
@@ -578,7 +594,7 @@ msgstr ""
 "Zamknięcie okna w trakcie zmiany nazw najpierw pyta, tak jak w trakcie "
 "importu; po przerwaniu pliki wracają do starych nazw"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:119
+#: data/me.bojanowski.Harvest.metainfo.xml.in:128
 msgid ""
 "A card inserted again after an interrupted deletion is imported "
 "automatically when automatic import is on, instead of being refused"
@@ -587,7 +603,7 @@ msgstr ""
 "automatycznie, gdy import automatyczny jest włączony; wcześniej Harvest "
 "odmawiał"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:120
+#: data/me.bojanowski.Harvest.metainfo.xml.in:129
 msgid ""
 "An interrupted deletion is also put right when its card was inserted while "
 "Harvest was deleting from another card"
@@ -595,7 +611,7 @@ msgstr ""
 "Przerwane usuwanie jest porządkowane także wtedy, gdy jego kartę włożono "
 "w trakcie usuwania z innej karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:121
+#: data/me.bojanowski.Harvest.metainfo.xml.in:130
 msgid ""
 "A renamed photo no longer takes over a gThumb comment left behind by a "
 "deleted photo"
@@ -603,27 +619,27 @@ msgstr ""
 "Zdjęcie po zmianie nazwy nie przejmuje już komentarza gThumb pozostałego po "
 "usuniętym zdjęciu"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:122
+#: data/me.bojanowski.Harvest.metainfo.xml.in:131
 msgid "The Log counts the photos of a rename, not their gThumb comments"
 msgstr "Dziennik liczy przy zmianie nazw zdjęcia, a nie ich komentarze gThumb"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:123
+#: data/me.bojanowski.Harvest.metainfo.xml.in:132
 msgid ""
 "A folder opened with Harvest during a rename waits until the rename is over"
 msgstr ""
 "Katalog otwarty w Harvest w trakcie zmiany nazw czeka, aż się ona skończy"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:124
+#: data/me.bojanowski.Harvest.metainfo.xml.in:133
 msgid ""
 "The Log no longer offers to try again files whose names are not in UTF-8"
 msgstr "Dziennik nie proponuje już ponowienia dla plików z nazwami spoza UTF-8"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:125
+#: data/me.bojanowski.Harvest.metainfo.xml.in:134
 msgid "The Log says when its database cannot be read instead of looking empty"
 msgstr ""
 "Dziennik mówi, gdy nie można odczytać jego bazy, zamiast wyglądać na pusty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:126
+#: data/me.bojanowski.Harvest.metainfo.xml.in:135
 msgid ""
 "An Immich server can be reached over http at a Tailscale address or a name "
 "in .home.arpa"
@@ -631,7 +647,7 @@ msgstr ""
 "Z serwerem Immich można łączyć się przez http także pod adresem Tailscale "
 "albo nazwą w .home.arpa"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:127
+#: data/me.bojanowski.Harvest.metainfo.xml.in:136
 msgid ""
 "Keyboard focus returns to the photos after the summary and when the import "
 "panel closes; screen readers are told the names of check boxes, eject "
@@ -641,7 +657,7 @@ msgstr ""
 "importu; czytnik ekranu dostaje nazwy pól wyboru, przycisków wysunięcia "
 "i pasków postępu, powód, dla którego import nie może ruszyć, oraz jego wynik"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:128
+#: data/me.bojanowski.Harvest.metainfo.xml.in:137
 msgid ""
 "Error messages give what the system said without the number of the error, "
 "also when a folder cannot be written to during a rename, an XMP file cannot "
@@ -651,19 +667,19 @@ msgstr ""
 "gdy przy zmianie nazw nie można zapisywać w katalogu, nie można zapisać "
 "pliku XMP albo miejsce docelowe jest pełne"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:135
+#: data/me.bojanowski.Harvest.metainfo.xml.in:144
 msgid "gThumb comments follow the photos when they are renamed"
 msgstr "Komentarze gThumb idą za zdjęciami przy zmianie nazw"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:136
+#: data/me.bojanowski.Harvest.metainfo.xml.in:145
 msgid "Selecting by dragging reaches the end of the list"
 msgstr "Zaznaczanie przeciąganiem sięga końca listy"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:137
+#: data/me.bojanowski.Harvest.metainfo.xml.in:146
 msgid "The list no longer jumps while it is scrolled"
 msgstr "Lista nie skacze już podczas przewijania"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:138
+#: data/me.bojanowski.Harvest.metainfo.xml.in:147
 msgid ""
 "Removing the card while Harvest compares files no longer blocks deleting "
 "from the card; earlier cases are repaired when the card is inserted again"
@@ -672,7 +688,7 @@ msgstr ""
 "z karty; wcześniejsze takie przypadki naprawiają się po ponownym włożeniu "
 "karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:139
+#: data/me.bojanowski.Harvest.metainfo.xml.in:148
 msgid ""
 "A full disk or a destination that cannot be written to stops the import "
 "cleanly, and the import can be finished later"
@@ -680,7 +696,7 @@ msgstr ""
 "Pełny dysk albo miejsce docelowe, w którym nie można zapisywać, zatrzymują "
 "import bez szkody dla plików, a import można potem dokończyć"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:140
+#: data/me.bojanowski.Harvest.metainfo.xml.in:149
 msgid ""
 "Files whose names are not in UTF-8 are listed before the import instead of "
 "failing"
@@ -688,27 +704,27 @@ msgstr ""
 "Pliki z nazwami spoza UTF-8 są wymienione przed importem, zamiast kończyć "
 "się błędem"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:141
+#: data/me.bojanowski.Harvest.metainfo.xml.in:150
 msgid ""
 "A second card inserted during an import or a deletion no longer switches the "
 "window away from it"
 msgstr ""
 "Druga karta włożona w trakcie importu albo usuwania nie przełącza już okna"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:142
+#: data/me.bojanowski.Harvest.metainfo.xml.in:151
 msgid "The progress bars move smoothly"
 msgstr "Paski postępu przesuwają się płynnie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:148
+#: data/me.bojanowski.Harvest.metainfo.xml.in:157
 msgid "A maintenance release."
 msgstr "Wydanie porządkowe."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:150
+#: data/me.bojanowski.Harvest.metainfo.xml.in:159
 msgid ""
 "Files deleted from the card can still be uploaded to Immich from the Log"
 msgstr "Pliki usunięte z karty można nadal wysłać do Immicha z Dziennika"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:151
+#: data/me.bojanowski.Harvest.metainfo.xml.in:160
 msgid ""
 "A thumbnail comes back when a card taken out while it loaded is inserted "
 "again"
@@ -716,11 +732,11 @@ msgstr ""
 "Miniatura wraca, gdy karta wyjęta w trakcie jej wczytywania zostanie włożona "
 "ponownie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:152
+#: data/me.bojanowski.Harvest.metainfo.xml.in:161
 msgid "A second RAW file of the same name is imported as a shot of its own"
 msgstr "Drugi plik RAW o tej samej nazwie jest importowany jako osobne ujęcie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:153
+#: data/me.bojanowski.Harvest.metainfo.xml.in:162
 msgid ""
 "A name pattern with only part of the extension is refused instead of "
 "stopping the import"
@@ -728,19 +744,19 @@ msgstr ""
 "Wzorzec nazwy z częścią rozszerzenia jest odrzucany, zamiast wstrzymywać "
 "import"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:154
+#: data/me.bojanowski.Harvest.metainfo.xml.in:163
 msgid "“Open in Files” says when the folder of a rename is gone"
 msgstr "„Otwórz w Plikach” mówi, gdy katalogu zmiany nazw już nie ma"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:155
+#: data/me.bojanowski.Harvest.metainfo.xml.in:164
 msgid "Clearer texts, among them “Abandon the Rest” and “Saved Patterns”"
 msgstr "Jaśniejsze teksty, w tym „Porzuć resztę” i „Zapisane wzorce”"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:161
+#: data/me.bojanowski.Harvest.metainfo.xml.in:170
 msgid "The first release."
 msgstr "Pierwsze wydanie."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:163
+#: data/me.bojanowski.Harvest.metainfo.xml.in:172
 msgid ""
 "Import from camera cards, with every copy read back and verified byte for "
 "byte"
@@ -748,13 +764,13 @@ msgstr ""
 "Import z kart aparatu, każda kopia odczytana ponownie i sprawdzona bajt "
 "w bajt"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:164
+#: data/me.bojanowski.Harvest.metainfo.xml.in:173
 msgid "Recognizes photos imported before and resumes interrupted imports"
 msgstr ""
 "Rozpoznawanie zdjęć zaimportowanych wcześniej i wznawianie przerwanych "
 "importów"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:165
+#: data/me.bojanowski.Harvest.metainfo.xml.in:174
 msgid ""
 "Folder and name patterns, session names and XMP sidecars from a metadata "
 "template"
@@ -762,26 +778,26 @@ msgstr ""
 "Wzorce katalogów i nazw, nazwy sesji i pliki poboczne XMP z szablonu "
 "metadanych"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:166
+#: data/me.bojanowski.Harvest.metainfo.xml.in:175
 msgid "Upload to an album on an Immich server"
 msgstr "Wysyłka do albumu na serwerze Immich"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:167
+#: data/me.bojanowski.Harvest.metainfo.xml.in:176
 msgid ""
 "Frees space on the card only when nothing can be lost, and ejects the card"
 msgstr ""
 "Zwalnianie miejsca na karcie dopiero wtedy, gdy nic nie może zginąć, "
 "i wysuwanie karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:168
+#: data/me.bojanowski.Harvest.metainfo.xml.in:177
 msgid "Optional import when a card is inserted"
 msgstr "Opcjonalny import po włożeniu karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:169
+#: data/me.bojanowski.Harvest.metainfo.xml.in:178
 msgid "Rename photos on disk with a preview and undo"
 msgstr "Zmiana nazw zdjęć na dysku z podglądem i cofaniem"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:170
+#: data/me.bojanowski.Harvest.metainfo.xml.in:179
 msgid "English and Polish"
 msgstr "Angielski i polski"
 

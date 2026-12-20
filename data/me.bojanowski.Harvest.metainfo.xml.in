@@ -64,6 +64,15 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.7.0" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Uploading to Immich is faster: two files go at once</li>
+          <li>A recently used session name with a date in it is offered with the date of the new session</li>
+          <li>The buttons with recently used session names are lined up in the import panel</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-18">
       <description>
         <ul>
