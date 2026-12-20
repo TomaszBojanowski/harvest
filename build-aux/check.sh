@@ -90,11 +90,16 @@ step "No trial and no debug hook in the release build"
 # The trial on a real card, the tour and the hooks HARVEST_DEBUG_* change
 # what the app does by a variable of its environment: only a debug build
 # has them. Without LTO, which changes no text in the program.
-cargo build --release --quiet --config 'profile.release.lto=false'
+# Built where it is read, whatever CARGO_TARGET_DIR says.
+cargo build --release --quiet --config 'profile.release.lto=false' --target-dir build/cargo
+release=build/cargo/release/harvest
 hooks=$(grep -a -o -e 'harvest: trial' -e 'harvest: tour' -e 'card-trial' \
     -e 'HARVEST_TRIAL_[A-Z_]*' -e 'HARVEST_DEBUG_[A-Z_]*' -e 'HARVEST_TOUR[A-Z_]*' \
-    build/cargo/release/harvest | sort -u | tr '\n' ' ')
-if [ -n "$hooks" ]; then
+    "$release" | sort -u | tr '\n' ' ')
+if ! [ -s "$release" ]; then
+    echo "no release build at $release"
+    status=1
+elif [ -n "$hooks" ]; then
     echo "in the release build: $hooks"
     status=1
 else
