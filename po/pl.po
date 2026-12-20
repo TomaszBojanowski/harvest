@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 14:10+0100\n"
+"POT-Creation-Date: 2026-12-20 14:40+0100\n"
 "PO-Revision-Date: 2026-12-13 10:18+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -794,7 +794,7 @@ msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
 msgid "Free Up Space on the Card"
 msgstr "Zwolnij miejsce na karcie"
 
-#: src/ui/gate-card.ui:86 src/ui/import-panel.ui:245
+#: src/ui/gate-card.ui:86 src/ui/import-panel.ui:251
 #: src/ui/import-progress.ui:106 src/ui/import_progress.rs:251
 #: src/ui/preferences.rs:385 src/ui/rename-page.ui:159
 #: src/ui/window/deleting.rs:258
@@ -1094,46 +1094,46 @@ msgstr "Własny"
 msgid "Saved Patterns"
 msgstr "Zapisane wzorce"
 
-#. Translators: before the names of the saved patterns.
+#. Translators: above the names of the saved patterns.
 #: src/ui/import-panel.ui:133
 msgid "Saved:"
 msgstr "Zapisane:"
 
-#: src/ui/import-panel.ui:147 src/ui/rename-page.ui:274
+#: src/ui/import-panel.ui:153 src/ui/rename-page.ui:274
 #: src/ui/rename-page.ui:285 src/ui/rename-page.ui:299
 msgid "Pattern"
 msgstr "Wzorzec"
 
-#: src/ui/import-panel.ui:160
+#: src/ui/import-panel.ui:166
 msgid "Session Names"
 msgstr "Nazwy sesji"
 
-#: src/ui/import-panel.ui:167 src/ui/preferences.ui:191
+#: src/ui/import-panel.ui:173 src/ui/preferences.ui:191
 msgid "Add Metadata From the Template"
 msgstr "Dodaj metadane z szablonu"
 
-#: src/ui/import-panel.ui:168 src/ui/preferences.ui:192
+#: src/ui/import-panel.ui:174 src/ui/preferences.ui:192
 msgid "Written to an XMP sidecar next to each photo, which stays as it is"
 msgstr ""
 "Zapisywane w pliku pobocznym XMP obok zdjęcia, które pozostaje bez zmian"
 
-#: src/ui/import-panel.ui:172
+#: src/ui/import-panel.ui:178
 msgid "Edit the Template"
 msgstr "Modyfikuj szablon"
 
-#: src/ui/import-panel.ui:187
+#: src/ui/import-panel.ui:193
 msgid "After Copying"
 msgstr "Po skopiowaniu"
 
-#: src/ui/import-panel.ui:190
+#: src/ui/import-panel.ui:196
 msgid "Upload to Immich"
 msgstr "Wyślij do Immicha"
 
-#: src/ui/import-panel.ui:196
+#: src/ui/import-panel.ui:202
 msgid "Eject the Card"
 msgstr "Wysuń kartę"
 
-#: src/ui/import-panel.ui:197 src/ui/preferences.ui:354
+#: src/ui/import-panel.ui:203 src/ui/preferences.ui:354
 msgid ""
 "After an import without errors; with files that can be deleted from the "
 "card, once they are or with “Done”"
@@ -1141,11 +1141,11 @@ msgstr ""
 "Po imporcie bez błędów; gdy pliki można usunąć z karty, po ich usunięciu "
 "albo po „Gotowe”"
 
-#: src/ui/import-panel.ui:204
+#: src/ui/import-panel.ui:210
 msgid "Every copy is verified with a checksum."
 msgstr "Każda kopia jest sprawdzana sumą kontrolną."
 
-#: src/ui/import-panel.ui:234
+#: src/ui/import-panel.ui:240
 msgid "_Start Import"
 msgstr "_Rozpocznij import"
 

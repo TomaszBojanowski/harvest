@@ -1863,14 +1863,8 @@ impl Tour {
         panel.show_facts(facts);
         self.expect(
             "the recent names are in lines from one edge, under their title",
-            || lines_of_names(panel),
-            |lines| {
-                lines.as_ref().is_some_and(|(title, lines)| {
-                    lines.len() > 1
-                        && lines[0].1 >= title.1
-                        && lines.iter().all(|(left, _)| (left - title.0).abs() < 1.0)
-                })
-            },
+            || Lines::of(panel.imp().recent_row.get()?),
+            |lines| (lines.as_ref()).is_some_and(|l| l.lines.len() > 1 && l.are_even()),
         )
         .await;
         self.window.update_import();
@@ -5242,27 +5236,41 @@ fn names_offered(panel: &ImportPanel) -> Vec<String> {
         .collect()
 }
 
-/// Where the title of the recent names in `panel` starts and ends, and the
-/// left edge and the top of each line of their buttons.
-type NameLines = ((f32, f32), Vec<(f32, f32)>);
+/// Where the title of a row of buttons starts and ends, and the left edge
+/// and the top of each line of them.
+#[derive(Debug, PartialEq)]
+struct Lines {
+    title: (f32, f32),
+    lines: Vec<(f32, f32)>,
+}
 
-fn lines_of_names(panel: &ImportPanel) -> Option<NameLines> {
-    let row = panel.imp().recent_row.get()?;
-    let title = (find_all::<gtk::Label>(row.upcast_ref()).into_iter())
-        .find(|label| label.has_css_class("dimmed"))?
-        .compute_bounds(row)?;
-    let mut lines: Vec<(f32, f32)> = Vec::new();
-    for button in find_all::<gtk::Button>(row.upcast_ref()) {
-        let at = button.compute_bounds(row).filter(|_| button.is_mapped())?;
-        match lines
-            .iter_mut()
-            .find(|(_, top)| (*top - at.y()).abs() < 1.0)
-        {
-            Some((left, _)) => *left = left.min(at.x()),
-            None => lines.push((at.x(), at.y())),
+impl Lines {
+    /// Those of `row`, once it is laid out.
+    fn of(row: &adw::PreferencesRow) -> Option<Self> {
+        let title = (find_all::<gtk::Label>(row.upcast_ref()).into_iter())
+            .find(|label| label.has_css_class("dimmed"))?
+            .compute_bounds(row)?;
+        let mut lines: Vec<(f32, f32)> = Vec::new();
+        for button in find_all::<gtk::Button>(row.upcast_ref()) {
+            let at = button.compute_bounds(row).filter(|_| button.is_mapped())?;
+            let line = (lines.iter_mut()).find(|(_, top)| (*top - at.y()).abs() < 1.0);
+            match line {
+                Some((left, _)) => *left = left.min(at.x()),
+                None => lines.push((at.x(), at.y())),
+            }
         }
+        Some(Self {
+            title: (title.x(), title.y() + title.height()),
+            lines,
+        })
     }
-    Some(((title.x(), title.y() + title.height()), lines))
+
+    /// The buttons are under the title, each line from its edge.
+    fn are_even(&self) -> bool {
+        let (edge, bottom) = self.title;
+        !self.lines.is_empty()
+            && (self.lines.iter()).all(|(left, top)| (left - edge).abs() < 1.0 && *top >= bottom)
+    }
 }
 
 /// The folder chooser of GTK `dialog` has made the bar of the path of its

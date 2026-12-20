@@ -48,7 +48,7 @@ TITLES = {
     "7": "Bramka usuwania", "8": "Miejsce niedostępne dla piaskownicy", "9": "Wygląd",
     "10": "Miniatury", "11": "Duży podgląd", "12": "Ukrywanie już zaimportowanych",
     "13": "Cofnięcie nazw w części", "14": "Rozpoznanie przy starcie",
-    "15": "Podpowiedzi nazw sesji", "U": "Usuwanie i wysuwanie odrzucone",
+    "15": "Podpowiedzi nazw i wzorców", "U": "Usuwanie i wysuwanie odrzucone",
     "K": "Karta nietknięta",
 }
 ORDER = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
@@ -71,7 +71,7 @@ SHOTS = [
     ("rename-ciemny", "9 · Zmień nazwy, ciemny"), ("log-ciemny", "9 · Dziennik, ciemny"),
     ("duzy", "11 · duży podgląd: zdjęcie"), ("duzy-film", "11 · duży podgląd: film"),
     ("ukryte", "12 · ukryte już zaimportowane"), ("cofniete", "13 · cofnięte w części"),
-    ("nazwy-sesji", "15 · podpowiedzi nazw sesji"),
+    ("nazwy-sesji", "15 · podpowiedzi nazw sesji"), ("zapisane", "15 · zapisane wzorce"),
 ]
 MANUAL = [
     "wyjęcie karty w trakcie importu i „Dokończ import”",
@@ -737,6 +737,18 @@ class Trial:
                 wrong.append(f"dla sesji z {day} przyciski {buttons}")
         seen.append(f"nazwy z pierwszego importu: {', '.join(sorted(set(given)))}; "
                     f"propozycje z dniem sesji według ExifTool: {', '.join(days)}")
+        # The buttons are under their title, each line from its edge; those of
+        # the saved patterns are more than fit on one.
+        rows = {r[0]: [tuple(map(float, at.split())) for at in r[1:]]
+                for r in self.fact("15", "lines")}
+        for name, least in (("Ostatnie", 1), ("Zapisane", 2)):
+            title, *lines = rows.get(name) or [None]
+            if len(lines) < least:
+                wrong.append(f"„{name}:”: wierszy przycisków {len(lines)}, a powinno być co "
+                             f"najmniej {least}")
+            elif any(abs(left - title[0]) >= 1 or top < title[1] for left, top in lines):
+                wrong.append(f"„{name}:”: podpis {title}, a wiersze przycisków {lines}")
+        seen.append("„Ostatnie:” i „Zapisane:” nad przyciskami, każdy wiersz od tej samej krawędzi")
         return wrong, seen
 
     def check_8(self):

@@ -363,6 +363,25 @@ impl Tour {
             active() == [false, false] && panel.pattern_text() == before,
             &format!("a preset takes the mark away: {:?}", active()),
         );
+        // Names too long for one line.
+        let long: Vec<(String, String)> = ["Trips", "Family", "Birds", "Concerts", "Work"]
+            .map(|name| {
+                (
+                    format!("{name}, year and place"),
+                    format!("{name}/{{name}}{{ext}}"),
+                )
+            })
+            .to_vec();
+        self.check(
+            settings.set("patterns", &long).is_ok(),
+            "five patterns with long names are saved",
+        );
+        self.expect(
+            "the saved patterns are in lines from one edge, under their title",
+            || Lines::of(&panel.imp().saved_row),
+            |lines| (lines.as_ref()).is_some_and(|l| l.lines.len() > 1 && l.are_even()),
+        )
+        .await;
         settings.reset("patterns");
         self.check(
             !panel.imp().saved_row.is_visible(),

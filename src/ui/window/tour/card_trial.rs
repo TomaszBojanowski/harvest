@@ -444,8 +444,10 @@ impl Tour {
 
     /// 15 (phase 2): the names of the first start are one button, with the
     /// day of the first session to import now, and after a click with that
-    /// of the second one; the lines of the buttons start at one edge, under
-    /// their title. The script reads the days in the files of the card.
+    /// of the second one; the script reads the days in the files of the
+    /// card. The buttons of the names, and of the patterns saved, are under
+    /// their title, each line from its edge: the script looks at the places
+    /// of both.
     async fn names_in_trial(&self) -> Outcome {
         let Some(list) = self.window.shown_list() else {
             return Outcome::Fails("karta nie jest odczytana".to_owned());
@@ -471,7 +473,7 @@ impl Tour {
                 label.is_some_and(|label| label.label().starts_with(TRIAL_NAME))
             })
         };
-        let mut wrong = None;
+        let mut wrong = self.saved_in_trial().await.err();
         for (n, (row, first)) in rows.iter().zip(&firsts).take(2).enumerate() {
             fact(
                 "15",
@@ -495,12 +497,8 @@ impl Tour {
                 if let Err(why) = self.shoot("nazwy-sesji").await {
                     wrong = Some(why);
                 }
-                let lines = lines_of_names(panel);
-                let even = lines.as_ref().is_some_and(|((left, bottom), lines)| {
-                    (lines.iter()).all(|(x, top)| (x - left).abs() < 1.0 && top >= bottom)
-                });
-                if !even {
-                    wrong = Some(format!("przyciski nie są od jednej krawędzi: {lines:?}"));
+                if let Some(row) = panel.imp().recent_row.get() {
+                    tell_lines("Ostatnie", row);
                 }
             }
             button.activate();
@@ -519,6 +517,38 @@ impl Tour {
         match wrong {
             Some(why) => Outcome::Fails(why),
             None => Outcome::Works(seen),
+        }
+    }
+
+    /// Some patterns saved in the settings of the trial, in their row of the
+    /// panel, which is open; then they are gone again.
+    async fn saved_in_trial(&self) -> Result<(), String> {
+        let row = &self.window.import_panel().imp().saved_row;
+        let settings = self.window.settings();
+        let patterns: Vec<(String, String)> = ["Podróże", "Rodzina", "Ptaki", "Koncerty"]
+            .map(|name| {
+                (
+                    format!("{name}, rok i miejsce"),
+                    format!("{name}/{{name}}{{ext}}"),
+                )
+            })
+            .to_vec();
+        if settings.set("patterns", &patterns).is_err() {
+            return Err("wzorce nie dają się zapisać".to_owned());
+        }
+        let shown = until(WAIT, || {
+            Lines::of(row).is_some_and(|l| l.lines.iter().all(|(_, top)| *top > 0.0))
+        })
+        .await;
+        pause(SETTLE).await;
+        let shot = self.shoot("zapisane").await;
+        tell_lines("Zapisane", row);
+        settings.reset("patterns");
+        until(WAIT, || !row.is_visible()).await;
+        if shown {
+            shot
+        } else {
+            Err("panel nie pokazuje zapisanych wzorców".to_owned())
         }
     }
 
@@ -1235,6 +1265,22 @@ fn begin(number: &str) {
 }
 
 /// What the script checks on its own.
+/// Where the title and each line of the buttons of `row` are, for the
+/// script: the edge of the title and where it ends, then the left edge and
+/// the top of each line.
+fn tell_lines(name: &str, row: &adw::PreferencesRow) {
+    let lines = Lines::of(row).map_or_else(Vec::new, |lines| {
+        (std::iter::once(&lines.title).chain(&lines.lines))
+            .map(|(x, y)| format!("{x} {y}"))
+            .collect()
+    });
+    let parts: Vec<&str> = ["lines", name]
+        .into_iter()
+        .chain(lines.iter().map(String::as_str))
+        .collect();
+    fact("15", &parts);
+}
+
 fn fact(number: &str, parts: &[&str]) {
     let parts: Vec<String> = parts.iter().map(|p| p.replace(['\t', '\n'], " ")).collect();
     eprintln!("harvest: trial: fact\t{number}\t{}", parts.join("\t"));
