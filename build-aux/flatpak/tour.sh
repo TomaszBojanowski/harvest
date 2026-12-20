@@ -93,7 +93,7 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$WORK/displa
     --env=HARVEST_TOUR_IMMICH_SECOND="$(cat "$WORK/immich-second")" $id || status=$?
 grep "FAILED\|tour failed" "$WORK/log" || true
 grep -E -- '-(WARNING|CRITICAL|ERROR) \*\*' "$WORK/log" && status=1
-grep -rlE "good-key|plain-key" "$WORK/home/.var" && status=1
+grep -rlE "(good|plain|weak|wrong)-key" "$WORK/home/.var" && status=1
 echo "$(grep -c 'tour: ok' "$WORK/log") checks"
 grep -q '^harvest: tour done$' "$WORK/log" || { tail -n 1 "$WORK/log"; status=1; }
 exit $status

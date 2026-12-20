@@ -414,8 +414,9 @@ tour() {
     fi
     problems=
     [ "$status" -eq 0 ] || problems="$problems exit status $status;"
-    # The key of fake_immich.py, in the log or in a file of the app (D53).
-    grep -rqF good-key "$home" && problems="$problems the key of Immich is in a file;"
+    # The keys of fake_immich.py, in the log or in a file of the app (D53).
+    grep -rqF -e good-key -e plain-key -e weak-key -e wrong-key "$home" &&
+        problems="$problems a key of Immich is in a file;"
     # While another window is the active one: one for the error of the uploads
     # that stays, and one for an import that ended.
     if grep -q 'an import ends when another window is active' "$home/log" &&
