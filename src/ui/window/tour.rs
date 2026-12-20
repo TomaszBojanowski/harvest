@@ -3786,17 +3786,12 @@ impl Tour {
     fn import_targets(&self, shown: &[Target]) -> Vec<Target> {
         let mut targets = self.header_targets();
         targets.extend_from_slice(shown);
-        let imp = self.imp();
         if self.window.width() < 1000 {
             targets.push(Target::ShowSidebar);
         }
         targets.extend(self.sources_targets());
         if self.page() == "empty" {
             targets.push(Target::EmptyChooseFolder);
-        }
-        let banner = &imp.auto_banner;
-        if banner.is_mapped() && banner.is_revealed() && banner.button_label().is_some() {
-            targets.push(Target::BannerImport);
         }
         if self.page() == "files" {
             targets.push(Target::Tile);

@@ -76,7 +76,7 @@ impl Tour {
             ),
         );
         self.survey("the shots of a card in before the start", || {
-            self.import_targets(&[])
+            self.import_targets(&[Target::BannerImport])
         })
         .await;
         self.click_banner();
