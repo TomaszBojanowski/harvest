@@ -715,6 +715,8 @@ impl Tour {
 
     /// Closing the window during a rename asks first, as during an import
     /// (D75); “Keep Renaming”, which Escape and Enter choose, lets it go on.
+    /// During its undo, which cannot be stopped, the window waits for it
+    /// without asking.
     async fn closed_during_a_rename(
         &self,
         folder: &Path,
@@ -749,9 +751,23 @@ impl Tour {
         let done = self.renamed().await;
         self.background_over("the rename ends").await;
         self.imp().toast_overlay.dismiss_all();
+        LEFT.store(0, Relaxed);
         WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+        let undoing = until(WAIT, || self.window.imp().renaming.get()).await;
+        self.window.close();
+        pause(SETTLE).await;
+        self.check(
+            undoing && self.window.is_visible() && self.window.visible_dialog().is_none(),
+            "closing the window during an undo waits for it, without asking",
+        );
+        // The tour goes on: the window is not to close after it.
+        let closes = self.window.imp().close_after_rename.replace(false);
+        LEFT.store(u64::MAX, Relaxed);
         let back = until(WAIT, || sums(folder) == *before).await;
-        self.check(done && back, "it ends, and is undone");
+        self.check(
+            done && back && closes,
+            "it ends, and is undone; the window was to close then",
+        );
         self.background_over("the tour goes on").await;
     }
 

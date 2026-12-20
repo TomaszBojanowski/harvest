@@ -17,6 +17,7 @@ mod work;
 /// Holds a rename under way before each file (debug builds, for the tour).
 #[cfg(debug_assertions)]
 pub(crate) use work::LEFT;
+pub(crate) use work::undo;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};

@@ -18,6 +18,7 @@ use crate::db::{self, Database, FileOfRename, RenameListing, RenameState, Rename
 use crate::import::unix_now;
 use crate::rename::run::{self, CannotUndo, Recovered, TakenBack};
 use crate::ui::count;
+use crate::ui::rename_page;
 use crate::ui::{database_said, system_said};
 
 impl HarvestWindow {
@@ -87,7 +88,11 @@ impl HarvestWindow {
     pub(super) fn asks_before_closing_rename(&self) -> bool {
         let imp = self.imp();
         if !imp.rename_page.is_renaming() {
-            return false;
+            // An undo cannot be stopped: the window closes once it is over.
+            if imp.renaming.get() {
+                imp.close_after_rename.set(true);
+            }
+            return imp.renaming.get();
         }
         if !imp.close_after_rename.get() && self.visible_dialog().is_none() {
             self.ask_to_stop_and_close(
@@ -152,7 +157,7 @@ impl HarvestWindow {
         let undone = gio::spawn_blocking(move || {
             let mut database =
                 Database::open(&db::default_path()).map_err(|e| database_said(&e))?;
-            run::undo(&mut database, &RealFs, id, unix_now()).map_err(|e| undo_error(&e))
+            rename_page::undo(&mut database, id).map_err(|e| undo_error(&e))
         });
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
@@ -162,6 +167,10 @@ impl HarvestWindow {
                 let _working = working;
                 let undone = undone.await.unwrap_or_else(|_| Err(String::new()));
                 window.pause_browsing_for_rename(false);
+                if window.imp().close_after_rename.take() {
+                    window.close();
+                    return;
+                }
                 window.action_set_enabled("win.undo-rename-id", true);
                 match undone {
                     Ok(taken) => window.undone(id, &taken),

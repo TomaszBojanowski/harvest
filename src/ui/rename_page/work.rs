@@ -187,6 +187,15 @@ pub(super) fn rename(
     })
 }
 
+/// Undoes rename `id`; in a debug build held by `LEFT`, as a rename is.
+pub(crate) fn undo(database: &mut Database, id: i64) -> Result<run::TakenBack, run::CannotUndo> {
+    #[cfg(debug_assertions)]
+    if LEFT.load(std::sync::atomic::Ordering::Relaxed) != u64::MAX {
+        return run::undo(database, &Slow(0), id, unix_now());
+    }
+    run::undo(database, &RealFs, id, unix_now())
+}
+
 /// `HARVEST_DEBUG_RENAME_DELAY=200`: debug builds wait as many milliseconds
 /// before each rename, so that one under way can be seen.
 #[cfg(debug_assertions)]
