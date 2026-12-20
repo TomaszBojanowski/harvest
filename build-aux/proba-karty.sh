@@ -168,18 +168,18 @@ check czuwaj "$work" "$log" &
 watcher=$!
 # trial PHASE HOME [VARIABLE=VALUE]: a start of the app.
 trial() {
-    phase=$1 at=$2 more=${3:-HARVEST_TRIAL=1}
+    phase=$1 at=$2 more=${3:-}
     if [ -n "$build" ]; then
         set -- env GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR="$build/data" \
             HARVEST_LOCALEDIR="$build/po" GSK_RENDERER=cairo HARVEST_DEBUG_SIZE=1400x900 \
             HARVEST_DEBUG_TOUR=card-trial HARVEST_TOUR_CARD="$label" \
-            HARVEST_TRIAL_OUT="$work/shots" HARVEST_TRIAL_PHASE="$phase" "$more" \
+            HARVEST_TRIAL_OUT="$work/shots" HARVEST_TRIAL_PHASE="$phase" ${more:+"$more"} \
             ${PROBA_KARTY_USUN:+HARVEST_TRIAL_TRY_DELETE=1} "$build/src/harvest"
     else
         set -- flatpak run --user --filesystem="$work/shots" --env=GSK_RENDERER=cairo \
             --env=HARVEST_DEBUG_SIZE=1400x900 --env=HARVEST_DEBUG_TOUR=card-trial \
             --env=HARVEST_TOUR_CARD="$label" --env=HARVEST_TRIAL_OUT="$work/shots" \
-            --env=HARVEST_TRIAL_PHASE="$phase" --env="$more" \
+            --env=HARVEST_TRIAL_PHASE="$phase" ${more:+"--env=$more"} \
             ${PROBA_KARTY_USUN:+--env=HARVEST_TRIAL_TRY_DELETE=1} "$ref"
     fi
     HOME=$at XDG_CONFIG_HOME=$at/.config XDG_DATA_HOME=$at/.local/share \
