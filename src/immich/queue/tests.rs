@@ -993,18 +993,22 @@ fn a_pass_tells_the_imports_of_its_files() {
     assert_eq!(started_at(1010), Some((1, BTreeSet::from([later]))));
 }
 
+/// While the server does not answer, it is asked again and again, at
+/// last every five minutes (D89).
 #[test]
-fn a_pass_is_tried_again_later_each_time_and_then_no_more() {
+fn a_pass_is_tried_again_later_each_time_and_then_every_five_minutes() {
     let broken = ImmichError::Unreachable(String::new());
-    let tries: Vec<_> = (0..4).map(|n| retry_in(n, &broken)).collect();
-    let seconds = |s| Some(Duration::from_secs(s));
-    assert_eq!(tries, [seconds(10), seconds(60), seconds(300), None]);
+    let tries: Vec<_> = (0..6).map(|n| retry_in(n, &broken)).collect();
+    let seconds = Duration::from_secs;
+    let five = seconds(300);
+    assert_eq!(tries, [seconds(10), seconds(60), five, five, five, five]);
     let busy = |after| ImmichError::Busy {
         status: 429,
         retry_after: Some(Duration::from_secs(after)),
     };
     assert_eq!(retry_in(0, &busy(45)), seconds(45));
     assert_eq!(retry_in(1, &busy(45)), seconds(60));
+    assert_eq!(retry_in(9, &busy(900)), seconds(900));
 }
 
 /// Whatever goes wrong, the key is in no error, in no state of the queue

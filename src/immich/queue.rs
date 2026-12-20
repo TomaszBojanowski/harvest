@@ -31,8 +31,9 @@ pub(crate) const ASKED: usize = 500;
 /// server writes it down before it answers.
 const AT_ONCE: usize = 2;
 /// When a file that could not go, or a pass that the server or the network
-/// broke off, is tried again; then only after a start of the program, the
-/// return of the network or “Upload Now”.
+/// broke off, is tried again. A file then only after a start of the
+/// program, the return of the network or “Upload Now”; a pass every five
+/// minutes, as long as the server does not answer (D89).
 const RETRIES: [Duration; 3] = [
     Duration::from_secs(10),
     Duration::from_secs(60),
@@ -225,15 +226,16 @@ impl fmt::Display for Pace {
 }
 
 /// When a pass that ended with `error`, the `tries`-th in a row, is tried
-/// again by itself: as the server says, or later each time, then no more.
-pub(crate) fn retry_in(tries: usize, error: &ImmichError) -> Option<Duration> {
-    let delay = *RETRIES.get(tries)?;
+/// again by itself: as the server says, or later each time up to the last
+/// delay.
+pub(crate) fn retry_in(tries: usize, error: &ImmichError) -> Duration {
+    let delay = RETRIES[tries.min(RETRIES.len() - 1)];
     match error {
         ImmichError::Busy {
             retry_after: Some(after),
             ..
-        } => Some(delay.max(*after)),
-        _ => Some(delay),
+        } => delay.max(*after),
+        _ => delay,
     }
 }
 

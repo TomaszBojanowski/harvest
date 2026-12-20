@@ -437,7 +437,7 @@ impl HarvestWindow {
                 glib::g_message!("harvest", "Immich: {error}");
                 let tries = uploading.tries.get();
                 uploading.tries.set(tries + 1);
-                self.retry_upload(queue::retry_in(tries, &error));
+                self.retry_upload(Some(queue::retry_in(tries, &error)));
                 self.set_upload_status(Status::Later(error));
             }
         }
