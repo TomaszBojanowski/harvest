@@ -883,7 +883,7 @@ impl Meter<'_> {
 impl<F: Fs> Placing<'_, F> {
     /// Gives file `index` and the rest of its shot the next free suffix,
     /// noted before a copy takes it.
-    fn next_name(&mut self, index: usize) -> Result<(), CopyError> {
+    fn next_name(&mut self, index: usize) -> Result<(), DbError> {
         let shot = self.items[index].record.shot;
         let end = (index..self.items.len())
             .take_while(|&i| self.items[i].record.shot == shot)
@@ -894,9 +894,7 @@ impl<F: Fs> Placing<'_, F> {
             fs::symlink_metadata(destination.join(path)).is_ok()
         });
         for (i, name) in (index..end).zip(names) {
-            self.database
-                .set_target(self.items[i].record.id, &name.to_string_lossy())
-                .map_err(|e| CopyError::Target(io::Error::other(e.to_string())))?;
+            (self.database).set_target(self.items[i].record.id, &name.to_string_lossy())?;
             self.targets[i] = name;
         }
         Ok(())
@@ -925,7 +923,7 @@ impl<F: Fs> Placing<'_, F> {
     /// What is left to do with a file whose sum alone was read: nothing
     /// when the file at its name has that sum; otherwise it is read from
     /// the card a second time and copied under the next name (D33).
-    fn settle_sum(&mut self, index: usize, sum: String) -> Result<Settled, CopyError> {
+    fn settle_sum(&mut self, index: usize, sum: String) -> Result<Settled, Failure> {
         let item = &self.items[index];
         let target = self.targets[index].clone();
         let full = self.destination.join(&target);
@@ -939,28 +937,24 @@ impl<F: Fs> Placing<'_, F> {
             self.next_name(index)?;
         }
         let meter = self.meter;
-        write_new_part(
+        let part = write_new_part(
             self.fs,
             self.import,
             self.destination,
             item,
             &mut self.buffer,
             &|n| meter.add(n),
-        )
-        .map(Settled::ToPlace)
+        )?;
+        Ok(Settled::ToPlace(part))
     }
 
     /// Notes the sum of `part` and gives it its name: from then on a copy
     /// with this sum is known to be of this import.
-    fn note_and_place(
-        &mut self,
-        index: usize,
-        part: Part,
-    ) -> Result<Result<(Placed, String), CopyError>, DbError> {
+    fn note_and_place(&mut self, index: usize, part: Part) -> Result<(Placed, String), Failure> {
         self.database
             .mark_copied(self.items[index].record.id, part.sha1())?;
         let sha1 = part.sha1().to_owned();
-        Ok(self.place(index, part).map(|placed| (placed, sha1)))
+        Ok((self.place(index, part)?, sha1))
     }
 
     /// Writes the sidecar of a copy of a photo, without which the file is
@@ -990,7 +984,7 @@ impl<F: Fs> Placing<'_, F> {
 
     /// The second stage of a file: compares it with what is at its name,
     /// reads the copy back and gives it the name.
-    fn place(&mut self, index: usize, mut part: Part) -> Result<Placed, CopyError> {
+    fn place(&mut self, index: usize, mut part: Part) -> Result<Placed, Failure> {
         let fs = self.fs;
         let item = &self.items[index];
         let meter = self.meter;
@@ -1003,7 +997,7 @@ impl<F: Fs> Placing<'_, F> {
                     // Both sums come from a read in this import (D37).
                     let (sum, _) = copy::sum_on_disk(fs, &full, &mut self.buffer)?;
                     if sum == part.sha1() {
-                        return self.found(index, target, &sum);
+                        return Ok(self.found(index, target, &sum)?);
                     }
                 }
                 self.next_name(index)?;
@@ -1024,9 +1018,28 @@ impl<F: Fs> Placing<'_, F> {
                     });
                 }
                 Err(CopyError::TargetExists) => self.next_name(index)?,
-                Err(e) => return Err(e),
+                Err(e) => return Err(e.into()),
             }
         }
+    }
+}
+
+/// Why the second stage of a file failed: its copy, or the database, which
+/// fails the import.
+enum Failure {
+    Copy(CopyError),
+    Database(DbError),
+}
+
+impl From<CopyError> for Failure {
+    fn from(error: CopyError) -> Self {
+        Self::Copy(error)
+    }
+}
+
+impl From<DbError> for Failure {
+    fn from(error: DbError) -> Self {
+        Self::Database(error)
     }
 }
 
@@ -1078,13 +1091,18 @@ fn second_stage<F: Fs>(
         }
         let record = &placing.items[index].record;
         let settled = match result {
-            Ok(FromCard::Part(part)) => placing.note_and_place(index, part)?,
+            Ok(FromCard::Part(part)) => placing.note_and_place(index, part),
             Ok(FromCard::Sum(sum)) => match placing.settle_sum(index, sum) {
                 Ok(Settled::There(placed, sha1)) => Ok((placed, sha1)),
-                Ok(Settled::ToPlace(part)) => placing.note_and_place(index, part)?,
+                Ok(Settled::ToPlace(part)) => placing.note_and_place(index, part),
                 Err(e) => Err(e),
             },
-            Err(e) => Err(e),
+            Err(e) => Err(Failure::Copy(e)),
+        };
+        let settled = match settled {
+            Ok(settled) => Ok(settled),
+            Err(Failure::Copy(e)) => Err(e),
+            Err(Failure::Database(e)) => return Err(e),
         };
         let failed = |error: &CopyError| -> Result<(), DbError> {
             let issue = issue_of(error);

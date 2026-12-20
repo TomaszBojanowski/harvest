@@ -1174,6 +1174,42 @@ fn a_name_taken_during_the_import_moves_the_rest_of_the_pair() {
     );
 }
 
+/// The database cannot note the next name of a copy whose name was taken:
+/// the import fails as with any error of its database, not as a copy that
+/// could not be written.
+#[test]
+fn a_database_that_cannot_note_a_new_name_fails_the_import() {
+    let dir = TestDir::new();
+    let card = card(&dir, &PAIR_AND_MORE[..2]);
+    let destination = dir.path().join("out");
+    let request = request(&card, &destination, "{name}{ext}");
+    let fs_taken = TakesTheName {
+        taken: destination.join("P1.JPG"),
+        done: Mutex::new(false),
+    };
+    let mut db = database(&dir);
+    db.execute_for_test(
+        "CREATE TRIGGER full BEFORE UPDATE OF target_path ON files
+         WHEN NEW.target_path LIKE '%-1.%'
+         BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
+    );
+    let checked = check(&fs_taken, &request).unwrap();
+    let id = plan(&mut db, &request, &checked, 1).unwrap();
+    let stop = AtomicBool::new(false);
+    let path = &request.source.path;
+    let ran = run(
+        &fs_taken,
+        &db,
+        id,
+        path,
+        &destination,
+        64 * 1024,
+        &stop,
+        &|_| {},
+    );
+    assert!(ran.is_err(), "{ran:?}");
+}
+
 /// Puts a file of its own, of `size` bytes, at `taken` when the import
 /// first reads the card: after the plan, before the copy gets its name.
 struct PutsAFileOfTheSameSize {
