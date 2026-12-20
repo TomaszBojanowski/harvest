@@ -398,11 +398,10 @@ impl HarvestWindow {
         let destination = PathBuf::from(&import.destination);
         let read = self.with_database(|database| {
             let files = database.files(import.id)?;
-            let outcome = import::outcome_of(database, import.id, &destination)?;
             let clocks = database.corrected_clocks(import.id)?;
-            Ok::<_, DbError>((files, outcome, clocks))
+            Ok::<_, DbError>((files, clocks))
         });
-        let (files, mut outcome, clocks) = match read {
+        let (files, clocks) = match read {
             Some(Ok(read)) => read,
             Some(Err(e)) => {
                 glib::g_warning!("harvest", "cannot read the import: {e}");
@@ -414,9 +413,10 @@ impl HarvestWindow {
             import.state,
             ImportState::Interrupted | ImportState::Running
         );
+        // Copies moved since are no failure of the import: they are not
+        // looked for.
+        let mut outcome = import::counted(&files);
         outcome.interrupted = stopped;
-        // Copies moved since are no failure of the import.
-        outcome.missing.clear();
         let details = SummaryDetails {
             time: import.took.map(duration_text),
             ..summary_details(&import.source_label, &destination, &files)

@@ -1403,26 +1403,42 @@ pub(crate) fn outcome_of(
     import: i64,
     destination: &Path,
 ) -> Result<Outcome, DbError> {
+    let files = database.files(import)?;
+    let mut outcome = counted(&files);
+    outcome.missing = (files.into_iter())
+        .filter(|file| is_verified(file.state))
+        .filter(|file| !on_disk::in_place(&destination.join(&file.target_path), file.size))
+        .map(|file| file.target_path)
+        .collect();
+    Ok(outcome)
+}
+
+/// The states of these files counted, with no copy looked at.
+pub(crate) fn counted(files: &[FileRecord]) -> Outcome {
     let mut outcome = Outcome::default();
-    for file in database.files(import)? {
+    for file in files {
         outcome.source_changed += usize::from(file.source_changed);
         match file.state {
             FileState::Pending | FileState::Copied => outcome.pending += 1,
             FileState::Error => {
                 outcome.errors += 1;
-                outcome.to_try_again += usize::from(to_try_again(&file));
+                outcome.to_try_again += usize::from(to_try_again(file));
             }
             FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard => {
                 outcome.verified += 1;
                 outcome.duplicates += usize::from(file.duplicate);
                 outcome.warnings += usize::from(file.error.is_some());
-                if !on_disk::in_place(&destination.join(&file.target_path), file.size) {
-                    outcome.missing.push(file.target_path);
-                }
             }
         }
     }
-    Ok(outcome)
+    outcome
+}
+
+fn is_verified(state: FileState) -> bool {
+    matches!(
+        state,
+        FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard
+    )
 }
 
 /// The time of a file on the card is what the plan says, or that time
