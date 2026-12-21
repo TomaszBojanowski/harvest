@@ -43,6 +43,10 @@ that was interrupted is undone at the next start.
 When automatic import is on, a card inserted during another import waits for
 its turn and is then imported by itself.
 
+An iPhone on a USB cable is a source too: Harvest mounts the files of the
+phone by itself and imports its photos and videos as from a card, a Live
+Photo as one shot. Nothing is deleted from an iPhone.
+
 Already imported photos and videos can be hidden, so a card shows only what
 is new.
 
@@ -122,6 +126,11 @@ it is inserted. Nothing else is written to a card: its files are opened for
 reading only and, where the system allows it, without a change of their
 times of access, and none is made, renamed or changed there.
 
+The sandbox reads what gvfs mounts (`xdg-run/gvfs`, read-only) for an
+iPhone: Harvest mounts the files of the phone through the gvfs daemon and
+reads them there. The other mounts of gvfs, such as network shares, can be
+read there too.
+
 The limits of the sandbox are under [Known limits](#known-limits).
 
 ## Checking
@@ -147,8 +156,12 @@ spare card, is the only exception.
 
 ## Known limits
 
-- Harvest reads cards in a card reader and folders you choose. Cameras and
-  phones connected by a USB cable (PTP, MTP, iPhone) are not supported yet.
+- Harvest reads cards in a card reader, an iPhone on a USB cable and folders
+  you choose. Cameras and other phones on a USB cable (PTP, MTP) are not
+  supported yet.
+- From an iPhone Harvest copies only what is on the phone: with iCloud
+  Photos set to optimize the storage of the iPhone, originals kept only in
+  iCloud are not there. The `.AAE` files of edits in Photos are not copied.
 - On a card whose files belong to another user, reading the files updates
   their access times; only the file owner can prevent that.
 - Harvest never writes to a photo: no rotation, no conversion and no
@@ -177,6 +190,7 @@ spare card, is the only exception.
 ## Not yet tried on real hardware
 
 - Importing to a network share (NFS, SMB).
+- Importing from an iPhone.
 - A Kdenlive slide show with the names of its preset.
 - Deleting from the card after Harvest regained access to the destination
   folder.

@@ -212,6 +212,7 @@
 <li>An XMP sidecar next to each photo can carry the author, copyright, keywords, place and description from a metadata template.</li>
 <li>An import cut short by pulling out the card can be finished later: put the card back and choose Finish the Import.</li>
 <li>An import can start by itself when a card is inserted.</li>
+<li>An iPhone on a USB cable is a source too: Harvest mounts the files of the phone by itself, a Live Photo is one shot, and nothing is deleted from the phone.</li>
 <li>Photos already on disk can be renamed by the date they were taken: every new name is shown before anything changes, the comments that gThumb keeps go with the photos, and a rename can be undone from the Log.</li>
 <li>The Log keeps every import and every rename.</li>
 <li>Photos copied earlier with another program are recognized too: Harvest looks through your pictures folder at every start.</li>
@@ -289,7 +290,8 @@ meson devenv -C build ./src/harvest</code></pre>
 <section id="limits" aria-labelledby="limits-title">
 <h2 id="limits-title">Known limits</h2>
 <ul>
-<li>Harvest reads cards in a card reader and folders you choose. Cameras and phones connected by a USB cable (PTP, MTP, iPhone) are not supported yet.</li>
+<li>Harvest reads cards in a card reader, an iPhone on a USB cable and folders you choose. Cameras and other phones on a USB cable (PTP, MTP) are not supported yet.</li>
+<li>From an iPhone Harvest copies only what is on the phone: with iCloud Photos set to optimize the storage of the iPhone, originals kept only in iCloud are not there. The <code>.AAE</code> files of edits in Photos are not copied.</li>
 <li>Harvest never writes to a photo: no rotation, no conversion and no metadata in the file. The metadata template goes into an XMP sidecar.</li>
 <li>When renaming, the date a photo was taken comes from the photo itself (its EXIF data, or the header of a video), or else from the time the file was last modified. Dates in XMP sidecars are not used.</li>
 <li>A corrected camera clock is only used by Harvest: Immich and other apps show the time the camera wrote.</li>
@@ -304,6 +306,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <h2 id="untried-title">Not yet tried on real hardware</h2>
 <ul>
 <li>Importing to a network share (NFS, SMB).</li>
+<li>Importing from an iPhone.</li>
 <li>A Kdenlive slide show with the names of its preset.</li>
 <li>Deleting from the card after Harvest regained access to the destination folder.</li>
 </ul>
