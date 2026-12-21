@@ -142,10 +142,19 @@ impl HarvestWindow {
             .collect();
         imports.sort_unstable();
         imports.dedup();
-        let listings: Vec<ImportListing> = (imports.into_iter())
+        let (phones, listings): (Vec<ImportListing>, Vec<ImportListing>) = (imports.into_iter())
             .filter_map(|import| self.listed_import(import))
-            .filter(|listing| listing.card && !listing.is_phone())
-            .collect();
+            .filter(|listing| listing.card)
+            .partition(ImportListing::is_phone);
+        for listing in phones {
+            let source = self.source_of(&listing);
+            // After what shows the end of the import, as a gate would be.
+            glib::spawn_future_local(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                async move { window.eject_without_gate(listing.id, source) }
+            ));
+        }
         for listing in listings {
             let source = self.source_of(&listing);
             let card = source.as_ref().map(|source| source.path.clone());

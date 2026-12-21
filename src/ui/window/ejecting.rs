@@ -236,12 +236,12 @@ impl HarvestWindow {
         }
         match result {
             Ok(()) => {
-                let text = ejected_text(&card.name);
+                let text = ejected_text(&card.name, card.is_phone());
                 self.tell(Of::Card, &text, None);
                 self.toast(&text);
             }
             Err(refusal) => {
-                let (heading, body) = refusal_texts(&refusal, &card.name);
+                let (heading, body) = refusal_texts(&refusal, &card.name, card.is_phone());
                 glib::g_message!("harvest", "the card stays: {heading} {body}");
                 if asked {
                     let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
@@ -302,11 +302,20 @@ impl HarvestWindow {
     /// goes, unless the gate holds it back; then a card that waited for
     /// that has its turn.
     pub(super) fn eject_once_known(&self, import: i64, gate: Option<&Gate>, card: Option<Source>) {
+        self.eject_after(import, gate.is_some_and(goes_by_itself), card);
+    }
+
+    /// The same for an iPhone, which has no gate to wait for (D96).
+    pub(super) fn eject_without_gate(&self, import: i64, phone: Option<Source>) {
+        self.eject_after(import, true, phone);
+    }
+
+    fn eject_after(&self, import: i64, goes: bool, card: Option<Source>) {
         if self.imp().ejecting.after.get() != Some(import) {
             return;
         }
         self.imp().ejecting.after.set(None);
-        if let Some(card) = card.filter(|_| gate.is_some_and(goes_by_itself)) {
+        if let Some(card) = card.filter(|_| goes) {
             self.eject(card, false);
         }
         self.import_next();
@@ -327,15 +336,28 @@ fn goes_by_itself(gate: &Gate) -> bool {
     !matches!(gate, Gate::Open { deleted: 0, .. })
 }
 
-/// “Card LUMIX can be removed”.
-fn ejected_text(card: &str) -> String {
-    gettext("Card {source} can be removed").replace("{source}", card)
+/// “Card LUMIX can be removed”, “iPhone can be unplugged”.
+fn ejected_text(card: &str, phone: bool) -> String {
+    let text = if phone {
+        // Translators: after an iPhone was ejected; {source} is its name.
+        gettext("{source} can be unplugged")
+    } else {
+        gettext("Card {source} can be removed")
+    };
+    text.replace("{source}", card)
 }
 
-fn refusal_texts(refusal: &Refusal, card: &str) -> (String, String) {
+fn refusal_texts(refusal: &Refusal, card: &str, phone: bool) -> (String, String) {
+    let heading = if phone {
+        // Translators: an iPhone whose files cannot be unmounted; {source}
+        // is its name.
+        gettext("{source} Cannot Be Ejected")
+    } else {
+        gettext("Card {source} Cannot Be Ejected")
+    };
+    let heading = heading.replace("{source}", card);
     match refusal {
         Refusal::InUse(names) => {
-            let heading = gettext("Card {source} Cannot Be Ejected").replace("{source}", card);
             let body = if names.is_empty() {
                 gettext("Another program uses it.")
             } else {
@@ -344,10 +366,7 @@ fn refusal_texts(refusal: &Refusal, card: &str) -> (String, String) {
             };
             (heading, body)
         }
-        Refusal::Failed(reason) => (
-            gettext("Card {source} Cannot Be Ejected").replace("{source}", card),
-            system_said(reason),
-        ),
+        Refusal::Failed(reason) => (heading, system_said(reason)),
     }
 }
 
@@ -438,10 +457,18 @@ mod tests {
     }
 
     #[test]
+    fn an_iphone_is_not_called_a_card() {
+        assert_eq!(ejected_text("LUMIX", false), "Card LUMIX can be removed");
+        assert_eq!(ejected_text("iPhone", true), "iPhone can be unplugged");
+        let failed = refusal_texts(&Refusal::Failed("busy".to_owned()), "iPhone", true);
+        assert_eq!(failed.0, "iPhone Cannot Be Ejected");
+    }
+
+    #[test]
     fn a_card_in_use_says_by_what() {
         let in_use = |names: &[&str]| {
             let names = names.iter().map(|n| (*n).to_owned()).collect();
-            refusal_texts(&Refusal::InUse(names), "LUMIX")
+            refusal_texts(&Refusal::InUse(names), "LUMIX", false)
         };
         let heading = "Card LUMIX Cannot Be Ejected".to_owned();
         assert_eq!(
@@ -455,7 +482,7 @@ mod tests {
             in_use(&[]),
             (heading.clone(), "Another program uses it.".to_owned())
         );
-        let failed = refusal_texts(&Refusal::Failed("no medium".to_owned()), "LUMIX");
+        let failed = refusal_texts(&Refusal::Failed("no medium".to_owned()), "LUMIX", false);
         assert_eq!(failed, (heading, "no medium".to_owned()));
     }
 

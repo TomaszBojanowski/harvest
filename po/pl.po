@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 23:57+0100\n"
+"POT-Creation-Date: 2026-12-22 00:08+0100\n"
 "PO-Revision-Date: 2026-12-21 00:31+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -855,7 +855,7 @@ msgstr "Zwolnij miejsce na karcie"
 #: src/ui/gate-card.ui:86 src/ui/import-panel.ui:251
 #: src/ui/import-progress.ui:106 src/ui/import_progress.rs:250
 #: src/ui/preferences.rs:385 src/ui/rename-page.ui:159
-#: src/ui/window/deleting.rs:258
+#: src/ui/window/deleting.rs:267
 msgid "_Cancel"
 msgstr "_Anuluj"
 
@@ -3198,11 +3198,11 @@ msgstr "Nie można odczytać karty"
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
-#: src/ui/window/deleting.rs:259
+#: src/ui/window/deleting.rs:268
 msgid "_Delete From the Card"
 msgstr "_Usuń z karty"
 
-#: src/ui/window/deleting.rs:600
+#: src/ui/window/deleting.rs:609
 #, rust-format
 msgid "Delete {n} File From Card {card}?"
 msgid_plural "Delete {n} Files From Card {card}?"
@@ -3210,7 +3210,7 @@ msgstr[0] "Usunąć {n} plik z karty {card}?"
 msgstr[1] "Usunąć {n} pliki z karty {card}?"
 msgstr[2] "Usunąć {n} plików z karty {card}?"
 
-#: src/ui/window/deleting.rs:609
+#: src/ui/window/deleting.rs:618
 #, rust-format
 msgid ""
 "{size} of photos and videos from this import will be gone from the card. "
@@ -3219,7 +3219,7 @@ msgstr ""
 "{size} zdjęć i filmów z tego importu zniknie z karty. Ich kopie są w {path} "
 "i zostały sprawdzone. Tej operacji nie można cofnąć."
 
-#: src/ui/window/deleting.rs:617
+#: src/ui/window/deleting.rs:626
 #, rust-format
 msgid "{n} RAW file will stay on the card."
 msgid_plural "{n} RAW files will stay on the card."
@@ -3227,7 +3227,7 @@ msgstr[0] "{n} plik RAW zostanie na karcie."
 msgstr[1] "{n} pliki RAW zostaną na karcie."
 msgstr[2] "{n} plików RAW zostanie na karcie."
 
-#: src/ui/window/deleting.rs:629
+#: src/ui/window/deleting.rs:638
 #, rust-format
 msgid "{n} file was not uploaded to Immich."
 msgid_plural "{n} files were not uploaded to Immich."
@@ -3245,29 +3245,41 @@ msgstr "Wysuń iPhone’a"
 msgid "Eject Card"
 msgstr "Wysuń kartę"
 
-#. / “Card LUMIX can be removed”.
-#: src/ui/window/ejecting.rs:332
+#. Translators: after an iPhone was ejected; {source} is its name.
+#: src/ui/window/ejecting.rs:343
+#, rust-format
+msgid "{source} can be unplugged"
+msgstr "Można odłączyć: {source}"
+
+#: src/ui/window/ejecting.rs:345
 #, rust-format
 msgid "Card {source} can be removed"
 msgstr "Kartę {source} można wyjąć"
 
-#: src/ui/window/ejecting.rs:338 src/ui/window/ejecting.rs:348
+#. Translators: an iPhone whose files cannot be unmounted; {source}
+#. is its name.
+#: src/ui/window/ejecting.rs:354
+#, rust-format
+msgid "{source} Cannot Be Ejected"
+msgstr "Nie można wysunąć: {source}"
+
+#: src/ui/window/ejecting.rs:356
 #, rust-format
 msgid "Card {source} Cannot Be Ejected"
 msgstr "Karty {source} nie można wysunąć"
 
-#: src/ui/window/ejecting.rs:340
+#: src/ui/window/ejecting.rs:362
 msgid "Another program uses it."
 msgstr "Używa jej inny program."
 
 #. Translators: {names} are names of programs.
-#: src/ui/window/ejecting.rs:343
+#: src/ui/window/ejecting.rs:365
 #, rust-format
 msgid "Another program uses it: {names}."
 msgstr "Używa jej inny program: {names}."
 
 #. / The name of the button that ejects `card`, for a screen reader.
-#: src/ui/window/ejecting.rs:404
+#: src/ui/window/ejecting.rs:423
 #, rust-format
 msgid "Eject {card}"
 msgstr "Wysuń {card}"

@@ -19,6 +19,8 @@ const NO_DELETION: [&str; 2] = [
 ];
 const EJECT: [&str; 2] = ["Eject iPhone", "Wysuń iPhone’a"];
 const EJECT_ON_SUMMARY: [&str; 2] = ["_Eject iPhone", "_Wysuń iPhone’a"];
+/// What its name is followed or preceded by when it cannot be ejected.
+const STAYS: [&str; 2] = [" Cannot Be Ejected", "Nie można wysunąć: "];
 const NOT_MOUNTED: [&str; 2] = [
     "Unlock it, tap “Trust” and plug it in again",
     "Odblokuj go, stuknij „Zaufaj” i\u{a0}podłącz go jeszcze raz",
@@ -38,8 +40,13 @@ impl Tour {
         self.window_shown().await;
         self.sees_only_the_test_card("at the start").await;
         self.phone_listed().await;
+        let settings = self.window.settings();
+        let asked = settings.set_boolean("eject-after-import", true);
+        self.check(asked.is_ok(), "an iPhone is to be ejected after its import");
         self.start_import("date").await;
         self.phone_summary().await;
+        self.ejected_after_the_import().await;
+        settings.reset("eject-after-import");
         self.leave_summary().await;
         self.open_latest().await;
         let log = &self.imp().journal_summary;
@@ -105,6 +112,26 @@ impl Tour {
             },
         )
         .await;
+    }
+
+    /// Without a gate to wait for, an iPhone is ejected by itself with its
+    /// summary shown, and nothing waits any more; no one may unmount in the
+    /// tour, so a toast says that it stays.
+    async fn ejected_after_the_import(&self) {
+        let card = self.card.clone().unwrap_or_default();
+        self.expect(
+            "an iPhone is ejected by itself after its import, before \"Done\"",
+            || (self.window.ejects_after(), self.toast_texts(), self.page()),
+            |(waits, toasts, page)| {
+                waits.is_none()
+                    && toasts
+                        .iter()
+                        .any(|t| t.contains(&card) && STAYS.iter().any(|stays| t.contains(stays)))
+                    && page == "summary"
+            },
+        )
+        .await;
+        self.imp().toast_overlay.dismiss_all();
     }
 
     /// Started for the camera of the iPhone, the app shows its files (D100).
