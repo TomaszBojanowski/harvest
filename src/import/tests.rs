@@ -1310,6 +1310,8 @@ struct TestCard {
     no_direct: bool,
     /// The system tells that the card is gone.
     system_tells: bool,
+    /// What a read gives once the card is pulled out, EIO when none.
+    pulled_error: Option<i32>,
 }
 
 impl TestCard {
@@ -1331,7 +1333,7 @@ impl TestCard {
 impl Fs for TestCard {
     fn read_source(&self, source: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
         if self.pulled.load(Ordering::Relaxed) {
-            return Err(errno(libc::EIO));
+            return Err(errno(self.pulled_error.unwrap_or(libc::EIO)));
         }
         let read = source.metadata()?.ino();
         if Some(read) == self.pulled_at {
@@ -1438,6 +1440,30 @@ fn the_system_telling_that_the_card_is_gone_is_enough() {
         test_card
     });
     assert_eq!((first.errors, first.pending), (0, 5), "{first:?}");
+}
+
+/// An iPhone unplugged or locked half way through a file (D102): its files
+/// are read through gvfs-fuse, which has no reads past the caches and gives
+/// ENOTCONN once gvfs lost the phone, EIO while it cannot read it. The file
+/// waits, as for a card pulled out, and the rest is finished later.
+#[test]
+fn an_iphone_unplugged_half_way_leaves_the_rest_to_finish() {
+    for error in [libc::ENOTCONN, libc::EIO] {
+        let dir = TestDir::new();
+        let (first, then) = eight_through(&dir, &|card| TestCard {
+            no_direct: true,
+            pulled_error: Some(error),
+            ..TestCard::pulled_at(&card.files[3].path)
+        });
+        assert!(first.interrupted, "{error}: {first:?}");
+        assert_eq!(
+            (first.verified, first.errors, first.pending),
+            (3, 0, 5),
+            "{error}: {first:?}"
+        );
+        assert!(then.is_clean(), "{error}: {then:?}");
+        assert_eq!(then.verified, 8);
+    }
 }
 
 #[test]
