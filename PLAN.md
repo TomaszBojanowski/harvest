@@ -262,9 +262,9 @@ Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed nas
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
 - **Zrobione:** M1–M7 (D16–D92). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W 0.7.1** (audyt, D89–D92): bramka nie zamyka się niepotrzebnie, niewysłany plik ma osobny powód; wysyłka ponawia się co 5 min, „Wyślij teraz” pyta o pliki z kosza i spod innego adresu; okno szybsze przy długiej historii.
-- **Gałęzie:** tylko `main`.
-- **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
+- **W 0.8.0** (D93–D103), czeka na próby autora (`build-aux/proba-iphone.sh`, `build-aux/proba-karty.sh`): iPhone na kablu jako źródło, pliki telefonu montuje Harvest, z telefonu nic nie jest usuwane; Live Photo jako jedno ujęcie; Flatpak z `xdg-run/gvfs:ro`.
+- **Gałęzie:** `main` i `wydanie-0.8.0`.
+- **Niesprawdzone na sprzęcie:** iPhone (import, Live Photo, „Wysuń” z piaskownicy); szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
 
 ### M1 — okno i podgląd karty
 1. Szkielet aplikacji (Adwaita, ID `me.bojanowski.Harvest`, ikona tymczasowa, gettext).
