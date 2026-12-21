@@ -163,7 +163,7 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55); bierze także pliki z kosza serwera i wysłane pod innym adresem (D90); pliki katalogu, którego nie ma, czekają (D91).
 
 ### 4.10. Po imporcie
-- „Wysuń” iPhone'a odmontowuje oba jego wpisy afc (pliki i dokumenty aplikacji), aparat zostaje dla GNOME (D99).
+- „Wysuń” iPhone'a odmontowuje oba jego wpisy afc (pliki i dokumenty aplikacji), aparat zostaje dla GNOME; we Flatpaku, który nie może odmontować, tylko zdejmuje telefon z listy (D99, D101).
 - Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”, która nie działa, gdy bramka jest otwarta i nic jeszcze nie usunięto; wtedy kartę wysuwa „Gotowe” (D58).
 - Powiadomienie systemowe z podsumowaniem (ile plików, ile pominiętych, ewentualne problemy).
 - Przycisk „Otwórz w Plikach” dla katalogu z importem.
