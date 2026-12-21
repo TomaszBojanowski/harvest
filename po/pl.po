@@ -3433,7 +3433,7 @@ msgstr "Nie można użyć miejsca docelowego: {reason}"
 #. phone whether to trust the computer.
 #: src/ui/window/phones.rs:202
 msgid "Unlock it, tap “Trust” and plug it in again"
-msgstr "Odblokuj go, stuknij „Zaufaj” i podłącz go jeszcze raz"
+msgstr "Odblokuj, stuknij „Zaufaj”, podłącz znów"
 
 #: src/ui/window/renaming.rs:100
 msgid "The files renamed so far get their old names back."

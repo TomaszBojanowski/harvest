@@ -23,7 +23,7 @@ const EJECT_ON_SUMMARY: [&str; 2] = ["_Eject iPhone", "_Wysuń iPhone’a"];
 const STAYS: [&str; 2] = [" Cannot Be Ejected", "Nie można wysunąć: "];
 const NOT_MOUNTED: [&str; 2] = [
     "Unlock it, tap “Trust” and plug it in again",
-    "Odblokuj go, stuknij „Zaufaj” i\u{a0}podłącz go jeszcze raz",
+    "Odblokuj, stuknij „Zaufaj”, podłącz znów",
 ];
 
 /// An iPhone GIO shows, which is not the one of the test card.
@@ -149,6 +149,31 @@ impl Tour {
         .await;
     }
 
+    /// What to do with the iPhone fits in the sidebar, which a narrow window
+    /// shows first: cut, it would lose its end.
+    async fn what_to_do_is_whole(&self) {
+        let imp = self.imp();
+        let over = imp.split_view.is_collapsed();
+        if over {
+            imp.split_view.set_show_sidebar(true);
+        }
+        self.expect(
+            "what to do with the iPhone is whole in the sidebar",
+            || {
+                find_all::<gtk::Label>(imp.sidebar.upcast_ref())
+                    .into_iter()
+                    .filter(|label| label.is_mapped() && NOT_MOUNTED.contains(&&*label.label()))
+                    .map(|label| label.layout().is_ellipsized())
+                    .collect::<Vec<_>>()
+            },
+            |cut| *cut == [false],
+        )
+        .await;
+        if over {
+            imp.split_view.set_show_sidebar(false);
+        }
+    }
+
     /// A phone whose files cannot be mounted (D94).
     async fn phone_not_mounted(&self) {
         let section = &self.imp().cards_section;
@@ -179,6 +204,7 @@ impl Tour {
             },
         )
         .await;
+        self.what_to_do_is_whole().await;
         // Another entry of it: tried again, still one item.
         let documents = "afc://00008030-0011223344556677:3/";
         self.window
