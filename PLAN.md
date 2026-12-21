@@ -21,9 +21,10 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 - import do `~/Obrazy` według konfigurowalnego wzorca, weryfikacja kopii, pomijanie duplikatów, wysyłka do Immicha, opcjonalne usunięcie z karty,
 - zmiana nazw plików już leżących na dysku (np. według daty wykonania zdjęcia) — tym samym silnikiem wzorców co import (punkt 4.11).
 
+**W 0.8.0** (D93–D103): iPhone na kablu jako źródło. Pliki telefonu (`afc://UDID/`) czytane ścieżką gvfs-fuse, montowane przez Harvest; jego aparat PTP pomijany; tylko `DCIM`; Live Photo jako jedno ujęcie; bez plików `.AAE` i bez usuwania z telefonu; „Wysuń” odmontowuje afc; odłączenie telefonu w trakcie jak wyjęcie karty; Flatpak z `xdg-run/gvfs:ro`.
+
 **Później (poza wersją 1):**
 - aparat podłączony kablem USB (PTP/MTP przez gvfs),
-- **iPhone po kablu** (gvfs `afc://` / `gphoto2://`, libimobiledevice): to samo `DCIM/`, ale przez GIO, nie przez ścieżkę w `/run/media`. Do rozwiązania: (a) HEIC — kopiowany bajt w bajt, ale miniatury i data EXIF wymagają libheif, Immich przyjmuje, Kadr na razie nie; (b) komunikat, gdy telefon nie zaufał komputerowi (gvfs pokazuje wtedy pusty katalog); (c) zdjęcia idą też przez aplikację Immicha na telefonie — dedup po SHA-1 to załatwia, bo gvfs oddaje oryginalny plik bez konwersji; (d) brak `posix_fadvise` i wolniejszy odczyt przez gvfs — weryfikacja bez pomijania cache. W Flatpaku dostęp do gvfs przez `--filesystem=xdg-run/gvfs` i `--talk-name=org.gtk.vfs.*`.
 
 **Świadomie poza zakresem:**
 - autoobrót, konwersja do DNG, zapis metadanych do plików (łamią zasadę 1),
@@ -54,6 +55,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Karta, która była w czytniku przed uruchomieniem programu, nie importuje się sama; gdy ma nowe ujęcia, ma przy tej opcji baner z przyciskiem „Importuj” (D77).
 - Bez pracy w tle i bez portalu Background — zamknięty program nic nie obserwuje; od tego jest mechanizm systemowy.
 - Flatpak: `--filesystem=/run/media` i `--filesystem=/media`, inaczej karta będzie widoczna jako pusta (znany błąd gnome-photos na Flathubie).
+- **iPhone na kablu** (D93–D95, D100, D101): źródłem są pliki telefonu, `afc://UDID/`, czytane ścieżką gvfs-fuse, tylko `DCIM`. Gdy GIO pokaże aparat Apple (`gphoto2://`) albo dokumenty aplikacji (`afc://UDID:3/`), Harvest sam montuje pliki telefonu; aparatu nie czyta nigdy, także gdy system uruchomi program dla niego. Nieudane montowanie (telefon zablokowany albo niezaufany) daje na liście źródeł nieaktywny wpis telefonu ze zdaniem, co zrobić. Flatpak: `--filesystem=xdg-run/gvfs:ro`.
 - Ręcznie: przycisk „Wybierz katalog…”.
 - Obsługa kilku kart naraz: każda jako osobne źródło na liście.
 
@@ -61,6 +63,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Miniatury z podglądu osadzonego w pliku (JPEG z Lumixa ma podgląd ok. 1920 px) — bez dekodowania pełnych plików; filmy z pierwszej klatki. Ujęcia w sesjach jako lista rzędów kafelków z nagłówkami sesji (D17).
 - **Para RAW+JPG** (JPG i RW2 o tej samej nazwie bazowej w tym samym katalogu) to w siatce jeden kafelek z plakietką „RAW+JPG”, z miniaturą z JPG. Sam RAW ma miniaturę z osadzonego podglądu JPEG (exiv2), a gdy go brak — ikonę zastępczą. Import i zmiana nazw traktują parę razem.
 - **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg z Preferencji (5–720 min, domyślnie 90; D21, D64). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba zdjęć i filmów oraz już zaimportowanych; RAW i rozmiar w podpowiedzi (D29, D83).
+- **Live Photo** (D97): zdjęcie (HEIC, HEIF, JPG, JPEG) i film MOV o tej samej nazwie w tym samym katalogu to jeden kafelek z plakietką „LIVE”; film idzie za nazwą zdjęcia, z jego wzorcem, datą, licznikiem i przyrostkiem. Pliki `.AAE` nie są kopiowane (D98).
 - **„Importuj RAW”** (Preferencje, domyślnie włączone, D65): wyłączone zostawia RAW każdej pary RAW+JPG na karcie, bez dogrywania do JPG leżącego na dysku; sam RAW bez JPG jest importowany zawsze.
 - Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30), domyślnie wszystko zaznaczone (D22).
 - **Ujęcia już zaimportowane** rozpoznane po kluczu (4.7, D46): szara miniatura z ikoną w lewym górnym rogu, domyślnie odznaczone; pole wyboru zostaje, a zaznaczone ręcznie wraca do koloru i zachowuje ikonę. Klucz trafia, a kopii nie ma na miejscu: ujęcie zaznaczone, z podpowiedzią. Para RAW+JPG, z której na dysku jest tylko JPG: zaznaczona z podpowiedzią „brakuje RAW”; import dogrywa RAW, a JPG wychodzi jako duplikat, bez zapisu. Liczba już zaimportowanych jest w nagłówku sesji, nie w pasku. „Zaznacz wszystko” zaznacza też już zaimportowane, „Zaznacz tylko nowe” wraca do stanu po skanie (D48).
@@ -107,7 +110,7 @@ Oraz:
 - Postęp: pliki, bajty, szybkość, szacowany czas. „Anuluj” dokańcza bieżący plik.
 - **Zamknięcie okna w trakcie importu**: pytanie, dokończenie bieżącego pliku, stop; reszta zostaje `pending` do wznowienia (D38).
 - **Wznawianie**: stan zadania i każdego pliku w bazie; po wyjęciu karty lub zamknięciu programu — przy ponownym włożeniu tej samej karty propozycja dokończenia zadania.
-- **Wyjęcie karty a błąd pliku** (D43): po błędzie odczytu karty silnik od razu sprawdza urządzenie odczytem z pominięciem pamięci podręcznej. Karty nie ma: plik wraca do `pending`, import jest przerwany bez błędu. Karta odpowiada: to błąd tego pliku; trzy takie pod rząd przerywają import. Błędy odczytu wznowienie ponawia.
+- **Wyjęcie karty a błąd pliku** (D43): po błędzie odczytu karty silnik od razu sprawdza urządzenie odczytem z pominięciem pamięci podręcznej. Karty nie ma: plik wraca do `pending`, import jest przerwany bez błędu. Karta odpowiada: to błąd tego pliku; trzy takie pod rząd przerywają import. Błędy odczytu wznowienie ponawia. Odłączony albo zablokowany iPhone (błąd FUSE, katalogu telefonu nie ma albo nie daje czytać) to to samo co wyjęta karta (D102).
 - **Porównanie planu z kartą przed wznowieniem** (D40): każdy plik planu musi mieć na karcie tę samą ścieżkę, rozmiar i czas; przesunięcie czasu o pełne kwadranse do ±14 h jest zgodne, bo FAT zapisuje czas lokalny. Pliki `copied` są czytane z karty jeszcze raz i porównane z zapisaną sumą. Przy tej samej etykiecie i UUID, ale innej zawartości: okno „Zawartość karty się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Porzuć resztę” i „Nie teraz”. Istniejąca kopia starej treści zostaje na dysku.
 
 ### 4.6. Szablon metadanych (sidecar)
@@ -135,7 +138,7 @@ Przycisk **„Usuń N plików z karty”** jest aktywny tylko, gdy jednocześnie
 7. każda kopia jest na miejscu,
 8. jeśli w Preferencjach włączono „usuwaj dopiero po wysłaniu do Immicha” — każdy plik jest wysłany i nie jest w koszu serwera (D54).
 
-Katalog jako źródło nie ma bramki. Otwarta bramka pokazuje jeden wiersz „Kopie sprawdzone” i gdzie są kopie; zamknięta tylko niespełnione warunki, każdy z powodem, i nieaktywny przycisk.
+Katalog jako źródło nie ma bramki, iPhone też nie: z telefonu nic nie jest usuwane, a w miejscu bramki jest zdanie o tym (D96). Otwarta bramka pokazuje jeden wiersz „Kopie sprawdzone” i gdzie są kopie; zamknięta tylko niespełnione warunki, każdy z powodem, i nieaktywny przycisk.
 
 Rozpoznanie „już zaimportowane” przy skanie (4.7) jest oceną po kluczu, bez porównania treści: takie pliki nigdy nie liczą się do bramki. Liczy się wyłącznie zgodność sum z odczytu w tym imporcie (D37, D47).
 
@@ -160,6 +163,7 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55); bierze także pliki z kosza serwera i wysłane pod innym adresem (D90); pliki katalogu, którego nie ma, czekają (D91).
 
 ### 4.10. Po imporcie
+- „Wysuń” iPhone'a odmontowuje oba jego wpisy afc (pliki i dokumenty aplikacji), aparat zostaje dla GNOME (D99).
 - Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”, która nie działa, gdy bramka jest otwarta i nic jeszcze nie usunięto; wtedy kartę wysuwa „Gotowe” (D58).
 - Powiadomienie systemowe z podsumowaniem (ile plików, ile pominiętych, ewentualne problemy).
 - Przycisk „Otwórz w Plikach” dla katalogu z importem.
