@@ -177,6 +177,7 @@ impl HarvestWindow {
         match event {
             Event::Added(source) => {
                 let path = source.path.clone();
+                let phone = source.phone.clone();
                 let item = self.add_source(source);
                 if imp.ready.get() {
                     self.settle_deletions();
@@ -198,8 +199,12 @@ impl HarvestWindow {
                         self.show_item(Some(&item));
                     }
                 }
+                if let Some(udid) = phone {
+                    self.phone_listed(&udid, &path);
+                }
             }
             Event::Removed(mount) => self.remove_card(&mount),
+            Event::Phones(phones) => self.phones_seen(&phones),
             Event::Changed(mount) => self.rename_card(&mount),
             Event::Ready => {
                 imp.ready.set(true);
@@ -269,7 +274,7 @@ impl HarvestWindow {
             .build();
         if source.is_card() {
             show_space(&item, &source.path);
-            item.set_suffix(Some(&self.eject_button(&source.path, &source.name)));
+            item.set_suffix(Some(&self.eject_button(&source)));
         } else if let Some(parent) = portal::host_path(&source.path).parent() {
             // The folder it is in: a long path would lose its end, which
             // tells folders of the same name apart.
@@ -676,7 +681,9 @@ pub(super) fn choose_destination_title() -> String {
 }
 
 pub(super) fn icon_name(source: &Source) -> &'static str {
-    if source.is_card() {
+    if source.is_phone() {
+        "phone-symbolic"
+    } else if source.is_card() {
         "media-flash-symbolic"
     } else {
         "folder-symbolic"

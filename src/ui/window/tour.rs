@@ -64,6 +64,7 @@ mod immich;
 mod inserting;
 mod large;
 mod no_access;
+mod phone;
 mod preferences;
 mod queue;
 mod renaming;
@@ -339,6 +340,7 @@ impl HarvestWindow {
                 "two-cards" => tour.two_cards().await,
                 "rename-close" => tour.rename_close().await,
                 "card-trial" => tour.card_trial().await,
+                "phone" => tour.phone().await,
                 _ => tour.run().await,
             }
         });

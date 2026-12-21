@@ -396,6 +396,14 @@ pub(crate) struct ImportListing {
     pub(crate) photo: Option<FileRecord>,
 }
 
+impl ImportListing {
+    /// From the files of an iPhone, whose UDID is the UUID of its source
+    /// (D96).
+    pub(crate) fn is_phone(&self) -> bool {
+        self.card && (self.source_uuid.as_deref()).is_some_and(crate::phone::is_udid)
+    }
+}
+
 /// A verified copy, as [`Database::mark_verified`] notes it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Verified<'a> {

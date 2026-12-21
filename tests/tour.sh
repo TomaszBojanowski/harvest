@@ -301,14 +301,15 @@ gdb_lost_threads() {
 
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
 # the same folder), "cards" (two copies of the test card), "large" (the
-# large card), "rename" (no card: a folder is renamed and the window
-# closed meanwhile), "stress" (the test of load) or "none".
+# large card), "phone" (the test card as the files of an iPhone), "rename"
+# (no card: a folder is renamed and the window closed meanwhile), "stress"
+# (the test of load) or "none".
 tour() {
     sources=$1 language=$2 locale=$3 size=$4
     name=$sources-$language-$size
     started=$(date +%s%N)
     home=$work/$name
-    card='' second='' folders='' from=$fixtures/karta keep=
+    card='' second='' folders='' from=$fixtures/karta keep='' phone=
     mode=1 removed='' at='' limit=180 memory=''
     case $sources in
         cards)
@@ -320,6 +321,11 @@ tour() {
             ;;
         rename)
             mode=rename-close
+            ;;
+        phone)
+            card=TESTCARD
+            phone=TESTCARD
+            mode=phone
             ;;
         card)
             card=TESTCARD
@@ -386,6 +392,7 @@ tour() {
         LC_ALL="$locale" LANGUAGE="$language" FIXTURES="$fixtures" \
         HARVEST_DEBUG_SIZE="$size" HARVEST_DEBUG_TOUR="$mode" \
         HARVEST_DEBUG_FOLDERS="$folders" HARVEST_TOUR_CARD="$card" HARVEST_TOUR_SECOND_CARD="$second" \
+        HARVEST_DEBUG_PHONE="$phone" \
         HARVEST_TOUR_FOLDERS="$at" HARVEST_TOUR_ORIGINALS="$from" HARVEST_TOUR_IMMICH="$(cat "$work/immich")" \
         HARVEST_TOUR_IMMICH_SECOND="$(cat "$work/immich-second")" \
         memory_root="$memory" \
@@ -463,10 +470,10 @@ load=$(cut -d ' ' -f 1-3 /proc/loadavg)
 
 # The window of the mockups is 1200 px wide, the narrowest 360 px; on X11
 # the shadow of the window adds 10 px. Four lanes of runs that take about
-# as long: the large card at 360 px, the runs without a source and the
-# rename stopped on closing; the large card at 1200 px and the test card
-# at 360 px; the test card at 1200 px; the test card at 360 px in Polish
-# and the two cards.
+# as long: the large card at 360 px, the runs without a source, the
+# rename stopped on closing and the iPhone; the large card at 1200 px and
+# the test card at 360 px; the test card at 1200 px and the iPhone at
+# 360 px in Polish; the test card at 360 px in Polish and the two cards.
 # The narrow window starts with the large card in Polish, where the bar
 # under the photos has its longest text.
 polish='' narrow='en C.UTF-8'
@@ -477,13 +484,14 @@ else
     [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && failed=1
 fi
 lane "large $narrow 370x650" "none en C.UTF-8 1210x800" \
-    ${polish:+"none pl pl_PL.UTF-8 370x650"} "rename en C.UTF-8 1210x800" \
+    ${polish:+"none pl pl_PL.UTF-8 370x650"} "rename en C.UTF-8 1210x800" "phone en C.UTF-8 1210x800" \
     > "$work/lane-1.out" 2>&1 &
 lanes=$!
 lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" ${polish:+"cards pl pl_PL.UTF-8 370x650"} \
     > "$work/lane-2.out" 2>&1 &
 lanes="$lanes $!"
 lane "card en C.UTF-8 1210x800" ${polish:+"card pl pl_PL.UTF-8 1210x800"} \
+    ${polish:+"phone pl pl_PL.UTF-8 370x650"} \
     > "$work/lane-3.out" 2>&1 &
 lanes="$lanes $!"
 lane ${polish:+"card pl pl_PL.UTF-8 370x650"} "cards en C.UTF-8 1210x800" > "$work/lane-4.out" 2>&1 &

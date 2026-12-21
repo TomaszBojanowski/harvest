@@ -438,6 +438,7 @@ impl HarvestWindow {
                 details,
                 root: PathBuf::from(&import.source_path),
                 card: import.card,
+                phone: import.is_phone(),
                 clocks,
             },
             go_on.as_ref(),

@@ -62,11 +62,12 @@ impl Database {
         import: i64,
         server: Option<&str>,
     ) -> Result<CardImport, DbError> {
-        let (kind, state, destination): (String, String, String) = self.connection.query_row(
-            "SELECT source_kind, state, destination FROM imports WHERE id = ?1",
-            [import],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )?;
+        let (kind, state, destination, uuid): (String, String, String, Option<String>) =
+            self.connection.query_row(
+                "SELECT source_kind, state, destination, source_uuid FROM imports WHERE id = ?1",
+                [import],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )?;
         let mut on_disk = self
             .connection
             .prepare("SELECT size, mtime_ns, sha1 FROM on_disk WHERE path = ?1")?;
@@ -109,8 +110,11 @@ impl Database {
                 file.copy_mtime_ns = time;
             }
         }
+        // Nothing is deleted from an iPhone, whose UDID is the UUID of its
+        // files (D96).
+        let phone = uuid.as_deref().is_some_and(crate::phone::is_udid);
         Ok(CardImport {
-            card: kind == "card",
+            card: kind == "card" && !phone,
             finished: ImportState::parse(&state) == Some(ImportState::Finished),
             files,
         })
@@ -216,6 +220,23 @@ mod tests {
         copy.copy = Path::new("/home/u/Obrazy/2026/a.JPG");
         database.mark_verified(first, &copy).unwrap();
         (database, id)
+    }
+
+    #[test]
+    fn nothing_of_an_iphone_can_be_deleted() {
+        let dir = TestDir::new();
+        let mut database = Database::open(&dir.path().join("harvest.sqlite3")).unwrap();
+        let of = |uuid: &str| NewImport {
+            source_uuid: Some(uuid.to_owned()),
+            ..import()
+        };
+        let plan = |_| vec![file(0, "a.JPG")];
+        let card = database.plan_import(&of("1234-ABCD"), 0, plan).unwrap();
+        let phone = (database.plan_import(&of("00008110-000A1234ABCD801E"), 0, plan)).unwrap();
+        assert!(database.card_import(card, None).unwrap().card);
+        assert!(!database.card_import(phone, None).unwrap().card);
+        let listing = |id| database.import_listing(id).unwrap().unwrap();
+        assert!(!listing(card).is_phone() && listing(phone).is_phone());
     }
 
     #[test]

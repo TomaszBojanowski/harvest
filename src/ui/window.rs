@@ -17,6 +17,7 @@ mod journal;
 mod keyboard;
 mod large;
 mod notifying;
+mod phones;
 mod preferences;
 mod renaming;
 mod rows;
@@ -224,6 +225,8 @@ mod imp {
         pub(crate) auto_import: auto_import::AutoImport,
         /// The cards being ejected.
         pub(crate) ejecting: ejecting::Ejecting,
+        /// The iPhones GIO shows, whose files are mounted (D94).
+        pub(crate) phones: phones::Phones,
         /// The rows the Log lists.
         pub(crate) journal_rows: RefCell<Vec<journal::JournalRow>>,
         pub(crate) journal_reading: Cell<journal::Reading>,

@@ -95,6 +95,17 @@
                                     </style>
                                   </object>
                                 </child>
+                                <!-- Nothing is deleted from an iPhone (D96). -->
+                                <child>
+                                  <object class="GtkLabel" id="phone_label">
+                                    <property name="visible">False</property>
+                                    <property name="wrap">True</property>
+                                    <property name="justify">center</property>
+                                    <style>
+                                      <class name="dimmed"/>
+                                    </style>
+                                  </object>
+                                </child>
                                 <child>
                                   <object class="GtkLabel" id="numbers_line">
                                     <property name="visible">False</property>
@@ -214,7 +225,7 @@
                                     <property name="visible">False</property>
                                     <property name="action-name">win.eject</property>
                                     <property name="child">
-                                      <object class="AdwButtonContent">
+                                      <object class="AdwButtonContent" id="eject_content">
                                         <property name="icon-name">media-eject-symbolic</property>
                                         <property name="label" translatable="yes">_Eject Card</property>
                                         <property name="use-underline">True</property>

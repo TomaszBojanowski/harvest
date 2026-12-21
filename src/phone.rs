@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! An iPhone on a USB cable (PLAN.md 4.1, D93): GNOME shows it as a camera,
-//! `gphoto2://Apple_Inc._iPhone_SERIAL/`, which is never read. Its photos
-//! come from its files, `afc://UDID/`.
+//! An iPhone on a USB cable (PLAN.md 4.1, D93, D94): GNOME shows it as a
+//! camera, `gphoto2://Apple_Inc._iPhone_SERIAL/`, which is never read, and
+//! once it trusts the computer mounts the documents of its apps,
+//! `afc://UDID:3/`. Its photos come from its files, `afc://UDID/`, which the
+//! app mounts itself and reads where gvfs-fuse keeps them.
 
 use std::path::{Path, PathBuf};
 
@@ -10,6 +12,52 @@ use std::path::{Path, PathBuf};
 /// folder gvfs-fuse keeps it in.
 const CAMERA: &str = "gphoto2://Apple_Inc._";
 const CAMERA_FOLDER: &str = "gphoto2:host=Apple_Inc._";
+
+/// The address of the files of the iPhone `udid`, which the app mounts.
+pub(crate) fn files_address(udid: &str) -> String {
+    format!("afc://{udid}/")
+}
+
+/// The UDID and the port of an afc address: no port for the files of the
+/// phone, 3 for the documents of its apps.
+fn afc(address: &str) -> Option<(&str, Option<&str>)> {
+    let host = address.strip_prefix("afc://")?.split('/').next()?;
+    let (udid, port) = match host.split_once(':') {
+        Some((udid, port)) => (udid, Some(port)),
+        None => (host, None),
+    };
+    is_udid(udid).then_some((udid, port))
+}
+
+/// The UDID of the iPhone of a gvfs address: of its camera, its files or
+/// the documents of its apps.
+pub(crate) fn udid_of_address(address: &str) -> Option<String> {
+    udid_of_camera(address).or_else(|| afc(address).map(|(udid, _)| udid.to_owned()))
+}
+
+/// The UDID of the iPhone whose files are at the gvfs address `address`.
+pub(crate) fn udid_of_files(address: &str) -> Option<String> {
+    match afc(address)? {
+        (udid, None) => Some(udid.to_owned()),
+        (_, Some(_)) => None,
+    }
+}
+
+/// `address` is that of the documents of the apps of the iPhone `udid`.
+pub(crate) fn is_documents_of(address: &str, udid: &str) -> bool {
+    afc(address).is_some_and(|(of, port)| port.is_some() && of.eq_ignore_ascii_case(udid))
+}
+
+/// `text` has the shape of the UDID of an iPhone: 8 and 16 hexadecimal
+/// digits with a dash, or 40 without, unlike the UUID of any file system of
+/// a card. An import from a phone keeps it as the UUID of its source (D96).
+pub(crate) fn is_udid(text: &str) -> bool {
+    let hex = |part: &str| part.bytes().all(|b| b.is_ascii_hexdigit());
+    match text.split_once('-') {
+        Some((head, tail)) => head.len() == 8 && tail.len() == 16 && hex(head) && hex(tail),
+        None => text.len() == 40 && hex(text),
+    }
+}
 
 /// The UDID of an iPhone from the serial number of its USB device: 24
 /// hexadecimal digits are the UDID of an iPhone XS or later without its
@@ -80,6 +128,43 @@ mod tests {
         // Neither length, and not hexadecimal.
         assert_eq!(udid_of_serial("00008110000A1234ABCD80"), None);
         assert_eq!(udid_of_serial("00008110000A1234ABCD801G"), None);
+    }
+
+    #[test]
+    fn the_iphone_of_an_address_is_told_by_its_udid() {
+        let camera = format!("gphoto2://Apple_Inc._iPhone_{SERIAL}/store_00010001");
+        assert_eq!(udid_of_address(&camera).as_deref(), Some(UDID));
+        let documents = format!("afc://{UDID}:3/");
+        assert_eq!(udid_of_address(&documents).as_deref(), Some(UDID));
+        let files = files_address(UDID);
+        assert_eq!(udid_of_address(&files).as_deref(), Some(UDID));
+        // Only the files are its files, and only documents its documents.
+        assert_eq!(udid_of_files(&files).as_deref(), Some(UDID));
+        assert_eq!(udid_of_files(&documents), None);
+        assert_eq!(udid_of_files(&camera), None);
+        assert!(is_documents_of(&documents, &UDID.to_lowercase()));
+        assert!(!is_documents_of(&files, UDID));
+        assert!(!is_documents_of(&documents, "00008110-000A1234ABCD8000"));
+        // Not an iPhone.
+        assert_eq!(
+            udid_of_address("gphoto2://Canon_Inc._Canon_EOS_R6_0123/"),
+            None
+        );
+        assert_eq!(udid_of_address("afc://LUMIX/"), None);
+        assert_eq!(udid_of_address("file:///run/media/ala/LUMIX"), None);
+    }
+
+    #[test]
+    fn a_udid_is_no_uuid_of_a_card() {
+        assert!(is_udid(UDID));
+        assert!(is_udid("0123456789abcdef0123456789abcdef01234567"));
+        for uuid in [
+            "1234-ABCD",
+            "4d6e2f6a-1c1b-4c3e-9f7a-2b1d0c9e8f70",
+            "64F2-1A3B",
+        ] {
+            assert!(!is_udid(uuid), "{uuid}");
+        }
     }
 
     #[test]

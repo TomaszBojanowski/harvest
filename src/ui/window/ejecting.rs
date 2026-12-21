@@ -80,8 +80,9 @@ impl HarvestWindow {
         self.action_set_enabled("win.eject", can);
         // On the summary, for the card of its import.
         let job = self.job_source();
+        let phone = shown.as_ref().is_some_and(Source::is_phone);
         let of_summary = shown.is_some_and(|card| job.is_some_and(|(path, _)| path == card.path));
-        self.imp().summary_page.show_eject(of_summary);
+        self.imp().summary_page.show_eject(of_summary, phone);
         let buttons: Vec<(gtk::Widget, bool)> = (self.imp().sources.borrow().iter())
             .filter_map(|e| Some((e.item.suffix()?, self.can_eject(&e.source))))
             .collect();
@@ -91,16 +92,23 @@ impl HarvestWindow {
     }
 
     /// The button of a card in the sidebar.
-    pub(super) fn eject_button(&self, path: &Path, card: &str) -> gtk::Button {
+    pub(super) fn eject_button(&self, card: &Source) -> gtk::Button {
+        let tooltip = if card.is_phone() {
+            // Translators: the tooltip of the button of an iPhone in the
+            // sidebar, which unmounts its files.
+            gettext("Eject iPhone")
+        } else {
+            gettext("Eject Card")
+        };
         let button = gtk::Button::builder()
             .icon_name("media-eject-symbolic")
-            .tooltip_text(gettext("Eject Card"))
+            .tooltip_text(tooltip)
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
         // A screen reader hears which card, the tooltip being the same.
-        button.update_property(&[gtk::accessible::Property::Label(&eject_label(card))]);
-        let path = path.to_owned();
+        button.update_property(&[gtk::accessible::Property::Label(&eject_label(&card.name))]);
+        let path = card.path.clone();
         button.connect_clicked(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -148,6 +156,9 @@ impl HarvestWindow {
                 #[cfg(debug_assertions)]
                 let _working = working;
                 let result = window.eject_mount(&mount, &card.path).await;
+                if let (Ok(()), Some(udid)) = (&result, &card.phone) {
+                    window.unmount_documents(udid).await;
+                }
                 window.ejected(&card, asked, result);
             }
         ));

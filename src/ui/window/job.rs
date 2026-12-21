@@ -43,6 +43,8 @@ pub(crate) struct Job {
     label: String,
     /// Its source is a card, not a folder.
     card: bool,
+    /// Its source is the files of an iPhone (D96).
+    phone: bool,
     /// Where the copies go.
     destination: PathBuf,
     stop: Arc<AtomicBool>,
@@ -203,7 +205,7 @@ impl HarvestWindow {
         let (stop, fs) = self.begin_job(
             source.path.clone(),
             source.name.clone(),
-            source.is_card(),
+            (source.is_card(), source.is_phone()),
             request.destination.clone(),
             settings.boolean("eject-after-import"),
         );
@@ -228,22 +230,24 @@ impl HarvestWindow {
             return;
         };
         let card = request.source.kind == "card";
+        let phone = (request.source.uuid.as_deref()).is_some_and(crate::phone::is_udid);
         let (stop, fs) = self.begin_job(
             request.source.path.clone(),
             label,
-            card,
+            (card, phone),
             request.destination.clone(),
             self.import_panel().ejects(),
         );
         self.follow(import::start(fs, request, db::default_path(), stop));
     }
 
-    /// Notes a new import of the source at `source`.
+    /// Notes a new import of the source at `source`, a card and the files
+    /// of an iPhone or not.
     fn begin_job(
         &self,
         source: PathBuf,
         label: String,
-        card: bool,
+        (card, phone): (bool, bool),
         destination: PathBuf,
         eject: bool,
     ) -> (Arc<AtomicBool>, JobFs) {
@@ -255,6 +259,7 @@ impl HarvestWindow {
             source,
             label,
             card,
+            phone,
             destination,
             stop: stop.clone(),
             removed: removed.clone(),
@@ -484,7 +489,7 @@ impl HarvestWindow {
                 ))
             })
             .unwrap_or_default();
-        let (details, source, root, destination, card, eject) = {
+        let (details, source, root, destination, (card, phone), eject) = {
             let job = imp.job.borrow();
             let job = job.as_ref().expect("the job was there above");
             (
@@ -495,7 +500,7 @@ impl HarvestWindow {
                 job.label.clone(),
                 job.source.clone(),
                 job.destination.clone(),
-                job.card,
+                (job.card, job.phone),
                 job.eject,
             )
         };
@@ -517,6 +522,7 @@ impl HarvestWindow {
             details,
             root: root.clone(),
             card,
+            phone,
             clocks,
         });
         self.update_import_actions();
@@ -727,7 +733,7 @@ impl HarvestWindow {
         let (stop, fs) = self.begin_job(
             source.path.clone(),
             source.name.clone(),
-            source.is_card(),
+            (source.is_card(), source.is_phone()),
             comparison.destination.clone(),
             self.settings().boolean("eject-after-import"),
         );

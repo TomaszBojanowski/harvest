@@ -144,7 +144,7 @@ impl HarvestWindow {
         imports.dedup();
         let listings: Vec<ImportListing> = (imports.into_iter())
             .filter_map(|import| self.listed_import(import))
-            .filter(|listing| listing.card)
+            .filter(|listing| listing.card && !listing.is_phone())
             .collect();
         for listing in listings {
             let source = self.source_of(&listing);

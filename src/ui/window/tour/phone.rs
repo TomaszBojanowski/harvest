@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! An iPhone in the tour (`HARVEST_DEBUG_TOUR=phone`): the test card stands
+//! for the files of an iPhone (`HARVEST_DEBUG_PHONE`). It is listed with the
+//! icon of a phone and an eject button for an iPhone, its import has no gate
+//! but says that nothing is deleted from it, on the summary and in the Log
+//! (D96), and the app started for its camera shows it (D100). A phone whose
+//! files cannot be mounted has an item that cannot be clicked and says what
+//! to do, tried again with a new entry of it in GIO and gone with it (D94).
+
+use super::*;
+use crate::application::debug::PHONE;
+use crate::volumes::{Event, Phone};
+
+/// What the app says of an iPhone, in English and in Polish.
+const NO_DELETION: [&str; 2] = [
+    "Nothing is deleted from an iPhone.",
+    "Nic nie jest usuwane z\u{a0}iPhone’a.",
+];
+const EJECT: [&str; 2] = ["Eject iPhone", "Wysuń iPhone’a"];
+const EJECT_ON_SUMMARY: [&str; 2] = ["_Eject iPhone", "_Wysuń iPhone’a"];
+const NOT_MOUNTED: [&str; 2] = [
+    "Unlock it, tap “Trust” and plug it in again",
+    "Odblokuj go, stuknij „Zaufaj” i\u{a0}podłącz go jeszcze raz",
+];
+
+/// An iPhone GIO shows, which is not the one of the test card.
+fn other_phone(addresses: &[&str]) -> Phone {
+    Phone {
+        udid: "00008030-0011223344556677".to_owned(),
+        name: "iPhone".to_owned(),
+        addresses: addresses.iter().map(|a| (*a).to_owned()).collect(),
+    }
+}
+
+impl Tour {
+    pub(super) async fn phone(&self) {
+        self.window_shown().await;
+        self.sees_only_the_test_card("at the start").await;
+        self.phone_listed().await;
+        self.start_import("date").await;
+        self.phone_summary().await;
+        self.leave_summary().await;
+        self.open_latest().await;
+        let log = &self.imp().journal_summary;
+        self.expect(
+            "the details of the import from an iPhone say nothing is deleted from it",
+            || (log.phone_text(), log.gate_card().is_visible()),
+            |(text, gate)| NO_DELETION.contains(&text.as_deref().unwrap_or("")) && !gate,
+        )
+        .await;
+        self.window.show_view("import");
+        self.opened_for_its_camera().await;
+        self.phone_not_mounted().await;
+        self.close().await;
+    }
+
+    /// The test card is listed as an iPhone.
+    async fn phone_listed(&self) {
+        let imp = self.imp();
+        let listed = || {
+            let sources = imp.sources.borrow();
+            let entry = sources.iter().find(|e| e.source.is_phone())?;
+            let eject = entry.item.suffix().and_then(|s| s.tooltip_text());
+            Some((
+                entry.source.phone.clone(),
+                entry.item.icon_name(),
+                eject.map(|t| t.to_string()),
+            ))
+        };
+        self.expect(
+            "the test card is listed as an iPhone, with the icon of a phone",
+            listed,
+            |seen| {
+                seen.as_ref().is_some_and(|(udid, icon, eject)| {
+                    udid.as_deref() == Some(PHONE)
+                        && icon.as_deref() == Some("phone-symbolic")
+                        && EJECT.contains(&eject.as_deref().unwrap_or(""))
+                })
+            },
+        )
+        .await;
+    }
+
+    /// The summary of its import says nothing is deleted from it, where the
+    /// gate would be, and ejects an iPhone.
+    async fn phone_summary(&self) {
+        let summary = &self.imp().summary_page;
+        let shown = until(WAIT, || self.page() == "summary").await;
+        self.check(shown, "the import from an iPhone ends with its summary");
+        self.background_over("the gate is looked at").await;
+        self.expect(
+            "the summary of an import from an iPhone has no gate and says nothing is deleted",
+            || {
+                (
+                    summary.phone_text(),
+                    summary.gate_card().is_visible(),
+                    summary.eject_text(),
+                )
+            },
+            |(text, gate, eject)| {
+                NO_DELETION.contains(&text.as_deref().unwrap_or(""))
+                    && !gate
+                    && EJECT_ON_SUMMARY.contains(&eject.as_str())
+            },
+        )
+        .await;
+    }
+
+    /// Started for the camera of the iPhone, the app shows its files (D100).
+    async fn opened_for_its_camera(&self) {
+        self.window.show_view("log");
+        self.window.open_phone(&PHONE.to_lowercase());
+        self.expect(
+            "the app started for the camera of an iPhone shows its files",
+            || {
+                let phone = self.window.shown_source().map(|s| s.is_phone());
+                (phone, self.window.shows_view("import"))
+            },
+            |(phone, import)| *phone == Some(true) && *import,
+        )
+        .await;
+    }
+
+    /// A phone whose files cannot be mounted (D94).
+    async fn phone_not_mounted(&self) {
+        let section = &self.imp().cards_section;
+        let failed = || -> Vec<(String, Option<String>, bool)> {
+            (0..section.items().n_items())
+                .filter_map(|i| section.item(i))
+                .filter(|item| item.icon_name().as_deref() == Some("phone-symbolic"))
+                .filter(|item| !item.is_enabled())
+                .map(|item| {
+                    (
+                        item.title().map(|t| t.to_string()).unwrap_or_default(),
+                        item.subtitle().map(|t| t.to_string()),
+                        item.is_enabled(),
+                    )
+                })
+                .collect()
+        };
+        let camera = "gphoto2://Apple_Inc._iPhone_000080300011223344556677/";
+        self.window
+            .volume_event(Event::Phones(vec![other_phone(&[camera])]));
+        self.expect(
+            "an iPhone whose files cannot be mounted has an item that says what to do",
+            failed,
+            |items| {
+                items.len() == 1
+                    && items[0].0 == "iPhone"
+                    && NOT_MOUNTED.contains(&items[0].1.as_deref().unwrap_or(""))
+            },
+        )
+        .await;
+        // Another entry of it: tried again, still one item.
+        let documents = "afc://00008030-0011223344556677:3/";
+        self.window
+            .volume_event(Event::Phones(vec![other_phone(&[camera, documents])]));
+        self.background_over("the files of the iPhone are tried again")
+            .await;
+        self.check(
+            failed().len() == 1,
+            "an iPhone tried again still has one item",
+        );
+        self.window.volume_event(Event::Phones(Vec::new()));
+        self.expect("the item goes with the iPhone", failed, Vec::is_empty)
+            .await;
+    }
+}

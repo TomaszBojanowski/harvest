@@ -45,6 +45,8 @@ pub(crate) struct SummaryFacts {
     pub(crate) root: PathBuf,
     /// The source is a card, not a folder.
     pub(crate) card: bool,
+    /// The source is the files of an iPhone, which have no gate (D96).
+    pub(crate) phone: bool,
     /// The cameras whose clocks were corrected, each with its shift in
     /// seconds (D79).
     pub(crate) clocks: Vec<(String, i64)>,
@@ -137,6 +139,8 @@ mod imp {
         #[template_child]
         pub(crate) stay_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub(crate) phone_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub(crate) narrow: TemplateChild<adw::Breakpoint>,
         #[template_child]
         pub(crate) both_clamp: TemplateChild<adw::Clamp>,
@@ -158,6 +162,8 @@ mod imp {
         pub(crate) resume_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub(crate) eject_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub(crate) eject_content: TemplateChild<adw::ButtonContent>,
         #[template_child]
         pub(crate) open_button: TemplateChild<gtk::Button>,
         /// The details of an import in the Log.
@@ -244,9 +250,18 @@ impl ImportSummary {
         self.imp().upload_group.show(facts);
     }
 
-    /// “Eject Card” is there while the card of the import is.
-    pub(crate) fn show_eject(&self, shown: bool) {
-        self.imp().eject_button.set_visible(shown);
+    /// “Eject Card” is there while the card of the import is, “Eject
+    /// iPhone” for a phone.
+    pub(crate) fn show_eject(&self, shown: bool, phone: bool) {
+        let imp = self.imp();
+        imp.eject_button.set_visible(shown);
+        imp.eject_content.set_label(&if phone {
+            // Translators: a button on the summary of an import from an
+            // iPhone, which unmounts its files.
+            gettext("_Eject iPhone")
+        } else {
+            gettext("_Eject Card")
+        });
         self.fit();
     }
 
@@ -338,11 +353,28 @@ impl ImportSummary {
             .collect()
     }
 
+    /// What stands in the place of the gate for an iPhone, when it is shown
+    /// (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(crate) fn phone_text(&self) -> Option<String> {
+        let label = &self.imp().phone_label;
+        label.is_visible().then(|| label.label().to_string())
+    }
+
+    /// The label of the button that ejects (debug builds, for the tour).
+    #[cfg(debug_assertions)]
+    pub(crate) fn eject_text(&self) -> String {
+        self.imp().eject_content.label().to_string()
+    }
+
     pub(crate) fn show_facts(&self, facts: &SummaryFacts) {
         let imp = self.imp();
         let outcome = &facts.outcome;
         self.show_photos(&facts.files, &facts.root, &facts.details.destination);
         imp.headline.set_label(&headline_text(outcome));
+        // In the place of the gate, which an iPhone has not.
+        imp.phone_label.set_visible(facts.phone);
+        imp.phone_label.set_label(&no_deletion_text());
         // How a stopped import goes on is said where it can go on.
         let note =
             note_text(outcome, &facts.details.source, facts.card).filter(|_| !imp.in_log.get());
@@ -670,6 +702,13 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
         (false, false) => gettext("The import can be finished now or later."),
     };
     Some((text.replace("{source}", source), outcome.card_gone()))
+}
+
+/// What stands in the place of the gate for an iPhone (D96).
+fn no_deletion_text() -> String {
+    // Translators: on the summary of an import from an iPhone, where the
+    // summary of an import from a card offers to delete its files.
+    gettext("Nothing is deleted from an iPhone.")
 }
 
 /// What a screen reader is told when an import ends: how many files were

@@ -32,7 +32,10 @@ pub(crate) fn run() -> glib::ExitCode {
         let opened = files
             .iter()
             .map(|file| (file.uri().to_string(), file.path()));
-        let (_, paths) = crate::phone::split_opened(opened);
+        let (phones, paths) = crate::phone::split_opened(opened);
+        for udid in &phones {
+            window.open_phone(udid);
+        }
         window.open_paths(&paths);
     });
     app.run()
@@ -137,6 +140,15 @@ pub(crate) mod debug {
     /// The value of the variable `name` of the environment, unless empty.
     pub(crate) fn var(name: &str) -> Option<String> {
         std::env::var(name).ok().filter(|v| !v.is_empty())
+    }
+
+    /// The UDID of the iPhone of `HARVEST_DEBUG_PHONE`.
+    pub(crate) const PHONE: &str = "00008110-000A1234ABCD801E";
+
+    /// `HARVEST_DEBUG_PHONE=TESTCARD`: the card of that name stands for the
+    /// files of an iPhone (`tests/tour.sh`), with the UDID [`PHONE`].
+    pub(crate) fn phone_card(name: &str) -> Option<String> {
+        (var("HARVEST_DEBUG_PHONE").as_deref() == Some(name)).then(|| PHONE.to_owned())
     }
 
     /// `HARVEST_DEBUG_IMPORT_LIMIT=4000000000`: of a source that has been

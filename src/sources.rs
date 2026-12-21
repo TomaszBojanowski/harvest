@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The places photos are imported from: camera cards found through GIO
-//! and folders chosen by the user (PLAN.md 4.1).
+//! The places photos are imported from: camera cards and iPhones found
+//! through GIO, and folders chosen by the user (PLAN.md 4.1).
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +12,8 @@ use crate::portal;
 
 #[derive(Clone, Debug)]
 pub(crate) enum SourceKind {
-    /// A mounted volume with a `DCIM` folder at its root.
+    /// A mounted volume with a `DCIM` folder at its root: a card, or the
+    /// files of an iPhone (D93).
     Card(gio::Mount),
     /// A folder chosen by the user.
     Folder,
@@ -26,6 +27,8 @@ pub(crate) struct Source {
     pub(crate) path: PathBuf,
     /// The label of the card, or the name of the folder.
     pub(crate) name: String,
+    /// The UDID of an iPhone, whose files the mount is.
+    pub(crate) phone: Option<String>,
 }
 
 impl Source {
@@ -35,6 +38,15 @@ impl Source {
             kind: SourceKind::Card(mount),
             path,
             name,
+            phone: None,
+        }
+    }
+
+    /// The files of the iPhone `udid`, mounted at `path` by gvfs-fuse.
+    pub(crate) fn phone(mount: gio::Mount, path: PathBuf, udid: String) -> Self {
+        Self {
+            phone: Some(udid),
+            ..Self::card(mount, path)
         }
     }
 
@@ -47,11 +59,16 @@ impl Source {
             kind: SourceKind::Folder,
             path,
             name,
+            phone: None,
         }
     }
 
     pub(crate) fn is_card(&self) -> bool {
         matches!(self.kind, SourceKind::Card(_))
+    }
+
+    pub(crate) fn is_phone(&self) -> bool {
+        self.phone.is_some()
     }
 
     /// The folder scanned for photos and videos: `DCIM` on a card, the
@@ -63,8 +80,12 @@ impl Source {
         }
     }
 
-    /// The UUID of the volume of a card; a folder has none.
+    /// The UUID of the volume of a card, the UDID of an iPhone (D96); a
+    /// folder has none.
     pub(crate) fn uuid(&self) -> Option<String> {
+        if let Some(udid) = &self.phone {
+            return Some(udid.clone());
+        }
         let mount = self.mount()?;
         mount
             .uuid()
