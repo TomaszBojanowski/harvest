@@ -304,12 +304,36 @@ fn to_write<'a>(patterns: &Patterns, request: &'a Request) -> Vec<&'a MediaFile>
     let mut files = Vec::new();
     for shot in &request.shots {
         let pattern = shot.pattern(patterns);
-        files.extend(shot.files.iter().filter(|file| {
-            let path = planned_path(pattern, request, file, &shot.session, 0);
-            pattern.uses_counter() || !same_size_file(&request.destination.join(path), file.size)
+        let paths = shot_paths(pattern, request, shot, 0);
+        files.extend(shot.files.iter().zip(paths).filter_map(|(file, path)| {
+            let write = pattern.uses_counter()
+                || !same_size_file(&request.destination.join(path), file.size);
+            write.then_some(file)
         }));
     }
     files
+}
+
+/// The paths of the files of `shot` in `request`, with the number
+/// `counter`. The video of a Live Photo, after its photo, takes the name
+/// of the photo with its own extension (D97).
+fn shot_paths(
+    pattern: &Pattern,
+    request: &Request,
+    shot: &ShotRequest,
+    counter: u64,
+) -> Vec<PathBuf> {
+    let path = |file: &MediaFile| planned_path(pattern, request, file, &shot.session, counter);
+    match shot.files.as_slice() {
+        [photo, video] if photo.kind == Kind::Photo && video.kind == Kind::Video => {
+            let mut named = photo.clone();
+            if let Some(ext) = video.path.extension() {
+                named.path.set_extension(ext);
+            }
+            vec![path(photo), path(&named)]
+        }
+        files => files.iter().map(path).collect(),
+    }
 }
 
 /// The path of `file` in `request`, with the number `counter`.
@@ -470,11 +494,7 @@ pub(crate) fn plan(
                 next += 1;
             }
             let pattern = request_shot.pattern(patterns);
-            let mut paths: Vec<PathBuf> = request_shot
-                .files
-                .iter()
-                .map(|file| planned_path(pattern, request, file, &request_shot.session, counter))
-                .collect();
+            let mut paths = shot_paths(pattern, request, request_shot, counter);
             if let Some(beside) = &beside[shot] {
                 paths[beside.on_disk].clone_from(&beside.copy);
                 if let Some(next_to) = &beside.next_to {

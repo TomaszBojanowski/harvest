@@ -29,7 +29,7 @@ use crate::import;
 use crate::on_disk;
 use crate::portal;
 use crate::scan::{self, Contents, DateSource, Event, Kind, MediaFile};
-use crate::shots::{self, Known, Shot};
+use crate::shots::{self, Known, Lacks, Shot};
 use crate::sources::{self, Source};
 use crate::thumbs::ThumbKey;
 use crate::ui::large_preview::Shown;
@@ -395,6 +395,7 @@ impl HarvestWindow {
             for (index, shot) in marked.shots().iter().enumerate() {
                 let now = std::iter::once(&shot.main)
                     .chain(shot.raw.as_ref())
+                    .chain(shot.live.as_ref())
                     .any(|file| noted.contains(&file.path));
                 if now && shot.imported() {
                     selection.set(index, false);
@@ -567,20 +568,26 @@ impl HarvestWindow {
 pub(super) fn tile_content(index: usize, shot: &Shot) -> TileContent {
     let main = &shot.main;
     let taken = main.taken.as_ref();
-    let badge = match (main.kind, &shot.raw) {
+    // A Live Photo of an iPhone as Apple marks it (D97).
+    let pair = match (&shot.raw, &shot.live) {
+        (Some(_), _) => Some("RAW+JPG"),
+        (None, Some(_)) => Some("LIVE"),
+        (None, None) => None,
+    };
+    let badge = match (main.kind, pair) {
         (Kind::Video, _) => Some(video_badge(main)),
-        (_, Some(_)) => Some("RAW+JPG".to_owned()),
+        (_, Some(pair)) => Some(pair.to_owned()),
         (Kind::Raw, None) => Some("RAW".to_owned()),
         _ => None,
     };
     let mut tooltip = main.name.clone();
-    if let Some(raw) = &shot.raw {
+    for other in shot.raw.iter().chain(&shot.live) {
         tooltip.push('\n');
-        tooltip.push_str(&raw.name);
+        tooltip.push_str(&other.name);
     }
     tooltip.push('\n');
     tooltip.push_str(&detail_text(main));
-    let mut accessible = accessible_text(main, shot.raw.is_some());
+    let mut accessible = accessible_text(main, pair);
     if let Some(shift) = taken.and_then(|t| t.shift.as_ref()) {
         let shifted = shift_text(&shift.camera, shift.by);
         tooltip.push('\n');
@@ -647,24 +654,34 @@ fn known_text(known: &Known, home: &Path) -> Option<String> {
         Known::Gone(copy) => {
             gettext("Imported before, but the copy {path} is gone").replace("{path}", &path(copy))
         }
-        // Translators: on a RAW+JPEG pair of which only the JPEG is on
-        // disk, at {path}; the import adds the RAW file.
-        Known::Missing { copy, raw: true } => {
-            gettext("RAW missing, only {path} is on disk").replace("{path}", &path(copy))
-        }
-        // Translators: on a RAW+JPEG pair of which only the RAW file is on
-        // disk, at {path}; the import adds the JPEG.
-        Known::Missing { copy, raw: false } => {
-            gettext("JPG missing, only {path} is on disk").replace("{path}", &path(copy))
-        }
+        Known::Missing { copy, lacks } => missing_text(*lacks).replace("{path}", &path(copy)),
     };
     Some(text)
 }
 
+/// What a tile says of a pair with one file on disk, at `{path}`.
+fn missing_text(lacks: Lacks) -> String {
+    match lacks {
+        // Translators: on a RAW+JPEG pair of which only the JPEG is on
+        // disk, at {path}; the import adds the RAW file.
+        Lacks::Raw => gettext("RAW missing, only {path} is on disk"),
+        // Translators: on a RAW+JPEG pair of which only the RAW file is on
+        // disk, at {path}; the import adds the JPEG.
+        Lacks::Jpeg => gettext("JPG missing, only {path} is on disk"),
+        // Translators: on a Live Photo of an iPhone of which only the
+        // photo is on disk, at {path}; the import adds its video.
+        Lacks::Video => gettext("Video missing, only {path} is on disk"),
+        // Translators: on a Live Photo of an iPhone of which only the
+        // video is on disk, at {path}; the import adds its photo.
+        Lacks::Photo => gettext("Photo missing, only {path} is on disk"),
+    }
+}
+
 /// What a screen reader says of a tile: “P1034126.JPG, 10:08, photo
 /// RAW+JPG”, “P1034127.MP4, 10:09, video 0:42”, “P1034128.JPG, ~10:08,
-/// time from the file date, photo”; the time as GNOME shows it (D32).
-fn accessible_text(file: &MediaFile, with_raw: bool) -> String {
+/// time from the file date, photo”; the time as GNOME shows it (D32). The
+/// pair is said as the tile marks it, RAW+JPG or LIVE.
+fn accessible_text(file: &MediaFile, pair: Option<&str>) -> String {
     let name = file
         .path
         .file_name()
@@ -694,7 +711,7 @@ fn accessible_text(file: &MediaFile, with_raw: bool) -> String {
             }
         }
         Kind::Raw => format!("{photo} RAW"),
-        Kind::Photo if with_raw => format!("{photo} RAW+JPG"),
+        Kind::Photo if let Some(pair) = pair => format!("{photo} {pair}"),
         Kind::Photo => photo,
     };
     parts.push(kind);
@@ -795,7 +812,11 @@ fn detail_with(file: &MediaFile, when: impl Fn(&crate::dates::LocalTime) -> Stri
 /// “590 photos (53 with RAW), 10 videos · 3 sessions · 9.0 GB”, for the
 /// subtitle of the window: the shots (D29), the size of all their files.
 fn summary_text(list: &ShotList) -> String {
-    let files = (list.shots().iter()).flat_map(|shot| std::iter::once(&shot.main).chain(&shot.raw));
+    let files = (list.shots().iter()).flat_map(|shot| {
+        std::iter::once(&shot.main)
+            .chain(&shot.raw)
+            .chain(&shot.live)
+    });
     let size: u64 = files.map(|f| f.size).sum();
     format!(
         "{} · {} · {}",
@@ -1058,6 +1079,54 @@ mod tests {
     }
 
     /// The badge is short enough for a tile of a window of 360 px (D83).
+    /// A Live Photo is one tile marked LIVE, with the names of both files,
+    /// and one of its files on disk is told apart from a RAW+JPG pair (D97).
+    #[test]
+    fn a_live_photo_is_one_tile_marked_live() {
+        let home = glib::home_dir();
+        let file = |name: &str, kind, on_disk| MediaFile {
+            path: PathBuf::from(format!("/card/{name}")),
+            name: name.to_owned(),
+            kind,
+            size: 1,
+            mtime_ns: 0,
+            taken: None,
+            camera: None,
+            duration: Some(2.9),
+            key: None,
+            on_disk,
+        };
+        let files = [
+            file("IMG_1.HEIC", Kind::Photo, OnDisk::New),
+            file("IMG_1.MOV", Kind::Video, OnDisk::New),
+            file(
+                "IMG_2.HEIC",
+                Kind::Photo,
+                OnDisk::There(home.join("Obrazy/b.HEIC")),
+            ),
+            file("IMG_2.MOV", Kind::Video, OnDisk::New),
+        ];
+        let shots = shots::shots(&files, true);
+        assert_eq!(shots.len(), 2);
+        let first = tile_content(0, &shots[0]);
+        assert_eq!(first.badge.as_deref(), Some("LIVE"));
+        assert!(!first.video);
+        assert!(
+            first.tooltip.starts_with("IMG_1.HEIC\nIMG_1.MOV\n"),
+            "{}",
+            first.tooltip
+        );
+        assert_eq!(first.accessible, "IMG_1.HEIC, photo LIVE");
+        let second = tile_content(1, &shots[1]);
+        assert!(
+            second
+                .tooltip
+                .ends_with("Video missing, only ~/Obrazy/b.HEIC is on disk"),
+            "{}",
+            second.tooltip
+        );
+    }
+
     #[test]
     fn the_badge_of_a_video_is_how_long_it_is() {
         let video = |duration| MediaFile {

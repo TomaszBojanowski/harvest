@@ -3,7 +3,8 @@
 //! Shots: what the grid shows as one tile. A JPEG and a RAW file of the
 //! same name in the same folder are one shot, as the camera took them
 //! together; import and renaming take them together too (PLAN.md 4.2,
-//! D14).
+//! D14). So are the photo and the video of a Live Photo of an iPhone: a
+//! photo and a MOV of the same name, the photo without a RAW file (D97).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -17,6 +18,8 @@ pub(crate) struct Shot {
     pub(crate) main: MediaFile,
     /// The RAW file of a pair.
     pub(crate) raw: Option<MediaFile>,
+    /// The video of a Live Photo, which goes with its photo.
+    pub(crate) live: Option<MediaFile>,
     /// The RAW file of a pair is not imported (D65); one on its own is.
     pub(crate) leaves_raw: bool,
 }
@@ -30,16 +33,28 @@ pub(crate) enum Known {
     Imported(PathBuf),
     /// It was imported, but no copy of it is in place: where one was.
     Gone(PathBuf),
-    /// A pair with one file on disk, at `copy`; `raw` when the RAW file is
-    /// the one missing.
-    Missing { copy: PathBuf, raw: bool },
+    /// A pair with one file on disk, at `copy`, which lacks the other.
+    Missing { copy: PathBuf, lacks: Lacks },
+}
+
+/// The file of a pair that is not on disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lacks {
+    /// The RAW file of a RAW+JPG pair.
+    Raw,
+    /// Its JPEG.
+    Jpeg,
+    /// The video of a Live Photo.
+    Video,
+    /// Its photo.
+    Photo,
 }
 
 impl Shot {
     /// Its files that are imported.
     pub(crate) fn files(&self) -> impl Iterator<Item = &MediaFile> {
         let raw = self.raw.as_ref().filter(|_| !self.leaves_raw);
-        std::iter::once(&self.main).chain(raw)
+        std::iter::once(&self.main).chain(raw).chain(&self.live)
     }
 
     /// Its RAW file is not imported, and is not on disk either.
@@ -62,13 +77,35 @@ impl Shot {
             OnDisk::Gone(copy) => Some(copy.clone()),
             _ => None,
         };
+        if let Some(video) = &self.live {
+            return match (there(&self.main), there(video)) {
+                (Some(copy), Some(_)) => Known::Imported(copy),
+                (Some(copy), None) => Known::Missing {
+                    copy,
+                    lacks: Lacks::Video,
+                },
+                (None, Some(copy)) => Known::Missing {
+                    copy,
+                    lacks: Lacks::Photo,
+                },
+                (None, None) => {
+                    (gone(&self.main).or_else(|| gone(video))).map_or(Known::New, Known::Gone)
+                }
+            };
+        }
         match (&self.raw, there(&self.main)) {
             (None, Some(copy)) => Known::Imported(copy),
             (Some(_), Some(copy)) if self.leaves_raw => Known::Imported(copy),
             (Some(raw), Some(copy)) if there(raw).is_some() => Known::Imported(copy),
-            (Some(_), Some(copy)) => Known::Missing { copy, raw: true },
+            (Some(_), Some(copy)) => Known::Missing {
+                copy,
+                lacks: Lacks::Raw,
+            },
             (Some(raw), None) => match there(raw) {
-                Some(copy) => Known::Missing { copy, raw: false },
+                Some(copy) => Known::Missing {
+                    copy,
+                    lacks: Lacks::Jpeg,
+                },
                 None => gone(&self.main)
                     .or_else(|| gone(raw).filter(|_| !self.leaves_raw))
                     .map_or(Known::New, Known::Gone),
@@ -101,26 +138,75 @@ fn is_jpeg(file: &MediaFile) -> bool {
     file.kind == Kind::Photo && is_jpeg_name(&file.path)
 }
 
+/// A photo an iPhone takes with the video of a Live Photo.
+fn is_live_photo(file: &MediaFile) -> bool {
+    let ext = file.path.extension().and_then(|e| e.to_str());
+    file.kind == Kind::Photo
+        && ext.is_some_and(|e| {
+            ["heic", "heif", "jpg", "jpeg"]
+                .iter()
+                .any(|x| e.eq_ignore_ascii_case(x))
+        })
+}
+
+/// The video of a Live Photo.
+fn is_live_video(file: &MediaFile) -> bool {
+    let ext = file.path.extension().and_then(|e| e.to_str());
+    file.kind == Kind::Video && ext.is_some_and(|e| e.eq_ignore_ascii_case("mov"))
+}
+
 /// `files` as shots, in the order of `files`: a pair where its JPEG is.
 /// Without `import_raw` the RAW files of the pairs are not imported (D65).
 pub(crate) fn shots(files: &[MediaFile], import_raw: bool) -> Vec<Shot> {
     let mut raws: HashMap<(PathBuf, String), &MediaFile> = HashMap::new();
     let mut jpegs = HashSet::new();
+    let mut videos: HashMap<(PathBuf, String), &MediaFile> = HashMap::new();
+    let mut photos = HashSet::new();
     for file in files {
         let Some(key) = pair_key(&file.path) else {
             continue;
         };
         if file.kind == Kind::Raw {
-            raws.entry(key).or_insert(file);
+            raws.entry(key.clone()).or_insert(file);
         } else if is_jpeg(file) {
-            jpegs.insert(key);
+            jpegs.insert(key.clone());
+        }
+        if is_live_video(file) {
+            videos.entry(key).or_insert(file);
+        } else if is_live_photo(file) {
+            photos.insert(key);
         }
     }
+    // A photo with a RAW file is a RAW+JPG pair, and its video a shot of
+    // its own.
+    let lives: HashSet<_> = (photos.into_iter())
+        .filter(|key| videos.contains_key(key) && !raws.contains_key(key))
+        .collect();
 
     let mut paired = HashSet::new();
+    let mut with_video = HashSet::new();
     let mut shots = Vec::with_capacity(files.len());
     for file in files {
         let key = pair_key(&file.path);
+        let live_key = key.as_ref().filter(|k| lives.contains(*k));
+        if is_live_photo(file)
+            && let Some(key) = live_key
+            && with_video.insert(key.clone())
+        {
+            shots.push(Shot {
+                main: file.clone(),
+                raw: None,
+                live: videos.get(key).map(|video| (*video).clone()),
+                leaves_raw: false,
+            });
+            continue;
+        }
+        if is_live_video(file)
+            && live_key.is_some_and(|k| videos.get(k).is_some_and(|v| v.path == file.path))
+        {
+            // Shown with its photo.
+            continue;
+        }
         let raw = if is_jpeg(file) {
             key.as_ref()
                 .and_then(|k| raws.get(k))
@@ -141,6 +227,7 @@ pub(crate) fn shots(files: &[MediaFile], import_raw: bool) -> Vec<Shot> {
             main: file.clone(),
             leaves_raw: raw.is_some() && !import_raw,
             raw,
+            live: None,
         });
     }
     shots
@@ -225,11 +312,11 @@ mod tests {
                 Known::Imported(path("a.JPG")),
                 Known::Missing {
                     copy: path("b.JPG"),
-                    raw: true
+                    lacks: Lacks::Raw
                 },
                 Known::Missing {
                     copy: path("c.RW2"),
-                    raw: false
+                    lacks: Lacks::Jpeg
                 },
                 Known::Gone(path("d.JPG")),
                 Known::Gone(path("f.RW2")),
@@ -264,7 +351,7 @@ mod tests {
         let path = |name: &str| PathBuf::from(format!("/h/{name}"));
         let jpeg_missing = Known::Missing {
             copy: path("d.RW2"),
-            raw: false,
+            lacks: Lacks::Jpeg,
         };
         let with: Vec<Known> = shots(&files, true).iter().map(Shot::known).collect();
         assert_eq!(
@@ -272,7 +359,7 @@ mod tests {
             [
                 Known::Missing {
                     copy: path("a.JPG"),
-                    raw: true
+                    lacks: Lacks::Raw
                 },
                 Known::Gone(path("b.RW2")),
                 Known::Gone(path("c.JPG")),
@@ -355,6 +442,99 @@ mod tests {
                 ("/c/103_PANA/P1034578.JPG".into(), None),
                 ("/c/103_PANA/P1034579.RW2".into(), None),
                 ("/c/103_PANA/P1034580.MP4".into(), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_photo_and_a_mov_of_its_name_are_one_live_photo() {
+        let files = [
+            // The video starts before the photo is taken.
+            file("/c/100APPLE/IMG_0001.MOV", Kind::Video),
+            file("/c/100APPLE/IMG_0001.HEIC", Kind::Photo),
+            file("/c/100APPLE/IMG_0002.JPG", Kind::Photo),
+            file("/c/100APPLE/IMG_0002.mov", Kind::Video),
+            file("/c/100APPLE/IMG_0003.MOV", Kind::Video),
+            file("/c/100APPLE/IMG_0004.HEIC", Kind::Photo),
+            // A RAW+JPG pair keeps its video apart.
+            file("/c/100APPLE/IMG_0005.JPG", Kind::Photo),
+            file("/c/100APPLE/IMG_0005.DNG", Kind::Raw),
+            file("/c/100APPLE/IMG_0005.MOV", Kind::Video),
+            // Another folder, another kind of video.
+            file("/c/101APPLE/IMG_0001.MOV", Kind::Video),
+            file("/c/100APPLE/IMG_0006.HEIC", Kind::Photo),
+            file("/c/100APPLE/IMG_0006.MP4", Kind::Video),
+        ];
+        let shots = shots(&files, true);
+        let lives: Vec<(&str, Option<&str>)> = (shots.iter())
+            .map(|s| {
+                (
+                    s.main.name.as_str(),
+                    s.live.as_ref().map(|l| l.name.as_str()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            lives,
+            [
+                (
+                    "/c/100APPLE/IMG_0001.HEIC",
+                    Some("/c/100APPLE/IMG_0001.MOV")
+                ),
+                ("/c/100APPLE/IMG_0002.JPG", Some("/c/100APPLE/IMG_0002.mov")),
+                ("/c/100APPLE/IMG_0003.MOV", None),
+                ("/c/100APPLE/IMG_0004.HEIC", None),
+                ("/c/100APPLE/IMG_0005.JPG", None),
+                ("/c/100APPLE/IMG_0005.MOV", None),
+                ("/c/101APPLE/IMG_0001.MOV", None),
+                ("/c/100APPLE/IMG_0006.HEIC", None),
+                ("/c/100APPLE/IMG_0006.MP4", None),
+            ]
+        );
+        // Both files are imported.
+        let first: Vec<&str> = shots[0].files().map(|f| f.name.as_str()).collect();
+        assert_eq!(
+            first,
+            ["/c/100APPLE/IMG_0001.HEIC", "/c/100APPLE/IMG_0001.MOV"]
+        );
+    }
+
+    #[test]
+    fn a_live_photo_is_imported_with_both_files_on_disk() {
+        let on_disk = |path: &str, kind, on_disk| MediaFile {
+            on_disk,
+            ..file(path, kind)
+        };
+        let there = |name: &str| OnDisk::There(format!("/h/{name}").into());
+        let gone = |name: &str| OnDisk::Gone(format!("/h/{name}").into());
+        let files = [
+            on_disk("/c/IMG_1.HEIC", Kind::Photo, there("1.HEIC")),
+            on_disk("/c/IMG_1.MOV", Kind::Video, there("1.MOV")),
+            on_disk("/c/IMG_2.HEIC", Kind::Photo, there("2.HEIC")),
+            on_disk("/c/IMG_2.MOV", Kind::Video, OnDisk::New),
+            on_disk("/c/IMG_3.HEIC", Kind::Photo, OnDisk::New),
+            on_disk("/c/IMG_3.MOV", Kind::Video, there("3.MOV")),
+            on_disk("/c/IMG_4.HEIC", Kind::Photo, OnDisk::New),
+            on_disk("/c/IMG_4.MOV", Kind::Video, gone("4.MOV")),
+            on_disk("/c/IMG_5.HEIC", Kind::Photo, OnDisk::New),
+            on_disk("/c/IMG_5.MOV", Kind::Video, OnDisk::New),
+        ];
+        let path = |name: &str| PathBuf::from(format!("/h/{name}"));
+        let known: Vec<Known> = shots(&files, true).iter().map(Shot::known).collect();
+        assert_eq!(
+            known,
+            [
+                Known::Imported(path("1.HEIC")),
+                Known::Missing {
+                    copy: path("2.HEIC"),
+                    lacks: Lacks::Video
+                },
+                Known::Missing {
+                    copy: path("3.MOV"),
+                    lacks: Lacks::Photo
+                },
+                Known::Gone(path("4.MOV")),
+                Known::New,
             ]
         );
     }

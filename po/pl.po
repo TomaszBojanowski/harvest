@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 23:33+0100\n"
+"POT-Creation-Date: 2026-12-21 23:54+0100\n"
 "PO-Revision-Date: 2026-12-21 00:31+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -2382,7 +2382,7 @@ msgid "A file with this name exists"
 msgstr "Plik o tej nazwie już jest"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1589 src/ui/window/content.rs:790
+#: src/ui/rename_page.rs:1589 src/ui/window/content.rs:807
 msgid "No date"
 msgstr "Brak daty"
 
@@ -3010,72 +3010,90 @@ msgstr "Już zaimportowane zdjęcia i filmy są ukryte."
 
 #. Translators: on a RAW+JPEG pair whose RAW file the preferences
 #. leave on the card.
-#: src/ui/window/content.rs:602
+#: src/ui/window/content.rs:609
 msgid "The RAW file will not be imported"
 msgstr "RAW nie będzie importowany"
 
 #. Translators: on a photo or video imported before; {path} is
 #. its copy.
-#: src/ui/window/content.rs:644
+#: src/ui/window/content.rs:651
 #, rust-format
 msgid "Imported already: {path}"
 msgstr "Już zaimportowane: {path}"
 
-#: src/ui/window/content.rs:648
+#: src/ui/window/content.rs:655
 #, rust-format
 msgid "Imported before, but the copy {path} is gone"
 msgstr "Zaimportowane wcześniej, ale kopii {path} już nie ma"
 
-#: src/ui/window/content.rs:653
+#. Translators: on a RAW+JPEG pair of which only the JPEG is on
+#. disk, at {path}; the import adds the RAW file.
+#: src/ui/window/content.rs:667
 #, rust-format
 msgid "RAW missing, only {path} is on disk"
 msgstr "Brakuje RAW, na dysku jest tylko {path}"
 
-#: src/ui/window/content.rs:658
+#. Translators: on a RAW+JPEG pair of which only the RAW file is on
+#. disk, at {path}; the import adds the JPEG.
+#: src/ui/window/content.rs:670
 #, rust-format
 msgid "JPG missing, only {path} is on disk"
 msgstr "Brakuje JPG, na dysku jest tylko {path}"
 
+#. Translators: on a Live Photo of an iPhone of which only the
+#. photo is on disk, at {path}; the import adds its video.
+#: src/ui/window/content.rs:673
+#, rust-format
+msgid "Video missing, only {path} is on disk"
+msgstr "Brakuje filmu, na dysku jest tylko {path}"
+
+#. Translators: on a Live Photo of an iPhone of which only the
+#. video is on disk, at {path}; the import adds its photo.
+#: src/ui/window/content.rs:676
+#, rust-format
+msgid "Photo missing, only {path} is on disk"
+msgstr "Brakuje zdjęcia, na dysku jest tylko {path}"
+
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:680
+#: src/ui/window/content.rs:697
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:686
+#: src/ui/window/content.rs:703
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:690
+#: src/ui/window/content.rs:707
 msgid "video"
 msgstr "film"
 
 #. Translators: how long a video is, in hours, minutes and seconds,
 #. the last two with two digits.
-#: src/ui/window/content.rs:732
+#: src/ui/window/content.rs:749
 #, rust-format
 msgid "{hours}:{minutes}:{seconds}"
 msgstr "{hours}:{minutes}:{seconds}"
 
 #. Translators: how long a video is, in minutes and seconds, the
 #. seconds with two digits.
-#: src/ui/window/content.rs:736
+#: src/ui/window/content.rs:753
 #, rust-format
 msgid "{minutes}:{seconds}"
 msgstr "{minutes}:{seconds}"
 
-#: src/ui/window/content.rs:749
+#: src/ui/window/content.rs:766
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:751
+#: src/ui/window/content.rs:768
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:758
+#: src/ui/window/content.rs:775
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -3085,12 +3103,12 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:787
+#: src/ui/window/content.rs:804
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:829
+#: src/ui/window/content.rs:850
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -3100,7 +3118,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:836
+#: src/ui/window/content.rs:857
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -3108,7 +3126,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:847
+#: src/ui/window/content.rs:868
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -3118,7 +3136,7 @@ msgstr[2] "{n} filmów"
 
 #. Translators: under the photos and videos of a card, when those
 #. imported before are hidden.
-#: src/ui/window/content.rs:861
+#: src/ui/window/content.rs:882
 #, rust-format
 msgid "{n} already imported photo or video is hidden."
 msgid_plural "{n} already imported photos and videos are hidden."
@@ -3126,7 +3144,7 @@ msgstr[0] "Ukryto {n} już zaimportowane zdjęcie lub film."
 msgstr[1] "Ukryto {n} już zaimportowane zdjęcia i filmy."
 msgstr[2] "Ukryto {n} już zaimportowanych zdjęć i filmów."
 
-#: src/ui/window/content.rs:881
+#: src/ui/window/content.rs:902
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -3134,7 +3152,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:892
+#: src/ui/window/content.rs:913
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -3142,19 +3160,19 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:927
+#: src/ui/window/content.rs:948
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:928
+#: src/ui/window/content.rs:949
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:932
+#: src/ui/window/content.rs:953
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:934
+#: src/ui/window/content.rs:955
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 

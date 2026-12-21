@@ -554,6 +554,40 @@ fn a_file_of_0_bytes_is_named_before_the_start_and_not_copied() {
     assert_eq!(tree(&destination), ["P2.JPG"]);
 }
 
+/// The video of a Live Photo takes the time, the number and the name of its
+/// photo with its own extension, also where the videos have a pattern of
+/// their own; a video of its own does not (D97).
+#[test]
+fn the_video_of_a_live_photo_goes_with_its_photo() {
+    let dir = TestDir::new();
+    let mut card = card(
+        &dir,
+        &[
+            ("IMG_0001.HEIC", 1000),
+            ("IMG_0001.MOV", 2000),
+            ("IMG_0002.MOV", 3000),
+        ],
+    );
+    // A video of the photo starts before the photo is taken.
+    let earlier = LocalTime::from_exif("2026:10:25 09:05:10", None).unwrap();
+    for file in &mut card.files[1..] {
+        file.kind = Kind::Video;
+        file.taken = Some(Taken::new(earlier.clone(), DateSource::Video));
+    }
+    let destination = dir.path().join("out");
+    let mut request = request(&card, &destination, "{HH}{mm}{ss}_{counter}{ext|lower}");
+    request.video_pattern = Some("Filmy/{name}{ext}".to_owned());
+    let video = request.shots.remove(1).files.remove(0);
+    request.shots[0].files.push(video);
+    let mut db = database(&dir);
+    let (_, outcome) = import(&RealFs, &mut db, &request, &AtomicBool::new(false));
+    assert!(outcome.is_clean(), "{outcome:?}");
+    assert_eq!(
+        tree(&destination),
+        ["090512_0001.heic", "090512_0001.mov", "Filmy/IMG_0002.MOV"]
+    );
+}
+
 #[test]
 fn a_pair_shares_one_number_and_the_counter_goes_on() {
     let dir = TestDir::new();
