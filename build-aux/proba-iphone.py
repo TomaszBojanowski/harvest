@@ -38,7 +38,7 @@ TITLES = {
     "7": "Bez bramki usuwania",
     "8": "Wysyłka do atrapy Immicha",
     "9": "Drugie uruchomienie: już zaimportowane",
-    "10": "„Wysuń” odmontowuje afc",
+    "10": "„Wysuń”",
     "11": "DCIM telefonu bez zmian",
 }
 ORDER = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]
@@ -189,7 +189,7 @@ class Trial:
         state, why = self.app("10")
         again = self.facts_of("10", "again")
         if state == "DZIAŁA" and again and again[0][0] != "true":
-            return ("NIE DZIAŁA", "za drugim razem afc zostało zamontowane")
+            return ("NIE DZIAŁA", "za drugim razem telefon się nie wysunął")
         return (state, why)
 
     def state(self, name):

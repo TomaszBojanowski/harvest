@@ -74,7 +74,7 @@ impl Tour {
         report(
             "2",
             Outcome::Works(format!(
-                "pliki telefonu zamontowane przez Harvest, {} ujęć",
+                "pliki telefonu zamontowane przez Harvest, ujęć: {}",
                 shots.len()
             )),
         );
@@ -183,8 +183,9 @@ impl Tour {
         }
     }
 
-    /// 10: “Eject” unmounts both entries of the phone in afc, its files and
-    /// the documents of its apps (D99).
+    /// 10: “Eject” takes the phone off the list and unmounts both its entries
+    /// in afc, its files and the documents of its apps (D99); the sandbox
+    /// may not unmount them, and only lets go of the phone (D101).
     async fn phone_ejected(&self, source: &Source) -> Outcome {
         let Some(udid) = source.phone.clone() else {
             return Outcome::Fails("źródło nie jest telefonem".to_owned());
@@ -200,11 +201,12 @@ impl Tour {
                 })
                 .collect()
         };
-        let gone = until(WAIT, || {
-            afc_left().is_empty()
-                && !(self.imp().sources.borrow().iter()).any(|e| e.source.is_phone())
+        let unlisted = until(WAIT, || {
+            !(self.imp().sources.borrow().iter()).any(|e| e.source.is_phone())
         })
         .await;
+        // The documents are unmounted after the files.
+        until(5_000, || afc_left().is_empty()).await;
         let left: Vec<&str> = (afc_left().iter())
             .map(|address| {
                 if phone::udid_of_files(address).is_some() {
@@ -214,10 +216,21 @@ impl Tour {
                 }
             })
             .collect();
-        if gone {
+        let left = left.join(", ");
+        if !unlisted {
+            Outcome::Fails(format!(
+                "telefon został na liście: {}",
+                self.toast_texts().join("; ")
+            ))
+        } else if left.is_empty() {
             Outcome::Works("pliki i dokumenty aplikacji odmontowane".to_owned())
+        } else if crate::portal::in_flatpak() {
+            Outcome::Works(format!(
+                "telefon zdjęty z listy, można go odłączyć; zamontowane zostają: {left} \
+                 (piaskownica nie może odmontować, D101)"
+            ))
         } else {
-            Outcome::Fails(format!("zostały zamontowane: {}", left.join(", ")))
+            Outcome::Fails(format!("zostały zamontowane: {left}"))
         }
     }
 }

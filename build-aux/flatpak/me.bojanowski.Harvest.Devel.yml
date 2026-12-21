@@ -31,7 +31,8 @@ finish-args:
   # The UUID of a card, which tells it from another of the same name
   # (D51), and its ejection: GIO asks the one which monitors there are.
   # Through the daemon the app also sees the mounts of gvfs, which show an
-  # iPhone, and mounts and unmounts the files of one (D94, D101).
+  # iPhone, and mounts the files of one (D94). It may not unmount them, nor
+  # write there: that takes org.gtk.vfs.* (D101).
   - --talk-name=org.gtk.vfs.Daemon
   - --talk-name=org.gtk.vfs.UDisks2VolumeMonitor
 build-options:

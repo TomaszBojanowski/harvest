@@ -769,7 +769,7 @@ impl Tour {
     /// before Harvest lost its access to it: the import is refused, and
     /// says why; nothing is imported.
     async fn no_access_in_trial(&self) -> Outcome {
-        if !Path::new("/.flatpak-info").exists() {
+        if !crate::portal::in_flatpak() {
             return Outcome::Skipped("program nie działa w piaskownicy Flatpak".to_owned());
         }
         let Some(list) = self.window.shown_list() else {

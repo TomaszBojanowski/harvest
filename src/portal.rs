@@ -15,6 +15,11 @@ use std::path::{Component, Path, PathBuf};
 
 use gtk::glib;
 
+/// The app runs in the sandbox of its Flatpak.
+pub(crate) fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
+
 /// Where a sandbox has the mount of the portal, besides `doc` in the runtime
 /// folder of the person.
 const IN_SANDBOX: &str = "/run/flatpak/doc";

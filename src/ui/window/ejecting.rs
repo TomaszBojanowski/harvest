@@ -22,6 +22,7 @@ use super::content::{Scan, key_of};
 use super::notifying::Of;
 use crate::deletion::gate::Gate;
 use crate::import::Outcome;
+use crate::portal;
 use crate::sources::Source;
 use crate::ui::system_said;
 
@@ -155,9 +156,15 @@ impl HarvestWindow {
             async move {
                 #[cfg(debug_assertions)]
                 let _working = working;
-                let result = window.eject_mount(&mount, &card.path).await;
+                let mut result = window.eject_mount(&mount, &card.path).await;
                 if let (Ok(()), Some(udid)) = (&result, &card.phone) {
                     window.unmount_documents(udid).await;
+                } else if let Err(refusal) = &result
+                    && card.is_phone()
+                    && lets_go(refusal, portal::in_flatpak())
+                {
+                    window.remove_card(&mount);
+                    result = Ok(());
                 }
                 window.ejected(&card, asked, result);
             }
@@ -336,6 +343,14 @@ fn goes_by_itself(gate: &Gate) -> bool {
     !matches!(gate, Gate::Open { deleted: 0, .. })
 }
 
+/// An iPhone that cannot be unmounted goes from the list all the same: its
+/// files are in the hands of gvfs, which the sandbox of the Flatpak may not
+/// ask to unmount them (D101). Nothing of it is read any more and nothing
+/// was written, so it can be unplugged. One that is in use stays.
+fn lets_go(refusal: &Refusal, in_flatpak: bool) -> bool {
+    in_flatpak && matches!(refusal, Refusal::Failed(_))
+}
+
 /// “Card LUMIX can be removed”, “iPhone can be unplugged”.
 fn ejected_text(card: &str, phone: bool) -> String {
     let text = if phone {
@@ -454,6 +469,15 @@ mod tests {
         assert_eq!(names_of(&[own, own]), [comm.trim()]);
         // One that ended, or that a sandbox does not show.
         assert!(names_of(&[i32::MAX]).is_empty());
+    }
+
+    #[test]
+    fn the_sandbox_lets_go_of_an_iphone_it_may_not_unmount() {
+        let failed = Refusal::Failed("NameHasNoOwner".to_owned());
+        assert!(lets_go(&failed, true));
+        // Outside it the phone could have been unmounted, and stays.
+        assert!(!lets_go(&failed, false));
+        assert!(!lets_go(&Refusal::InUse(Vec::new()), true));
     }
 
     #[test]

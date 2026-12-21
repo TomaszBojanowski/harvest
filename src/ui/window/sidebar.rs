@@ -307,7 +307,7 @@ impl HarvestWindow {
         item
     }
 
-    fn remove_card(&self, mount: &gio::Mount) {
+    pub(super) fn remove_card(&self, mount: &gio::Mount) {
         let imp = self.imp();
         let Some(position) = imp
             .sources
