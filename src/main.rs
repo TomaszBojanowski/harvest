@@ -18,6 +18,7 @@ mod metadata;
 mod mp4;
 mod on_disk;
 mod pattern;
+mod phone;
 mod portal;
 mod rename;
 mod scan;

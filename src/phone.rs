@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! An iPhone on a USB cable (PLAN.md 4.1, D93): GNOME shows it as a camera,
+//! `gphoto2://Apple_Inc._iPhone_SERIAL/`, which is never read. Its photos
+//! come from its files, `afc://UDID/`.
+
+use std::path::{Path, PathBuf};
+
+/// What starts the gvfs address of the camera of an Apple device, and the
+/// folder gvfs-fuse keeps it in.
+const CAMERA: &str = "gphoto2://Apple_Inc._";
+const CAMERA_FOLDER: &str = "gphoto2:host=Apple_Inc._";
+
+/// The UDID of an iPhone from the serial number of its USB device: 24
+/// hexadecimal digits are the UDID of an iPhone XS or later without its
+/// dash after the eighth, 40 the UDID of an older one as it is.
+pub(crate) fn udid_of_serial(serial: &str) -> Option<String> {
+    if !serial.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    match serial.len() {
+        24 => Some(format!("{}-{}", &serial[..8], &serial[8..])),
+        40 => Some(serial.to_owned()),
+        _ => None,
+    }
+}
+
+/// The UDID of the iPhone whose camera is at the gvfs address `address`.
+pub(crate) fn udid_of_camera(address: &str) -> Option<String> {
+    let host = address.strip_prefix(CAMERA)?;
+    let host = host.split('/').next()?;
+    udid_of_serial(host.rsplit('_').next()?)
+}
+
+/// The UDID of the iPhone whose camera is the folder of gvfs-fuse at `path`,
+/// or holds it.
+fn udid_of_camera_folder(path: &Path) -> Option<String> {
+    path.components().find_map(|part| {
+        let host = part.as_os_str().to_str()?.strip_prefix(CAMERA_FOLDER)?;
+        udid_of_serial(host.rsplit('_').next()?)
+    })
+}
+
+/// What the app was opened with, each by its address and its path on this
+/// computer: the UDIDs of the iPhones whose camera it was, each once, and the
+/// paths of the rest (D100).
+pub(crate) fn split_opened(
+    files: impl IntoIterator<Item = (String, Option<PathBuf>)>,
+) -> (Vec<String>, Vec<PathBuf>) {
+    let mut phones: Vec<String> = Vec::new();
+    let mut paths = Vec::new();
+    for (address, path) in files {
+        let camera =
+            udid_of_camera(&address).or_else(|| path.as_deref().and_then(udid_of_camera_folder));
+        match (camera, path) {
+            (Some(udid), _) => {
+                if !phones.contains(&udid) {
+                    phones.push(udid);
+                }
+            }
+            (None, Some(path)) => paths.push(path),
+            (None, None) => {}
+        }
+    }
+    (phones, paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SERIAL: &str = "00008110000A1234ABCD801E";
+    const UDID: &str = "00008110-000A1234ABCD801E";
+
+    #[test]
+    fn the_udid_comes_from_the_serial_number() {
+        assert_eq!(udid_of_serial(SERIAL).as_deref(), Some(UDID));
+        let old = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(udid_of_serial(old).as_deref(), Some(old));
+        // Neither length, and not hexadecimal.
+        assert_eq!(udid_of_serial("00008110000A1234ABCD80"), None);
+        assert_eq!(udid_of_serial("00008110000A1234ABCD801G"), None);
+    }
+
+    #[test]
+    fn the_camera_of_an_iphone_is_never_opened_as_a_folder() {
+        let camera = format!("/run/user/1000/gvfs/gphoto2:host=Apple_Inc._iPhone_{SERIAL}");
+        let canon = "/run/user/1000/gvfs/gphoto2:host=Canon_Inc._Canon_EOS_R6_0123";
+        let opened = [
+            // As GNOME starts the app for the camera.
+            (
+                format!("gphoto2://Apple_Inc._iPhone_{SERIAL}/"),
+                Some(PathBuf::from(&camera)),
+            ),
+            // A folder of it from Files.
+            (
+                format!("file://{camera}/store_00010001/DCIM"),
+                Some(PathBuf::from(format!("{camera}/store_00010001/DCIM"))),
+            ),
+            // Without gvfs-fuse.
+            (format!("gphoto2://Apple_Inc._iPhone_{SERIAL}/"), None),
+            (
+                "file:///run/media/ala/LUMIX".to_owned(),
+                Some(PathBuf::from("/run/media/ala/LUMIX")),
+            ),
+            (
+                "gphoto2://Canon_Inc._Canon_EOS_R6_0123/".to_owned(),
+                Some(PathBuf::from(canon)),
+            ),
+        ];
+        let (phones, paths) = split_opened(opened);
+        assert_eq!(phones, [UDID]);
+        assert_eq!(
+            paths,
+            [PathBuf::from("/run/media/ala/LUMIX"), PathBuf::from(canon)]
+        );
+    }
+}
