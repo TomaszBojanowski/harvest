@@ -191,7 +191,7 @@ impl Tour {
     }
 
     /// The states of the uploads of the latest import.
-    fn uploads(&self) -> Vec<String> {
+    pub(super) fn uploads(&self) -> Vec<String> {
         self.window
             .with_database(|db| db.upload_states(db.latest_import().ok().flatten()?).ok())
             .flatten()

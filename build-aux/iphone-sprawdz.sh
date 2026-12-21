@@ -4,10 +4,13 @@
 # How an iPhone on a USB cable shows on this computer, for the plan of
 # importing from one: the tools there are; whether USB, usbmuxd and GIO see
 # the phone; its version of iOS and its pairing; its volumes and their gvfs
-# addresses (afc://, gphoto2://); and, for a volume that is mounted, what
-# its DCIM holds: the folders, the files by extension with a name of each,
-# the size, the photos with a video of the same name (Live Photos), the
-# .AAE files and the dates of a few files.
+# addresses (afc://, gphoto2://); and, for a mount, what its DCIM holds: the
+# folders, the files by extension with a name of each, the size, the photos
+# with a video of the same name (Live Photos), the .AAE files and the dates
+# of a few files. DCIM is at the root of the files of the phone,
+# afc://UDID/, and one folder down in its camera, gphoto2://…/store_…/;
+# afc://UDID:3/ holds the documents of its apps. GNOME mounts the camera
+# and the documents, not the files: the script says how to mount them.
 # Only the author runs it, by hand, with the phone plugged in.
 #
 # It only reads, on the phone and on the computer: it mounts, copies,
@@ -96,13 +99,9 @@ times_of() {
         done
 }
 
-# What the DCIM of the mount in the folder $1 of gvfs-fuse holds.
+# What the folder DCIM $1 of gvfs-fuse holds; $2 is its gvfs address.
 describe() {
-    dcim=$1/DCIM
-    if [ ! -d "$dcim" ]; then
-        echo "    bez DCIM: to nie część ze zdjęciami albo telefon nie ufa temu komputerowi"
-        return
-    fi
+    dcim=$1 address=$2
     folders=0 shown=
     for folder in "$dcim"/*/; do
         [ -d "$folder" ] || continue
@@ -155,7 +154,7 @@ describe() {
     printf '%s\n' "$summary" | grep -v '^@'
     printf '%s\n' "$summary" | sed -n 's/^@//p' | while read -r name; do
         echo "    daty z gio info: $name"
-        times_of "$(address_of "${1##*/}")/DCIM/$name" "$dcim/$name"
+        times_of "$address/$name" "$dcim/$name"
     done
 }
 
@@ -225,19 +224,42 @@ fi
 
 echo "== Zamontowane: DCIM"
 gvfs=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gvfs
-mounted=0
+mounted=0 files=0
 for root in "$gvfs"/afc:host=* "$gvfs"/gphoto2:host=*; do
     [ -d "$root" ] || continue
     mounted=1
-    printf '  %s (%s)\n' "${root##*/}" "$(address_of "${root##*/}")" | mask
-    describe "$root" | mask
-done
-if [ "$mounted" = 0 ]; then
-    if [ "$mounted_in_gio" = 1 ]; then
-        echo "Telefon jest zamontowany, ale nie ma go w $gvfs (gvfs-fuse), więc DCIM pomijam."
-    elif [ "$seen" = 1 ]; then
-        echo 'Telefon nie jest zamontowany: odblokuj go, kliknij go w panelu bocznym Plików (oba wpisy, jeśli są dwa), na telefonie stuknij „Zaufaj”, jeśli zapyta, i uruchom skrypt jeszcze raz.'
-    else
-        echo "Nie widzę iPhone'a: podłącz go kablem, odblokuj i uruchom skrypt jeszcze raz."
+    name=${root##*/}
+    printf '  %s (%s)\n' "$name" "$(address_of "$name")" | mask
+    case $name in
+        afc:host=*,port=*)
+            echo "    dokumenty aplikacji, bez zdjęć: pomijam"
+            continue
+            ;;
+        afc:host=*) files=1 ;;
+    esac
+    found=0
+    # The files of the phone have DCIM at their root, its camera one folder
+    # down, in each of its stores.
+    for dcim in "$root/DCIM" "$root"/*/DCIM; do
+        [ -d "$dcim" ] || continue
+        found=1
+        inside=${dcim#"$root"}
+        echo "    ${inside#/}"
+        describe "$dcim" "$(address_of "$name")$inside" | mask
+    done
+    if [ "$found" = 0 ]; then
+        echo "    bez DCIM: telefon zablokowany albo nie ufa temu komputerowi"
     fi
+done
+if [ "$mounted" = 0 ] && [ "$mounted_in_gio" = 1 ]; then
+    echo "Telefon jest zamontowany, ale nie ma go w $gvfs (gvfs-fuse), więc DCIM pomijam."
+elif [ "$files" = 0 ] && [ "$mounted" = 1 ]; then
+    # The UDID stays in the command, which the shell fills in.
+    echo 'Pliki telefonu nie są zamontowane (GNOME montuje tylko aparat i dokumenty aplikacji); zamontuj je i uruchom skrypt jeszcze raz:'
+    # shellcheck disable=SC2016 # a command to paste, as it is
+    printf '  %s\n' 'gio mount "afc://$(ls "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gvfs" | sed -n "s/^afc:host=\([^,]*\),port=.*$/\1/p" | head -n 1)/"'
+elif [ "$mounted" = 0 ] && [ "$seen" = 1 ]; then
+    echo 'Telefon nie jest zamontowany: odblokuj go, kliknij go w panelu bocznym Plików, na telefonie stuknij „Zaufaj”, jeśli zapyta, i uruchom skrypt jeszcze raz.'
+elif [ "$mounted" = 0 ]; then
+    echo "Nie widzę iPhone'a: podłącz go kablem, odblokuj i uruchom skrypt jeszcze raz."
 fi

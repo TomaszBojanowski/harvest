@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The trial on a real iPhone (`build-aux/proba-iphone.sh`,
+//! `HARVEST_DEBUG_TOUR=phone-trial`), as the trial on a card: the window goes
+//! through the scenarios by itself and tells what it shows in lines
+//! `harvest: trial:`, which `build-aux/proba-iphone.py` checks on the phone
+//! and on the disk. The script mounts the documents of the apps of the phone
+//! as GNOME does; the app mounts its files itself.
+//!
+//! `HARVEST_TRIAL_PHASE=1` imports a few shots, Live Photos first, uploads
+//! them to the Immich server of the trial and ejects the phone; `2` sees the
+//! phone again, finds those shots imported, and ejects it.
+
+use std::path::Path;
+
+use super::card_trial::{Outcome, begin, fact, report};
+use super::*;
+use crate::phone;
+use crate::shots::Shot;
+use crate::sources::Source;
+
+/// How long the files of the phone may take to be mounted and read.
+const MOUNTED: u64 = 120_000;
+/// How long the upload of the trial may take.
+const UPLOADED: u64 = 300_000;
+/// The most shots the trial imports.
+const SHOTS_AT_MOST: usize = 15;
+/// The most Live Photos among them.
+const LIVE_AT_MOST: usize = 3;
+
+impl Tour {
+    pub(super) async fn phone_trial(&self) {
+        self.window_shown().await;
+        let second = var("HARVEST_TRIAL_PHASE").as_deref() == Some("2");
+        let first = if second { "9" } else { "2" };
+        begin(first);
+        match (self.phone_found().await, second) {
+            (None, _) => report(
+                first,
+                Outcome::Fails("okno nie pokazuje plików telefonu w ciągu 2 min".to_owned()),
+            ),
+            (Some(source), false) => self.first_phone_start(&source).await,
+            (Some(source), true) => self.second_phone_start(&source).await,
+        }
+        eprintln!("harvest: trial done");
+        self.finish();
+    }
+
+    /// The files of the phone, mounted by the app, listed, shown and read.
+    async fn phone_found(&self) -> Option<Source> {
+        let listed = || {
+            (self.imp().sources.borrow().iter())
+                .find(|e| e.source.is_phone())
+                .map(|e| e.source.clone())
+        };
+        if !until(MOUNTED, || listed().is_some()).await {
+            return None;
+        }
+        let source = listed()?;
+        self.window.show_source_at(&source.path);
+        let read = until(MOUNTED, || {
+            self.page() == "files" && self.window.shown_list().is_some()
+        })
+        .await;
+        until(MOUNTED, || self.window.background_work().is_empty()).await;
+        read.then_some(source)
+    }
+
+    async fn first_phone_start(&self, source: &Source) {
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        let shots = list.shots();
+        report(
+            "2",
+            Outcome::Works(format!(
+                "pliki telefonu zamontowane przez Harvest, {} ujęć",
+                shots.len()
+            )),
+        );
+        begin("3");
+        report("3", only_dcim(source, shots));
+        if let Some(server) = var("HARVEST_TOUR_IMMICH") {
+            self.set_server(&server, "good-key").await;
+            let auto = self.window.settings().set_boolean("immich-auto", true);
+            self.check(auto.is_ok(), "the import uploads by itself");
+        }
+        let chosen = shots_of_the_trial(shots);
+        for &i in &chosen {
+            for file in shots[i].files() {
+                fact("4", &["chosen", &relative(source, &file.path)]);
+            }
+        }
+        begin("4");
+        if !(self.select_only(&chosen).await && self.import_selected().await) {
+            report(
+                "4",
+                Outcome::Fails("import nie kończy się podsumowaniem".to_owned()),
+            );
+            return;
+        }
+        let records = self.latest_files();
+        for record in &records {
+            let from = relative(source, Path::new(&record.source_path));
+            fact("4", &["copy", &from, &record.target_path]);
+        }
+        let destination = self.window.destination();
+        fact("4", &["destination", &destination.to_string_lossy()]);
+        begin("5");
+        report("5", live_named(source, shots, &chosen, &records));
+        begin("7");
+        report("7", self.no_gate());
+        begin("8");
+        report("8", self.uploaded().await);
+        for record in &records {
+            fact("8", &["sum", record.sha1.as_deref().unwrap_or_default()]);
+        }
+        self.leave_summary().await;
+        begin("10");
+        report("10", self.phone_ejected(source).await);
+    }
+
+    async fn second_phone_start(&self, source: &Source) {
+        let Some(list) = self.window.shown_list() else {
+            return;
+        };
+        let imported: Vec<String> = (self.latest_files().iter())
+            .map(|record| relative(source, Path::new(&record.source_path)))
+            .collect();
+        let of_the_trial: Vec<&Shot> = (list.shots().iter())
+            .filter(|shot| imported.contains(&relative(source, &shot.main.path)))
+            .collect();
+        let known = of_the_trial.iter().filter(|shot| shot.imported()).count();
+        let outcome = if of_the_trial.is_empty() {
+            Outcome::Fails("nie ma ujęć z pierwszego uruchomienia".to_owned())
+        } else if known == of_the_trial.len() {
+            Outcome::Works(format!(
+                "rozpoznane jako zaimportowane: {known} z {}",
+                of_the_trial.len()
+            ))
+        } else {
+            Outcome::Fails(format!(
+                "rozpoznane jako zaimportowane: {known} z {}",
+                of_the_trial.len()
+            ))
+        };
+        report("9", outcome);
+        let ejected = self.phone_ejected(source).await;
+        fact(
+            "10",
+            &["again", &matches!(ejected, Outcome::Works(_)).to_string()],
+        );
+    }
+
+    /// 7: the summary of the import has no gate and says that nothing is
+    /// deleted from an iPhone.
+    fn no_gate(&self) -> Outcome {
+        let summary = &self.imp().summary_page;
+        let text = summary.phone_text();
+        let gate = summary.gate_card().is_visible();
+        match (text, gate) {
+            (Some(text), false) => Outcome::Works(format!("bez bramki: „{text}”")),
+            (text, gate) => Outcome::Fails(format!("bramka widoczna: {gate}, zdanie: {text:?}")),
+        }
+    }
+
+    /// 8: each file of the import uploaded, as the database says; the script
+    /// asks the server for the sums.
+    async fn uploaded(&self) -> Outcome {
+        if var("HARVEST_TOUR_IMMICH").is_none() {
+            return Outcome::Skipped("brak serwera próby".to_owned());
+        }
+        let done = until(UPLOADED, || {
+            let states = self.uploads();
+            !states.is_empty() && states.iter().all(|state| state == "done")
+        })
+        .await;
+        let states = self.uploads();
+        if done {
+            Outcome::Works(format!("wysłane: {} plików", states.len()))
+        } else {
+            Outcome::Fails(format!("stany wysyłki po 5 min: {states:?}"))
+        }
+    }
+
+    /// 10: “Eject” unmounts both entries of the phone in afc, its files and
+    /// the documents of its apps (D99).
+    async fn phone_ejected(&self, source: &Source) -> Outcome {
+        let Some(udid) = source.phone.clone() else {
+            return Outcome::Fails("źródło nie jest telefonem".to_owned());
+        };
+        self.window.show_source_at(&source.path);
+        self.activate("win.eject");
+        let afc_left = || -> Vec<String> {
+            (gio::VolumeMonitor::get().mounts().iter())
+                .map(|mount| mount.root().uri().to_string())
+                .filter(|address| address.starts_with("afc://"))
+                .filter(|address| {
+                    phone::udid_of_address(address).is_some_and(|u| u.eq_ignore_ascii_case(&udid))
+                })
+                .collect()
+        };
+        let gone = until(WAIT, || {
+            afc_left().is_empty()
+                && !(self.imp().sources.borrow().iter()).any(|e| e.source.is_phone())
+        })
+        .await;
+        let left: Vec<&str> = (afc_left().iter())
+            .map(|address| {
+                if phone::udid_of_files(address).is_some() {
+                    "pliki"
+                } else {
+                    "dokumenty aplikacji"
+                }
+            })
+            .collect();
+        if gone {
+            Outcome::Works("pliki i dokumenty aplikacji odmontowane".to_owned())
+        } else {
+            Outcome::Fails(format!("zostały zamontowane: {}", left.join(", ")))
+        }
+    }
+}
+
+/// `path` of the phone as the script names it: from the root of its files.
+fn relative(source: &Source, path: &Path) -> String {
+    let inside = path.strip_prefix(&source.path).unwrap_or(path);
+    inside.to_string_lossy().into_owned()
+}
+
+/// 3: every file read is in `DCIM`, none in a hidden folder (D95).
+fn only_dcim(source: &Source, shots: &[Shot]) -> Outcome {
+    let dcim = source.path.join("DCIM");
+    let files: Vec<&Path> = (shots.iter())
+        .flat_map(|shot| {
+            std::iter::once(&shot.main)
+                .chain(&shot.raw)
+                .chain(&shot.live)
+        })
+        .map(|file| file.path.as_path())
+        .collect();
+    let outside = files.iter().find(|path| {
+        path.strip_prefix(&dcim).map_or(true, |inside| {
+            inside
+                .iter()
+                .any(|part| part.as_encoded_bytes().starts_with(b"."))
+        })
+    });
+    match outside {
+        None => Outcome::Works(format!(
+            "{} plików, wszystkie w DCIM, bez ukrytych",
+            files.len()
+        )),
+        Some(path) => Outcome::Fails(format!("plik spoza DCIM: {}", relative(source, path))),
+    }
+}
+
+/// The shots the trial imports: Live Photos first, then the others in
+/// their order, up to [`SHOTS_AT_MOST`] new ones.
+fn shots_of_the_trial(shots: &[Shot]) -> Vec<usize> {
+    let new: Vec<usize> = (0..shots.len()).filter(|&i| !shots[i].imported()).collect();
+    let live = (new.iter().copied()).filter(|&i| shots[i].live.is_some());
+    let mut chosen: Vec<usize> = live.take(LIVE_AT_MOST).collect();
+    for i in new {
+        if chosen.len() == SHOTS_AT_MOST {
+            break;
+        }
+        if !chosen.contains(&i) {
+            chosen.push(i);
+        }
+    }
+    chosen.sort_unstable();
+    chosen
+}
+
+/// 5: the video of each Live Photo imported has the name of its photo with
+/// its own extension (D97).
+fn live_named(
+    source: &Source,
+    shots: &[Shot],
+    chosen: &[usize],
+    records: &[FileRecord],
+) -> Outcome {
+    let target = |path: &Path| {
+        let from = relative(source, path);
+        (records.iter())
+            .find(|record| relative(source, Path::new(&record.source_path)) == from)
+            .map(|record| std::path::PathBuf::from(&record.target_path))
+    };
+    let pairs: Vec<(&Path, &Path)> = (chosen.iter())
+        .filter_map(|&i| {
+            Some((
+                shots[i].main.path.as_path(),
+                shots[i].live.as_ref()?.path.as_path(),
+            ))
+        })
+        .collect();
+    if pairs.is_empty() {
+        return Outcome::Skipped("wśród zaimportowanych nie ma Live Photo".to_owned());
+    }
+    let apart: Vec<String> = (pairs.iter())
+        .filter(|(photo, video)| match (target(photo), target(video)) {
+            (Some(photo), Some(video)) => photo.with_extension("") != video.with_extension(""),
+            _ => true,
+        })
+        .map(|(photo, _)| relative(source, photo))
+        .collect();
+    if apart.is_empty() {
+        Outcome::Works(format!("{} par: film ma nazwę zdjęcia", pairs.len()))
+    } else {
+        Outcome::Fails(format!(
+            "film z inną nazwą niż zdjęcie: {}",
+            apart.join(", ")
+        ))
+    }
+}

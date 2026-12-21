@@ -51,7 +51,7 @@ const TRIAL_NAME: &str = "Próba";
 const WIDTHS: [i32; 5] = [360, 600, 999, 1000, 1400];
 
 /// How a scenario went.
-enum Outcome {
+pub(super) enum Outcome {
     Works(String),
     Fails(String),
     Skipped(String),
@@ -204,7 +204,7 @@ impl Tour {
 
     /// Lets the script look at the destination now, and waits until it
     /// has; false when it does not within two minutes.
-    async fn let_script_look(&self, name: &str) -> bool {
+    pub(super) async fn let_script_look(&self, name: &str) -> bool {
         let Some(out) = var("HARVEST_TRIAL_OUT") else {
             return false;
         };
@@ -308,7 +308,7 @@ impl Tour {
 
     /// Only `shots` are selected: “Select None” of the menu of the bar,
     /// then a click on the tile of each.
-    async fn select_only(&self, shots: &[usize]) -> bool {
+    pub(super) async fn select_only(&self, shots: &[usize]) -> bool {
         self.window.show_view("import");
         self.activate("win.select-none");
         for &shot in shots {
@@ -350,7 +350,7 @@ impl Tour {
 
     /// Imports the shots selected with the preset “Date”; false when it
     /// does not end with its summary.
-    async fn import_selected(&self) -> bool {
+    pub(super) async fn import_selected(&self) -> bool {
         self.start_import("date").await;
         until(IMPORT, || self.page() == "summary").await
     }
@@ -1260,7 +1260,7 @@ impl Tour {
 }
 
 /// A scenario starts: the lines of the log after it are its own.
-fn begin(number: &str) {
+pub(super) fn begin(number: &str) {
     eprintln!("harvest: trial: begin\t{number}");
 }
 
@@ -1281,13 +1281,13 @@ fn tell_lines(name: &str, row: &adw::PreferencesRow) {
 }
 
 /// What the script checks on its own.
-fn fact(number: &str, parts: &[&str]) {
+pub(super) fn fact(number: &str, parts: &[&str]) {
     let parts: Vec<String> = parts.iter().map(|p| p.replace(['\t', '\n'], " ")).collect();
     eprintln!("harvest: trial: fact\t{number}\t{}", parts.join("\t"));
 }
 
 /// How the scenario went, as the app sees it.
-fn report(number: &str, outcome: Outcome) {
+pub(super) fn report(number: &str, outcome: Outcome) {
     let (state, why) = match outcome {
         Outcome::Works(why) => ("DZIAŁA", why),
         Outcome::Fails(why) => ("NIE DZIAŁA", why),
