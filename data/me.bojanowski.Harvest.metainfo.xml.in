@@ -12,6 +12,7 @@
     <p>Photos you have already imported are recognized and left unselected, also after Harvest has renamed them, and an import interrupted by removing the card can be finished where it stopped once the card is back. Folders and file names follow a pattern based on the date each photo was taken, and an XMP sidecar can carry the author, copyright, keywords, place and description. When the clock of a camera is wrong, its photos can be sorted by the corrected time.</p>
     <p>After an import, Harvest can free up space on the card once every file has a verified copy, and eject the card. It can also start importing as soon as a card is inserted. The Log keeps a record of every import and its files.</p>
     <p>Photos already on disk can be renamed by the date they were taken. Every new name is shown before anything changes, folders can be arranged by the same pattern, and a rename can be undone. A preset produces names that keep a Kdenlive slideshow in the order the photos were taken.</p>
+    <p>An iPhone on a USB cable is a source too: Harvest mounts the files of the phone by itself and imports its photos and videos as from a card, a Live Photo as one shot. Nothing is deleted from an iPhone.</p>
   </description>
   <url type="homepage">https://harvest.bojanowski.me</url>
   <url type="bugtracker">https://github.com/TomaszBojanowski/harvest/issues</url>
@@ -64,6 +65,14 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.8.0" date="2026-12-22">
+      <description>
+        <ul>
+          <li>An iPhone on a USB cable is a source: Harvest mounts the files of the phone by itself and never deletes anything from it</li>
+          <li>A Live Photo is one shot, and its video gets the name of its photo</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.1" date="2026-12-21">
       <description>
         <ul>
