@@ -97,7 +97,7 @@ Dla każdego pliku:
 4. Niezgodne → jedna ponowna próba całego pliku; dalej niezgodne → błąd pliku, `.part` usunięty, wpis w dzienniku.
 
 Oraz:
-- **Kontrola wolnego miejsca przed pierwszym odczytem** — import się nie zaczyna, jeśli zaznaczenie się nie zmieści. Zapas: większa z wartości 1% rozmiaru importu (nie dysku) i 100 MB (D36).
+- **Kontrola wolnego miejsca przed pierwszym odczytem** — import się nie zaczyna, jeśli zaznaczenie się nie zmieści. Zapas: większa z wartości 1% rozmiaru tego, co import zapisze, i 100 MB; import, który nic nie zapisze, nie sprawdza miejsca (D36, D92).
 - **Plik o tej samej nazwie i rozmiarze w miejscu docelowym** (wyjątek od jednego odczytu, D33): karta jest czytana tylko do sumy, bez `.part`, i porównana z sumą istniejącego pliku z odczytu (D37). Zgodne: duplikat, nic nie jest zapisywane. Niezgodne: drugi odczyt pliku z karty i zwykła kopia pod nazwą z przyrostkiem. Ponowny import karty, która już jest na dysku, nie zapisuje jej zawartości do plików tymczasowych.
 - **Nigdy nie nadpisuje** (D39): `renameat2(RENAME_NOREPLACE)`; gdy system plików celu tego nie obsługuje, `link()` ze sprawdzeniem liczby dowiązań i usunięcie `.part` (ścieżka sprawdzona testem ze wstrzykniętym błędem, nie na prawdziwym NFS ani SMB); gdy nie działa też `link()`, jasny błąd przed startem, nigdy zwykły `rename`. Rozstrzyga próba na własnych plikach w katalogu docelowym.
 - **Ograniczenia systemu plików celu** (D39): pliki ponad limit FAT32 dają błąd przed startem, który wymienia je z nazwy. Gdy `fsync` katalogu nie jest obsługiwany, `syncfs`. Czas modyfikacji porównywany z dokładnością systemu plików (FAT 2 s, exFAT 10 ms).
@@ -153,11 +153,11 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - Postęp w oknie, błędy w dzienniku.
 - Wysyłane są wyłącznie pliki w stanie `verified`. Ustawienie „wysyłaj automatycznie po imporcie” oznacza: po weryfikacji kopii (D28).
 - Wysyłka idzie z kopii w katalogu docelowym, nie z karty; kartę można wyjąć po zakończeniu importu. Sidecar .xmp brany jest z tego samego katalogu.
-- Gdy serwer jest niedostępny przy imporcie: import kończy się normalnie, pliki zostają w kolejce w stanie `verified`, podsumowanie importu podaje, ile plików czeka na wysyłkę. Wysyłka rusza przy następnym uruchomieniu programu albo po ręcznym „Wyślij teraz”. Błąd trafia do dziennika.
+- Gdy serwer jest niedostępny przy imporcie: import kończy się normalnie, pliki zostają w kolejce w stanie `verified`, podsumowanie importu podaje, ile plików czeka na wysyłkę. Wysyłka rusza przy następnym uruchomieniu programu, po „Wyślij teraz” albo sama, gdy serwer znów odpowiada (co 5 min, D89). Błąd trafia do dziennika.
 - Przy włączonym „usuwaj dopiero po wysłaniu do Immicha” pliki niewysłane nie przechodzą bramki usuwania i zostają na karcie.
 - Niewysłane pliki są w podsumowaniu informacją („N plików czeka na wysyłkę”), nie ostrzeżeniem importu.
 - Immich od wersji 3.0: punkty końcowe sprawdzania i wysyłki są od niej bez zmian, a pól `deviceAssetId` i `deviceId` nie ma (D52).
-- „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55).
+- „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55); bierze także pliki z kosza serwera i wysłane pod innym adresem (D90); pliki katalogu, którego nie ma, czekają (D91).
 
 ### 4.10. Po imporcie
 - Przycisk **„Wysuń kartę”**, opcja „wysuń automatycznie po imporcie”, która nie działa, gdy bramka jest otwarta i nic jeszcze nie usunięto; wtedy kartę wysuwa „Gotowe” (D58).
