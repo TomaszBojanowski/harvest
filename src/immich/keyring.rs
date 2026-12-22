@@ -42,8 +42,34 @@ async fn unlocked() -> Result<Keyring, KeyringError> {
     Ok(keyring)
 }
 
+/// `HARVEST_DEBUG_KEYRING=memory`: the keys are kept in memory alone, by
+/// address, so that a trial in the session of a person leaves their keyring
+/// as it is (`build-aux/proba-iphone.sh`).
+#[cfg(debug_assertions)]
+mod memory {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+
+    use super::ApiKey;
+
+    static KEYS: LazyLock<Option<Mutex<HashMap<String, ApiKey>>>> = LazyLock::new(|| {
+        let asked = crate::application::debug::var("HARVEST_DEBUG_KEYRING");
+        (asked.as_deref() == Some("memory")).then(Mutex::default)
+    });
+
+    /// The keys kept in memory, when that was asked for.
+    pub(super) fn keys() -> Option<MutexGuard<'static, HashMap<String, ApiKey>>> {
+        let keys = KEYS.as_ref()?;
+        Some(keys.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
 /// The key stored for `address`.
 pub(crate) async fn load(address: &Address) -> Result<Option<ApiKey>, KeyringError> {
+    #[cfg(debug_assertions)]
+    if let Some(keys) = memory::keys() {
+        return Ok(keys.get(address.as_str()).cloned());
+    }
     let items = unlocked().await?.search_items(&attributes(address)).await?;
     let Some(item) = items.first() else {
         return Ok(None);
@@ -54,6 +80,11 @@ pub(crate) async fn load(address: &Address) -> Result<Option<ApiKey>, KeyringErr
 
 /// Stores `key` for `address`, in place of another one.
 pub(crate) async fn store(address: &Address, key: &ApiKey) -> Result<(), KeyringError> {
+    #[cfg(debug_assertions)]
+    if let Some(mut keys) = memory::keys() {
+        keys.insert(address.as_str().to_owned(), key.clone());
+        return Ok(());
+    }
     // As the programs that show the keyring list it.
     let label = format!("Harvest: {}", address.as_str());
     unlocked()
@@ -65,6 +96,11 @@ pub(crate) async fn store(address: &Address, key: &ApiKey) -> Result<(), Keyring
 
 /// Takes the key of `address` out of the keyring.
 pub(crate) async fn forget(address: &Address) -> Result<(), KeyringError> {
+    #[cfg(debug_assertions)]
+    if let Some(mut keys) = memory::keys() {
+        keys.remove(address.as_str());
+        return Ok(());
+    }
     unlocked().await?.delete(&attributes(address)).await?;
     Ok(())
 }

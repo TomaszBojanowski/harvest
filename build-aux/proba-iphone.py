@@ -9,23 +9,32 @@
 #
 #   proba-iphone.py stan DCIM PLIK
 #       the files and folders of DCIM, with sizes and times, into PLIK (JSON)
-#   proba-iphone.py ocen PRACA DCIM LOG WYNIK START SERWER
+#   proba-iphone.py ocen PRACA DCIM WYNIK START SERWER
 #       the table of the scenarios, WYNIK.md and WYNIK.tsv; PRACA has the
-#       states before and after (przed.json, po.json) and what the script
-#       found of the phone (telefon)
-#   proba-iphone.py ukryj PLIK
-#       PLIK without the UDID, the serial number and the name of the phone
+#       states before and after (przed.json, po.json), what the app printed
+#       (program.log), what is left out (ukryj), what the script found of the
+#       phone (telefon), and zamontowane when its files were mounted already
+#   proba-iphone.py filtr LOG UKRYJ [SUROWY]
+#       its input into LOG and on the screen, without the UDID, the serial
+#       number and the name of the phone; the noise of GIO and Mesa only into
+#       LOG. With SUROWY all of it goes only into LOG, and as it came into
+#       SUROWY. It ends with its input or a line with the character EOT.
 #
-# The UDID, the serial number and the name of the phone, in the variable
-# PROBA_IPHONE_UKRYJ, one in a line and in that order, are left out of what
-# it writes: the numbers keep their last 4 characters, the name goes whole.
+# The UDID, the serial number and the name of the phone, one in a line and in
+# that order in the file UKRYJ, the name once it is known, are left out of
+# what it writes: the numbers keep their last 4 characters, the name goes
+# whole, but for "iPhone", which names nobody. So does the UDID of any other
+# iPhone.
 import datetime
 import hashlib
 import json
 import os
+import re
+import signal
 import stat
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 TITLES = {
@@ -49,14 +58,48 @@ MANUAL = [
 ]
 
 
-def hidden():
-    return [s for s in os.environ.get("PROBA_IPHONE_UKRYJ", "").splitlines() if s]
+NOISE = re.compile(r"IsSupported\(\)|\bMESA\b|\bMesa\b|libEGL|peer-to-peer connection failed"
+                   r"|accessibility bus")
+UDID = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{12}([0-9A-Fa-f]{4})(?![0-9A-Fa-f])")
 
 
-def masked(text):
-    for number, secret in enumerate(hidden()):
-        text = text.replace(secret, "***" + secret[-4:] if number < 2 else "<nazwa>")
-    return text
+def hidden(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as file:
+            return file.read().split("\n")
+    except FileNotFoundError:
+        return []
+
+
+def masked(text, secrets):
+    for secret in filter(None, secrets[:2]):
+        text = re.sub(re.escape(secret), "***" + secret[-4:], text, flags=re.IGNORECASE)
+    for name in filter(None, secrets[2:]):
+        if name.lower() == "iphone":
+            continue
+        # As it is, and as Rust and the addresses of gvfs write it.
+        for written in (name, name.replace("\u00a0", "\\u{a0}"), urllib.parse.quote(name)):
+            text = text.replace(written, "<nazwa>")
+    return UDID.sub(r"***\1", text)
+
+
+def filtered(log, secrets, raw=None):
+    # Ctrl+C is for the script, which still has something to say.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    as_it_came = open(raw, "a", encoding="utf-8") if raw else None
+    source = open(0, encoding="utf-8", errors="replace", newline="\n")
+    with open(log, "a", encoding="utf-8") as file:
+        for line in source:
+            if line == "\x04\n":
+                break
+            out = masked(line, hidden(secrets))
+            file.write(out)
+            file.flush()
+            if as_it_came:
+                as_it_came.write(line)
+            elif not NOISE.search(line):
+                sys.stdout.write(out)
+                sys.stdout.flush()
 
 
 def walk(root):
@@ -87,13 +130,6 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def hide_in(path):
-    with open(path, errors="replace") as file:
-        text = file.read()
-    with open(path, "w") as file:
-        file.write(masked(text))
-
-
 def phone_state(dcim, out):
     with open(out, "w") as file:
         json.dump(walk(dcim), file)
@@ -108,11 +144,12 @@ def counted(number, one, few, many):
 
 
 class Trial:
-    def __init__(self, work, dcim, log, server):
+    def __init__(self, work, dcim, server):
         self.work, self.dcim, self.server = work, dcim, server
         self.root = os.path.dirname(dcim.rstrip("/"))
         self.results, self.facts = {}, []
-        with open(log, errors="replace") as file:
+        self.secrets = hidden(os.path.join(work, "ukryj"))
+        with open(os.path.join(work, "program.log"), errors="replace") as file:
             for line in file:
                 parts = line.rstrip("\n").split("\t")
                 if parts[0] == "harvest: trial: result" and len(parts) >= 4:
@@ -132,6 +169,15 @@ class Trial:
                 return ("DZIAŁA", file.read().strip())
         except FileNotFoundError:
             return ("NIE DZIAŁA", "skrypt nie znalazł telefonu")
+
+    def mounted(self):
+        """2: the app shows the files of the phone, which it mounted unless
+        they were mounted before the trial."""
+        state, why = self.app("2")
+        if state == "DZIAŁA" and os.path.exists(os.path.join(self.work, "zamontowane")):
+            return ("POMINIĘTY", "pliki telefonu były zamontowane przed próbą: program je "
+                    "pokazuje, ale ich nie montował")
+        return (state, why)
 
     def copies(self):
         """4: each file chosen has its copy, with the sum of the file."""
@@ -214,16 +260,16 @@ class Trial:
 
     def table(self):
         rows = {
-            "1": self.seen(), "2": self.app("2"), "3": self.app("3"), "4": self.copies(),
+            "1": self.seen(), "2": self.mounted(), "3": self.app("3"), "4": self.copies(),
             "5": self.app("5"), "6": self.without_aae(), "7": self.app("7"),
             "8": self.on_the_server(), "9": self.app("9"), "10": self.ejected(),
             "11": self.unchanged(),
         }
-        return [(n, rows[n][0], masked(rows[n][1])) for n in ORDER]
+        return [(n, rows[n][0], masked(rows[n][1], self.secrets)) for n in ORDER]
 
 
-def evaluate(work, dcim, log, out, started, server):
-    rows = Trial(work, dcim, log, server).table()
+def evaluate(work, dcim, out, started, server):
+    rows = Trial(work, dcim, server).table()
     took = int(time.time() - float(started))
     with open(out + ".tsv", "w") as file:
         for row in rows:
@@ -252,8 +298,8 @@ def main():
         phone_state(*args)
     elif command == "ocen":
         evaluate(*args)
-    elif command == "ukryj":
-        hide_in(*args)
+    elif command == "filtr":
+        filtered(*args)
     else:
         sys.exit(f"nie znam polecenia {command}")
 
