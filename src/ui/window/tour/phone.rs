@@ -8,6 +8,10 @@
 //! by itself on, plugging it in only shows it (D104). A phone whose
 //! files cannot be mounted has an item that cannot be clicked and says what
 //! to do, tried again with a new entry of it in GIO and gone with it (D94).
+//! At the end the phone is as it was: nothing is ever written to it (D101).
+
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::application::debug::PHONE;
@@ -36,11 +40,36 @@ fn other_phone(addresses: &[&str]) -> Phone {
     }
 }
 
+/// The files and folders under `root`, hidden ones too, and those of them
+/// changed after `since`, in nanoseconds: written to, renamed, or with a file
+/// made or deleted in them, as nobody can set the time of a change back.
+fn changed_since(root: &Path, since: i64) -> std::io::Result<(usize, Vec<PathBuf>)> {
+    let (mut all, mut changed) = (0, Vec::new());
+    let mut left = vec![root.to_owned()];
+    while let Some(path) = left.pop() {
+        let info = std::fs::symlink_metadata(&path)?;
+        if info.is_dir() {
+            for entry in std::fs::read_dir(&path)? {
+                left.push(entry?.path());
+            }
+        }
+        all += 1;
+        if info.ctime() * 1_000_000_000 + info.ctime_nsec() > since {
+            changed.push(path);
+        }
+    }
+    Ok((all, changed))
+}
+
 impl Tour {
     pub(super) async fn phone(&self) {
         self.window_shown().await;
         self.sees_only_the_test_card("at the start").await;
         self.phone_listed().await;
+        let root = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.is_phone())
+            .map(|e| e.source.path.clone())
+            .unwrap_or_default();
         self.not_imported_by_itself().await;
         let settings = self.window.settings();
         let asked = settings.set_boolean("eject-after-import", true);
@@ -61,7 +90,19 @@ impl Tour {
         self.window.show_view("import");
         self.opened_for_its_camera().await;
         self.phone_not_mounted().await;
+        self.phone_as_it_was(&root);
         self.close().await;
+    }
+
+    /// Listed, read, imported from and ejected, the phone was never written
+    /// to since before the app started (`tests/tour.sh`, D101).
+    fn phone_as_it_was(&self, root: &Path) {
+        let since = var("HARVEST_TOUR_SINCE").and_then(|since| since.parse().ok());
+        let seen = since.map(|since| changed_since(root, since));
+        self.check(
+            matches!(&seen, Some(Ok((all, changed))) if *all > 5 && changed.is_empty()),
+            &format!("nothing was written to the iPhone, files and folders: {seen:?}"),
+        );
     }
 
     /// The test card is listed as an iPhone.

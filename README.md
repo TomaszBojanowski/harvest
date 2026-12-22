@@ -129,8 +129,9 @@ times of access, and none is made, renamed or changed there.
 The sandbox reads what gvfs mounts (`xdg-run/gvfs`, read-only) for an
 iPhone: Harvest mounts the files of the phone through the gvfs daemon and
 reads them there. The other mounts of gvfs, such as network shares, can be
-read there too. The sandbox can neither write there nor unmount anything:
-Eject lets go of the iPhone, which can then be unplugged.
+read there too. Harvest never writes to an iPhone, nor could the sandbox, and
+it cannot unmount anything: Eject lets go of the iPhone, which can then be
+unplugged.
 
 The limits of the sandbox are under [Known limits](#known-limits).
 

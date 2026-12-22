@@ -230,6 +230,9 @@ if [ -n "$memory_root" ]; then . "$tests/memory-root.sh"; fi
 # the folder it runs in first, and closed while that is under way GTK 4.24
 # crashes (GTK#8534); / has one place.
 cd /
+# Whatever is written to a card or a phone from now on, has a later change.
+HARVEST_TOUR_SINCE=$(date +%s%N)
+export HARVEST_TOUR_SINCE
 exec unshare --user --map-user="$uid" --map-group="$gid" "$@"
 '
 
