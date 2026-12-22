@@ -53,6 +53,18 @@ fi
 step "Formatting"
 cargo fmt --check
 
+# As git has them: a script that cannot be run from a clone is found here,
+# not by the person who runs it.
+step "Modes of the scripts"
+modes=$(git ls-files -s build-aux | while read -r mode _ _ file; do
+    [ "$mode" != 100755 ] && [ "$(head -c 2 "$file")" = '#!' ] && echo "$file: $mode, not 100755"
+    true
+done)
+if [ -n "$modes" ]; then
+    echo "$modes"
+    exit 1
+fi
+
 step "Clippy, debug"
 cargo clippy --all-targets -- -D warnings
 
