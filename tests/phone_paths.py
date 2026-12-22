@@ -18,13 +18,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from rust_code import program  # noqa: E402
 
-# By file, what it makes a gio::File of.
+# By file, what it makes a gio::File of, and how many times.
 KNOWN = {
     # Folders chosen, dropped or shown in the file manager.
-    "src/ui/window/sidebar.rs": {"for_path"},
-    "src/ui/window/journal.rs": {"for_path"},
+    "src/ui/window/sidebar.rs": {"for_path": 2},
+    "src/ui/window/journal.rs": {"for_path": 1},
     # The address of the phone, to mount it.
-    "src/ui/window/phones.rs": {"for_uri"},
+    "src/ui/window/phones.rs": {"for_uri": 1},
 }
 MADE = re.compile(r"\bFile::(for_path|for_uri|for_parse_name|for_commandline_arg)\b")
 
@@ -38,8 +38,10 @@ def main():
         # The tour looks at the window of a debug build.
         if name.startswith("src/ui/window/tour"):
             continue
+        left = dict(KNOWN.get(name, {}))
         for match in MADE.finditer(code):
-            if match[1] not in KNOWN.get(name, ()):
+            left[match[1]] = left.get(match[1], 0) - 1
+            if left[match[1]] < 0:
                 line = code.count("\n", 0, match.start()) + 1
                 problems.append(f"{name}:{line}: gio::File::{match[1]}: read it with std::fs")
     for problem in problems:

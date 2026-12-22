@@ -228,7 +228,7 @@ impl HarvestWindow {
                 return;
             };
             entry.scan = None;
-            show_space(&entry.item, path);
+            show_space(&entry.item, &entry.source);
         }
         self.drag_cancel();
         self.update_content();
@@ -273,7 +273,7 @@ impl HarvestWindow {
             .drag_motion_activate(false)
             .build();
         if source.is_card() {
-            show_space(&item, &source.path);
+            show_space(&item, &source);
             item.set_suffix(Some(&self.eject_button(&source)));
         } else if let Some(parent) = portal::host_path(&source.path).parent() {
             // The folder it is in: a long path would lose its end, which
@@ -705,38 +705,32 @@ async fn is_folder(file: &gio::File) -> bool {
     .is_ok_and(|info| info.file_type() == gio::FileType::Directory)
 }
 
-/// The size of the card at `path` and its free space, as the subtitle of
-/// its item: “63.9 GB · 42.1 GB free”.
-fn show_space(item: &adw::SidebarItem, path: &Path) {
-    let file = gio::File::for_path(path);
+/// The size of the card `source` and its free space, as the subtitle of its
+/// item: “63.9 GB · 42.1 GB free”. The file system is asked, never GIO, which
+/// would ask the daemon of gvfs of a phone (D101); a phone that does not
+/// tell has none.
+fn show_space(item: &adw::SidebarItem, source: &Source) {
+    let (path, phone) = (source.path.clone(), source.is_phone());
     glib::spawn_future_local(glib::clone!(
         #[weak]
         item,
         async move {
-            let info = match file
-                .query_filesystem_info_future(
-                    &format!(
-                        "{},{}",
-                        gio::FILE_ATTRIBUTE_FILESYSTEM_SIZE,
-                        gio::FILE_ATTRIBUTE_FILESYSTEM_FREE
-                    ),
-                    glib::Priority::DEFAULT,
-                )
-                .await
-            {
-                Ok(info) => info,
-                Err(e) => {
-                    glib::g_warning!(
-                        "harvest",
-                        "cannot read the free space of {}: {e}",
-                        file.uri()
-                    );
-                    return;
+            let asked = gio::spawn_blocking(move || {
+                std::fs::File::open(path).and_then(|folder| crate::copy::statvfs(&folder))
+            });
+            match asked.await {
+                Ok(Ok(stat)) => {
+                    let size = stat.f_blocks.saturating_mul(stat.f_frsize);
+                    let free = stat.f_bavail.saturating_mul(stat.f_frsize);
+                    if size > 0 || !phone {
+                        item.set_subtitle(Some(&space_text(Some(size), free)));
+                    }
                 }
-            };
-            let size = Some(info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_SIZE));
-            let free = info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE);
-            item.set_subtitle(Some(&space_text(size, free)));
+                Ok(Err(e)) => {
+                    glib::g_warning!("harvest", "cannot read the free space of a card: {e}");
+                }
+                Err(_) => glib::g_warning!("harvest", "reading the free space of a card panicked"),
+            }
         }
     ));
 }
