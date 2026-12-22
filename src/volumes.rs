@@ -8,7 +8,9 @@
 //! their files (D94). A camera or a phone over USB (PTP, MTP) is not read.
 
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -81,17 +83,7 @@ impl Watcher {
                 phones_changed,
                 move |monitor, mount| {
                     phones_changed(monitor);
-                    let (monitor, mount, on_event) =
-                        (monitor.clone(), mount.clone(), on_event.clone());
-                    glib::spawn_future_local(async move {
-                        let Some(source) = card_of(&mount).await else {
-                            return;
-                        };
-                        // Unmounted again while its folders were looked at.
-                        if monitor.mounts().contains(&mount) {
-                            on_event(Event::Added(source));
-                        }
-                    });
+                    report(monitor, mount, &on_event);
                 }
             )),
             monitor.connect_mount_removed(glib::clone!(
@@ -126,8 +118,11 @@ impl Watcher {
         let at_start = monitor.clone();
         glib::spawn_future_local(async move {
             for mount in mounts {
-                if let Some(source) = card_of(&mount).await {
+                if let Some(source) = card_of(&mount, 0).await {
                     on_event(Event::Added(source));
+                } else if phone::udid_of_files(&mount.root().uri()).is_some() {
+                    // Mounted a moment ago: the start does not wait for it.
+                    report(&at_start, &mount, &on_event);
                 }
             }
             phones_changed(&at_start);
@@ -136,6 +131,27 @@ impl Watcher {
 
         Self { monitor, handlers }
     }
+}
+
+/// How often the folder of a phone just mounted is looked for, and how many
+/// times: for 15 s. gvfs-fuse has the files of a phone unplugged shortly
+/// before only once it forgets that they were gone, a second or two later.
+const LOOK_AGAIN: Duration = Duration::from_millis(250);
+const LOOKS: usize = 60;
+
+/// Tells `on_event` of the card of `mount`, once its folder is there, unless
+/// it was unmounted meanwhile.
+fn report(monitor: &gio::VolumeMonitor, mount: &gio::Mount, on_event: &Rc<dyn Fn(Event)>) {
+    let (monitor, mount, on_event) = (monitor.clone(), mount.clone(), on_event.clone());
+    glib::spawn_future_local(async move {
+        let phone = phone::udid_of_files(&mount.root().uri()).is_some();
+        let Some(source) = card_of(&mount, if phone { LOOKS } else { 0 }).await else {
+            return;
+        };
+        if monitor.mounts().contains(&mount) {
+            on_event(Event::Added(source));
+        }
+    });
 }
 
 /// The iPhones of the volumes and mounts of `monitor`, each once, by its
@@ -179,8 +195,8 @@ fn phones(monitor: &gio::VolumeMonitor) -> Vec<Phone> {
 /// The folder is looked up on another thread: a slow card must not stop the
 /// window. It is asked of the file system and never of GIO, which would turn
 /// the path of a phone back into its address and ask the daemon of gvfs, as
-/// the sandbox may not (D101).
-async fn card_of(mount: &gio::Mount) -> Option<Source> {
+/// the sandbox may not (D101). It is looked for `again` times more.
+async fn card_of(mount: &gio::Mount, again: usize) -> Option<Source> {
     if mount.is_shadowed() {
         return None;
     }
@@ -190,8 +206,7 @@ async fn card_of(mount: &gio::Mount) -> Option<Source> {
         return None;
     }
     let path = root.path()?;
-    let dcim = path.join("DCIM");
-    if !gio::spawn_blocking(move || dcim.is_dir()).await.ok()? {
+    if !is_there(&path.join("DCIM"), again).await {
         return None;
     }
     #[cfg(debug_assertions)]
@@ -200,4 +215,57 @@ async fn card_of(mount: &gio::Mount) -> Option<Source> {
         Some(udid) => Source::phone(mount.clone(), path, udid),
         None => Source::card(mount.clone(), path),
     })
+}
+
+/// The folder at `path` is there and can be listed, now or at one of
+/// `again` more looks.
+async fn is_there(path: &Path, again: usize) -> bool {
+    let listed = |path: PathBuf| {
+        // Just mounted, gvfs-fuse may have the folder and fail to list it.
+        let first = std::fs::read_dir(path).map(|mut entries| entries.next());
+        matches!(first, Ok(None | Some(Ok(_))))
+    };
+    for look in 0..=again {
+        if look > 0 {
+            glib::timeout_future(LOOK_AGAIN).await;
+        }
+        let path = path.to_owned();
+        if matches!(gio::spawn_blocking(move || listed(path)).await, Ok(true)) {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TestDir;
+
+    #[test]
+    fn the_folder_of_a_phone_that_shows_up_late_is_found() {
+        let dir = TestDir::new();
+        let dcim = dir.path().join("DCIM");
+        let context = glib::MainContext::new();
+        let found = |again| {
+            context
+                .with_thread_default(|| context.block_on(is_there(&dcim, again)))
+                .unwrap()
+        };
+        assert!(!found(0), "it is not there yet");
+        let later = {
+            let dcim = dcim.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(LOOK_AGAIN * 2);
+                std::fs::create_dir(dcim).unwrap();
+            })
+        };
+        assert!(found(LOOKS), "it is looked for again");
+        later.join().unwrap();
+        assert!(found(0));
+        // A file of that name is no folder.
+        std::fs::remove_dir(&dcim).unwrap();
+        std::fs::write(&dcim, b"").unwrap();
+        assert!(!found(0));
+    }
 }
