@@ -104,6 +104,15 @@ dcim=$gvfs/afc:host=$udid/DCIM
 gvfs_mounts() { timeout 60 gio mount -l 2> /dev/null; }
 files_mounted() { gvfs_mounts | grep -qF -- "-> $files"; }
 gvfs_mount() { timeout 60 gio mount "$files"; }
+# gvfs-fuse has the files of a phone unmounted a moment ago only after a
+# second or two.
+dcim_there() {
+    for _ in $(seq 60); do
+        ls "$dcim" > /dev/null 2>&1 && return 0
+        sleep 0.25
+    done
+    return 1
+}
 gvfs_unmount() { ! files_mounted || timeout 60 gio mount -u "$files" || true; }
 
 rm -rf --one-file-system "$work"
@@ -156,7 +165,7 @@ else
     fi
 fi
 gvfs_mounts | sed -n "s|^ *Mount([0-9]*): \(.*\) -> $files\$|\1|p" | head -n 1 >> "$work/ukryj"
-if ! [ -d "$dcim" ]; then
+if ! dcim_there; then
     echo "Pliki telefonu nie mają DCIM." >&2
     exit 3
 fi
@@ -211,6 +220,7 @@ trial 1
 if [ -n "$ours" ]; then gvfs_unmount; fi
 trial 2
 files_mounted || gvfs_mount || true
+dcim_there || true
 check stan "$dcim" "$work/po.json"
 check ocen "$work" "$dcim" "$out" "$started" "$server"
 if ! [ -s "$out.tsv" ]; then

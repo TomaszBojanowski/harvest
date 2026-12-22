@@ -127,15 +127,23 @@ impl Tour {
         let imported: Vec<String> = (self.latest_files().iter())
             .map(|record| relative(source, Path::new(&record.source_path)))
             .collect();
-        let of_the_trial: Vec<&Shot> = (list.shots().iter())
+        // One without a time of its own, such as a screenshot, has no key and
+        // is not told (D46).
+        let (of_the_trial, without_time): (Vec<&Shot>, Vec<&Shot>) = (list.shots().iter())
             .filter(|shot| imported.contains(&relative(source, &shot.main.path)))
-            .collect();
+            .partition(|shot| shot.files().all(|file| file.key.is_some()));
         let known = of_the_trial.iter().filter(|shot| shot.imported()).count();
-        let outcome = if of_the_trial.is_empty() {
+        let apart = match without_time.len() {
+            0 => String::new(),
+            n => format!("; bez daty w pliku, więc nierozpoznawalne (D46): {n}"),
+        };
+        let outcome = if of_the_trial.is_empty() && !without_time.is_empty() {
+            Outcome::Skipped("żadne zaimportowane ujęcie nie ma daty w pliku (D46)".to_owned())
+        } else if of_the_trial.is_empty() {
             Outcome::Fails("nie ma ujęć z pierwszego uruchomienia".to_owned())
         } else if known == of_the_trial.len() {
             Outcome::Works(format!(
-                "rozpoznane jako zaimportowane: {known} z {}",
+                "rozpoznane jako zaimportowane: {known} z {}{apart}",
                 of_the_trial.len()
             ))
         } else {
