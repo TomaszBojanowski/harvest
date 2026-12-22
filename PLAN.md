@@ -23,8 +23,14 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 
 **W 0.8.0** (D93–D103): iPhone na kablu jako źródło. Pliki telefonu (`afc://UDID/`) czytane ścieżką gvfs-fuse, montowane przez Harvest; jego aparat PTP pomijany; tylko `DCIM`; Live Photo jako jedno ujęcie; bez plików `.AAE` i bez usuwania z telefonu; „Wysuń” odmontowuje afc; odłączenie telefonu w trakcie jak wyjęcie karty; Flatpak z `xdg-run/gvfs:ro`.
 
+**W 0.9.0:**
+- geotagowanie z GPX (gpxfoto);
+- stosy RAW+JPG w Immichu;
+- opis i tagi XMP do Immicha.
+
 **Później (poza wersją 1):**
 - aparat podłączony kablem USB (PTP/MTP przez gvfs),
+- Flathub z Weblate.
 
 **Świadomie poza zakresem:**
 - autoobrót, konwersja do DNG, zapis metadanych do plików (łamią zasadę 1),
