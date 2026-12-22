@@ -367,7 +367,7 @@
             <child>
               <object class="AdwSwitchRow" id="auto_import_row">
                 <property name="title" translatable="yes">Import Automatically When a Card Is Inserted</property>
-                <property name="subtitle" translatable="yes">Only new shots, with the latest settings; nothing is deleted</property>
+                <property name="subtitle" translatable="yes">Only new shots from a card, not from an iPhone, with the latest settings; nothing is deleted</property>
               </object>
             </child>
             <child>

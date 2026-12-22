@@ -5,7 +5,8 @@
 //! new shots are imported by themselves with the latest settings. Only when
 //! there is nothing to ask; otherwise the card has a banner that says why.
 //! One inserted during an import or a deletion waits for its turn, with a
-//! banner that says what for (D77). Nothing is ever deleted.
+//! banner that says what for (D77). Nothing is ever deleted. An iPhone is
+//! only shown: it is plugged in to be charged too (D104).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -88,8 +89,17 @@ impl HarvestWindow {
         }
     }
 
+    /// The source at `path` is an iPhone: nothing is imported from it by
+    /// itself, nor offered to be (D104).
+    fn is_phone_at(&self, path: &Path) -> bool {
+        (self.imp().sources.borrow().iter()).any(|e| e.source.is_phone() && e.source.path == path)
+    }
+
     /// The card at `path` was found before the window was ready.
     pub(super) fn found_at_start(&self, path: &Path) {
+        if self.is_phone_at(path) {
+            return;
+        }
         (self.imp().auto_import.at_start.borrow_mut()).insert(path.to_owned());
     }
 
@@ -113,6 +123,7 @@ impl HarvestWindow {
     pub(super) fn card_inserted(&self, path: &Path) {
         let auto = &self.imp().auto_import;
         if !self.settings().boolean("auto-import")
+            || self.is_phone_at(path)
             || !auto.known.borrow_mut().insert(path.to_owned())
         {
             return;
@@ -356,7 +367,7 @@ impl HarvestWindow {
     }
 
     /// The new shots of the source at `path`, as it was read.
-    fn new_shots_of(&self, path: &Path) -> usize {
+    pub(super) fn new_shots_of(&self, path: &Path) -> usize {
         let sources = self.imp().sources.borrow();
         let entry = sources.iter().find(|e| e.source.path == path);
         match entry.and_then(|e| e.scan.as_ref()) {

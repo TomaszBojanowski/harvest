@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 00:08+0100\n"
+"POT-Creation-Date: 2026-12-22 00:39+0100\n"
 "PO-Revision-Date: 2026-12-21 00:31+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1772,7 +1772,7 @@ msgstr "{slice} nie jest zakresem takim jak 1:4"
 msgid "Path Tokens"
 msgstr "Tokeny ścieżki"
 
-#: src/ui/path_preview.rs:173 src/ui/window/ejecting.rs:248
+#: src/ui/path_preview.rs:173 src/ui/window/ejecting.rs:255
 #: src/ui/window/job.rs:917
 msgid "_Close"
 msgstr "_Zamknij"
@@ -2166,8 +2166,12 @@ msgid "Import Automatically When a Card Is Inserted"
 msgstr "Importuj automatycznie po włożeniu karty"
 
 #: src/ui/preferences.ui:370
-msgid "Only new shots, with the latest settings; nothing is deleted"
-msgstr "Tylko nowe ujęcia, z ostatnimi ustawieniami; nic nie jest usuwane"
+msgid ""
+"Only new shots from a card, not from an iPhone, with the latest settings; "
+"nothing is deleted"
+msgstr ""
+"Tylko nowe ujęcia z karty, nie z iPhone’a, z ostatnimi ustawieniami; nic nie "
+"jest usuwane"
 
 #: src/ui/preferences.ui:375
 msgid ""
@@ -2880,62 +2884,62 @@ msgstr "Immich odrzucił plik"
 #. / toast says so, and its button shows the import in the Log (D77).
 #. Translators: {card} is the name of a card; its summary is not
 #. shown, the import of the next card starts.
-#: src/ui/window/auto_import.rs:263
+#: src/ui/window/auto_import.rs:274
 #, rust-format
 msgid "Import from {card} finished"
 msgstr "Zakończono import z karty {card}"
 
 #. Translators: the button of that toast, which shows the import in the Log.
-#: src/ui/window/auto_import.rs:268 src/ui/window/renaming.rs:197
+#: src/ui/window/auto_import.rs:279 src/ui/window/renaming.rs:197
 #: src/ui/window.ui:424
 msgid "_Show"
 msgstr "_Pokaż"
 
 #. Translators: {why} is a whole sentence.
-#: src/ui/window/auto_import.rs:314
+#: src/ui/window/auto_import.rs:325
 #, rust-format
 msgid "Not imported automatically. {why}"
 msgstr "Import nie ruszył automatycznie. {why}"
 
 #. Translators: the button of the banner of a card that was in the
 #. reader before the app started; it imports its new shots.
-#: src/ui/window/auto_import.rs:353
+#: src/ui/window/auto_import.rs:364
 msgid "_Import"
 msgstr "_Importuj"
 
 #. Translators: the title of a banner over the shots of a card that
 #. was in the reader before the app started; {card} is its name.
-#: src/ui/window/auto_import.rs:376
+#: src/ui/window/auto_import.rs:387
 #, rust-format
 msgid "New photos on {card}"
 msgstr "Nowe zdjęcia na karcie {card}"
 
-#: src/ui/window/auto_import.rs:394
+#: src/ui/window/auto_import.rs:405
 msgid "Waiting for the current import to finish"
 msgstr "Czeka na koniec trwającego importu"
 
-#: src/ui/window/auto_import.rs:395
+#: src/ui/window/auto_import.rs:406
 msgid "Waiting for the current deletion to finish"
 msgstr "Czeka na koniec trwającego usuwania"
 
-#: src/ui/window/auto_import.rs:396
+#: src/ui/window/auto_import.rs:407
 msgid "Waiting for the import summary to be closed"
 msgstr "Czeka na zamknięcie podsumowania importu"
 
 #. Translators: in Flatpak, after “Not imported automatically.”;
 #. {path} is the destination folder, such as “~/Pictures”.
-#: src/ui/window/auto_import.rs:406
+#: src/ui/window/auto_import.rs:417
 #, rust-format
 msgid "Harvest has no access to {path}: choose the destination folder again."
 msgstr ""
 "Harvest nie ma dostępu do katalogu {path}: wybierz miejsce docelowe jeszcze "
 "raz."
 
-#: src/ui/window/auto_import.rs:416
+#: src/ui/window/auto_import.rs:427
 msgid "An earlier import from this card is not finished."
 msgstr "Wcześniejszy import z tej karty nie jest dokończony."
 
-#: src/ui/window/auto_import.rs:418
+#: src/ui/window/auto_import.rs:429
 #, rust-format
 msgid "{n} file has 0 bytes, usually a sign of a damaged card."
 msgid_plural "{n} files have 0 bytes, usually a sign of a damaged card."
@@ -3237,49 +3241,49 @@ msgstr[2] "{n} plików nie wysłano do Immicha."
 
 #. Translators: the tooltip of the button of an iPhone in the
 #. sidebar, which unmounts its files.
-#: src/ui/window/ejecting.rs:99
+#: src/ui/window/ejecting.rs:100
 msgid "Eject iPhone"
 msgstr "Wysuń iPhone’a"
 
-#: src/ui/window/ejecting.rs:101
+#: src/ui/window/ejecting.rs:102
 msgid "Eject Card"
 msgstr "Wysuń kartę"
 
 #. Translators: after an iPhone was ejected; {source} is its name.
-#: src/ui/window/ejecting.rs:343
+#: src/ui/window/ejecting.rs:358
 #, rust-format
 msgid "{source} can be unplugged"
 msgstr "Można odłączyć: {source}"
 
-#: src/ui/window/ejecting.rs:345
+#: src/ui/window/ejecting.rs:360
 #, rust-format
 msgid "Card {source} can be removed"
 msgstr "Kartę {source} można wyjąć"
 
 #. Translators: an iPhone whose files cannot be unmounted; {source}
 #. is its name.
-#: src/ui/window/ejecting.rs:354
+#: src/ui/window/ejecting.rs:369
 #, rust-format
 msgid "{source} Cannot Be Ejected"
 msgstr "Nie można wysunąć: {source}"
 
-#: src/ui/window/ejecting.rs:356
+#: src/ui/window/ejecting.rs:371
 #, rust-format
 msgid "Card {source} Cannot Be Ejected"
 msgstr "Karty {source} nie można wysunąć"
 
-#: src/ui/window/ejecting.rs:362
+#: src/ui/window/ejecting.rs:377
 msgid "Another program uses it."
 msgstr "Używa jej inny program."
 
 #. Translators: {names} are names of programs.
-#: src/ui/window/ejecting.rs:365
+#: src/ui/window/ejecting.rs:380
 #, rust-format
 msgid "Another program uses it: {names}."
 msgstr "Używa jej inny program: {names}."
 
 #. / The name of the button that ejects `card`, for a screen reader.
-#: src/ui/window/ejecting.rs:423
+#: src/ui/window/ejecting.rs:438
 #, rust-format
 msgid "Eject {card}"
 msgstr "Wysuń {card}"

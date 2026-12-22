@@ -4,7 +4,8 @@
 //! for the files of an iPhone (`HARVEST_DEBUG_PHONE`). It is listed with the
 //! icon of a phone and an eject button for an iPhone, its import has no gate
 //! but says that nothing is deleted from it, on the summary and in the Log
-//! (D96), and the app started for its camera shows it (D100). A phone whose
+//! (D96), and the app started for its camera shows it (D100). With the import
+//! by itself on, plugging it in only shows it (D104). A phone whose
 //! files cannot be mounted has an item that cannot be clicked and says what
 //! to do, tried again with a new entry of it in GIO and gone with it (D94).
 
@@ -40,6 +41,7 @@ impl Tour {
         self.window_shown().await;
         self.sees_only_the_test_card("at the start").await;
         self.phone_listed().await;
+        self.not_imported_by_itself().await;
         let settings = self.window.settings();
         let asked = settings.set_boolean("eject-after-import", true);
         self.check(asked.is_ok(), "an iPhone is to be ejected after its import");
@@ -87,6 +89,48 @@ impl Tour {
             },
         )
         .await;
+    }
+
+    /// With the import by itself on, an iPhone in before the start has no
+    /// banner that offers its new shots, and one plugged in, or for whose
+    /// camera the system starts the app, is shown and read with its new shots
+    /// selected, and nothing is imported (D104).
+    async fn not_imported_by_itself(&self) {
+        let settings = self.window.settings();
+        let phone = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.is_phone())
+            .map(|e| e.source.clone());
+        let Some(phone) = phone else {
+            self.check(false, "an iPhone is there to be plugged in");
+            return;
+        };
+        let imports = self.imports();
+        let on = settings.set_boolean("auto-import", true);
+        self.check(on.is_ok(), "new shots are to be imported by themselves");
+        self.stays_without_an_import("in before the start", imports)
+            .await;
+        self.insert_again(&phone).await;
+        self.stays_without_an_import("plugged in", imports).await;
+        self.window.open_phone(PHONE);
+        self.stays_without_an_import("the app is started for", imports)
+            .await;
+        settings.reset("auto-import");
+    }
+
+    /// The iPhone, `how` it came, is shown with new shots to import, and no
+    /// import of them starts or is offered.
+    async fn stays_without_an_import(&self, how: &str, imports: usize) {
+        let read = until(WAIT, || self.page() == "files").await;
+        self.background_over("an import by itself would have started")
+            .await;
+        pause(500).await;
+        let phone = self.window.shown_source().filter(|s| s.is_phone());
+        let new = phone.map_or(0, |s| self.window.new_shots_of(&s.path));
+        let seen = (self.page(), self.imports(), self.banner());
+        self.check(
+            read && new > 0 && seen == ("files".to_owned(), imports, None),
+            &format!("an iPhone {how} is shown, and its {new} new shots wait: {seen:?}"),
+        );
     }
 
     /// The summary of its import says nothing is deleted from it, where the

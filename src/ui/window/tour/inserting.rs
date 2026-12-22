@@ -30,7 +30,7 @@ impl Tour {
     }
 
     /// Takes the card away and puts it back.
-    async fn insert_again(&self, card: &Source) {
+    pub(super) async fn insert_again(&self, card: &Source) {
         if let Some(mount) = card.mount().cloned() {
             self.window.volume_event(volumes::Event::Removed(mount));
         }
