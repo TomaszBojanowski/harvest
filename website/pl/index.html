@@ -212,7 +212,7 @@
 <li>Plik poboczny XMP obok każdego zdjęcia może zawierać autora, prawa autorskie, słowa kluczowe, miejsce i opis z szablonu metadanych.</li>
 <li>Import przerwany wyjęciem karty można dokończyć później: wystarczy włożyć kartę z powrotem i wybrać „Dokończ import”.</li>
 <li>Import może ruszyć sam zaraz po włożeniu karty.</li>
-<li>Źródłem może być też iPhone na kablu USB: Harvest sam montuje pliki telefonu, Live Photo to jedno ujęcie, a z telefonu nic nie jest usuwane.</li>
+<li>Źródłem może być też iPhone podłączony kablem USB: gdy jest odblokowany i ufa komputerowi, Harvest sam otwiera jego pliki, Live Photo to jedno ujęcie, a z telefonu nic nie jest usuwane.</li>
 <li>Zdjęcia, które są już na dysku, można nazwać według daty wykonania: Harvest pokazuje wszystkie nowe nazwy, zanim cokolwiek zmieni, zachowuje przy zdjęciach komentarze z gThumb, a zmianę można cofnąć z Dziennika.</li>
 <li>Dziennik przechowuje każdy import i każdą zmianę nazw.</li>
 <li>Zdjęcia zgrane wcześniej innym programem też są rozpoznawane: Harvest przegląda katalog obrazów przy każdym uruchomieniu.</li>
@@ -290,7 +290,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <section id="limits" aria-labelledby="limits-title">
 <h2 id="limits-title">Znane ograniczenia</h2>
 <ul>
-<li>Harvest czyta karty w czytniku, iPhone’a na kablu USB i wybrane katalogi. Aparatów i innych telefonów na kablu USB (PTP, MTP) jeszcze nie obsługuje.</li>
+<li>Harvest czyta karty w czytniku, iPhone’a podłączonego kablem USB i wybrane katalogi. Aparatów i innych telefonów podłączonych kablem USB (PTP, MTP) jeszcze nie obsługuje.</li>
 <li>Z iPhone’a Harvest kopiuje tylko to, co jest w telefonie: gdy Zdjęcia iCloud optymalizują pamięć iPhone’a, oryginałów trzymanych tylko w iCloud tam nie ma. Pliki <code>.AAE</code> z edycją w Zdjęciach nie są kopiowane.</li>
 <li>Harvest nigdy nie zapisuje niczego w zdjęciu: bez obracania, bez konwersji i bez metadanych w pliku. Szablon metadanych trafia do pliku pobocznego XMP.</li>
 <li>Przy zmianie nazw data wykonania pochodzi z samego zdjęcia (z danych EXIF albo z nagłówka filmu), a gdy jej tam nie ma, z czasu ostatniej zmiany pliku. Dat z plików pobocznych XMP program nie używa.</li>
@@ -306,7 +306,6 @@ meson devenv -C build ./src/harvest</code></pre>
 <h2 id="untried-title">Jeszcze niesprawdzone na sprzęcie</h2>
 <ul>
 <li>Import na udział sieciowy (NFS, SMB).</li>
-<li>Import z iPhone’a.</li>
 <li>Pokaz slajdów w Kdenlive z nazwami z jego gotowego wzorca.</li>
 <li>Usuwanie z karty po tym, jak Harvest odzyskał dostęp do miejsca docelowego.</li>
 </ul>

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 00:39+0100\n"
+"POT-Creation-Date: 2026-12-22 07:27+0100\n"
 "PO-Revision-Date: 2026-12-21 00:31+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -371,13 +371,15 @@ msgstr ""
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:15
 msgid ""
-"An iPhone on a USB cable is a source too: Harvest mounts the files of the "
-"phone by itself and imports its photos and videos as from a card, a Live "
-"Photo as one shot. Nothing is deleted from an iPhone."
+"An iPhone connected by a USB cable is a source too: once it is unlocked and "
+"trusts the computer, Harvest opens its files by itself and imports its "
+"photos and videos as from a card, a Live Photo as one shot. Nothing is "
+"deleted from an iPhone."
 msgstr ""
-"Źródłem może być też iPhone na kablu USB: Harvest sam montuje pliki telefonu "
-"i importuje jego zdjęcia i filmy jak z karty, a Live Photo jako jedno "
-"ujęcie. Nic nie jest usuwane z iPhone’a."
+"Źródłem może być też iPhone podłączony kablem USB: gdy jest odblokowany "
+"i ufa komputerowi, Harvest sam otwiera jego pliki i importuje zdjęcia "
+"i filmy jak z karty, a Live Photo jako jedno ujęcie. Nic nie jest usuwane "
+"z iPhone’a."
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:41
 msgid "Photos on a card, with already imported ones marked"
@@ -402,11 +404,12 @@ msgstr "Każdy import i każda zmiana nazw zostają w Dzienniku"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:71
 msgid ""
-"An iPhone on a USB cable is a source: Harvest mounts the files of the phone "
-"by itself and never deletes anything from it"
+"An iPhone connected by a USB cable is a source: once it is unlocked and "
+"trusts the computer, Harvest opens its files by itself and never deletes "
+"anything from it"
 msgstr ""
-"Źródłem może być iPhone na kablu USB: Harvest sam montuje pliki telefonu "
-"i nigdy nic z niego nie usuwa"
+"Źródłem może być iPhone podłączony kablem USB: gdy jest odblokowany i ufa "
+"komputerowi, Harvest sam otwiera jego pliki i nigdy nic z niego nie usuwa"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:72
 msgid "A Live Photo is one shot, and its video gets the name of its photo"
@@ -3729,13 +3732,13 @@ msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:752
+#: src/ui/window/sidebar.rs:746
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · wolne: {free}"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:757
+#: src/ui/window/sidebar.rs:751
 #, rust-format
 msgid "{free} free"
 msgstr "Wolne: {free}"
