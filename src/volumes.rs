@@ -176,9 +176,10 @@ fn phones(monitor: &gio::VolumeMonitor) -> Vec<Phone> {
 
 /// The card of `mount`, when it has a `DCIM` folder at its root: a volume
 /// with a local path, or the files of an iPhone where gvfs-fuse keeps them.
-/// The folder is looked up through the path on a GIO worker thread: a slow
-/// card must not stop the window, and a sandbox reads a phone only there
-/// (D101).
+/// The folder is looked up on another thread: a slow card must not stop the
+/// window. It is asked of the file system and never of GIO, which would turn
+/// the path of a phone back into its address and ask the daemon of gvfs, as
+/// the sandbox may not (D101).
 async fn card_of(mount: &gio::Mount) -> Option<Source> {
     if mount.is_shadowed() {
         return None;
@@ -189,15 +190,8 @@ async fn card_of(mount: &gio::Mount) -> Option<Source> {
         return None;
     }
     let path = root.path()?;
-    let info = gio::File::for_path(path.join("DCIM"))
-        .query_info_future(
-            gio::FILE_ATTRIBUTE_STANDARD_TYPE,
-            gio::FileQueryInfoFlags::NONE,
-            glib::Priority::DEFAULT,
-        )
-        .await
-        .ok()?;
-    if info.file_type() != gio::FileType::Directory {
+    let dcim = path.join("DCIM");
+    if !gio::spawn_blocking(move || dcim.is_dir()).await.ok()? {
         return None;
     }
     #[cfg(debug_assertions)]
