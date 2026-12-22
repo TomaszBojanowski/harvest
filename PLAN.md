@@ -35,8 +35,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 **Świadomie poza zakresem:**
 - autoobrót, konwersja do DNG, zapis metadanych do plików (łamią zasadę 1),
 - raporty MHL i dowody w JSON-ie,
-- synchronizacja numeracji RAW+JPEG,
-- geotagowanie (od tego jest gpxfoto; ewentualnie kiedyś wywołanie gpxfoto po imporcie).
+- synchronizacja numeracji RAW+JPEG.
 
 ## 3. Stos technologiczny
 
@@ -56,7 +55,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 Dwa mechanizmy, oba w wersji 1:
 - **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Działa tak samo dla aparatu po USB (PTP) w przyszłości.
 - **Monitor woluminów GIO w otwartym programie**: `GVolumeMonitor` reaguje na zamontowanie nośnika z `DCIM/` i dodaje je jako źródło / przełącza na nie okno.
-- Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import tylko nowych ujęć rusza sam z ostatnimi ustawieniami, gdy nie trzeba o nic pytać (D59), niezależnie od tego, czy program uruchomił system, czy był już otwarty.
+- Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import tylko nowych ujęć rusza sam z ostatnimi ustawieniami, gdy nie trzeba o nic pytać (D59), niezależnie od tego, czy program uruchomił system, czy był już otwarty. iPhone'a ta opcja nie dotyczy: podłączenie telefonu nigdy nie zaczyna importu samo (D104).
 - Karta włożona w trakcie importu albo usuwania czeka przy tej opcji w kolejce i rusza sama po końcu tej pracy: od razu, gdy praca skończyła się bez problemów, a inaczej po zamknięciu jej podsumowania. Okno zostaje przy trwającej pracy, karta ma baner, który mówi, na co czeka, a o końcu poprzedniej karty mówi wtedy powiadomienie w oknie z przyciskiem do jej szczegółów w Dzienniku. Kolejka jest tylko w pamięci (D74, D77).
 - Karta, która była w czytniku przed uruchomieniem programu, nie importuje się sama; gdy ma nowe ujęcia, ma przy tej opcji baner z przyciskiem „Importuj” (D77).
 - Bez pracy w tle i bez portalu Background — zamknięty program nic nie obserwuje; od tego jest mechanizm systemowy.
