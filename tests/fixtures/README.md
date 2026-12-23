@@ -21,9 +21,14 @@ its model in `moov/udta/PANA`, made at 09:01 UTC. It is not on the test card.
 `build-aux/test-video.py tests/fixtures/karta/DCIM/100TEST/P1000003.MP4 tests/fixtures/film/P1000005.MP4`
 makes it again.
 
-# HEIC
+# Photos of a phone
 
-`heic/IMG_0001.HEIC` is a photo of 640×400, red on the left and blue on the right, stored on its
+`telefon/IMG_0001.HEIC` is a photo of 640×400, red on the left and blue on the right, stored on its
 side (`irot`), so 400×640 once shown: red above blue. It is not on the test card.
-`build-aux/test-heic.py tests/fixtures/heic/IMG_0001.HEIC` makes it again, with an encoder of HEVC
+`build-aux/test-heic.py tests/fixtures/telefon/IMG_0001.HEIC` makes it again, with an encoder of HEVC
 for libheif.
+
+`telefon/IMG_0002.PNG` is a screenshot of 320×640, red above blue, with an EXIF date and, as every
+PNG, no preview of its own:
+`magick -size 320x320 'xc:#c81e1e' 'xc:#1e1ec8' -append -strip PNG24:IMG_0002.PNG` and
+`exiftool -DateTimeOriginal='2026:12:22 12:14:47' IMG_0002.PNG` make it again.

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::application::debug::PHONE;
+use crate::ui::window::shot_list::ShotList;
 use crate::volumes::{Event, Phone};
 
 /// What the app says of an iPhone, in English and in Polish.
@@ -91,6 +92,7 @@ impl Tour {
         self.opened_for_its_camera().await;
         self.phone_not_mounted().await;
         self.phone_as_it_was(&root);
+        self.pictures_of_a_phone().await;
         self.close().await;
     }
 
@@ -103,6 +105,57 @@ impl Tour {
             matches!(&seen, Some(Ok((all, changed))) if *all > 5 && changed.is_empty()),
             &format!("nothing was written to the iPhone, files and folders: {seen:?}"),
         );
+    }
+
+    /// A HEIC and a screenshot, a PNG, which have no preview in them, have
+    /// their thumbnails and show large (`tests/fixtures/telefon`). In the
+    /// sandbox too: the decoder of HEIC comes with the runtime.
+    pub(super) async fn pictures_of_a_phone(&self) {
+        let Some(fixtures) = var("FIXTURES") else {
+            self.check(false, "the tour has FIXTURES");
+            return;
+        };
+        let folder = Path::new(&fixtures).join("telefon");
+        let shown = self.window.shown_source().map(|source| source.path);
+        self.window.add_folder(folder.clone());
+        let tiles = || {
+            let there = self.title() == "telefon" && self.page() == "files";
+            there.then(|| {
+                (self.ordered_tiles().iter())
+                    .map(Tile::has_texture)
+                    .collect::<Vec<_>>()
+            })
+        };
+        self.expect("a HEIC and a PNG have their thumbnails", tiles, |tiles| {
+            tiles.as_deref() == Some(&[true, true])
+        })
+        .await;
+        let names = |list: &ShotList| -> Vec<String> {
+            (list.shots().iter())
+                .filter_map(|s| Some(s.main.path.file_name()?.to_string_lossy().into_owned()))
+                .collect()
+        };
+        for (n, name) in (self.window.shown_list().iter())
+            .flat_map(|list| names(list))
+            .enumerate()
+        {
+            self.window.open_large(n);
+            self.expect(
+                &format!("{name} shows large"),
+                || self.seen_large(),
+                |seen| *seen == Some((name.clone(), Some("picture".to_owned()), true)),
+            )
+            .await;
+            if let Some(dialog) = self.window.large_preview() {
+                dialog.close();
+            }
+            until(WAIT, || self.window.large_preview().is_none()).await;
+        }
+        let gone = self.remove_from_list("telefon").await;
+        self.check(gone, "the photos of a phone are off the list again");
+        if let Some(shown) = shown {
+            self.window.show_source_at(&shown);
+        }
     }
 
     /// The test card is listed as an iPhone.

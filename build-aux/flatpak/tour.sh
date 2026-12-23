@@ -4,8 +4,8 @@
 # The tour of the window (src/ui/window/tour.rs) with the development
 # variant in its sandbox: the test card on ramfs, the cards of the computer
 # hidden, an invisible X server, a private session bus with the portals of
-# tests/fake_portal.py and the Immich server of tests/fake_immich.py, and
-# a home of its own. It uses the installation of FLATPAK_USER_DIR with the
+# tests/fake_portal.py, the portal of Flatpak and the Immich server of
+# tests/fake_immich.py, and a home of its own. It uses the installation of FLATPAK_USER_DIR with the
 # runtimes of FLATPAK_SYSTEM_DIR, as they are; nothing is installed.
 # As in tests/tour.sh, /run/mount gets an empty file system of its own, so
 # a card put in or taken out of the computer does not reach the app, and
@@ -38,7 +38,13 @@ printf '%s\n' '[Settings]' 'gtk-font-name=Adwaita Sans 11' 'gtk-decoration-layou
 printf '%s\n' '<busconfig>' '  <type>session</type>' '  <listen>unix:tmpdir=/tmp</listen>' \
     '  <auth>EXTERNAL</auth>' '  <policy context="default">' \
     '    <allow send_destination="*" eavesdrop="true"/>' '    <allow eavesdrop="true"/>' \
-    '    <allow own="*"/>' '  </policy>' '</busconfig>' > "$WORK/bus.conf"
+    '    <allow own="*"/>' '  </policy>' "  <servicedir>$WORK/services</servicedir>" '</busconfig>' \
+    > "$WORK/bus.conf"
+# The decoders of the system (glycin) run in a sandbox of their own, which
+# the app asks of this portal; its service of systemd is left out.
+mkdir "$WORK/services"
+printf '%s\n' '[D-BUS Service]' 'Name=org.freedesktop.portal.Flatpak' \
+    'Exec=/usr/libexec/flatpak-portal' > "$WORK/services/org.freedesktop.portal.Flatpak.service"
 Xvfb -displayfd 3 -screen 0 3840x2400x24 -nolisten tcp 3> "$WORK/display" 2> /dev/null &
 xvfb=$!
 python3 -I "$repo/tests/fake_immich.py" > "$WORK/immich" &

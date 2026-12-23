@@ -557,6 +557,9 @@ impl Tour {
             self.clock().await;
             self.keyboard().await;
             self.large().await;
+            if crate::portal::in_flatpak() {
+                self.pictures_of_a_phone().await;
+            }
             self.menu().await;
             self.sources().await;
             self.deleting().await;

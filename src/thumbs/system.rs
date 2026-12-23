@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! HEIC and the other photos in boxes of ISO media (HEIF, AVIF), decoded
-//! whole by GdkPixbuf, with the decoders of the system (glycin): neither
-//! Exiv2 nor the `image` crate read them. It gets the bytes, not the path,
-//! which it would open in a way that updates the time of access of the
-//! file (`crate::source_file`).
+//! Photos that are no JPEG and have none inside, decoded whole by
+//! GdkPixbuf, with the decoders of the system (glycin): HEIC and the others
+//! in boxes of ISO media (HEIF, AVIF), PNG, TIFF. It gets the bytes, not
+//! the path, which it would open in a way that updates the time of access
+//! of the file (`crate::source_file`).
 
 use std::io::Read;
 use std::os::unix::fs::FileExt;
@@ -16,19 +16,23 @@ use image::{DynamicImage, RgbImage};
 
 use super::ThumbError;
 
-/// The photo in `path`, turned the way its file says: its EXIF orientation
-/// says the same once more. `None` when it is not in boxes of ISO media.
-pub(super) fn picture(path: &Path) -> Result<Option<DynamicImage>, ThumbError> {
-    let mut file = crate::source_file::open(path)?;
+/// The file at `path` is in boxes of ISO media, as a HEIC is.
+pub(super) fn is_boxed(path: &Path) -> Result<bool, ThumbError> {
     let mut kind = [0; 4];
-    if file.read_exact_at(&mut kind, 4).is_err() || &kind != b"ftyp" {
-        return Ok(None);
-    }
+    let read = crate::source_file::open(path)?.read_exact_at(&mut kind, 4);
+    Ok(read.is_ok() && &kind == b"ftyp")
+}
+
+/// The photo in `path`, turned the way its file says: its EXIF orientation
+/// says the same once more.
+pub(super) fn picture(path: &Path) -> Result<DynamicImage, ThumbError> {
+    let mut file = crate::source_file::open(path)?;
     let mut data = Vec::new();
     file.read_to_end(&mut data)?;
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(data));
-    let pixbuf = Pixbuf::from_stream(&stream, gio::Cancellable::NONE).map_err(ThumbError::Heif)?;
-    Ok(Some(pixels(&pixbuf)?))
+    let pixbuf =
+        Pixbuf::from_stream(&stream, gio::Cancellable::NONE).map_err(ThumbError::System)?;
+    pixels(&pixbuf)
 }
 
 fn pixels(pixbuf: &Pixbuf) -> Result<DynamicImage, ThumbError> {

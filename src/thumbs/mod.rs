@@ -7,15 +7,15 @@
 //! A photo's thumbnail is the preview its camera embedded: the MPF preview
 //! of a JPEG (1620×1080 from the S5II), the JPEG inside an RW2, the largest
 //! preview Exiv2 finds in another RAW; a JPEG without one is decoded at a
-//! reduced DCT scale, a HEIC whole. A video's is its first frame, through
+//! reduced DCT scale, a HEIC or a PNG whole. A video's is its first frame, through
 //! GStreamer (PLAN.md 4.2). They are cached in `~/.cache` by path, size and
 //! mtime, so a card inserted again shows at once; those unused for 30 days
 //! go (`age`).
 
 mod age;
-mod heif;
 mod lru;
 mod pool;
+mod system;
 mod video;
 
 pub(crate) use age::remove_unused_in_background;
@@ -95,7 +95,7 @@ pub(crate) enum ThumbError {
     Decode(image::ImageError),
     Turbo(turbojpeg::Error),
     Meta(metadata::Error),
-    Heif(gtk::glib::Error),
+    System(gtk::glib::Error),
     Video(String),
     /// An earlier attempt for this version of the file failed (marker in
     /// the cache); not tried again until the file changes.
@@ -112,7 +112,7 @@ impl fmt::Display for ThumbError {
             Self::Decode(e) => write!(f, "{e}"),
             Self::Turbo(e) => write!(f, "{e}"),
             Self::Meta(e) => write!(f, "{e}"),
-            Self::Heif(e) => write!(f, "{e}"),
+            Self::System(e) => write!(f, "{e}"),
             Self::Video(e) => write!(f, "{e}"),
             Self::FailedBefore => write!(f, "failed before"),
             Self::NoPreview => write!(f, "no embedded preview"),
@@ -152,17 +152,20 @@ impl From<metadata::Error> for ThumbError {
     }
 }
 
-/// Marker of a failed attempt, next to where the thumbnail would be.
+/// Marker of a failed attempt, next to where the thumbnail would be. The
+/// extension changes when more kinds of files can be decoded: a marker
+/// of another one, as `fail` of PNG files, does not count, and goes with
+/// the thumbnails nobody uses.
 fn failure_marker(cached: &Path) -> PathBuf {
-    cached.with_extension("fail")
+    cached.with_extension("failed")
 }
 
 /// Returns the cached thumbnail, or generates and caches it. A failure
 /// leaves a marker, so that the next request (e.g. at the next start) does
 /// not try again; a changed file has another key and is tried again. A
-/// video or a HEIC leaves none: a decoder installed later may read it. Nor
-/// does an error of reading: a card taken out gives one, and the same file
-/// reads well once the card is back.
+/// video, a HEIC or a PNG leaves none: a decoder installed later may read
+/// it. Nor does an error of reading: a card taken out gives one, and the
+/// same file reads well once the card is back.
 pub(crate) fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, ThumbError> {
     let cached = cache_path(cache_root, key);
     if let Ok(data) = fs::read(&cached) {
@@ -187,8 +190,8 @@ pub(crate) fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thum
                 &e,
                 ThumbError::Io(_) | ThumbError::Jpeg(jpeg::JpegError::Io(_))
             );
-            let decoder =
-                matches!(&e, ThumbError::Heif(_)) || scan::kind_of(&key.path) == Some(Kind::Video);
+            let decoder = matches!(&e, ThumbError::System(_))
+                || scan::kind_of(&key.path) == Some(Kind::Video);
             if !read && !decoder {
                 let _ = fs::create_dir_all(marker.parent().expect("cache path has a parent"));
                 let _ = File::create(&marker);
@@ -238,10 +241,7 @@ fn generate(path: &Path, size: u32) -> Result<DynamicImage, ThumbError> {
         Some(Kind::Video) => (video::first_frame(path, size)?, 1),
         Some(Kind::Raw) => raw_source(path, size)?,
         _ => match jpeg_source(path, size) {
-            Err(ThumbError::Jpeg(jpeg::JpegError::NotJpeg)) => match heif::picture(path)? {
-                Some(picture) => (picture, 1),
-                None => exiv2_preview(path, size)?,
-            },
+            Err(ThumbError::Jpeg(jpeg::JpegError::NotJpeg)) => other_source(path, size)?,
             other => other?,
         },
     };
@@ -298,6 +298,18 @@ fn raw_source(path: &Path, size: u32) -> Result<(DynamicImage, u8), ThumbError> 
         .and_then(jpeg::orientation)
         .unwrap_or(1);
     Ok((decode_scaled(&data, size)?, orientation))
+}
+
+/// A photo that is no JPEG: a HEIC whole, of anything else the preview in
+/// it, or it whole when it has none, as a PNG.
+fn other_source(path: &Path, size: u32) -> Result<(DynamicImage, u8), ThumbError> {
+    if !system::is_boxed(path)? {
+        match exiv2_preview(path, size) {
+            Err(ThumbError::NoPreview | ThumbError::Meta(_)) => {}
+            found => return found,
+        }
+    }
+    Ok((system::picture(path)?, 1))
 }
 
 /// The largest JPEG preview Exiv2 finds, and the orientation of the photo:
@@ -586,11 +598,31 @@ mod tests {
             return;
         }
         // 640×400 on its side, red on the left: red above blue once turned.
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/heic/IMG_0001.HEIC");
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/telefon/IMG_0001.HEIC");
         let dir = TestDir::new();
         let thumb = load_or_generate(&dir.path().join("cache"), &key_for(&path)).unwrap();
         assert_eq!((thumb.width, thumb.height), (320, 512));
         let at = |y: usize| &thumb.rgb[3 * (y * 320 + 160)..][..3];
+        assert!(at(100)[0] > 150 && at(100)[2] < 80, "{:?}", at(100));
+        assert!(at(400)[0] < 80 && at(400)[2] > 150, "{:?}", at(400));
+    }
+
+    /// A screenshot has no preview of its own (JPEG in a PNG): it is decoded
+    /// whole, also when an earlier version had marked it as failed.
+    #[test]
+    fn a_png_is_decoded_whole() {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/telefon/IMG_0002.PNG");
+        let dir = TestDir::new();
+        let cache = dir.path().join("cache");
+        let key = key_for(&path);
+        let old_marker = cache_path(&cache, &key).with_extension("fail");
+        fs::create_dir_all(old_marker.parent().unwrap()).unwrap();
+        fs::write(&old_marker, b"").unwrap();
+        let thumb = load_or_generate(&cache, &key).unwrap();
+        assert_eq!((thumb.width, thumb.height), (256, 512));
+        let at = |y: usize| &thumb.rgb[3 * (y * 256 + 128)..][..3];
         assert!(at(100)[0] > 150 && at(100)[2] < 80, "{:?}", at(100));
         assert!(at(400)[0] < 80 && at(400)[2] > 150, "{:?}", at(400));
     }
@@ -603,7 +635,7 @@ mod tests {
         for _ in 0..2 {
             assert!(matches!(
                 load_or_generate(&cache, &key_for(&path)),
-                Err(ThumbError::Heif(_))
+                Err(ThumbError::System(_))
             ));
         }
     }
