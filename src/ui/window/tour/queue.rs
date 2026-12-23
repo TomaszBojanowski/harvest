@@ -48,8 +48,12 @@ fn files_on(root: &Path) -> usize {
 }
 
 impl Tour {
-    /// The card comes, as the monitor of the volumes tells it.
+    /// The card comes with a new shot, unless its photos are away, as the
+    /// monitor of the volumes tells it.
     fn comes(&self, card: &Source) {
+        if card.path.join("DCIM").is_dir() {
+            self.another_photo(card);
+        }
         self.window
             .volume_event(volumes::Event::Added(card.clone()));
     }

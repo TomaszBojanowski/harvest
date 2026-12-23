@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::application::debug::PHONE;
+use crate::on_disk::OnDisk;
 use crate::ui::window::shot_list::ShotList;
 use crate::volumes::{Event, Phone};
 
@@ -89,6 +90,7 @@ impl Tour {
         )
         .await;
         self.window.show_view("import");
+        self.known_without_a_date().await;
         self.opened_for_its_camera().await;
         self.phone_not_mounted().await;
         self.phone_as_it_was(&root);
@@ -105,6 +107,34 @@ impl Tour {
             matches!(&seen, Some(Ok((all, changed))) if *all > 5 && changed.is_empty()),
             &format!("nothing was written to the iPhone, files and folders: {seen:?}"),
         );
+    }
+
+    /// Plugged in again after its import, the phone has nothing new: its
+    /// photo without a date is known too, by its contents (D105).
+    async fn known_without_a_date(&self) {
+        let phone = (self.imp().sources.borrow().iter())
+            .find(|e| e.source.is_phone())
+            .map(|e| e.source.clone());
+        let Some(phone) = phone else {
+            self.check(false, "an iPhone is there to be plugged in again");
+            return;
+        };
+        self.insert_again(&phone).await;
+        let seen = || {
+            let list = self.window.shown_list()?;
+            let without = list.shots().iter().filter(|s| s.main.key.is_none());
+            let known = without
+                .clone()
+                .filter(|s| matches!(&s.main.on_disk, OnDisk::There(copy) if copy.is_file()));
+            let new = list.shots().iter().filter(|s| !s.imported()).count();
+            Some((without.count(), known.count(), new))
+        };
+        self.expect(
+            "a photo without a date is known once the iPhone is plugged in again",
+            seen,
+            |seen| *seen == Some((1, 1, 0)),
+        )
+        .await;
     }
 
     /// A HEIC and a screenshot, a PNG, which have no preview in them, have

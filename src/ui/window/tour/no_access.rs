@@ -30,9 +30,9 @@ pub(super) fn told() -> [String; 2] {
 
 impl Tour {
     /// `card` is shown with its shots and nothing runs; so it is at the end.
-    /// One of its shots, without a key, is always new.
     pub(super) async fn no_access(&self, card: &Source) {
         let settings = self.window.settings().clone();
+        self.another_photo(card);
         let set = settings.set_string("destination-folder", NO_ACCESS);
         let on = settings.set_boolean("auto-import", true);
         self.check(

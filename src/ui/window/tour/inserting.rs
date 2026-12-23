@@ -7,6 +7,7 @@
 //! volumes tells it.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU8;
 
 use super::*;
 use crate::sources::Source;
@@ -37,6 +38,22 @@ impl Tour {
         pause(SETTLE).await;
         self.window
             .volume_event(volumes::Event::Added(card.clone()));
+    }
+
+    /// Makes the photo of `card` without a date a new shot: of contents that
+    /// no import has seen, as one of known contents is imported already
+    /// (D105). The card read before is read again once it is shown.
+    pub(super) fn another_photo(&self, card: &Source) {
+        static MADE: AtomicU8 = AtomicU8::new(0);
+        let path = card.path.join("DCIM/100TEST/P1000004.JPG");
+        let changed = std::fs::metadata(&path)
+            .and_then(|meta| meta.modified())
+            .and_then(|time| {
+                let mut bytes = std::fs::read(&path)?;
+                bytes.push(MADE.fetch_add(1, Ordering::Relaxed));
+                write_at(&path, &bytes, time)
+            });
+        self.check(changed.is_ok(), &format!("{} has a new shot", card.name));
     }
 
     /// What the banner over the shots says, as it reads.
@@ -161,6 +178,8 @@ impl Tour {
             self.finish();
             return;
         };
+        self.another_photo(&first);
+        self.window.card_changed(&first.path);
         self.offered_at_start(&second).await;
         self.offered_during_an_import(&first, &second).await;
         // The second is away until the import runs.
@@ -264,7 +283,9 @@ impl Tour {
 
         let set = settings.set_boolean("auto-import", true);
         self.check(set.is_ok(), "new shots are to be imported by themselves");
+        self.another_photo(&card);
         self.imported_by_itself(&card).await;
+        self.another_photo(&card);
         let pattern = settings.string("path-pattern");
         let session = settings.set_string("path-pattern", "{session}/{name}{ext}");
         self.check(session.is_ok(), "the pattern needs a name of the session");
@@ -303,7 +324,7 @@ impl Tour {
         );
     }
 
-    /// Only the new shot of the card is imported: the one without a key.
+    /// Only the new shot of the card is imported.
     /// The card comes back to a deletion broken off: the new shot waits
     /// until that is settled (UI2-1), and is imported then.
     async fn imported_by_itself(&self, card: &Source) {

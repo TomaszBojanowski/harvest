@@ -315,6 +315,9 @@ pub(crate) struct NewImport {
     pub(crate) upload: Option<UploadTo>,
 }
 
+/// The path of a file, and its SHA-1 as hexadecimal digits.
+pub(crate) type PathAndSum = (String, String);
+
 /// A file of the plan of an import.
 #[derive(Clone, Debug)]
 pub(crate) struct NewFile {
@@ -849,6 +852,47 @@ impl Database {
             .prepare_cached("SELECT path FROM on_disk WHERE key = ?1 ORDER BY path")?;
         let rows = query.query_map([key], |row| row.get(0))?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The path and the SHA-1 of each photo and video on disk that an
+    /// import verified, by its size.
+    pub(crate) fn copies_by_size(&self) -> Result<HashMap<u64, Vec<PathAndSum>>, DbError> {
+        let mut query = self
+            .connection
+            .prepare("SELECT size, path, sha1 FROM on_disk WHERE sha1 IS NOT NULL ORDER BY path")?;
+        let rows = query.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?.cast_unsigned(),
+                (row.get(1)?, row.get(2)?),
+            ))
+        })?;
+        let mut copies: HashMap<u64, Vec<_>> = HashMap::new();
+        for row in rows {
+            let (size, copy) = row?;
+            copies.entry(size).or_default().push(copy);
+        }
+        Ok(copies)
+    }
+
+    /// The sums the imports read of files without a key, by size and time
+    /// of modification: the path in the source, and the SHA-1.
+    pub(crate) fn sums_without_key(&self) -> Result<HashMap<(u64, i64), Vec<PathAndSum>>, DbError> {
+        let mut query = self.connection.prepare(
+            "SELECT size, mtime_ns, source_path, sha1 FROM files
+             WHERE key IS NULL AND sha1 IS NOT NULL AND source_changed = 0",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok((
+                (row.get::<_, i64>(0)?.cast_unsigned(), row.get(1)?),
+                (row.get(2)?, row.get(3)?),
+            ))
+        })?;
+        let mut sums: HashMap<_, Vec<_>> = HashMap::new();
+        for row in rows {
+            let (file, sum) = row?;
+            sums.entry(file).or_default().push(sum);
+        }
+        Ok(sums)
     }
 
     /// Every destination of an import.

@@ -239,7 +239,7 @@ fn run(root: &Path, database: Option<&Path>, stop: &AtomicBool, tx: &async_chann
     }
     if let Some(database) = database
         && let Err(e) =
-            db::Database::open(database).and_then(|db| on_disk::recognize(&db, &mut files))
+            db::Database::open(database).and_then(|db| on_disk::recognize(&db, &mut files, stop))
     {
         glib::g_warning!("harvest", "cannot tell the shots imported already: {e}");
     }

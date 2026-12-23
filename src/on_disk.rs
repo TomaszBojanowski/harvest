@@ -3,7 +3,9 @@
 //! The photos and videos on disk (PLAN.md 4.7, D46): the copies of earlier
 //! imports and what other programs put in the folders of photos, each with
 //! the key of its shot, so that a scan of a card tells the shots imported
-//! already without reading whole files.
+//! already without reading whole files. A file with no time of its own has
+//! no key and is told by its contents, read only when a copy on disk has
+//! its size (D105).
 //!
 //! The key is a judgement, not a proof: a file known by its key never
 //! counts for the deletion gate, only the sums read in an import do (D47).
@@ -26,9 +28,9 @@ use std::time::Instant;
 
 use gtk::glib;
 
-use crate::copy::is_in_sandbox_memory;
+use crate::copy::{self, is_in_sandbox_memory};
 use crate::dates::LocalTime;
-use crate::db::{Database, DbError, DiskFile};
+use crate::db::{Database, DbError, DiskFile, PathAndSum};
 use crate::import::existing_folder;
 use crate::metadata;
 use crate::scan::{self, Head, Kind, MediaFile};
@@ -36,12 +38,13 @@ use crate::scan::{self, Head, Kind, MediaFile};
 /// What the photos on disk say of a file of a source (D46).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum OnDisk {
-    /// It has no key, or no photo on disk has its key: a new file.
+    /// No photo on disk has its key, or the contents of a file without one:
+    /// a new file.
     #[default]
     New,
     /// A photo on disk has its key and its size: this one.
     There(PathBuf),
-    /// Its key is known, but no file of its size is at the path of the
+    /// Its key or its contents are known, but no file of its size is at the path of the
     /// copy.
     Gone(PathBuf),
 }
@@ -49,26 +52,88 @@ pub(crate) enum OnDisk {
 /// What the photos on disk in `database` say of each of `files`, by key;
 /// a copy is only looked at with `stat`. A file in a folder chosen as a
 /// source that is itself among the photos on disk is its own copy. A file
-/// without a key that an import marked has its copy while that is in place.
-pub(crate) fn recognize(database: &Database, files: &mut [MediaFile]) -> Result<(), DbError> {
+/// without a key is told by its size and its sum ([`Sums`], D105); one that
+/// an import marked has its copy while that is in place. Setting `stop`
+/// leaves the files not looked at yet as they are.
+pub(crate) fn recognize(
+    database: &Database,
+    files: &mut [MediaFile],
+    stop: &AtomicBool,
+) -> Result<(), DbError> {
+    let mut sums = None;
     for file in files {
-        let Some(key) = &file.key else {
-            if let OnDisk::There(copy) = &file.on_disk
-                && !in_place(copy, file.size)
-            {
-                file.on_disk = OnDisk::Gone(copy.clone());
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let copies = match (&file.key, &file.on_disk) {
+            (Some(key), _) => database.copies_of(key)?,
+            (None, OnDisk::There(copy)) if in_place(copy, file.size) => continue,
+            (None, _) => {
+                if sums.is_none() {
+                    sums = Some(Sums::of(database)?);
+                }
+                (sums.as_ref()).map_or_else(Vec::new, |sums| sums.copies_of(file, stop))
             }
-            continue;
         };
-        let copies = database.copies_of(key)?;
         let there = |copy: &&String| in_place(Path::new(copy), file.size);
-        file.on_disk = match (copies.iter().find(there), copies.first()) {
-            (Some(copy), _) => OnDisk::There(copy.into()),
-            (None, Some(copy)) => OnDisk::Gone(copy.into()),
-            (None, None) => OnDisk::New,
+        file.on_disk = match (copies.iter().find(there), copies.first(), &file.on_disk) {
+            (Some(copy), _, _) => OnDisk::There(copy.into()),
+            (None, Some(copy), _) => OnDisk::Gone(copy.into()),
+            (None, None, OnDisk::There(copy)) if file.key.is_none() => OnDisk::Gone(copy.clone()),
+            (None, None, _) => OnDisk::New,
         };
     }
     Ok(())
+}
+
+/// What the imports know of files by their contents, for those without a
+/// time of their own, which have no key (D105): screenshots of other apps,
+/// pictures saved from a message, videos some apps write.
+struct Sums {
+    /// The copies on disk with a sum, by size.
+    copies: HashMap<u64, Vec<PathAndSum>>,
+    /// The sums read in an import, by the size and time of modification of
+    /// the file in its source: the path there, and the sum.
+    read: HashMap<(u64, i64), Vec<PathAndSum>>,
+}
+
+impl Sums {
+    fn of(database: &Database) -> Result<Self, DbError> {
+        Ok(Self {
+            copies: database.copies_by_size()?,
+            read: database.sums_without_key()?,
+        })
+    }
+
+    /// The copies on disk with the contents of `file`. It is read only when
+    /// a copy has its size, and not even then when an import read it at
+    /// this path, with this size and time of modification, as a photo on
+    /// disk is not read again either.
+    fn copies_of(&self, file: &MediaFile, stop: &AtomicBool) -> Vec<String> {
+        let Some(copies) = self.copies.get(&file.size) else {
+            return Vec::new();
+        };
+        let known = (i64::try_from(file.mtime_ns).ok())
+            .and_then(|mtime| self.read.get(&(file.size, mtime)))
+            .and_then(|read| read.iter().find(|(path, _)| file.path.ends_with(path)))
+            .map(|(_, sum)| sum.clone());
+        let sum = match known {
+            Some(sum) => sum,
+            None => match copy::sum_of_source(&file.path, file.size, stop) {
+                Ok(Some(sum)) => sum,
+                Ok(None) => return Vec::new(),
+                Err(e) => {
+                    let path = file.path.display();
+                    glib::g_debug!("harvest", "cannot tell whether {path} is on disk: {e}");
+                    return Vec::new();
+                }
+            },
+        };
+        (copies.iter())
+            .filter(|(_, of_copy)| *of_copy == sum)
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
 }
 
 /// The copy at `copy` is in place: a file of `size` bytes, or a link to
@@ -688,6 +753,19 @@ mod tests {
     /// Writes down an import that verified the file at `copy`, in `root`,
     /// with the sum `aa`.
     fn verified(database: &mut Database, root: &Path, copy: &Path) {
+        imported(database, root, copy, ("P1.JPG", 1000, 0), "aa");
+    }
+
+    /// Writes down an import into `root` that verified a file without a
+    /// key, of the path, size and time of modification `read`, at `copy`.
+    fn imported(
+        database: &mut Database,
+        root: &Path,
+        copy: &Path,
+        read: (&str, u64, i64),
+        sha1: &str,
+    ) {
+        let (name, size, mtime_ns) = read;
         let import = NewImport {
             started_at: 1,
             source_kind: "card",
@@ -703,23 +781,23 @@ mod tests {
             .plan_import(&import, 0, |_| {
                 vec![NewFile {
                     shot: 0,
-                    source_path: "P1.JPG".to_owned(),
-                    size: 1000,
-                    mtime_ns: 0,
+                    source_path: name.to_owned(),
+                    size,
+                    mtime_ns,
                     taken: None,
                     shift: 0,
                     camera: None,
                     key: None,
-                    target_path: "P1.JPG".to_owned(),
+                    target_path: name.to_owned(),
                     session: None,
                 }]
             })
             .unwrap();
         let verified = Verified {
-            target_path: "P1.JPG",
+            target_path: name,
             copy,
-            mtime_ns: mtime_ns(&fs::metadata(copy).unwrap()),
-            sha1: "aa",
+            mtime_ns: super::mtime_ns(&fs::metadata(copy).unwrap()),
+            sha1,
             duplicate: false,
             warning: None,
         };
@@ -850,7 +928,7 @@ mod tests {
             }
         };
         files.sort_by(|a, b| a.path.cmp(&b.path));
-        recognize(&database, &mut files).unwrap();
+        recognize(&database, &mut files, &AtomicBool::new(false)).unwrap();
         let copy = |name: &str| copies.join(name);
         assert_eq!(
             files.iter().map(|f| f.on_disk.clone()).collect::<Vec<_>>(),
@@ -886,11 +964,113 @@ mod tests {
         files.retain(|file| file.key.is_none());
         assert_eq!(files.len(), 1);
         files[0].on_disk = OnDisk::There(copy.clone());
-        recognize(&database, &mut files).unwrap();
+        recognize(&database, &mut files, &AtomicBool::new(false)).unwrap();
         assert_eq!(files[0].on_disk, OnDisk::There(copy.clone()));
         fs::remove_file(&copy).unwrap();
-        recognize(&database, &mut files).unwrap();
+        recognize(&database, &mut files, &AtomicBool::new(false)).unwrap();
         assert_eq!(files[0].on_disk, OnDisk::Gone(copy));
+    }
+
+    /// The files of a scan of `folder` without a key.
+    fn without_key(folder: PathBuf) -> Vec<MediaFile> {
+        let events = scan::start(folder, None, Arc::new(AtomicBool::new(false)));
+        let mut files = loop {
+            if let scan::Event::Finished(contents) = events.recv_blocking().unwrap() {
+                break contents.unwrap().files;
+            }
+        };
+        files.retain(|file| file.key.is_none());
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        files
+    }
+
+    fn sha1_of(bytes: &[u8]) -> String {
+        use sha1::Digest;
+        let sum = sha1::Sha1::digest(bytes);
+        sum.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// `A.JPG` of `card`, without a key, imported to `copy`.
+    fn copy_of(database: &mut Database, card: &Path, copy: &Path) {
+        let source = card.join("A.JPG");
+        let bytes = fs::read(&source).unwrap();
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        fs::write(copy, &bytes).unwrap();
+        let mtime_ns = mtime_ns(&fs::metadata(&source).unwrap()).unwrap();
+        let read = ("A.JPG", bytes.len() as u64, mtime_ns);
+        imported(
+            database,
+            copy.parent().unwrap(),
+            copy,
+            read,
+            &sha1_of(&bytes),
+        );
+    }
+
+    /// A photo or a video with no time of its own is known by its size and
+    /// its contents, wherever it is now and whatever its time (D105).
+    #[test]
+    fn a_file_without_a_key_is_told_by_its_contents() {
+        let dir = TestDir::new();
+        let mut database = database(&dir);
+        dir.write("card/A.JPG", b"one picture");
+        let card = dir.path().join("card");
+        let copy = dir.path().join("Obrazy/A.JPG");
+        copy_of(&mut database, &card, &copy);
+        // Another card: the same contents under another name and time, others
+        // of the same size, and a file of a size no copy has.
+        dir.write("other/B.JPG", b"one picture");
+        dir.write("other/C.JPG", b"two picture");
+        dir.write("other/D.JPG", b"a third picture");
+        let mut files = without_key(dir.path().join("other"));
+        let recognized = |files: &mut Vec<MediaFile>| {
+            recognize(&database, files, &AtomicBool::new(false)).unwrap();
+            files.iter().map(|f| f.on_disk.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            recognized(&mut files),
+            [OnDisk::There(copy.clone()), OnDisk::New, OnDisk::New]
+        );
+        // The copy gone: told so, as of a file with a key.
+        fs::remove_file(&copy).unwrap();
+        assert_eq!(
+            recognized(&mut files),
+            [OnDisk::Gone(copy), OnDisk::New, OnDisk::New]
+        );
+    }
+
+    /// The contents are read only when a copy has the size of the file, and
+    /// an import has not read this very file before.
+    #[test]
+    fn only_a_file_of_the_size_of_a_copy_is_read_for_its_sum() {
+        let dir = TestDir::new();
+        let mut database = database(&dir);
+        dir.write("card/A.JPG", b"one picture");
+        let card = dir.path().join("card");
+        let copy = dir.path().join("Obrazy/A.JPG");
+        copy_of(&mut database, &card, &copy);
+        dir.write("other/B.JPG", b"one picture");
+        dir.write("other/D.JPG", b"a third picture");
+        let mut files = without_key(card.clone());
+        files.extend(without_key(dir.path().join("other")));
+        // From here on a read fails: what is still told was not read.
+        fs::remove_file(card.join("A.JPG")).unwrap();
+        fs::remove_file(dir.path().join("other/B.JPG")).unwrap();
+        recognize(&database, &mut files, &AtomicBool::new(false)).unwrap();
+        assert_eq!(files[0].on_disk, OnDisk::There(copy.clone()));
+        assert_eq!(files[1].on_disk, OnDisk::New);
+        let sums = Sums::of(&database).unwrap();
+        assert!(sums.copies.contains_key(&files[1].size));
+        assert!(!sums.copies.contains_key(&files[2].size));
+        // Changed since: the sum of the import is not that of this file.
+        dir.write("card/A.JPG", b"two picture");
+        File::open(card.join("A.JPG"))
+            .unwrap()
+            .set_modified(SystemTime::now() + Duration::from_secs(10))
+            .unwrap();
+        let mut changed = without_key(card);
+        recognize(&database, &mut changed, &AtomicBool::new(false)).unwrap();
+        assert_eq!(changed[0].on_disk, OnDisk::New);
     }
 
     /// A copy moved and linked back is the copy, for what is on the card
@@ -916,7 +1096,7 @@ mod tests {
             }
         };
         files.sort_by(|a, b| a.path.cmp(&b.path));
-        recognize(&database, &mut files).unwrap();
+        recognize(&database, &mut files, &AtomicBool::new(false)).unwrap();
         assert_eq!(files[0].on_disk, OnDisk::There(copies.join("P1000001.JPG")));
         let tally = pass(&mut database, &root);
         assert_eq!((tally.read, tally.gone), (0, 0), "{tally:?}");

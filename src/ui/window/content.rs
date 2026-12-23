@@ -278,8 +278,10 @@ impl HarvestWindow {
             #[cfg(debug_assertions)]
             let _working = working;
             let recognized = gio::spawn_blocking(move || {
-                let found = db::Database::open(&db::default_path())
-                    .and_then(|database| on_disk::recognize(&database, &mut contents.files));
+                let never = AtomicBool::new(false);
+                let found = db::Database::open(&db::default_path()).and_then(|database| {
+                    on_disk::recognize(&database, &mut contents.files, &never)
+                });
                 (contents, found)
             })
             .await;
@@ -440,10 +442,11 @@ impl HarvestWindow {
             let _working = working;
             let recognized = gio::spawn_blocking(move || {
                 let database = db::Database::open(&db::default_path())?;
+                let never = AtomicBool::new(false);
                 files
                     .into_iter()
                     .map(|mut files| {
-                        on_disk::recognize(&database, &mut files)?;
+                        on_disk::recognize(&database, &mut files, &never)?;
                         Ok(files)
                     })
                     .collect::<Result<Vec<_>, db::DbError>>()

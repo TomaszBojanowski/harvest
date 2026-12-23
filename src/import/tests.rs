@@ -863,8 +863,8 @@ fn every_copy_joins_the_photos_on_disk_with_its_key_and_sum() {
     assert_eq!(db.photos_on_disk().unwrap(), expected(&db, again));
 }
 
-/// A shot known among the photos on disk by its key counts only by what
-/// this import reads of it (D47).
+/// A shot known among the photos on disk, by its key or by its contents,
+/// counts only by what this import reads of it (D47).
 #[test]
 fn a_shot_known_on_disk_counts_only_by_what_this_import_reads() {
     use std::os::unix::fs::PermissionsExt;
@@ -880,14 +880,15 @@ fn a_shot_known_on_disk_counts_only_by_what_this_import_reads() {
         &request(&card, &destination, pattern),
         &stop,
     );
-    on_disk::recognize(&db, &mut card.files).unwrap();
+    on_disk::recognize(&db, &mut card.files, &AtomicBool::new(false)).unwrap();
     let known: Vec<bool> = card
         .files
         .iter()
         .map(|f| matches!(f.on_disk, OnDisk::There(_)))
         .collect();
-    // The video of this card has no time of its own.
-    assert_eq!(known, [true, true, true, false]);
+    // The video of this card has no time of its own: known by its contents.
+    assert_eq!(card.files.iter().filter(|f| f.key.is_none()).count(), 1);
+    assert_eq!(known, [true; 4]);
 
     let locked = card.files[2].path.clone();
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
@@ -1025,7 +1026,7 @@ fn the_switch_of_raw_leaves_the_raw_files_of_pairs_on_the_card() {
         // The JPEG of one is on disk, under another name.
         let jpeg = destination.join("2024/IMG_0002.JPG");
         known_copy(&mut db, &card.files[2], &jpeg, card.files[2].size);
-        on_disk::recognize(&db, &mut card.files).unwrap();
+        on_disk::recognize(&db, &mut card.files, &AtomicBool::new(false)).unwrap();
         let shots = crate::shots::shots(&card.files, import_raw);
         let imported: Vec<bool> = shots.iter().map(|s| s.imported()).collect();
         assert_eq!(imported, [false, !import_raw, false]);

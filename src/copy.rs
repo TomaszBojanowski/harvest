@@ -27,6 +27,7 @@ use std::fs::{self, File, FileTimes, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha1::{Digest, Sha1};
@@ -323,6 +324,41 @@ pub(crate) fn sum_source<F: Fs>(
         });
     }
     Ok(hex(&sum.finalize()))
+}
+
+/// The SHA-1 of the file of `size` bytes at `path` of a source, read
+/// outside an import; `None` once `stop` is set.
+pub(crate) fn sum_of_source(
+    path: &Path,
+    size: u64,
+    stop: &AtomicBool,
+) -> Result<Option<String>, CopyError> {
+    let mut input = RealFs.open_source(path).map_err(CopyError::Source)?;
+    let mut buffer = vec![0; CHUNK];
+    let mut sum = Sha1::new();
+    let mut found = 0;
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        match RealFs.read_source(&mut input, &mut buffer) {
+            Ok(0) => break,
+            Ok(read) => {
+                sum.update(&buffer[..read]);
+                found += read as u64;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(CopyError::Source(e)),
+        }
+    }
+    sys::drop_cache(&input);
+    if found != size {
+        return Err(CopyError::SourceChanged {
+            expected: size,
+            found,
+        });
+    }
+    Ok(Some(hex(&sum.finalize())))
 }
 
 /// `part` once its copy on disk is known to match, after writing it once
