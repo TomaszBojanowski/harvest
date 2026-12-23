@@ -28,6 +28,7 @@ const EJECT: [&str; 2] = ["Eject iPhone", "Wysuń iPhone’a"];
 const EJECT_ON_SUMMARY: [&str; 2] = ["_Eject iPhone", "_Wysuń iPhone’a"];
 /// What its name is followed or preceded by when it cannot be ejected.
 const STAYS: [&str; 2] = [" Cannot Be Ejected", "Nie można wysunąć: "];
+const CARDS_AND_PHONES: [&str; 2] = ["Cards and Phones", "Karty i\u{a0}telefony"];
 const NOT_MOUNTED: [&str; 2] = [
     "Unlock it, tap “Trust” and plug it in again",
     "Odblokuj, stuknij „Zaufaj”, podłącz znów",
@@ -68,6 +69,8 @@ impl Tour {
         self.window_shown().await;
         self.sees_only_the_test_card("at the start").await;
         self.phone_listed().await;
+        self.section_is_named("with an iPhone", &CARDS_AND_PHONES)
+            .await;
         let root = (self.imp().sources.borrow().iter())
             .find(|e| e.source.is_phone())
             .map(|e| e.source.path.clone())
@@ -107,6 +110,17 @@ impl Tour {
             matches!(&seen, Some(Ok((all, changed))) if *all > 5 && changed.is_empty()),
             &format!("nothing was written to the iPhone, files and folders: {seen:?}"),
         );
+    }
+
+    /// The section of the sidebar with the cards has one of `titles`.
+    async fn section_is_named(&self, when: &str, titles: &[&str]) {
+        let section = &self.imp().cards_section;
+        self.expect(
+            &format!("the section of the cards {when} is named {titles:?}"),
+            || section.title().map(|t| t.to_string()),
+            |title| titles.contains(&title.as_deref().unwrap_or("")),
+        )
+        .await;
     }
 
     /// Plugged in again after its import, the phone has nothing new: its

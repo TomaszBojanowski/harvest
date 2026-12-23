@@ -749,6 +749,14 @@ impl Tour {
     /// video with their badges, the photo without EXIF with the time of its
     /// file.
     async fn files(&self) {
+        let section = self.imp().cards_section.title();
+        let names = section
+            .as_deref()
+            .is_some_and(|t| t == "Cards" || t == "Karty");
+        self.check(
+            names,
+            &format!("without a phone, the cards are named: {section:?}"),
+        );
         let list = self.imp().shot_list.upcast_ref::<gtk::Widget>();
         let titles = || -> Vec<Vec<String>> {
             find_all::<adw::WrapBox>(list)

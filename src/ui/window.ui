@@ -140,7 +140,6 @@
                                   <object class="AdwSidebar" id="sidebar">
                                     <child>
                                       <object class="AdwSidebarSection" id="cards_section">
-                                        <property name="title" translatable="yes">Cards</property>
                                       </object>
                                     </child>
                                     <child>

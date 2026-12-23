@@ -89,6 +89,16 @@ impl HarvestWindow {
         ));
         self.update_side();
 
+        // The section of the cards names the phones while it has one.
+        imp.cards_section
+            .items()
+            .connect_items_changed(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _, _, _| window.name_cards()
+            ));
+        self.name_cards();
+
         // The sidebar selects its first item when built.
         imp.sidebar.set_selected(gtk::INVALID_LIST_POSITION);
 
@@ -377,6 +387,21 @@ impl HarvestWindow {
         }
         let entry = self.remove_entry(position);
         self.forget_folder(&entry.source.path);
+    }
+
+    /// The title of the section of the cards, and of the iPhones in it.
+    fn name_cards(&self) {
+        let section = &self.imp().cards_section;
+        let phone = (0..section.items().n_items())
+            .filter_map(|i| section.item(i))
+            .any(|item| item.icon_name().as_deref() == Some(super::phones::PHONE_ICON));
+        section.set_title(Some(&if phone {
+            // Translators: the title of a section of the sidebar with the
+            // memory cards and the iPhones plugged in.
+            gettext("Cards and Phones")
+        } else {
+            gettext("Cards")
+        }));
     }
 
     /// Removes the source at `position`; when it was shown, the next one
@@ -682,7 +707,7 @@ pub(super) fn choose_destination_title() -> String {
 
 pub(super) fn icon_name(source: &Source) -> &'static str {
     if source.is_phone() {
-        "phone-symbolic"
+        super::phones::PHONE_ICON
     } else if source.is_card() {
         "media-flash-symbolic"
     } else {

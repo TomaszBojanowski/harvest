@@ -28,6 +28,9 @@ pub(crate) struct Phones {
     opened: RefCell<Option<String>>,
 }
 
+/// The icon of an iPhone in the sidebar, also of one that cannot be read.
+pub(super) const PHONE_ICON: &str = "phone-symbolic";
+
 /// What is known of an iPhone GIO shows.
 #[derive(Default)]
 struct Seen {
@@ -145,7 +148,7 @@ impl HarvestWindow {
         let item = adw::SidebarItem::builder()
             .title(&phone.name)
             .subtitle(not_mounted_text())
-            .icon_name("phone-symbolic")
+            .icon_name(PHONE_ICON)
             .enabled(false)
             .build();
         // After the cards, before the folders.
