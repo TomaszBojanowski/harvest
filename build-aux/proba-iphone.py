@@ -49,8 +49,10 @@ TITLES = {
     "9": "Drugie uruchomienie: już zaimportowane",
     "10": "„Wysuń”",
     "11": "DCIM telefonu bez zmian",
+    "12": "Obraz HEIC i PNG",
+    "13": "Drugie uruchomienie: pliki bez daty",
 }
-ORDER = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]
+ORDER = ["1", "2", "3", "4", "12", "5", "6", "7", "8", "9", "13", "10", "11"]
 MANUAL = [
     "Flatpak, który masz zainstalowany: iPhone w oknie, Live Photo, import i „Wysuń”",
     "telefon zablokowany albo odłączony w trakcie importu, potem „Dokończ import”",
@@ -263,7 +265,7 @@ class Trial:
             "1": self.seen(), "2": self.mounted(), "3": self.app("3"), "4": self.copies(),
             "5": self.app("5"), "6": self.without_aae(), "7": self.app("7"),
             "8": self.on_the_server(), "9": self.app("9"), "10": self.ejected(),
-            "11": self.unchanged(),
+            "11": self.unchanged(), "12": self.app("12"), "13": self.app("13"),
         }
         return [(n, rows[n][0], masked(rows[n][1], self.secrets)) for n in ORDER]
 

@@ -9,13 +9,15 @@
 //!
 //! `HARVEST_TRIAL_PHASE=1` imports a few shots, Live Photos first, uploads
 //! them to the Immich server of the trial and ejects the phone; `2` sees the
-//! phone again, finds those shots imported, and ejects it.
+//! phone again, finds those shots imported, the ones without a date too, and
+//! ejects it.
 
 use std::path::Path;
 
 use super::card_trial::{Outcome, begin, fact, report};
 use super::*;
 use crate::phone;
+use crate::scan::MediaFile;
 use crate::shots::Shot;
 use crate::sources::Source;
 
@@ -27,6 +29,9 @@ const UPLOADED: u64 = 300_000;
 const SHOTS_AT_MOST: usize = 15;
 /// The most Live Photos among them.
 const LIVE_AT_MOST: usize = 3;
+/// How many without a date, how many HEIC and how many PNG are among them
+/// when the phone has some.
+const OF_EACH: usize = 2;
 
 impl Tour {
     pub(super) async fn phone_trial(&self) {
@@ -106,6 +111,8 @@ impl Tour {
         }
         let destination = self.window.destination();
         fact("4", &["destination", &destination.to_string_lossy()]);
+        begin("12");
+        report("12", self.pictures_shown(shots, &chosen).await);
         begin("5");
         report("5", live_named(source, shots, &chosen, &records));
         begin("7");
@@ -127,23 +134,31 @@ impl Tour {
         let imported: Vec<String> = (self.latest_files().iter())
             .map(|record| relative(source, Path::new(&record.source_path)))
             .collect();
-        // One without a time of its own, such as a screenshot, has no key and
-        // is not told (D46).
+        // One without a time of its own has no key and is told by its
+        // contents (D105): a scenario of its own.
         let (of_the_trial, without_time): (Vec<&Shot>, Vec<&Shot>) = (list.shots().iter())
             .filter(|shot| imported.contains(&relative(source, &shot.main.path)))
             .partition(|shot| shot.files().all(|file| file.key.is_some()));
         let known = of_the_trial.iter().filter(|shot| shot.imported()).count();
-        let apart = match without_time.len() {
-            0 => String::new(),
-            n => format!("; bez daty w pliku, więc nierozpoznawalne (D46): {n}"),
-        };
+        let told = without_time.iter().filter(|shot| shot.imported()).count();
+        let found = format!("{told} z {}", without_time.len());
+        report(
+            "13",
+            if without_time.is_empty() {
+                Outcome::Skipped("wszystkie ujęcia próby mają datę w pliku".to_owned())
+            } else if told == without_time.len() {
+                Outcome::Works(format!("rozpoznane po treści: {found}"))
+            } else {
+                Outcome::Fails(format!("rozpoznane po treści: {found}"))
+            },
+        );
         let outcome = if of_the_trial.is_empty() && !without_time.is_empty() {
-            Outcome::Skipped("żadne zaimportowane ujęcie nie ma daty w pliku (D46)".to_owned())
+            Outcome::Skipped("żadne zaimportowane ujęcie nie ma daty w pliku".to_owned())
         } else if of_the_trial.is_empty() {
             Outcome::Fails("nie ma ujęć z pierwszego uruchomienia".to_owned())
         } else if known == of_the_trial.len() {
             Outcome::Works(format!(
-                "rozpoznane jako zaimportowane: {known} z {}{apart}",
+                "rozpoznane jako zaimportowane: {known} z {}",
                 of_the_trial.len()
             ))
         } else {
@@ -158,6 +173,36 @@ impl Tour {
             "10",
             &["again", &matches!(ejected, Outcome::Works(_)).to_string()],
         );
+    }
+
+    /// 12: each HEIC and PNG of the trial has a thumbnail and shows large,
+    /// as the app makes them in its sandbox.
+    async fn pictures_shown(&self, shots: &[Shot], chosen: &[usize]) -> Outcome {
+        let mut shown = std::collections::BTreeMap::<&str, usize>::new();
+        let mut failed = Vec::new();
+        for file in chosen.iter().map(|&i| &shots[i].main) {
+            let Some(kind) = ["heic", "png"].into_iter().find(|kind| is_a(file, kind)) else {
+                continue;
+            };
+            let path = file.path.clone();
+            let made = gio::spawn_blocking(move || {
+                crate::thumbs::large(&path).map(|image| image.width.min(image.height) > 0)
+            })
+            .await;
+            match made {
+                Ok(Ok(true)) => *shown.entry(kind).or_default() += 1,
+                Ok(Err(e)) => failed.push(format!("{}: {e}", file.name)),
+                _ => failed.push(file.name.clone()),
+            }
+        }
+        let count = |kind| shown.get(kind).copied().unwrap_or(0);
+        if !failed.is_empty() {
+            Outcome::Fails(format!("bez obrazu: {}", failed.join("; ")))
+        } else if shown.is_empty() {
+            Outcome::Skipped("wśród nowych ujęć nie ma HEIC ani PNG".to_owned())
+        } else {
+            Outcome::Works(format!("HEIC: {}, PNG: {}", count("heic"), count("png")))
+        }
     }
 
     /// 7: the summary of the import has no gate and says that nothing is
@@ -276,12 +321,30 @@ fn only_dcim(source: &Source, shots: &[Shot]) -> Outcome {
     }
 }
 
-/// The shots the trial imports: Live Photos first, then the others in
-/// their order, up to [`SHOTS_AT_MOST`] new ones.
+/// `file` has the extension `kind`, in any case.
+fn is_a(file: &MediaFile, kind: &str) -> bool {
+    (file.path.extension()).is_some_and(|ext| ext.eq_ignore_ascii_case(kind))
+}
+
+/// The shots the trial imports: Live Photos first, a few without a date, of
+/// HEIC and of PNG, then the others in their order, up to [`SHOTS_AT_MOST`] new ones.
 fn shots_of_the_trial(shots: &[Shot]) -> Vec<usize> {
     let new: Vec<usize> = (0..shots.len()).filter(|&i| !shots[i].imported()).collect();
     let live = (new.iter().copied()).filter(|&i| shots[i].live.is_some());
     let mut chosen: Vec<usize> = live.take(LIVE_AT_MOST).collect();
+    let wanted: [&dyn Fn(&MediaFile) -> bool; 3] = [
+        &|file| file.key.is_none(),
+        &|file| is_a(file, "heic"),
+        &|file| is_a(file, "png"),
+    ];
+    for wanted in wanted {
+        let some = (new.iter().copied()).filter(|&i| wanted(&shots[i].main));
+        for i in some.take(OF_EACH) {
+            if !chosen.contains(&i) {
+                chosen.push(i);
+            }
+        }
+    }
     for i in new {
         if chosen.len() == SHOTS_AT_MOST {
             break;
