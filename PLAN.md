@@ -266,10 +266,11 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D104). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W 0.8.0** (D93–D104): iPhone na kablu jako źródło, pliki telefonu montuje Harvest, z telefonu nic nie jest usuwane; Live Photo jako jedno ujęcie; Flatpak z `xdg-run/gvfs:ro`. Sprawdzone na prawdziwym iPhonie: `build-aux/proba-iphone.sh` 11 z 11.
+- **Zrobione:** M1–M7 (D16–D106). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **W 0.8.0** (D93–D104): iPhone na kablu, Live Photo.
+- **Gotowe do wydania, 0.8.1** (D105, D106): podgląd PNG, rozpoznawanie plików bez daty po treści, sekcja „Karty i telefony”. Czeka na próby autora.
 - **Następne:** 0.9.0 (zakres w sekcji 2).
-- **Gałęzie:** tylko `main`.
+- **Gałęzie:** `main`, `wydanie-0.8.1`.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
 
 ### M1 — okno i podgląd karty
