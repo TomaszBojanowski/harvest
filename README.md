@@ -4,7 +4,7 @@
   <a href="https://harvest.bojanowski.me">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="website/animation/harvest-still-dark.webp">
-      <img src="website/animation/harvest-still.webp" width="800" alt="The Import view with a card: new photos are selected, those imported before are grey and marked “Imported already”. The button below says Import 12 Files. It leads to the website.">
+      <img src="website/animation/harvest-still.webp" width="800" alt="The Import view with a card: new photos are selected, and those already imported are grey and marked “Imported already”. The button below says Import 12 Files. It leads to the website.">
     </picture>
   </a>
 </p>
@@ -36,12 +36,12 @@ name is shown before anything changes, folders can be arranged by the same
 pattern, and a rename can be undone. A preset produces names that keep a
 Kdenlive slideshow in the order the photos were taken.
 
-The comments that gThumb keeps in `.comments` go with the photos when they
-are renamed. So do the RAW file and the XMP sidecar of a photo, and a rename
-that was interrupted is undone at the next start.
+When photos are renamed, the comments that gThumb keeps in `.comments` stay
+with them, as do their RAW files and XMP sidecars. An interrupted rename is
+undone the next time Harvest starts.
 
-When automatic import is on, a card inserted during another import waits for
-its turn and is then imported by itself.
+When automatic import is on, a card inserted during another import waits its
+turn and is then imported automatically.
 
 An iPhone connected by a USB cable is a source too: once it is unlocked and
 trusts the computer, Harvest opens its files by itself and imports its
@@ -51,22 +51,23 @@ deleted from an iPhone.
 Already imported photos and videos can be hidden, so a card shows only what
 is new.
 
-Website, with the steps from the card to the server: <https://harvest.bojanowski.me>
+The website shows the steps from the card to the server:
+<https://harvest.bojanowski.me>
 
 ## <a href="https://immich.app"><img src="website/immich-logo.svg" alt="Immich" height="24"></a> Upload to Immich
 
-- Right after an import, or later with Upload Now in the Log, also for
-  imports whose files are already deleted from the card.
+- Right after an import, or later with Upload Now in the Log, even for imports
+  whose files have already been deleted from the card.
 - Optionally into an album, whose name can use `{session}`, `{date}` and
   `{YYYY}`.
-- An XMP sidecar is uploaded with its photo. In Immich 3.4.2 its keywords
-  become tags when tags are turned on for the account (Account Settings →
+- An XMP sidecar is uploaded with its photo. In Immich 3.4.2, its keywords
+  become tags if tags are turned on for the account (Account Settings →
   Features → Tags).
 - Deleting from the card can wait until every file is on the server.
 - The API key is kept only in the system keyring.
 
-Uploading needs Immich 3.0 or newer and an API key with the permission
-`asset.upload`; for an album also `album.read`, `album.create` and
+Uploading needs Immich 3.0 or newer and an API key with the `asset.upload`
+permission; uploading to an album also needs `album.read`, `album.create` and
 `albumAsset.create`. With `user.read`, Preferences also shows the account
 name.
 
@@ -81,89 +82,90 @@ signed and shared with the author's other apps:
 
     flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref
 
-Or with the repository added once:
+Or add the repository once and install from it:
 
     flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
     flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
     flatpak install --user bojanowski me.bojanowski.Harvest
 
-Updates come with `flatpak update`; the GNOME runtime comes from Flathub.
-Each release on GitHub also has a file `me.bojanowski.Harvest.flatpak`,
-which installs with `flatpak install --user me.bojanowski.Harvest.flatpak`
-and does not update itself.
+Updates come with `flatpak update`; the GNOME runtime comes from Flathub. Each
+release on GitHub also includes the file `me.bojanowski.Harvest.flatpak`.
+Install it with `flatpak install --user me.bojanowski.Harvest.flatpak`; a
+package installed this way does not update itself.
 
 ## Building
 
 Harvest needs GTK 4.24 and libadwaita 1.10 (GNOME 51) or newer, gexiv2 0.16,
-GStreamer 1.24 with a decoder for the videos of the camera, libjpeg-turbo,
-Rust 1.92 and Meson.
+GStreamer 1.24 with a decoder for your camera’s videos, libjpeg-turbo, Rust
+1.92 and Meson.
 
     meson setup build -Dprofile=development
     ninja -C build
     meson devenv -C build ./src/harvest
 
-That is a debug build of Harvest Devel, with the hooks of the tests: it
-deletes and renames files only under `~/.cache/harvest`. For use, set up
-the build with `--buildtype=release`, as the website says.
+This is a debug build of Harvest Devel, with hooks for the tests: it deletes
+and renames files only under `~/.cache/harvest`. For everyday use, set up the
+build with `--buildtype=release`, as shown on the website.
 
 ## Flatpak
 
 The manifests are in `build-aux/flatpak/`, for `org.gnome.Platform//51` with
-the Rust extension of `org.freedesktop.Sdk//26.08`; with
-`me.bojanowski.Harvest.Devel.yml` another application next to it:
+the Rust extension of `org.freedesktop.Sdk//26.08`.
+`me.bojanowski.Harvest.Devel.yml` builds a separate app that can be installed
+alongside Harvest:
 
     cd build-aux/flatpak
     flatpak-builder --user --force-clean --state-dir=STATE --repo=REPO BUILD \
         me.bojanowski.Harvest.Devel.yml
 
-The crates come from `cargo-sources.yml`, without the network during the
-build; `cargo-sources.py` makes it again when `Cargo.lock` changes.
+The crates come from `cargo-sources.yml`, so the build needs no network; run
+`cargo-sources.py` to regenerate the file when `Cargo.lock` changes.
 
-The sandbox may write to the cards (`/run/media`, `/media`) for one thing:
-deleting the files of an import, after a question, once each of them has a
-copy on the disk that was read back and has the sum read from the card. The
-portals cannot give that: a card is not chosen in a dialog, it is found when
-it is inserted. Nothing else is written to a card: its files are opened for
-reading only and, where the system allows it, without a change of their
-times of access, and none is made, renamed or changed there.
+The sandbox may write to cards (`/run/media`, `/media`) for one reason only:
+to delete the files of an import, after asking, once each of them has a copy
+on the disk that was read back and matches the checksum read from the card.
+Portals cannot provide this: a card is not chosen in a dialog but detected
+when it is inserted. Nothing else is written to a card: its files are opened
+read-only and, where the system allows it, without updating their access
+times, and no file is created, renamed or changed there.
 
-The sandbox reads what gvfs mounts (`xdg-run/gvfs`, read-only) for an
-iPhone: Harvest mounts the files of the phone through the gvfs daemon and
-reads them there. The other mounts of gvfs, such as network shares, can be
-read there too. Harvest never writes to an iPhone and cannot unmount
-anything: Eject lets go of the iPhone, which can then be unplugged.
+To read an iPhone, the sandbox has read-only access to gvfs mounts
+(`xdg-run/gvfs`): Harvest mounts the phone’s files through the gvfs daemon and
+reads them there. Other gvfs mounts, such as network shares, can be read there
+too. Harvest never writes to an iPhone and cannot unmount anything: Eject lets
+go of the iPhone, which can then be unplugged.
 
 The limits of the sandbox are under [Known limits](#known-limits).
 
 ## Checking
 
-`build-aux/check.sh` runs every check; with `--quick`, what a commit needs.
-The tests also need, beyond the build:
+`build-aux/check.sh` runs every check; with `--quick`, only those a commit
+needs. Besides the build requirements, the tests need:
 
-- PyGObject (`python3-gobject`): a Secret Service in memory, for the tests of
-  the keyring and the tour of the window;
-- openssl: a certificate nobody trusts, for the tests of the Immich client;
-- Xvfb, `dbus-run-session` (dbus-daemon) and `unshare` (util-linux): the tour
-  of the window, on an invisible screen and a private bus;
-- xdg-document-portal and FUSE: the test of the folders of the portal;
-- gettext, desktop-file-utils and appstream: the checks of the translations
-  and of the files in `data/`.
+- PyGObject (`python3-gobject`): an in-memory Secret Service for the keyring
+  tests and the window tour;
+- openssl: an untrusted certificate for the Immich client tests;
+- Xvfb, `dbus-run-session` (dbus-daemon) and `unshare` (util-linux): the
+  window tour, on an invisible screen and a private bus;
+- xdg-document-portal and FUSE: the portal folder test;
+- gettext, desktop-file-utils and appstream: checks of the translations and
+  the files in `data/`.
 
-With gdb, a crash in the tour leaves its stacks.
+If gdb is installed, a crash during the tour leaves stack traces.
 
-Deleting is tested in temporary folders, on a card in memory and on images
-of cards (`build-aux/na-obrazach.sh`); a build for tests or for debugging
-refuses to delete from anything else. `build-aux/proba-usuwania.sh`, for a
-spare card, is the only exception.
+Deleting is tested in temporary folders, on an in-memory card and on card
+images (`build-aux/na-obrazach.sh`); test and debug builds refuse to delete
+from anything else. The only exception is `build-aux/proba-usuwania.sh`, which
+is meant for a spare card.
 
 ## Known limits
 
 - Harvest reads cards in a card reader, an iPhone connected by a USB cable
   and folders you choose. Cameras and other phones connected by a USB cable
   (PTP, MTP) are not supported yet.
-- From an iPhone Harvest copies only what is on the phone: with iCloud
-  Photos set to optimize the storage of the iPhone, originals kept only in
-  iCloud are not there. The `.AAE` files of edits in Photos are not copied.
+- From an iPhone, Harvest copies only what is on the phone: if iCloud Photos
+  is set to optimize iPhone storage, originals kept only in iCloud are not
+  there. The `.AAE` files, which hold edits made in Photos, are not copied.
 - On a card whose files belong to another user, reading the files updates
   their access times; only the file owner can prevent that.
 - Harvest never writes to a photo: no rotation, no conversion and no
@@ -171,29 +173,29 @@ spare card, is the only exception.
 - When renaming, the date a photo was taken comes from the photo itself
   (its EXIF data, or the header of a video), or else from the time the file
   was last modified. Dates in XMP sidecars are not used.
-- A corrected camera clock is only used by Harvest: Immich and other apps show
-  the time the camera wrote.
-- A corrected clock moves a video when its file names the camera, as those of
-  Panasonic cameras and iPhones do. Other videos are moved only on import,
-  when everything on the card is from one camera.
-- The clock is corrected for a model of camera: two cameras of the same model
-  share the correction.
-- The Flatpak keeps a database of its own, so its Log starts empty and does
-  not know the imports made by another installation.
-- In the Flatpak, a folder chosen through the portal gets new access times
-  on its subfolders, though not on its files.
-- The Flatpak cannot connect to an Immich server whose certificate comes from
-  your own certificate authority, even if you added it to the system.
-- An Immich server can be reached over `http://` only in the local network or
+- A corrected camera clock is used only by Harvest: Immich and other apps show
+  the time the camera recorded.
+- A corrected clock applies to a video when the file says which camera made
+  it, as files from Panasonic cameras and iPhones do. For other videos it
+  applies only on import, when everything on the card is from one camera.
+- The clock is corrected per camera model: two cameras of the same model share
+  the correction.
+- The Flatpak has its own database, so its Log starts empty and does not show
+  imports made by another installation.
+- In the Flatpak, reading a folder chosen through the portal updates the
+  access times of its subfolders, but not of its files.
+- The Flatpak cannot connect to an Immich server whose certificate was issued
+  by your own certificate authority, even if you have added it to the system.
+- An Immich server can be reached over `http://` only on the local network or
   over Tailscale; anywhere else it needs `https://`.
-- Immich 3.4.2 does not show the author or the place of an XMP sidecar
-  uploaded with a photo; it shows the place from the GPS data of the photo.
+- Immich 3.4.2 does not show the author or place from an XMP sidecar uploaded
+  with a photo; it shows the place from the photo’s GPS data.
 
 ## Not yet tried on real hardware
 
 - Importing to a network share (NFS, SMB).
-- A Kdenlive slide show with the names of its preset.
-- Deleting from the card after Harvest regained access to the destination
+- A Kdenlive slide show with names from its preset.
+- Deleting from the card after Harvest has regained access to the destination
   folder.
 
 ## How Harvest is developed
