@@ -23,14 +23,14 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 
 **W 0.8.0** (D93–D103): iPhone na kablu jako źródło. Pliki telefonu (`afc://UDID/`) czytane ścieżką gvfs-fuse, montowane przez Harvest; jego aparat PTP pomijany; tylko `DCIM`; Live Photo jako jedno ujęcie; bez plików `.AAE` i bez usuwania z telefonu; „Wysuń” odmontowuje afc; odłączenie telefonu w trakcie jak wyjęcie karty; Flatpak z `xdg-run/gvfs:ro`.
 
-**W 0.9.0:**
-- geotagowanie z GPX (gpxfoto);
+**W 0.9.0** (D108, D109):
 - stosy RAW+JPG w Immichu;
-- opis i tagi XMP do Immicha.
+- opis i słowa kluczowe z `.xmp` w Immichu.
 
 **Później (poza wersją 1):**
 - aparat podłączony kablem USB (PTP/MTP przez gvfs),
-- Flathub z Weblate.
+- Flathub z Weblate,
+- geotagowanie z GPX (gpxfoto; D107): położenie daje karta gpxcam w aparacie, a zdjęcia, które mają już GPS, Harvest by pomijał. Droga jest znana: Immich 3.4.2 i 4.0.1 czyta współrzędne (`exif:GPSLatitude`, `exif:GPSLongitude`) z pliku `.xmp` wysłanego ze zdjęciem, więc samo zdjęcie zostaje bez zmian.
 
 **Świadomie poza zakresem:**
 - autoobrót, konwersja do DNG, zapis metadanych do plików (łamią zasadę 1),
@@ -166,6 +166,8 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - Niewysłane pliki są w podsumowaniu informacją („N plików czeka na wysyłkę”), nie ostrzeżeniem importu.
 - Immich od wersji 3.0: punkty końcowe sprawdzania i wysyłki są od niej bez zmian, a pól `deviceAssetId` i `deviceId` nie ma (D52).
 - „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55); bierze także pliki z kosza serwera i wysłane pod innym adresem (D90); pliki katalogu, którego nie ma, czekają (D91).
+- Z pliku `.xmp` wysłanego ze zdjęciem Immich bierze opis i słowa kluczowe (tagi). Do plików, które serwer już ma, nic nie jest dosyłane (D108).
+- „Łącz pary RAW+JPG w stosy” w Preferencjach, domyślnie wyłączone: po wysłaniu obu plików pary stos z JPG na wierzchu, tylko z plików, które Harvest sam wysłał jako nowe; brak uprawnienia `stack.create` nie wstrzymuje wysyłki (D109).
 
 ### 4.10. Po imporcie
 - „Wysuń” iPhone'a odmontowuje oba jego wpisy afc (pliki i dokumenty aplikacji), aparat zostaje dla GNOME; we Flatpaku, który nie może odmontować, tylko zdejmuje telefon z listy (D99, D101).
