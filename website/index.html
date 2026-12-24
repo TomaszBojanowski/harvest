@@ -25,6 +25,7 @@
 <link rel="alternate" hreflang="x-default" href="https://harvest.bojanowski.me/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<script defer src="https://licznik.bojanowski.me/licz.js" data-website-id="8653fcf5-e804-48bf-ac55-2490566c6316" data-domains="harvest.bojanowski.me"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -44,8 +45,8 @@
 <p class="lead">Harvest copies the photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card.</p>
 <p class="lead-note">It can then upload them to your own Immich server and clear the card once nothing on it would be lost.</p>
 <div class="actions">
-<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref">Install</a>
-<a class="button source" href="https://github.com/TomaszBojanowski/harvest">Source on GitHub</a>
+<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref" data-licz="instalacja">Install</a>
+<a class="button source" href="https://github.com/TomaszBojanowski/harvest" data-licz="github">Source on GitHub</a>
 </div>
 </div>
 </div>
@@ -58,13 +59,13 @@
 <fieldset class="pick">
 <legend class="visually-hidden">Steps</legend>
 <input type="radio" name="step" id="pick-1" checked>
-<label id="step-1" for="pick-1"><span class="number">1</span> <span class="name">What’s new on the card</span></label>
+<label id="step-1" for="pick-1" data-licz="krok-1"><span class="number">1</span> <span class="name">What’s new on the card</span></label>
 <input type="radio" name="step" id="pick-2">
-<label id="step-2" for="pick-2"><span class="number">2</span> <span class="name">Copied and verified</span></label>
+<label id="step-2" for="pick-2" data-licz="krok-2"><span class="number">2</span> <span class="name">Copied and verified</span></label>
 <input type="radio" name="step" id="pick-3">
-<label id="step-3" for="pick-3"><span class="number">3</span> <span class="name">Uploaded to Immich</span></label>
+<label id="step-3" for="pick-3" data-licz="krok-3"><span class="number">3</span> <span class="name">Uploaded to Immich</span></label>
 <input type="radio" name="step" id="pick-4">
-<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Space freed on the card</span></label>
+<label id="step-4" for="pick-4" data-licz="krok-4"><span class="number">4</span> <span class="name">Space freed on the card</span></label>
 </fieldset>
 <div class="panels">
 <div class="panel panel-1">
@@ -75,8 +76,8 @@
 <source srcset="animation/harvest-still-dark.webp" media="(prefers-color-scheme: dark)">
 <img src="animation/harvest-still.webp" width="1400" height="929" alt="The Import view with a card: new photos are selected, and those already imported are grey and marked “Imported already”. The button below says Import 12 Files.">
 </picture>
-<a class="zoom-file" href="animation/harvest-still.webp" aria-labelledby="caption-card"></a>
-<button class="zoom" type="button" popovertarget="zoom-card" aria-labelledby="caption-card"></button>
+<a class="zoom-file" href="animation/harvest-still.webp" aria-labelledby="caption-card" data-licz="obrazek-karta"></a>
+<button class="zoom" type="button" popovertarget="zoom-card" aria-labelledby="caption-card" data-licz="obrazek-karta"></button>
 </div>
 <figcaption id="caption-card">Photos on a card, with already imported ones marked</figcaption>
 <dialog class="zoom-view" id="zoom-card" popover aria-labelledby="zoom-caption-card">
@@ -102,8 +103,8 @@
 <source srcset="animation/import-dark.webp" media="(prefers-color-scheme: dark)">
 <img src="animation/import.webp" width="1400" height="929" loading="lazy" alt="An import of 12 files from the LUMIX card in progress: the most recently verified photo shown, the number of files done, the progress bar, the megabytes copied and the time left.">
 </picture>
-<a class="zoom-file" href="animation/import.webp" aria-labelledby="caption-import"></a>
-<button class="zoom" type="button" popovertarget="zoom-import" aria-labelledby="caption-import"></button>
+<a class="zoom-file" href="animation/import.webp" aria-labelledby="caption-import" data-licz="obrazek-import"></a>
+<button class="zoom" type="button" popovertarget="zoom-import" aria-labelledby="caption-import" data-licz="obrazek-import"></button>
 </div>
 <figcaption id="caption-import">Each file copied, read back from the disk and compared</figcaption>
 <dialog class="zoom-view" id="zoom-import" popover aria-labelledby="zoom-caption-import">
@@ -129,8 +130,8 @@
 <source srcset="animation/upload-dark.webp" media="(prefers-color-scheme: dark)">
 <img src="animation/upload.webp" width="1400" height="929" loading="lazy" alt="The summary of the import: 12 files imported, copied and verified; the upload to Immich in progress; deleting from the card waits for the files still to be uploaded.">
 </picture>
-<a class="zoom-file" href="animation/upload.webp" aria-labelledby="caption-uploading"></a>
-<button class="zoom" type="button" popovertarget="zoom-uploading" aria-labelledby="caption-uploading"></button>
+<a class="zoom-file" href="animation/upload.webp" aria-labelledby="caption-uploading" data-licz="obrazek-wysylka"></a>
+<button class="zoom" type="button" popovertarget="zoom-uploading" aria-labelledby="caption-uploading" data-licz="obrazek-wysylka"></button>
 </div>
 <figcaption id="caption-uploading">Every copy is verified, then uploaded to Immich</figcaption>
 <dialog class="zoom-view" id="zoom-uploading" popover aria-labelledby="zoom-caption-uploading">
@@ -156,8 +157,8 @@
 <source srcset="animation/free-space-dark.webp" media="(prefers-color-scheme: dark)">
 <img src="animation/free-space.webp" width="1400" height="929" loading="lazy" alt="The summary once the files are uploaded: the copies are verified and the Delete 12 Files From the Card button is active.">
 </picture>
-<a class="zoom-file" href="animation/free-space.webp" aria-labelledby="caption-free-space"></a>
-<button class="zoom" type="button" popovertarget="zoom-free-space" aria-labelledby="caption-free-space"></button>
+<a class="zoom-file" href="animation/free-space.webp" aria-labelledby="caption-free-space" data-licz="obrazek-zwalnianie"></a>
+<button class="zoom" type="button" popovertarget="zoom-free-space" aria-labelledby="caption-free-space" data-licz="obrazek-zwalnianie"></button>
 </div>
 <figcaption id="caption-free-space">Space on the card is freed only when nothing can be lost</figcaption>
 <dialog class="zoom-view" id="zoom-free-space" popover aria-labelledby="zoom-caption-free-space">
@@ -229,8 +230,8 @@
 <source srcset="screenshots/0.6.0/rename-dark.webp" media="(prefers-color-scheme: dark)">
 <img src="screenshots/0.6.0/rename.webp" width="1400" height="929" loading="lazy" alt="The Rename view with a folder of imported photos: the Date and Time preset, its pattern, and a table with each file’s current name, its new name and the date it was taken.">
 </picture>
-<a class="zoom-file" href="screenshots/0.6.0/rename.webp" aria-labelledby="caption-rename"></a>
-<button class="zoom" type="button" popovertarget="zoom-rename" aria-labelledby="caption-rename"></button>
+<a class="zoom-file" href="screenshots/0.6.0/rename.webp" aria-labelledby="caption-rename" data-licz="obrazek-nazwy"></a>
+<button class="zoom" type="button" popovertarget="zoom-rename" aria-labelledby="caption-rename" data-licz="obrazek-nazwy"></button>
 </div>
 <figcaption id="caption-rename">New names by date taken, previewed before anything changes</figcaption>
 <dialog class="zoom-view" id="zoom-rename" popover aria-labelledby="zoom-caption-rename">
@@ -249,8 +250,8 @@
 <source srcset="screenshots/0.6.0/log-dark.webp" media="(prefers-color-scheme: dark)">
 <img src="screenshots/0.6.0/log.webp" width="1400" height="929" loading="lazy" alt="The Log: a rename of 24 files and two imports from the LUMIX card, each with its date, its number of files and its size.">
 </picture>
-<a class="zoom-file" href="screenshots/0.6.0/log.webp" aria-labelledby="caption-log"></a>
-<button class="zoom" type="button" popovertarget="zoom-log" aria-labelledby="caption-log"></button>
+<a class="zoom-file" href="screenshots/0.6.0/log.webp" aria-labelledby="caption-log" data-licz="obrazek-dziennik"></a>
+<button class="zoom" type="button" popovertarget="zoom-log" aria-labelledby="caption-log" data-licz="obrazek-dziennik"></button>
 </div>
 <figcaption id="caption-log">Every import and rename is kept in the Log</figcaption>
 <dialog class="zoom-view" id="zoom-log" popover aria-labelledby="zoom-caption-log">
@@ -277,7 +278,7 @@
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <h3>From the release file</h3>
-<p>Download <code>me.bojanowski.Harvest.flatpak</code> from the <a href="https://github.com/TomaszBojanowski/harvest/releases/latest">latest release on GitHub</a> and install it. Flatpak gets the GNOME runtime from Flathub. A package installed this way does not update itself; install a newer release the same way.</p>
+<p>Download <code>me.bojanowski.Harvest.flatpak</code> from the <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" data-licz="wydanie">latest release on GitHub</a> and install it. Flatpak gets the GNOME runtime from Flathub. A package installed this way does not update itself; install a newer release the same way.</p>
 <pre><code>flatpak install --user me.bojanowski.Harvest.flatpak</code></pre>
 <h3>From source</h3>
 <p>Requires GTK 4.24 and libadwaita 1.10 (GNOME 51) or newer, gexiv2 0.16, GStreamer 1.24, libjpeg-turbo, Rust 1.92 and Meson.</p>
@@ -315,15 +316,21 @@ meson devenv -C build ./src/harvest</code></pre>
 
 <footer>
 <ul>
-<li><a href="https://github.com/TomaszBojanowski/harvest">Source code on GitHub</a></li>
-<li><a href="https://github.com/TomaszBojanowski/harvest/issues">Report a problem</a></li>
-<li><a href="https://github.com/TomaszBojanowski/harvest/blob/main/LICENSE">License: GPL-3.0-or-later</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest" data-licz="github">Source code on GitHub</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest/issues" data-licz="github">Report a problem</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest/blob/main/LICENSE" data-licz="github">License: GPL-3.0-or-later</a></li>
 <li><a href="https://flatpak.bojanowski.me/">Flatpak repository</a></li>
-<li><a href="https://buymeacoffee.com/sojer2005">Buy me a coffee</a></li>
+<li><a href="https://buymeacoffee.com/sojer2005" data-licz="kawa">Buy me a coffee</a></li>
 </ul>
-<p>This website is part of Harvest and is licensed under GPL-3.0-or-later; the icon under CC-BY-SA-4.0, the Immich logo under AGPL-3.0-only, as in the repository of Immich. It uses no cookies, no tracking and no scripts.</p>
+<p>This website is part of Harvest and is licensed under GPL-3.0-or-later; the icon under CC-BY-SA-4.0, the Immich logo under AGPL-3.0-only, as in the repository of Immich. It counts visits and clicks with self-hosted Umami, without cookies.</p>
 <p>Made with substantial help from AI.</p>
 </footer>
 </div>
+<script>
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-licz]");
+  if (el && window.umami) umami.track(el.dataset.licz);
+}, true);
+</script>
 </body>
 </html>

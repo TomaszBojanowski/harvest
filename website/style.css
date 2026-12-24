@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Harvest website: as the website of Baseboard, one column, GNOME
-   colours, light and dark from the system setting, no web fonts and no
-   scripts; the band at the top in a tint of the icon's yellow. */
+   colours, light and dark from the system setting, no web fonts; the
+   scripts only count visits and clicks, and the page works without them;
+   the band at the top in a tint of the icon's yellow. */
 
 :root {
     color-scheme: light dark;

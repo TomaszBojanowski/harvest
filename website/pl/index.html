@@ -25,6 +25,7 @@
 <link rel="alternate" hreflang="x-default" href="https://harvest.bojanowski.me/">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../style.css">
+<script defer src="https://licznik.bojanowski.me/licz.js" data-website-id="8653fcf5-e804-48bf-ac55-2490566c6316" data-domains="harvest.bojanowski.me"></script>
 </head>
 <body>
 <a class="skip" href="#main">Przejdź do treści</a>
@@ -44,8 +45,8 @@
 <p class="lead">Harvest kopiuje zdjęcia i filmy z karty pamięci aparatu do katalogu obrazów i porównuje każdą kopię z plikiem na karcie.</p>
 <p class="lead-note">Potem może wysłać je na własny serwer Immich i zwolnić kartę, gdy nic z niej nie przepadnie.</p>
 <div class="actions">
-<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref">Zainstaluj</a>
-<a class="button source" href="https://github.com/TomaszBojanowski/harvest" hreflang="en">Kod na GitHubie</a>
+<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref" data-licz="instalacja">Zainstaluj</a>
+<a class="button source" href="https://github.com/TomaszBojanowski/harvest" hreflang="en" data-licz="github">Kod na GitHubie</a>
 </div>
 </div>
 </div>
@@ -58,13 +59,13 @@
 <fieldset class="pick">
 <legend class="visually-hidden">Kroki</legend>
 <input type="radio" name="step" id="pick-1" checked>
-<label id="step-1" for="pick-1"><span class="number">1</span> <span class="name">Co nowego na karcie</span></label>
+<label id="step-1" for="pick-1" data-licz="krok-1"><span class="number">1</span> <span class="name">Co nowego na karcie</span></label>
 <input type="radio" name="step" id="pick-2">
-<label id="step-2" for="pick-2"><span class="number">2</span> <span class="name">Skopiowane i sprawdzone</span></label>
+<label id="step-2" for="pick-2" data-licz="krok-2"><span class="number">2</span> <span class="name">Skopiowane i sprawdzone</span></label>
 <input type="radio" name="step" id="pick-3">
-<label id="step-3" for="pick-3"><span class="number">3</span> <span class="name">Wysłane do Immicha</span></label>
+<label id="step-3" for="pick-3" data-licz="krok-3"><span class="number">3</span> <span class="name">Wysłane do Immicha</span></label>
 <input type="radio" name="step" id="pick-4">
-<label id="step-4" for="pick-4"><span class="number">4</span> <span class="name">Miejsce zwolnione</span></label>
+<label id="step-4" for="pick-4" data-licz="krok-4"><span class="number">4</span> <span class="name">Miejsce zwolnione</span></label>
 </fieldset>
 <div class="panels">
 <div class="panel panel-1">
@@ -75,8 +76,8 @@
 <source srcset="../animation/harvest-still-dark-pl.webp" media="(prefers-color-scheme: dark)">
 <img src="../animation/harvest-still-pl.webp" width="1400" height="929" alt="Widok Import z kartą: nowe zdjęcia są zaznaczone, a zaimportowane wcześniej szare, z napisem „Już zaimportowane”. Na dole przycisk „Importuj 12 plików”.">
 </picture>
-<a class="zoom-file" href="../animation/harvest-still-pl.webp" aria-labelledby="caption-card"></a>
-<button class="zoom" type="button" popovertarget="zoom-card" aria-labelledby="caption-card"></button>
+<a class="zoom-file" href="../animation/harvest-still-pl.webp" aria-labelledby="caption-card" data-licz="obrazek-karta"></a>
+<button class="zoom" type="button" popovertarget="zoom-card" aria-labelledby="caption-card" data-licz="obrazek-karta"></button>
 </div>
 <figcaption id="caption-card">Zdjęcia na karcie; te zaimportowane wcześniej są oznaczone</figcaption>
 <dialog class="zoom-view" id="zoom-card" popover aria-labelledby="zoom-caption-card">
@@ -102,8 +103,8 @@
 <source srcset="../animation/import-dark-pl.webp" media="(prefers-color-scheme: dark)">
 <img src="../animation/import-pl.webp" width="1400" height="929" loading="lazy" alt="Import 12 plików z karty LUMIX w toku: ostatnio sprawdzone zdjęcie, liczba skopiowanych plików, pasek postępu, skopiowane megabajty i pozostały czas.">
 </picture>
-<a class="zoom-file" href="../animation/import-pl.webp" aria-labelledby="caption-import"></a>
-<button class="zoom" type="button" popovertarget="zoom-import" aria-labelledby="caption-import"></button>
+<a class="zoom-file" href="../animation/import-pl.webp" aria-labelledby="caption-import" data-licz="obrazek-import"></a>
+<button class="zoom" type="button" popovertarget="zoom-import" aria-labelledby="caption-import" data-licz="obrazek-import"></button>
 </div>
 <figcaption id="caption-import">Każdy plik skopiowany, przeczytany z dysku i porównany</figcaption>
 <dialog class="zoom-view" id="zoom-import" popover aria-labelledby="zoom-caption-import">
@@ -129,8 +130,8 @@
 <source srcset="../animation/upload-dark-pl.webp" media="(prefers-color-scheme: dark)">
 <img src="../animation/upload-pl.webp" width="1400" height="929" loading="lazy" alt="Podsumowanie importu: 12 plików zaimportowanych, skopiowanych i sprawdzonych; wysyłka do Immicha w toku; usuwanie z karty czeka na pliki, które nie są jeszcze wysłane.">
 </picture>
-<a class="zoom-file" href="../animation/upload-pl.webp" aria-labelledby="caption-uploading"></a>
-<button class="zoom" type="button" popovertarget="zoom-uploading" aria-labelledby="caption-uploading"></button>
+<a class="zoom-file" href="../animation/upload-pl.webp" aria-labelledby="caption-uploading" data-licz="obrazek-wysylka"></a>
+<button class="zoom" type="button" popovertarget="zoom-uploading" aria-labelledby="caption-uploading" data-licz="obrazek-wysylka"></button>
 </div>
 <figcaption id="caption-uploading">Każda kopia jest sprawdzana, potem wysyłana do Immicha</figcaption>
 <dialog class="zoom-view" id="zoom-uploading" popover aria-labelledby="zoom-caption-uploading">
@@ -156,8 +157,8 @@
 <source srcset="../animation/free-space-dark-pl.webp" media="(prefers-color-scheme: dark)">
 <img src="../animation/free-space-pl.webp" width="1400" height="929" loading="lazy" alt="Podsumowanie po wysłaniu plików: kopie sprawdzone i aktywny przycisk usunięcia 12 plików z karty.">
 </picture>
-<a class="zoom-file" href="../animation/free-space-pl.webp" aria-labelledby="caption-free-space"></a>
-<button class="zoom" type="button" popovertarget="zoom-free-space" aria-labelledby="caption-free-space"></button>
+<a class="zoom-file" href="../animation/free-space-pl.webp" aria-labelledby="caption-free-space" data-licz="obrazek-zwalnianie"></a>
+<button class="zoom" type="button" popovertarget="zoom-free-space" aria-labelledby="caption-free-space" data-licz="obrazek-zwalnianie"></button>
 </div>
 <figcaption id="caption-free-space">Miejsce na karcie jest zwalniane dopiero wtedy, gdy nic nie może zginąć</figcaption>
 <dialog class="zoom-view" id="zoom-free-space" popover aria-labelledby="zoom-caption-free-space">
@@ -229,8 +230,8 @@
 <source srcset="../screenshots/0.6.0/rename-dark-pl.webp" media="(prefers-color-scheme: dark)">
 <img src="../screenshots/0.6.0/rename-pl.webp" width="1400" height="929" loading="lazy" alt="Widok zmiany nazw w katalogu zaimportowanych zdjęć: gotowy wzorzec „Data i godzina”, jego zapis i tabela z obecną nazwą każdego pliku, nową nazwą i datą wykonania.">
 </picture>
-<a class="zoom-file" href="../screenshots/0.6.0/rename-pl.webp" aria-labelledby="caption-rename"></a>
-<button class="zoom" type="button" popovertarget="zoom-rename" aria-labelledby="caption-rename"></button>
+<a class="zoom-file" href="../screenshots/0.6.0/rename-pl.webp" aria-labelledby="caption-rename" data-licz="obrazek-nazwy"></a>
+<button class="zoom" type="button" popovertarget="zoom-rename" aria-labelledby="caption-rename" data-licz="obrazek-nazwy"></button>
 </div>
 <figcaption id="caption-rename">Nowe nazwy według daty wykonania, widoczne, zanim cokolwiek się zmieni</figcaption>
 <dialog class="zoom-view" id="zoom-rename" popover aria-labelledby="zoom-caption-rename">
@@ -249,8 +250,8 @@
 <source srcset="../screenshots/0.6.0/log-dark-pl.webp" media="(prefers-color-scheme: dark)">
 <img src="../screenshots/0.6.0/log-pl.webp" width="1400" height="929" loading="lazy" alt="Dziennik: zmiana nazw 24 plików i dwa importy z karty LUMIX, każdy z datą, liczbą plików i rozmiarem.">
 </picture>
-<a class="zoom-file" href="../screenshots/0.6.0/log-pl.webp" aria-labelledby="caption-log"></a>
-<button class="zoom" type="button" popovertarget="zoom-log" aria-labelledby="caption-log"></button>
+<a class="zoom-file" href="../screenshots/0.6.0/log-pl.webp" aria-labelledby="caption-log" data-licz="obrazek-dziennik"></a>
+<button class="zoom" type="button" popovertarget="zoom-log" aria-labelledby="caption-log" data-licz="obrazek-dziennik"></button>
 </div>
 <figcaption id="caption-log">Każdy import i każda zmiana nazw zostają w Dzienniku</figcaption>
 <dialog class="zoom-view" id="zoom-log" popover aria-labelledby="zoom-caption-log">
@@ -277,7 +278,7 @@
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <h3>Z pliku z wydania</h3>
-<p>Pobierz <code>me.bojanowski.Harvest.flatpak</code> z <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" hreflang="en">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
+<p>Pobierz <code>me.bojanowski.Harvest.flatpak</code> z <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" hreflang="en" data-licz="wydanie">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
 <pre><code>flatpak install --user me.bojanowski.Harvest.flatpak</code></pre>
 <h3>Ze źródeł</h3>
 <p>Wymaga GTK 4.24 i libadwaita 1.10 (GNOME 51) lub nowszych, gexiv2 0.16, GStreamera 1.24, libjpeg-turbo, Rusta 1.92 i Mesona.</p>
@@ -315,15 +316,21 @@ meson devenv -C build ./src/harvest</code></pre>
 
 <footer>
 <ul>
-<li><a href="https://github.com/TomaszBojanowski/harvest" hreflang="en">Kod źródłowy na GitHubie</a></li>
-<li><a href="https://github.com/TomaszBojanowski/harvest/issues" hreflang="en">Zgłoś problem</a></li>
-<li><a href="https://github.com/TomaszBojanowski/harvest/blob/main/LICENSE" hreflang="en">Licencja: GPL-3.0-or-later</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest" hreflang="en" data-licz="github">Kod źródłowy na GitHubie</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest/issues" hreflang="en" data-licz="github">Zgłoś problem</a></li>
+<li><a href="https://github.com/TomaszBojanowski/harvest/blob/main/LICENSE" hreflang="en" data-licz="github">Licencja: GPL-3.0-or-later</a></li>
 <li><a href="https://flatpak.bojanowski.me/" hreflang="en">Repozytorium Flatpak</a></li>
-<li><a href="https://buymeacoffee.com/sojer2005" hreflang="en">Postaw kawę</a></li>
+<li><a href="https://buymeacoffee.com/sojer2005" hreflang="en" data-licz="kawa">Postaw kawę</a></li>
 </ul>
-<p>Ta strona jest częścią projektu Harvest i jest objęta licencją GPL-3.0-or-later; ikona licencją CC-BY-SA-4.0, a logo Immicha licencją AGPL-3.0-only, jak w repozytorium Immicha. Nie używa ciasteczek, śledzenia ani skryptów.</p>
+<p>Ta strona jest częścią projektu Harvest i jest objęta licencją GPL-3.0-or-later; ikona licencją CC-BY-SA-4.0, a logo Immicha licencją AGPL-3.0-only, jak w repozytorium Immicha. Liczy odwiedziny i kliknięcia własnym Umami, bez ciasteczek.</p>
 <p>Harvest powstał w dużej mierze z pomocą AI.</p>
 </footer>
 </div>
+<script>
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-licz]");
+  if (el && window.umami) umami.track(el.dataset.licz);
+}, true);
+</script>
 </body>
 </html>
