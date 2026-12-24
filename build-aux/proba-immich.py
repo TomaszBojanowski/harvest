@@ -59,10 +59,11 @@ class Server:
         self.address, self.key = address, key
         self.opener = urllib.request.build_opener(NoRedirect, urllib.request.ProxyHandler({}))
 
-    def ask(self, method, path, body=None):
+    def ask(self, method, path, body=None, with_key=True):
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(f"{self.address}/api{path}", data=data, method=method)
-        request.add_header("x-api-key", self.key)
+        if with_key:
+            request.add_header("x-api-key", self.key)
         request.add_header("Accept", "application/json")
         request.add_header("User-Agent", "Harvest-trial")
         if data is not None:
@@ -126,7 +127,9 @@ def told(asset):
 
 def permissions(server):
     try:
-        version = server.ask("GET", "/server/version")
+        # Public: told before the key is tried, and asked without it.
+        version = server.ask("GET", "/server/version", with_key=False)
+        print("Serwer: Immich {major}.{minor}.{patch}".format(**version))
         has = server.ask("GET", "/api-keys/me")["permissions"]
     except Refused as error:
         if error.status == 401:
@@ -139,7 +142,6 @@ def permissions(server):
         print(f"Pod tym adresem nie odpowiada serwer Immich: {why}")
         return 3
     missing = [p for p in NEEDS if p not in has and "all" not in has]
-    print("Serwer: Immich {major}.{minor}.{patch}".format(**version))
     if missing:
         print(f"Kluczowi brakuje uprawnień: {', '.join(missing)}")
         return 3
