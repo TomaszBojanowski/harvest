@@ -41,7 +41,7 @@ with them, as do their RAW files and XMP sidecars. An interrupted rename is
 undone the next time Harvest starts.
 
 When automatic import is on, a card inserted during another import waits its
-turn and is then imported automatically.
+turn and is then imported automatically. It does not apply to an iPhone.
 
 An iPhone connected by a USB cable is a source too: once it is unlocked and
 trusts the computer, Harvest opens its files by itself and imports its
