@@ -3,14 +3,16 @@
 #
 # What the app asks of an Immich server, for the tour and the screenshots:
 # "good-key" may do everything, "weak-key" only read the account, "plain-key"
-# also upload, but fill no album, any other key is refused. It remembers the
-# sums of the files it took and its albums, nothing else; an address with
-# a path, as in …/other, has files of its own, and one as in …/slow takes its
-# time over each file, one as in …/slower more than twice that; it takes
-# several files at once. One as in …/revoked refuses "good-key" from the
-# third upload on, as after that key was deleted, and takes another key. One
-# as in …/loses has lost a file, once, when it is asked about files it has
-# all of, as before a deletion from a card.
+# also upload, but fill no album and make no stack, any other key is
+# refused. It remembers the sums and the names of the files it took, its
+# albums and its stacks, nothing else; an address with a path, as in
+# …/other, has files of its own, and one as in …/slow takes its time over
+# each file, one as in …/slower more than twice that; it takes several files
+# at once. One as in …/v4 is an Immich 4.0.1, the others are 3.4.2. One as in
+# …/revoked refuses "good-key" from the third upload on, as after that key was
+# deleted, and takes another key. One as in …/loses has lost a file, once,
+# when it is asked about files it has all of, as before a deletion from a
+# card.
 # With SECONDS each upload takes that long, read at a steady pace, so that
 # the app sees the bytes of a file go as from a slower server, and the
 # files NAME are too large.
@@ -22,6 +24,7 @@
 import hashlib
 import http.server
 import json
+import re
 import sys
 import time
 import urllib.parse
@@ -33,7 +36,9 @@ PERMISSIONS = {
 }
 
 accounts = {}  # path: {sum: the name of the asset}
+names = {}  # (path, the name of the asset): the name of its file
 albums = {}  # path: [album]
+stacks = {}  # path: [stack], the file on top first in its assets
 uploads = {}  # path: the uploads asked for
 lost = set()  # the paths that lost a file
 
@@ -78,8 +83,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/api/server/ping":
             self.answer(200, {"res": "pong"})
         elif path == "/api/server/version":
-            version = {"major": 3, "minor": 4, "patch": 2, "prerelease": None, "featureLevel": 2}
-            self.answer(200, version)
+            major, minor, patch = (4, 0, 1) if "/v4" in self.account else (3, 4, 2)
+            version = {"major": major, "minor": minor, "patch": patch}
+            self.answer(200, {**version, "prerelease": None, "featureLevel": 2})
         elif key not in PERMISSIONS or self.revoked():
             self.answer(401, {"message": "Invalid API key", "statusCode": 401})
         elif path == "/api/api-keys/me":
@@ -90,6 +96,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.may("album.read"):
                 asked = urllib.parse.parse_qs(path.partition("?")[2])
                 self.answer(200, [a for a in self.albums if a["albumName"] in asked["name"]])
+        elif path == "/api/stacks":
+            if self.may("stack.read"):
+                self.answer(200, stacks.get(self.account, []))
         else:
             self.answer(404, {"message": "Not Found", "statusCode": 404})
 
@@ -123,6 +132,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 album = {"id": f"album-{len(self.albums) + 1}", "albumName": name}
                 self.albums.append({**album, "createdAt": "2026-11-30T12:00:00.000Z"})
                 self.answer(201, self.albums[-1])
+        elif path == "/api/stacks":
+            if self.may("stack.create"):
+                self.stack(json.loads(body)["assetIds"], taken)
         elif not self.may("asset.upload"):
             pass
         elif path == "/api/assets/bulk-upload-check":
@@ -143,9 +155,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             sha1 = hashlib.sha1(file).hexdigest()
             status = "duplicate" if sha1 in taken else "created"
             asset = taken.setdefault(sha1, f"asset-{len(taken) + 1}")
+            name = re.search(rb'name="filename"\r\n\r\n(.*?)\r\n', body)
+            names[self.account, asset] = name[1].decode() if name else ""
             self.answer(200 if status == "duplicate" else 201, {"id": asset, "status": status})
         else:
             self.answer(404, {"message": "Not Found", "statusCode": 404})
+
+    def stack(self, ids, taken):
+        """A stack of these files, the first on top."""
+        if len(ids) < 2 or not set(ids) <= set(taken.values()):
+            message = "Not found or no asset.update access"
+            self.answer(400, {"message": message, "statusCode": 400})
+            return
+        of_account = stacks.setdefault(self.account, [])
+        assets = [{"id": i, "originalFileName": names[self.account, i]} for i in ids]
+        stack = {"id": f"stack-{len(of_account) + 1}", "primaryAssetId": ids[0], "assets": assets}
+        of_account.append(stack)
+        self.answer(201, stack)
 
     def answer(self, status, body):
         data = json.dumps(body).encode()

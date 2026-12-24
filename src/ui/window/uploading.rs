@@ -57,6 +57,8 @@ pub(crate) struct Uploading {
     pub(super) imports: RefCell<Option<BTreeSet<i64>>>,
     /// Why files on the server are not in their albums.
     album: RefCell<Option<ImmichError>>,
+    /// Why RAW+JPG pairs there are not stacked.
+    stacks: RefCell<Option<ImmichError>>,
     /// What the window shows is about to be read again.
     refresh: Cell<bool>,
     /// The error the last notification told.
@@ -132,13 +134,14 @@ impl HarvestWindow {
             .then(|| self.upload_to(&server))
     }
 
-    /// `server`, with the album of the settings.
+    /// `server`, with the album and the stacks of the settings.
     fn upload_to(&self, server: &Address) -> UploadTo {
         let album = self.settings().string("immich-album");
         let named = AlbumName::parse(&album).is_ok_and(|name| name.is_some());
         UploadTo {
             server: server.as_str().to_owned(),
             album: named.then(|| album.trim().to_owned()),
+            stacks: self.settings().boolean("immich-stacks"),
         }
     }
 
@@ -355,7 +358,7 @@ impl HarvestWindow {
                         uploading.imports.replace(Some(imports));
                         window.show_uploads_soon();
                     }
-                    Event::Album => window.show_uploads_soon(),
+                    Event::Sorted => window.show_uploads_soon(),
                     Event::File(file) => {
                         let uploading = &window.imp().uploading;
                         (uploading.under_way.borrow_mut()).retain(|other| other.file != file);
@@ -403,11 +406,13 @@ impl HarvestWindow {
         };
         glib::g_message!(
             "harvest",
-            "Immich: {} files uploaded, {} there already, {} failed, {} added to albums",
+            "Immich: {} files uploaded, {} there already, {} failed, {} added to albums, \
+             {} pairs stacked",
             pass.sent,
             pass.already,
             pass.failed,
-            pass.added
+            pass.added,
+            pass.stacked
         );
         if pass.pace.files > 0 {
             glib::g_message!("harvest", "Immich: {}", pass.pace);
@@ -415,7 +420,11 @@ impl HarvestWindow {
         if let Some(error) = &pass.album {
             glib::g_message!("harvest", "Immich: not in their albums: {error}");
         }
+        if let Some(error) = &pass.stacks {
+            glib::g_message!("harvest", "Immich: pairs not stacked: {error}");
+        }
         uploading.album.replace(pass.album);
+        uploading.stacks.replace(pass.stacks);
         if uploading.again.replace(false) {
             self.upload();
             return;
@@ -525,6 +534,7 @@ impl HarvestWindow {
             status: self.imp().uploading.status.borrow().clone(),
             outside_pass: imports.as_ref().is_some_and(|i| !i.contains(&import)),
             album: self.imp().uploading.album.borrow().clone(),
+            stacks: self.imp().uploading.stacks.borrow().clone(),
             server: self.immich_server().map(|s| s.as_str().to_owned()),
             in_log,
             after_upload: self.deletes_after_upload(),

@@ -210,6 +210,7 @@ mod tests {
             upload: Some(UploadTo {
                 server: SERVER.to_owned(),
                 album: None,
+                stacks: false,
             }),
             ..import()
         };

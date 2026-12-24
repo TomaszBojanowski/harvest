@@ -84,6 +84,8 @@ mod imp {
         #[template_child]
         pub(crate) album_row: TemplateChild<adw::EntryRow>,
         #[template_child]
+        pub(crate) stacks_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub(crate) eject_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub(crate) after_upload_row: TemplateChild<adw::SwitchRow>,

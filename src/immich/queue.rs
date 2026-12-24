@@ -52,6 +52,9 @@ pub(crate) const TOO_LARGE: &str = "too_large";
 pub(crate) const GONE: &str = "gone";
 pub(crate) const IN_TRASH: &str = "in_trash";
 
+/// How the server begins its refusal of files it does not have.
+const NOT_FOUND: &str = "Not found";
+
 /// How often the bytes on their way are told.
 const TOLD_EVERY: Duration = Duration::from_millis(200);
 
@@ -65,8 +68,8 @@ pub(crate) enum Event {
     },
     /// This one of them went, or could not.
     File(i64),
-    /// Files on the server were added to their albums.
-    Album,
+    /// Files on the server were added to their albums, and pairs stacked.
+    Sorted,
     /// So many bytes went since the pass started, in this time, and so
     /// many of them of each file under way.
     Sent {
@@ -182,6 +185,9 @@ pub(crate) struct Pass {
     pub(crate) added: u64,
     /// Why files on the server are not in their albums.
     pub(crate) album: Option<ImmichError>,
+    /// RAW+JPG pairs made stacks, and why others are not (D109).
+    pub(crate) stacked: u64,
+    pub(crate) stacks: Option<ImmichError>,
     pub(crate) ended: Ended,
     /// When the next file that could not go is tried again by itself.
     pub(crate) next: Option<Duration>,
@@ -298,6 +304,8 @@ pub(crate) fn run(
         failed: 0,
         added: 0,
         album: None,
+        stacked: 0,
+        stacks: None,
         ended: Ended::Done,
         next: None,
         pace: Pace::default(),
@@ -331,7 +339,10 @@ fn upload_due(
             .entry(u.import)
             .or_insert_with(|| !u.destination.is_dir())
     });
-    if uploads.is_empty() && database.files_for_albums(server.as_str())?.is_empty() {
+    if uploads.is_empty()
+        && database.files_for_albums(server.as_str())?.is_empty()
+        && database.pairs_to_stack(server.as_str())?.is_empty()
+    {
         return Ok(Ended::Done);
     }
     (reporter.tell)(Event::Started {
@@ -344,8 +355,14 @@ fn upload_due(
     }
     let mut albums = HashMap::new();
     // Those a pass left, before the rest; then after each portion.
-    let mut fill = |pass: &mut Pass| fill_albums(database, client, server, &mut albums, pass);
-    if let Some(ended) = fill(pass)? {
+    let mut sort = |pass: &mut Pass| {
+        let ended = fill_albums(database, client, server, &mut albums, pass)?;
+        if ended.is_some() {
+            return Ok(ended);
+        }
+        make_stacks(database, client, server, reporter, pass)
+    };
+    if let Some(ended) = sort(pass)? {
         return Ok(ended);
     }
     for portion in uploads.chunks(ASKED) {
@@ -354,10 +371,10 @@ fn upload_due(
         if !matches!(ended, None | Some(Ended::Blocked(ImmichError::NoSpace))) {
             return Ok(ended.unwrap_or(Ended::Done));
         }
-        if let Some(ended) = fill(pass)? {
+        if let Some(ended) = sort(pass)? {
             return Ok(ended);
         }
-        (reporter.tell)(Event::Album);
+        (reporter.tell)(Event::Sorted);
         if let Some(ended) = ended {
             return Ok(ended);
         }
@@ -516,6 +533,45 @@ fn fill_albums(
                 },
             }
         }
+    }
+    Ok(None)
+}
+
+/// Makes stacks of the RAW+JPG pairs on the server that are to be ones
+/// (D109). An error that stays is told with the pass and holds no upload
+/// back, as with the albums; how the pass ends, when it does here.
+fn make_stacks(
+    database: &Database,
+    client: &Client,
+    server: &Address,
+    reporter: &Reporter<'_>,
+    pass: &mut Pass,
+) -> Result<Option<Ended>, DbError> {
+    if pass.stacks.is_some() {
+        return Ok(None);
+    }
+    for pair in database.pairs_to_stack(server.as_str())? {
+        if reporter.ends() {
+            return Ok(Some(Ended::Stopped));
+        }
+        let [photo, raw] = &pair.assets;
+        match client.stack(photo, raw) {
+            Ok(()) => pass.stacked += 1,
+            // One of the two was taken out of the server since.
+            Err(ImmichError::Refused { status, message })
+                if status == 400 && message.starts_with(NOT_FOUND) =>
+            {
+                glib::g_message!("harvest", "Immich: a pair is not stacked: {message}");
+            }
+            Err(error) => match meaning(&error) {
+                Meaning::Later => return Ok(Some(Ended::Later(error))),
+                Meaning::File(_) | Meaning::Blocked => {
+                    pass.stacks = Some(error);
+                    return Ok(None);
+                }
+            },
+        }
+        database.mark_stacked(&pair)?;
     }
     Ok(None)
 }

@@ -509,13 +509,14 @@ impl Tour {
 /// What `widget` of the preferences is.
 pub(super) fn target(widget: &gtk::Widget, dialog: &Preferences) -> Option<Target> {
     let inner = dialog.imp();
-    let rows: [(&gtk::Widget, Target); 23] = [
+    let rows: [(&gtk::Widget, Target); 24] = [
         (inner.after_upload_row.upcast_ref(), Target::AfterUpload),
         (inner.auto_import_row.upcast_ref(), Target::AutoImport),
         (inner.notify_row.upcast_ref(), Target::Notify),
         (inner.eject_row.upcast_ref(), Target::EjectSwitch),
         (inner.auto_row.upcast_ref(), Target::AutoUpload),
         (inner.album_row.upcast_ref(), Target::AlbumName),
+        (inner.stacks_row.upcast_ref(), Target::StackPairs),
         (inner.server_row.upcast_ref(), Target::ServerAddress),
         (inner.key_row.upcast_ref(), Target::ApiKey),
         (inner.check_row.upcast_ref(), Target::CheckConnection),

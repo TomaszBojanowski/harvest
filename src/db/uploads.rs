@@ -7,9 +7,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 
 use super::{Database, DbError};
+use crate::scan::{Kind, kind_of};
 
 /// Where the files of an import are uploaded to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +19,17 @@ pub(crate) struct UploadTo {
     pub(crate) server: String,
     /// The name of the album, with its tokens.
     pub(crate) album: Option<String>,
+    /// The RAW+JPG pairs become stacks there (D109).
+    pub(crate) stacks: bool,
+}
+
+/// A RAW+JPG pair on the server that is to be a stack.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Pair {
+    /// The photo, which goes on top, and its RAW file.
+    pub(crate) files: [i64; 2],
+    /// Their names on the server.
+    pub(crate) assets: [String; 2],
 }
 
 /// A file on the server that is not in its album yet.
@@ -93,6 +105,8 @@ pub(crate) struct ImportUploads {
     pub(crate) album: Option<String>,
     /// The files that go into an album and are of a session without a name.
     pub(crate) no_session: u64,
+    /// The RAW+JPG pairs the server has that are not stacked yet.
+    pub(crate) to_stack: u64,
     /// The files with a verified copy that are not to be uploaded.
     pub(crate) others: u64,
     pub(crate) bytes: u64,
@@ -100,15 +114,22 @@ pub(crate) struct ImportUploads {
     pub(crate) failed: Vec<FailedUpload>,
 }
 
+/// Whether another file of its shot was imported with the file `f`: alone
+/// it is in no stack.
+const HAS_ANOTHER: &str = "EXISTS (SELECT 1 FROM files o
+    WHERE o.import_id = f.import_id AND o.shot = f.shot AND o.id <> f.id)";
+
 /// A file just verified waits for the server its import is to go to, if
 /// any; in the transaction of its verification.
 pub(super) fn wait(connection: &Connection, file: i64) -> Result<(), rusqlite::Error> {
     connection.execute(
-        "INSERT INTO uploads (file_id, server, state)
-         SELECT f.id, i.upload_server, 'waiting'
-         FROM files f JOIN imports i ON i.id = f.import_id
-         WHERE f.id = ?1 AND i.upload_server IS NOT NULL
-         ON CONFLICT (file_id) DO NOTHING",
+        &format!(
+            "INSERT INTO uploads (file_id, server, state, to_stack)
+             SELECT f.id, i.upload_server, 'waiting', i.upload_stacks AND {HAS_ANOTHER}
+             FROM files f JOIN imports i ON i.id = f.import_id
+             WHERE f.id = ?1 AND i.upload_server IS NOT NULL
+             ON CONFLICT (file_id) DO NOTHING"
+        ),
         [file],
     )?;
     Ok(())
@@ -270,6 +291,7 @@ impl Database {
                     to_album: number(10)?,
                     album: row.get(11)?,
                     no_session: number(12)?,
+                    to_stack: 0,
                     failed: Vec::new(),
                 })
             },
@@ -286,6 +308,7 @@ impl Database {
             })
         })?;
         uploads.failed = failed.collect::<Result<_, _>>()?;
+        uploads.to_stack = self.pairs("g.import_id = ?1", import)?.len() as u64;
         Ok(uploads)
     }
 
@@ -313,13 +336,15 @@ impl Database {
     /// from the card since, whose copies are on disk, and those that failed
     /// or waited for another server too (D55). The server is asked again
     /// about those uploaded to another one, or through another address, and
-    /// those it had in its trash (D90).
+    /// those it had in its trash (D90). A pair is stacked when both of its
+    /// files go now or were to be stacked before (D109).
     pub(crate) fn queue_import(&self, import: i64, to: &UploadTo) -> Result<(), DbError> {
         let server = &to.server;
         let transaction = self.connection.unchecked_transaction()?;
         transaction.execute(
-            "UPDATE imports SET upload_server = ?2, upload_album = ?3 WHERE id = ?1",
-            params![import, server, to.album],
+            "UPDATE imports SET upload_server = ?2, upload_album = ?3, upload_stacks = ?4
+             WHERE id = ?1",
+            params![import, server, to.album, to.stacks],
         )?;
         let again = "file_id IN (SELECT id FROM files WHERE import_id = ?1)
             AND (state IN ('waiting', 'failed')
@@ -334,18 +359,28 @@ impl Database {
         transaction.execute(
             &format!(
                 "UPDATE uploads SET state = 'waiting', server = ?2, error = NULL, tries = 0,
-                    tried_at = NULL, asset_id = NULL, already = 0, trashed = 0, in_album = 0
+                    tried_at = NULL, asset_id = NULL, already = 0, trashed = 0, in_album = 0,
+                    to_stack = (SELECT {HAS_ANOTHER} FROM files f WHERE f.id = file_id)
                  WHERE {again}"
             ),
             params![import, server],
         )?;
         transaction.execute(
-            "INSERT INTO uploads (file_id, server, state)
-             SELECT id, ?2, 'waiting' FROM files
-             WHERE import_id = ?1 AND state IN ('verified', 'deleted_from_card')
-             ON CONFLICT (file_id) DO NOTHING",
+            &format!(
+                "INSERT INTO uploads (file_id, server, state, to_stack)
+                 SELECT f.id, ?2, 'waiting', {HAS_ANOTHER} FROM files f
+                 WHERE f.import_id = ?1 AND f.state IN ('verified', 'deleted_from_card')
+                 ON CONFLICT (file_id) DO NOTHING"
+            ),
             params![import, server],
         )?;
+        if !to.stacks {
+            transaction.execute(
+                "UPDATE uploads SET to_stack = 0
+                 WHERE file_id IN (SELECT id FROM files WHERE import_id = ?1)",
+                [import],
+            )?;
+        }
         transaction.commit()?;
         Ok(())
     }
@@ -433,11 +468,57 @@ impl Database {
         Ok(())
     }
 
+    /// The RAW+JPG pairs on `server` that are to be stacks.
+    pub(crate) fn pairs_to_stack(&self, server: &str) -> Result<Vec<Pair>, DbError> {
+        self.pairs("v.server = ?1", server)
+    }
+
+    /// The pairs to be stacked among the uploads `v` of files `g` that
+    /// `which` chooses by `value`: shots of a photo and its RAW file alone,
+    /// both uploaded to one server that had neither (D109).
+    fn pairs(&self, which: &str, value: impl ToSql) -> Result<Vec<Pair>, DbError> {
+        let mut query = self.connection.prepare(&format!(
+            "SELECT f.import_id, f.shot, f.id, f.source_path, u.server, u.asset_id
+             FROM files f LEFT JOIN uploads u ON u.file_id = f.id AND u.state = 'done'
+                AND u.already = 0 AND u.trashed = 0 AND u.to_stack = 1
+             WHERE (f.import_id, f.shot) IN (SELECT g.import_id, g.shot
+                FROM uploads v JOIN files g ON g.id = v.file_id
+                WHERE {which} AND v.state = 'done' AND v.to_stack = 1)
+             ORDER BY f.import_id, f.shot, f.position"
+        ))?;
+        let rows = query.query_map([value], |row| {
+            let source: String = row.get(3)?;
+            Ok(OfShot {
+                shot: (row.get(0)?, row.get(1)?),
+                file: row.get(2)?,
+                kind: kind_of(Path::new(&source)),
+                server: row.get(4)?,
+                asset: row.get(5)?,
+            })
+        })?;
+        let files: Vec<OfShot> = rows.collect::<Result<_, _>>()?;
+        Ok(files
+            .chunk_by(|a, b| a.shot == b.shot)
+            .filter_map(pair_of)
+            .collect())
+    }
+
+    /// The files of a pair are to be in no stack any more: it is made, or
+    /// cannot be.
+    pub(crate) fn mark_stacked(&self, pair: &Pair) -> Result<(), DbError> {
+        self.connection.execute(
+            "UPDATE uploads SET to_stack = 0 WHERE file_id IN (?1, ?2)",
+            pair.files,
+        )?;
+        Ok(())
+    }
+
     /// How many files wait for `server`, or are there and not in their
-    /// album.
+    /// album, and how many pairs there are to be stacked.
     pub(crate) fn left_for(&self, server: &str) -> Result<u64, DbError> {
         let waiting = self.waiting_for(server)?;
-        Ok(waiting + self.files_for_albums(server)?.len() as u64)
+        let there = self.files_for_albums(server)?.len() + self.pairs_to_stack(server)?.len();
+        Ok(waiting + there as u64)
     }
 
     /// How many files wait for `server`.
@@ -466,6 +547,36 @@ impl Database {
     }
 }
 
+/// A file of a shot, with where it is when it can be in a stack.
+struct OfShot {
+    shot: (i64, i64),
+    file: i64,
+    kind: Option<Kind>,
+    server: Option<String>,
+    asset: Option<String>,
+}
+
+/// The pair these files of one shot are, when they are one and can be
+/// stacked.
+fn pair_of(shot: &[OfShot]) -> Option<Pair> {
+    let [a, b] = shot else {
+        return None;
+    };
+    let (photo, raw) = match (a.kind?, b.kind?) {
+        (Kind::Photo, Kind::Raw) => (a, b),
+        (Kind::Raw, Kind::Photo) => (b, a),
+        // A Live Photo, which Immich puts together itself.
+        _ => return None,
+    };
+    if photo.server != raw.server {
+        return None;
+    }
+    Some(Pair {
+        files: [photo.file, raw.file],
+        assets: [photo.asset.clone()?, raw.asset.clone()?],
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::{file, import, verified};
@@ -484,6 +595,7 @@ mod tests {
         UploadTo {
             server: server.to_owned(),
             album: Some("{date}".to_owned()),
+            stacks: false,
         }
     }
 
@@ -735,6 +847,7 @@ mod tests {
                 tried: 0,
                 to_album: 1,
                 album: Some("{date}".to_owned()),
+                to_stack: 0,
                 no_session: 2,
                 others: 0,
                 bytes: 4000,
@@ -830,5 +943,41 @@ mod tests {
         assert_eq!(database.waiting_for(SERVER).unwrap(), 0);
         assert!(database.upload_states(1).unwrap().is_empty());
         assert_eq!(states(&database, 1), [FileState::Verified]);
+    }
+
+    /// Pairs uploaded by 0.8 are to be in no stack, also once the stacks
+    /// are turned on and “Upload Now” is pressed (D109).
+    #[test]
+    fn a_database_of_version_16_has_nothing_to_stack() {
+        let dir = TestDir::new();
+        let path = dir.path().join("harvest.sqlite3");
+        {
+            let mut connection = Connection::open(&path).unwrap();
+            migrate(&mut connection, &MIGRATIONS[..16]).unwrap();
+            connection
+                .execute_batch(
+                    "INSERT INTO imports (id, started_at, source_kind, source_label, source_path,
+                        destination, pattern, state, upload_server)
+                     VALUES (1, 1, 'card', 'A', '/a', '/b', 'p', 'finished',
+                        'https://photos.example.org');
+                     INSERT INTO files (id, import_id, position, shot, source_path, size, mtime_ns,
+                        target_path, sha1, state)
+                     VALUES (1, 1, 0, 0, 'a.JPG', 1, 1, 'a.JPG', 'aa', 'uploaded'),
+                        (2, 1, 1, 0, 'a.RW2', 1, 1, 'a.RW2', 'bb', 'uploaded');
+                     INSERT INTO uploads (file_id, server, state, asset_id)
+                     VALUES (1, 'https://photos.example.org', 'done', 'asset-1'),
+                        (2, 'https://photos.example.org', 'done', 'asset-2');",
+                )
+                .unwrap();
+        }
+        let database = Database::open(&path).unwrap();
+        assert_eq!(database.left_for(SERVER).unwrap(), 0);
+        let stacks = UploadTo {
+            stacks: true,
+            ..to(SERVER)
+        };
+        database.queue_import(1, &stacks).unwrap();
+        assert_eq!(database.pairs_to_stack(SERVER).unwrap(), []);
+        assert_eq!(database.uploads_of(1).unwrap().to_stack, 0);
     }
 }

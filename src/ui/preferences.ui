@@ -322,6 +322,12 @@
                 <property name="title" translatable="yes">Album</property>
               </object>
             </child>
+            <child>
+              <object class="AdwSwitchRow" id="stacks_row">
+                <property name="title" translatable="yes" comments="Translators: a stack is what Immich shows as one photo; use the word its translation has.">Stack RAW+JPG Pairs</property>
+                <property name="subtitle" translatable="yes" comments="Translators: stack.create is the name of a permission: keep it.">The JPG is on top; the API key needs stack.create</property>
+              </object>
+            </child>
           </object>
         </child>
         <child>

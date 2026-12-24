@@ -43,6 +43,9 @@ impl Preferences {
         self.settings()
             .bind("immich-auto", &*imp.auto_row, "active")
             .build();
+        self.settings()
+            .bind("immich-stacks", &*imp.stacks_row, "active")
+            .build();
         imp.album_row
             .set_text(&self.settings().string("immich-album"));
         self.save_album();
@@ -233,7 +236,8 @@ impl Preferences {
                 if let Some(key) = dialog.apply_key(&address).await {
                     dialog.show_status(Some(&checking()));
                     let album = !dialog.settings().string("immich-album").is_empty();
-                    let status = checked(address, key, album).await;
+                    let stacks = dialog.settings().boolean("immich-stacks");
+                    let status = checked(address, key, album, stacks).await;
                     if imp.check_turn.get() == turn {
                         dialog.show_status(Some(&status));
                     }
@@ -309,8 +313,8 @@ fn checking() -> Status {
 }
 
 /// Asks the server at `address` with `key`, on a thread.
-async fn checked(address: Address, key: ApiKey, album: bool) -> Status {
-    let found = gio::spawn_blocking(move || Client::new(address, key).check(album)).await;
+async fn checked(address: Address, key: ApiKey, album: bool, stacks: bool) -> Status {
+    let found = gio::spawn_blocking(move || Client::new(address, key).check(album, stacks)).await;
     match found {
         Ok(Ok(connection)) => connected(&connection),
         Ok(Err(error)) => {

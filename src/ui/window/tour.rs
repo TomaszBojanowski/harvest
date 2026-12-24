@@ -228,6 +228,9 @@ enum Target {
     AlbumName,
     /// “Try Again” of the files that are not in their album.
     AlbumAgain,
+    /// “Stack RAW+JPG Pairs”, and “Try Again” of those that are not stacked.
+    StackPairs,
+    StackAgain,
     /// “Upload to Immich” in the import panel.
     UploadSwitch,
     /// “Upload Now” and “Open Preferences” of the uploads of an import, and
@@ -3682,20 +3685,8 @@ impl Tour {
             return Some(Target::EjectSwitch);
         }
         for summary in [&imp.summary_page, &imp.journal_summary] {
-            let group = summary.imp().upload_group.imp();
-            for (button, target) in [
-                (
-                    group.upload_button.upcast_ref::<gtk::Widget>(),
-                    Target::UploadNow,
-                ),
-                (
-                    group.preferences_button.upcast_ref(),
-                    Target::UploadPreferences,
-                ),
-                (group.upload_all_row.upcast_ref(), Target::UploadAll),
-                (group.album_button.upcast_ref(), Target::AlbumAgain),
-            ] {
-                if widget == button || widget.is_ancestor(button) {
+            for (button, target) in upload_buttons(summary) {
+                if *widget == button || widget.is_ancestor(&button) {
                     return Some(target);
                 }
             }
@@ -5474,22 +5465,28 @@ fn clickables(root: &gtk::Widget) -> Vec<gtk::Widget> {
     found
 }
 
-/// What can be clicked of the uploads on `summary` now.
-fn upload_targets(summary: &ImportSummary) -> Vec<Target> {
+/// What there is to click of the uploads on `summary`.
+fn upload_buttons(summary: &ImportSummary) -> [(gtk::Widget, Target); 5] {
     let group = summary.imp().upload_group.imp();
     [
-        (group.upload_button.is_mapped(), Target::UploadNow),
+        (group.upload_button.get().upcast(), Target::UploadNow),
         (
-            group.preferences_button.is_mapped(),
+            group.preferences_button.get().upcast(),
             Target::UploadPreferences,
         ),
-        (group.upload_all_row.is_mapped(), Target::UploadAll),
-        (group.album_button.is_mapped(), Target::AlbumAgain),
+        (group.upload_all_row.get().upcast(), Target::UploadAll),
+        (group.album_button.get().upcast(), Target::AlbumAgain),
+        (group.stack_button.get().upcast(), Target::StackAgain),
     ]
-    .into_iter()
-    .filter(|(shown, _)| *shown)
-    .map(|(_, target)| target)
-    .collect()
+}
+
+/// What can be clicked of them now.
+fn upload_targets(summary: &ImportSummary) -> Vec<Target> {
+    let buttons = upload_buttons(summary).into_iter();
+    buttons
+        .filter(|(button, _)| button.is_mapped())
+        .map(|(_, target)| target)
+        .collect()
 }
 
 fn describe(widget: &gtk::Widget) -> String {

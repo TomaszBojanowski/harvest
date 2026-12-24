@@ -319,6 +319,7 @@ impl Import {
         let to = UploadTo {
             server: SERVER.to_owned(),
             album: None,
+            stacks: false,
         };
         database.queue_import(self.id, &to).unwrap();
         for file in database.files(self.id).unwrap() {
@@ -1220,6 +1221,7 @@ fn a_look_tells_what_the_card_of_the_gate_says() {
     let to = UploadTo {
         server: "https://photos.example.org".to_owned(),
         album: None,
+        stacks: false,
     };
     database.queue_import(import.id, &to).unwrap();
     let last = database.files(import.id).unwrap()[2].id;
@@ -1528,6 +1530,7 @@ fn files_deleted_from_the_card_can_still_be_uploaded() {
     let to = UploadTo {
         server: "https://photos.example.org".to_owned(),
         album: None,
+        stacks: false,
     };
     let before = database.uploads_of(import.id).unwrap();
     assert_eq!(before.others, 3, "the copies on disk can be uploaded");

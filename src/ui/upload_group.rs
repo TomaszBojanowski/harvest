@@ -59,8 +59,10 @@ pub(crate) struct UploadFacts {
     pub(crate) status: Status,
     /// A pass is under way and has none of its files.
     pub(crate) outside_pass: bool,
-    /// Why files on the server are not in their albums.
+    /// Why files on the server are not in their albums, and pairs there not
+    /// stacked.
     pub(crate) album: Option<ImmichError>,
+    pub(crate) stacks: Option<ImmichError>,
     /// The server of the settings.
     pub(crate) server: Option<String>,
     /// On its details in the Log, where an import made before there was a
@@ -130,6 +132,10 @@ mod imp {
         #[template_child]
         pub(crate) album_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub(crate) stack_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub(crate) stack_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub(crate) upload_all_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
         pub(crate) failed_group: TemplateChild<adw::PreferencesGroup>,
@@ -191,16 +197,28 @@ impl UploadGroup {
         let trashed = facts.uploads.trashed;
         imp.trash_row.set_visible(trashed > 0);
         imp.trash_row.set_title(&trash_text(trashed));
-        let album = album_texts(facts);
-        imp.album_row.set_visible(album.is_some());
-        if let Some((title, subtitle)) = album {
-            imp.album_row.set_title(&title);
-            imp.album_row.set_subtitle(&subtitle);
-            let detail = facts.album.as_ref().map(detail);
-            imp.album_row.set_tooltip_text(detail.as_deref());
-            let button = &imp.album_button;
-            button.set_action_target_value(Some(&facts.import.to_variant()));
-            button.set_action_name(Some("win.upload-now"));
+        for (row, button, texts, error) in [
+            (
+                &imp.album_row,
+                &imp.album_button,
+                album_texts(facts),
+                &facts.album,
+            ),
+            (
+                &imp.stack_row,
+                &imp.stack_button,
+                stack_texts(facts),
+                &facts.stacks,
+            ),
+        ] {
+            row.set_visible(texts.is_some());
+            if let Some((title, subtitle)) = texts {
+                row.set_title(&title);
+                row.set_subtitle(&subtitle);
+                row.set_tooltip_text(error.as_ref().map(detail).as_deref());
+                button.set_action_target_value(Some(&facts.import.to_variant()));
+                button.set_action_name(Some("win.upload-now"));
+            }
         }
         let no_album = files_without_album(&facts.uploads);
         imp.no_album_row.set_visible(no_album > 0);
@@ -445,24 +463,48 @@ pub(super) fn line_text(status: &Status, (done, files): (usize, usize)) -> Optio
     })
 }
 
-/// What the row of the files that are not in their album says, and why:
-/// once the rest is done.
+/// What the row of the files that are not in their album says, and why.
 fn album_texts(facts: &UploadFacts) -> Option<(String, String)> {
-    let uploads = &facts.uploads;
-    let running = matches!(facts.status, Status::Running { .. });
-    if uploads.to_album == 0 || uploads.waiting > 0 || running {
-        return None;
-    }
-    let files = uploads.to_album;
+    let files = facts.uploads.to_album;
     let title = ngettext(
         "{n} file is not in its album",
         "{n} files are not in their album",
         count(files),
-    )
-    .replace("{n}", &files.to_string());
-    let why = facts.album.as_ref().map(error_texts).map(joined);
+    );
+    left_texts(facts, files, &title, facts.album.as_ref())
+}
+
+/// What the row of the RAW+JPG pairs that are not stacked says, and why
+/// (D109).
+fn stack_texts(facts: &UploadFacts) -> Option<(String, String)> {
+    let pairs = facts.uploads.to_stack;
+    let title = ngettext(
+        // Translators: pairs uploaded to Immich that are not one stack each.
+        "{n} RAW+JPG pair is not stacked",
+        "{n} RAW+JPG pairs are not stacked",
+        count(pairs),
+    );
+    left_texts(facts, pairs, &title, facts.stacks.as_ref())
+}
+
+/// `title` with the number `left` of what was not sorted on the server, if
+/// any, and the reason: once the rest is done.
+fn left_texts(
+    facts: &UploadFacts,
+    left: u64,
+    title: &str,
+    error: Option<&ImmichError>,
+) -> Option<(String, String)> {
+    let running = matches!(facts.status, Status::Running { .. });
+    if left == 0 || facts.uploads.waiting > 0 || running {
+        return None;
+    }
+    let why = error.map(error_texts).map(joined);
     let why = why.or_else(|| status_text(&facts.status));
-    Some((title, why.unwrap_or_default()))
+    Some((
+        title.replace("{n}", &left.to_string()),
+        why.unwrap_or_default(),
+    ))
 }
 
 /// An error and what to do about it, in one text.
@@ -603,6 +645,7 @@ mod tests {
                 to_album: 0,
                 album: None,
                 no_session: 0,
+                to_stack: 0,
                 others: 0,
                 bytes: total * 100,
                 bytes_done: done * 100,
@@ -611,6 +654,7 @@ mod tests {
             status: Status::Idle,
             outside_pass: false,
             album: None,
+            stacks: None,
             server: Some(SERVER.to_owned()),
             in_log: false,
             after_upload: false,
@@ -916,6 +960,33 @@ mod tests {
         facts.status = Status::Idle;
         facts.uploads.waiting = 1;
         assert_eq!(album_texts(&facts), None);
+    }
+
+    /// Pairs that are not stacked are told the same way, with a reason of
+    /// their own.
+    #[test]
+    fn pairs_that_are_not_stacked_are_told() {
+        let mut facts = facts(5, 5, 0);
+        facts.album = Some(ImmichError::BadKey);
+        assert_eq!(stack_texts(&facts), None);
+        facts.uploads.to_stack = 1;
+        let missing = ImmichError::MissingPermission("stack.create".to_owned());
+        facts.stacks = Some(missing);
+        assert_eq!(
+            stack_texts(&facts),
+            Some((
+                "1 RAW+JPG pair is not stacked".to_owned(),
+                "The API key does not have the permission “stack.create”. \
+                 Grant it in Immich: Account Settings → API Keys"
+                    .to_owned()
+            ))
+        );
+        assert_eq!(album_texts(&facts), None);
+        facts.uploads.to_stack = 2;
+        let (title, _) = stack_texts(&facts).unwrap();
+        assert_eq!(title, "2 RAW+JPG pairs are not stacked");
+        facts.uploads.waiting = 1;
+        assert_eq!(stack_texts(&facts), None);
     }
 
     #[test]

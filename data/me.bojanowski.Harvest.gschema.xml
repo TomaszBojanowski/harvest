@@ -91,6 +91,11 @@
       <summary>Immich album</summary>
       <description>The name of the album the uploaded files are added to, with the tokens {session}, {date} and {YYYY}. Empty means none.</description>
     </key>
+    <key name="immich-stacks" type="b">
+      <default>false</default>
+      <summary>Stack RAW+JPG pairs in Immich</summary>
+      <description>Whether the two files of a RAW+JPG pair, once both are uploaded as new, become a stack with the JPG on top.</description>
+    </key>
     <key name="immich-auto" type="b">
       <default>false</default>
       <summary>Upload to Immich after an import</summary>

@@ -42,6 +42,8 @@ const ALL: &str = "all";
 const READ_USER: &str = "user.read";
 /// The permissions an album needs besides.
 const FOR_ALBUM: [&str; 3] = ["album.read", "album.create", "albumAsset.create"];
+/// The one a stack needs.
+const FOR_STACK: [&str; 1] = ["stack.create"];
 
 /// The version of a server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -219,6 +221,19 @@ struct NewAlbum<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NewStack<'a> {
+    /// The first of them is on top.
+    asset_ids: [&'a str; 2],
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stack {
+    primary_asset_id: String,
+}
+
+#[derive(Serialize)]
 struct Ids<'a> {
     ids: &'a [&'a str],
 }
@@ -272,8 +287,9 @@ impl Client {
     }
 
     /// Whether the server is there, is an Immich the app knows, and takes
-    /// uploads with the key, into an album too when one is set.
-    pub(crate) fn check(&self, album: bool) -> Result<Connection, ImmichError> {
+    /// uploads with the key, into an `album` and with `stacks` too when
+    /// they are set.
+    pub(crate) fn check(&self, album: bool, stacks: bool) -> Result<Connection, ImmichError> {
         let ping: Ping = self.get("/server/ping", false)?;
         if ping.res != "pong" {
             return Err(ImmichError::NotImmich(ping.res));
@@ -287,7 +303,11 @@ impl Client {
                 .any(|p| p == ALL || p == permission)
         };
         let for_album = if album { &FOR_ALBUM[..] } else { &[] };
-        let missing = std::iter::once(&UPLOAD).chain(for_album).find(|p| !may(p));
+        let for_stack = if stacks { &FOR_STACK[..] } else { &[] };
+        let missing = std::iter::once(&UPLOAD)
+            .chain(for_album)
+            .chain(for_stack)
+            .find(|p| !may(p));
         if let Some(permission) = missing {
             return Err(ImmichError::MissingPermission((*permission).to_owned()));
         }
@@ -377,6 +397,21 @@ impl Client {
             .map(of)
             .collect::<Option<_>>()
             .ok_or_else(|| ImmichError::NotImmich("a file is missing in the answer".to_owned()))
+    }
+
+    /// Makes a stack of two files of the server, `top` on top. Files that
+    /// are in a stack already are not refused: that stack changes.
+    pub(crate) fn stack(&self, top: &str, other: &str) -> Result<(), ImmichError> {
+        let asset_ids = [top, other];
+        let path = self.address.api("/stacks");
+        let made: Stack = self.send(self.agent.post(path), &NewStack { asset_ids })?;
+        if made.primary_asset_id == top {
+            Ok(())
+        } else {
+            Err(ImmichError::NotImmich(
+                "another file is on top of the stack".to_owned(),
+            ))
+        }
     }
 
     /// Uploads a copy, byte for byte, unless `watch` stops it.
@@ -566,7 +601,7 @@ mod tests {
     fn a_connection_tells_the_version_and_the_account() {
         let server = FakeImmich::start();
         assert_eq!(
-            client(&server).check(false),
+            client(&server).check(false, false),
             Ok(Connection {
                 version: "3.4.2".to_owned(),
                 account: Some("Anna".to_owned())
@@ -593,10 +628,10 @@ mod tests {
     fn a_key_without_the_name_of_the_account_is_enough() {
         let server = FakeImmich::start();
         server.set_permissions(&["asset.upload"]);
-        let connection = client(&server).check(false).unwrap();
+        let connection = client(&server).check(false, false).unwrap();
         assert_eq!(connection.account, None);
         server.set_permissions(&["all"]);
-        let connection = client(&server).check(false).unwrap();
+        let connection = client(&server).check(false, false).unwrap();
         assert_eq!(connection.account.as_deref(), Some("Anna"));
     }
 
@@ -607,27 +642,39 @@ mod tests {
         for missing in FOR_ALBUM {
             server.set_permissions(&has);
             let error = ImmichError::MissingPermission(missing.to_owned());
-            assert_eq!(client(&server).check(true), Err(error));
-            assert!(client(&server).check(false).is_ok());
+            assert_eq!(client(&server).check(true, false), Err(error));
+            assert!(client(&server).check(false, false).is_ok());
             has.push(missing);
         }
         server.set_permissions(&has);
-        assert!(client(&server).check(true).is_ok());
+        assert!(client(&server).check(true, false).is_ok());
+    }
+
+    #[test]
+    fn a_stack_needs_its_permission() {
+        let server = FakeImmich::start();
+        server.set_permissions(&["asset.upload"]);
+        let missing = ImmichError::MissingPermission("stack.create".to_owned());
+        assert_eq!(client(&server).check(false, true), Err(missing.clone()));
+        assert!(client(&server).check(false, false).is_ok());
+        assert_eq!(client(&server).stack("asset-1", "asset-2"), Err(missing));
+        server.set_permissions(&["asset.upload", "stack.create"]);
+        assert!(client(&server).check(false, true).is_ok());
     }
 
     #[test]
     fn a_connection_that_cannot_work_says_why() {
         let server = FakeImmich::start();
         let wrong = Client::new(server.address(), ApiKey::new("wrong").unwrap());
-        assert_eq!(wrong.check(false), Err(ImmichError::BadKey));
+        assert_eq!(wrong.check(false, false), Err(ImmichError::BadKey));
         server.set_permissions(&["user.read"]);
         let missing = ImmichError::MissingPermission("asset.upload".to_owned());
-        assert_eq!(client(&server).check(false), Err(missing.clone()));
+        assert_eq!(client(&server).check(false, false), Err(missing.clone()));
         server.set_permissions(&["all"]);
 
         let check = |fault: Fault| {
             server.fail_next(fault);
-            client(&server).check(false).unwrap_err()
+            client(&server).check(false, false).unwrap_err()
         };
         let body = r#"{"message":"Missing required permission: asset.upload","statusCode":403}"#;
         assert_eq!(check(Fault::Status(403, body)), missing);
@@ -656,14 +703,14 @@ mod tests {
         ));
         server.set_version(2, 7);
         assert_eq!(
-            client(&server).check(false),
+            client(&server).check(false, false),
             Err(ImmichError::TooOld(Version { major: 2, minor: 7 }))
         );
         let gone = server.address();
         drop(server);
         let client = Client::new(gone, ApiKey::new(KEY).unwrap());
         assert!(matches!(
-            client.check(false),
+            client.check(false, false),
             Err(ImmichError::Unreachable(_))
         ));
     }
@@ -683,7 +730,7 @@ mod tests {
             for target in &targets {
                 server.fail_at("/api/api-keys/me", Fault::Redirect(status, target.clone()));
                 assert_eq!(
-                    client(&server).check(false),
+                    client(&server).check(false, false),
                     Err(ImmichError::Redirected(target.clone())),
                     "{status}"
                 );
@@ -736,7 +783,7 @@ mod tests {
         let started = Instant::now();
         // Until the server listens.
         let checked = loop {
-            let checked = client.check(false);
+            let checked = client.check(false, false);
             let waiting = matches!(checked, Err(ImmichError::Unreachable(_)));
             if !waiting || started.elapsed() > Duration::from_secs(10) {
                 break checked;
@@ -757,7 +804,7 @@ mod tests {
         let server = FakeImmich::start();
         let secret = "key-that-must-not-show";
         let client = Client::new(server.address(), ApiKey::new(secret).unwrap());
-        let mut said = vec![format!("{:?}", client.check(false))];
+        let mut said = vec![format!("{:?}", client.check(false, false))];
         server.set_key(secret);
         let faults = [
             Fault::Status(400, r#"{"message":"bad"}"#),
@@ -769,7 +816,7 @@ mod tests {
         ];
         for fault in faults {
             server.fail_at("/api/api-keys/me", fault);
-            let error = client.check(false).unwrap_err();
+            let error = client.check(false, false).unwrap_err();
             said.push(format!("{error:?} {error}"));
         }
         said.push(format!("{:?}", ApiKey::new(secret)));

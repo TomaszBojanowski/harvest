@@ -24,6 +24,7 @@ impl Tour {
             Target::CheckConnection,
             Target::AutoUpload,
             Target::AlbumName,
+            Target::StackPairs,
         ];
         self.page_of(dialog, "immich", &page).await;
         let inner = dialog.imp();
@@ -73,6 +74,7 @@ impl Tour {
         );
 
         self.album(dialog).await;
+        self.stacks(dialog).await;
 
         // The key of another server stays away from a new one.
         inner.server_row.set_text("http://127.0.0.1:1");
@@ -142,6 +144,41 @@ impl Tour {
                 "\"Disconnect\" takes the key out of the keyring again",
             );
         }
+    }
+
+    /// The switch of the stacks, off until it is clicked: only with it on
+    /// the key needs its permission (D109).
+    async fn stacks(&self, dialog: &Preferences) {
+        let inner = dialog.imp();
+        let settings = self.window.settings();
+        let off = !inner.stacks_row.is_active() && !settings.boolean("immich-stacks");
+        inner.key_row.set_text("plain-key");
+        self.connection(
+            dialog,
+            "connected",
+            "a key without the permission of a stack",
+        )
+        .await;
+        inner.stacks_row.set_active(true);
+        let on = until(WAIT, || settings.boolean("immich-stacks")).await;
+        self.check(
+            off && on,
+            &format!("the pairs are stacked once that is turned on: {off} {on}"),
+        );
+        self.connection(dialog, "failed", "the same key with the stacks on")
+            .await;
+        let said = inner.connection_row.title();
+        self.check(
+            said.contains("stack.create"),
+            &format!("the permission a stack needs is named: {said}"),
+        );
+        inner.key_row.set_text("good-key");
+        self.connection(dialog, "connected", "a key that may make a stack")
+            .await;
+        inner.stacks_row.set_active(false);
+        let off = until(WAIT, || !settings.boolean("immich-stacks")).await;
+        self.check(off, "the stacks are turned off again");
+        settings.reset("immich-stacks");
     }
 
     /// The name of the album: one that cannot work is told and not saved,
@@ -545,6 +582,7 @@ impl Tour {
         );
         self.background_over("the album in the Log").await;
         self.album_in_log(server).await;
+        self.stacks_in_log(server).await;
         self.back_to_the_list().await;
         // Once the rows are there to say it.
         let said = || -> Vec<String> {
@@ -577,6 +615,7 @@ impl Tour {
         let elsewhere = UploadTo {
             server: "http://127.0.0.1:1".to_owned(),
             album: None,
+            stacks: false,
         };
         let queued = self.window.with_database(|db| {
             db.forget_uploads(older)?;
@@ -771,6 +810,7 @@ impl Tour {
         let nameless = UploadTo {
             server: server.to_owned(),
             album: Some("{session}".to_owned()),
+            stacks: false,
         };
         let queued = self.window.with_database(|db| {
             db.forget_uploads(import)?;
@@ -798,6 +838,71 @@ impl Tour {
         .await;
         self.background_over("the album is set back").await;
         settings.reset("immich-album");
+    }
+
+    /// An import with a RAW+JPG pair whose key may make no stack, and then
+    /// may: the server has it with the JPG on top (D109).
+    async fn stacks_in_log(&self, server: &str) {
+        let details = self.imp().journal_summary.get();
+        let group = details.imp().upload_group.imp();
+        self.window.show_view("import");
+        let settings = self.window.settings();
+        let set = settings.set_boolean("immich-stacks", true);
+        self.check(set.is_ok(), "the pairs are to be stacked");
+        // Its files are new there.
+        let account = format!("{server}/v4-stacks-{}", std::process::id());
+        self.set_server(&account, "plain-key").await;
+        self.activate("win.select-all");
+        self.start_import("date").await;
+        until(WAIT, || self.page() == "summary").await;
+        let summary = self.imp().summary_page.get();
+        let refused = until(WAIT, || upload_targets(&summary) == [Target::StackAgain]).await;
+        self.survey("the summary with a pair that is not stacked", || {
+            self.import_targets(&[Target::StackAgain])
+        })
+        .await;
+        let left = || {
+            self.window
+                .with_database(|db| db.uploads_of(db.latest_import().ok().flatten()?).ok())
+                .flatten()
+                .map(|uploads| (uploads.done, uploads.to_stack))
+        };
+        let row = &summary.imp().upload_group.imp().stack_row;
+        self.expect(
+            "a key that cannot make a stack uploads all the same",
+            || (refused, left(), row.title(), row.subtitle()),
+            |(refused, left, title, why)| {
+                *refused
+                    && *left == Some((5, 1))
+                    && title.starts_with("1 ")
+                    && why.as_ref().is_some_and(|why| why.contains("stack.create"))
+            },
+        )
+        .await;
+        let none = stacks_on(&account).await;
+        self.leave_summary().await;
+        self.open_latest().await;
+        self.survey("the details with a pair that is not stacked", || {
+            self.current_targets(&[Target::StackAgain])
+        })
+        .await;
+        self.set_server(&account, "good-key").await;
+        group.stack_button.activate();
+        let stacked = until(WAIT, || {
+            left() == Some((5, 0)) && !group.stack_row.is_visible()
+        })
+        .await;
+        let there = stacks_on(&account).await;
+        let right = there.len() == 1
+            && matches!(&there[0][..], [top, raw]
+                if top.ends_with(".JPG") && raw.ends_with(".RW2")
+                    && top.trim_end_matches(".JPG") == raw.trim_end_matches(".RW2"));
+        self.check(
+            none.is_empty() && stacked && right,
+            &format!("with the permission the pair is a stack: {none:?} {there:?}"),
+        );
+        self.background_over("the stacks are turned off").await;
+        settings.reset("immich-stacks");
     }
 
     /// Marks a file of the latest import as uploaded: its row in the Log
@@ -1369,4 +1474,29 @@ async fn out_of_keyring(address: &Address) -> bool {
         pause(50).await;
     }
     false
+}
+
+/// The names of the files of each stack the fake server has at `account`,
+/// the one on top first, as the server itself says.
+async fn stacks_on(account: &str) -> Vec<Vec<String>> {
+    let account = account.trim_start_matches("http://").to_owned();
+    let asked = gio::spawn_blocking(move || -> Option<Vec<Vec<String>>> {
+        use std::io::{Read, Write};
+        let (host, path) = account.split_once('/')?;
+        let mut stream = std::net::TcpStream::connect(host).ok()?;
+        let question = format!("GET /{path}/api/stacks HTTP/1.0\r\nx-api-key: good-key\r\n\r\n");
+        stream.write_all(question.as_bytes()).ok()?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).ok()?;
+        let (_, body) = answer.split_once("\r\n\r\n")?;
+        let stacks: serde_json::Value = serde_json::from_str(body).ok()?;
+        let names = |stack: &serde_json::Value| {
+            let assets = stack["assets"].as_array().into_iter().flatten();
+            let name =
+                |asset: &serde_json::Value| asset["originalFileName"].as_str().map(str::to_owned);
+            assets.filter_map(name).collect()
+        };
+        Some(stacks.as_array()?.iter().map(names).collect())
+    });
+    asked.await.ok().flatten().unwrap_or_default()
 }

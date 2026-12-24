@@ -111,6 +111,8 @@ struct State {
     requests: Vec<Request>,
     assets: Vec<Asset>,
     albums: Vec<Album>,
+    /// The files of each stack, the one on top first.
+    stacks: Vec<Vec<String>>,
     /// The name of a file the server always fails on, and how often it did.
     stumbling: Option<String>,
     stumbled: usize,
@@ -159,6 +161,7 @@ impl FakeImmich {
             requests: Vec::new(),
             assets: Vec::new(),
             albums: Vec::new(),
+            stacks: Vec::new(),
             stumbling: None,
             stumbled: 0,
             under_way: Vec::new(),
@@ -266,6 +269,16 @@ impl FakeImmich {
 
     pub(super) fn albums(&self) -> Vec<Album> {
         self.state().albums.clone()
+    }
+
+    /// The files of each stack, the one on top first.
+    pub(super) fn stacks(&self) -> Vec<Vec<String>> {
+        self.state().stacks.clone()
+    }
+
+    /// The person takes every stack apart.
+    pub(super) fn unstack(&self) {
+        self.state().stacks.clear();
     }
 
     /// The server has an album made on this day.
@@ -519,6 +532,8 @@ fn answer(state: &mut State, request: &Request) -> (u16, String) {
         path if path.starts_with("/api/assets") && !may("asset.upload") => refused("asset.upload"),
         "/api/assets/bulk-upload-check" => (200, checked(state, &request.body)),
         "/api/assets" => take(state, request),
+        "/api/stacks" if !may("stack.create") => refused("stack.create"),
+        "/api/stacks" => stack(state, &request.body),
         path if path.starts_with("/api/albums") => {
             let permission = match request.method.as_str() {
                 "GET" => "album.read",
@@ -588,6 +603,33 @@ fn make_album(state: &mut State, body: &[u8]) -> (u16, String) {
     let told = album_json(&album).to_string();
     state.albums.push(album);
     (201, told)
+}
+
+/// Makes a stack, the first file on top. As Immich does, it takes the files
+/// of a stack that has one of them along, and refuses none.
+fn stack(state: &mut State, body: &[u8]) -> (u16, String) {
+    let asked: serde_json::Value = serde_json::from_slice(body).unwrap();
+    let mut files: Vec<String> = (asked["assetIds"].as_array().unwrap().iter())
+        .map(|id| id.as_str().unwrap().to_owned())
+        .collect();
+    let there = |id: &String| state.assets.iter().any(|a| a.id == *id);
+    if files.len() < 2 || !files.iter().all(there) {
+        return (
+            400,
+            r#"{"message":"Not found or no asset.update access","statusCode":400}"#.to_owned(),
+        );
+    }
+    let (changed, rest) = (state.stacks.drain(..))
+        .partition::<Vec<_>, _>(|stack| stack.iter().any(|id| files.contains(id)));
+    state.stacks = rest;
+    for id in changed.into_iter().flatten() {
+        if !files.contains(&id) {
+            files.push(id);
+        }
+    }
+    let told = serde_json::json!({ "id": "stack-1", "primaryAssetId": files[0], "assets": [] });
+    state.stacks.push(files);
+    (201, told.to_string())
 }
 
 /// Adds files to an album, and says what became of each.

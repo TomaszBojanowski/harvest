@@ -17,6 +17,7 @@ use crate::testutil::TestDir;
 const UPLOAD: &str = "/api/assets";
 const QUESTION: &str = "/api/assets/bulk-upload-check";
 const ADDED: &str = "/api/albums/album-1/assets";
+const STACKS: &str = "/api/stacks";
 /// The versions of Immich whose API the app was checked against.
 const VERSIONS: [(u32, u32); 2] = [(3, 4), (4, 0)];
 
@@ -31,6 +32,11 @@ struct Queue {
 fn bytes_of(name: &str, size: usize) -> Vec<u8> {
     let seed: usize = name.bytes().map(usize::from).sum();
     (0..size).map(|i| ((i * 31 + seed) % 251) as u8).collect()
+}
+
+/// The name of a file without its extension.
+fn stem(name: &str) -> &str {
+    name.split('.').next().unwrap()
 }
 
 /// An import of these files in `dir`, verified, to upload to `server`.
@@ -49,13 +55,18 @@ fn import_of(dir: &TestDir, server: &FakeImmich, files: &[(&str, usize)]) -> i64
         upload: Some(UploadTo {
             server: server.address().as_str().to_owned(),
             album: None,
+            stacks: false,
         }),
     };
     let planned = |_| {
         files
             .iter()
             .map(|(name, size)| NewFile {
-                shot: 0,
+                // Files of the same name are of one shot.
+                shot: files
+                    .iter()
+                    .position(|(n, _)| stem(n) == stem(name))
+                    .unwrap() as u64,
                 source_path: (*name).to_owned(),
                 size: *size as u64,
                 mtime_ns: 0,
@@ -110,22 +121,52 @@ impl Queue {
         let to = UploadTo {
             server: self.server.address().as_str().to_owned(),
             album: Some(album.to_owned()),
+            stacks: false,
         };
         self.database().queue_import(self.import, &to).unwrap();
     }
 
-    /// Each album of the server, with the names of its files.
-    fn albums(&self) -> Vec<(String, Vec<String>)> {
+    /// “Upload Now” with the RAW+JPG pairs to be stacked, or not.
+    fn with_stacks(&self, stacks: bool) {
+        let to = UploadTo {
+            server: self.server.address().as_str().to_owned(),
+            album: None,
+            stacks,
+        };
+        self.database().queue_import(self.import, &to).unwrap();
+    }
+
+    /// The names of these files of the server.
+    fn names_of(&self, ids: &[String]) -> Vec<String> {
         let assets = self.server.assets();
         let name_of = |id: &String| {
             let asset = assets.iter().find(|a| a.id == *id).unwrap();
             let name = self.names.iter().find(|n| self.sha1(n) == asset.sha1);
             name.unwrap().clone()
         };
+        ids.iter().map(name_of).collect()
+    }
+
+    /// Each album of the server, with the names of its files.
+    fn albums(&self) -> Vec<(String, Vec<String>)> {
         let albums = self.server.albums().into_iter();
-        albums
-            .map(|a| (a.name, a.assets.iter().map(name_of).collect()))
-            .collect()
+        albums.map(|a| (a.name, self.names_of(&a.assets))).collect()
+    }
+
+    /// The names of the files of each stack, the one on top first.
+    fn stacks(&self) -> Vec<Vec<String>> {
+        let stacks = self.server.stacks();
+        stacks.iter().map(|ids| self.names_of(ids)).collect()
+    }
+
+    fn left(&self) -> u64 {
+        let server = self.server.address();
+        self.database().left_for(server.as_str()).unwrap()
+    }
+
+    fn stacks_asked(&self) -> usize {
+        let requests = self.server.requests();
+        requests.iter().filter(|r| r.path == STACKS).count()
     }
 
     fn copy(&self, name: &str) -> PathBuf {
@@ -264,6 +305,8 @@ fn every_file_arrives_byte_for_byte() {
             failed: 0,
             added: 0,
             album: None,
+            stacked: 0,
+            stacks: None,
             ended: Ended::Done,
             next: None,
             pace: pass.pace,
@@ -446,6 +489,107 @@ fn an_album_is_filled_by_the_next_pass() {
     assert_eq!(queue.albums()[0].1.len(), 3);
 }
 
+/// A pair, the RAW file first as a card may list it, a photo and a RAW file
+/// alone, a Live Photo and a video.
+fn with_pair() -> Queue {
+    Queue::new(&[
+        ("pair.RW2", 90_000),
+        ("pair.JPG", 30_000),
+        ("alone.JPG", 20_000),
+        ("raw.RW2", 10_000),
+        ("live.HEIC", 15_000),
+        ("live.MOV", 25_000),
+        ("video.MP4", 40_000),
+    ])
+}
+
+/// Of the files just uploaded only a RAW+JPG pair becomes a stack, with the
+/// JPG on top, once, and only when asked for (D109).
+#[test]
+fn a_pair_uploaded_as_new_becomes_a_stack() {
+    for (major, minor) in VERSIONS {
+        let queue = with_pair();
+        queue.server.set_version(major, minor);
+        assert_eq!(queue.pass().stacked, 0);
+        assert_eq!(queue.stacks_asked(), 0);
+
+        let queue = with_pair();
+        queue.server.set_version(major, minor);
+        queue.with_stacks(true);
+        let pass = queue.pass();
+        assert_eq!((pass.sent, pass.stacked, pass.stacks), (7, 1, None));
+        assert_eq!(queue.stacks(), [["pair.JPG", "pair.RW2"]]);
+        assert_eq!(queue.left(), 0);
+        // Taken apart by the person, it stays so.
+        queue.server.unstack();
+        queue.with_stacks(true);
+        assert_eq!(queue.pass().stacked, 0);
+        assert_eq!(queue.stacks_asked(), 1);
+    }
+}
+
+/// A pair the server had a file of, in its trash too, and one uploaded
+/// before the stacks were turned on stay as they are (D109).
+#[test]
+fn a_pair_the_server_knew_is_not_stacked() {
+    for (known, trashed) in [("pair.JPG", false), ("pair.RW2", false), ("pair.RW2", true)] {
+        let queue = with_pair();
+        queue.with_stacks(true);
+        queue.server.has(&queue.sha1(known), trashed);
+        assert_eq!((queue.pass().stacked, queue.stacks_asked()), (0, 0));
+        assert_eq!(queue.left(), 0);
+    }
+    let queue = with_pair();
+    queue.pass();
+    queue.with_stacks(true);
+    assert_eq!((queue.pass().stacked, queue.stacks_asked()), (0, 0));
+}
+
+/// Without the permission the files go all the same; with it the pair is
+/// stacked, and with the stacks turned off it waits for nothing.
+#[test]
+fn a_pair_that_cannot_be_stacked_holds_no_upload_back() {
+    let missing = ImmichError::MissingPermission("stack.create".to_owned());
+    for on in [true, false] {
+        let queue = with_pair();
+        queue.with_stacks(true);
+        queue.server.set_permissions(&["asset.upload"]);
+        let pass = queue.pass();
+        assert_eq!((pass.sent, pass.ended), (7, Ended::Done));
+        assert_eq!(pass.stacks, Some(missing.clone()));
+        let uploads = queue.database().uploads_of(queue.import).unwrap();
+        assert_eq!((uploads.done, uploads.to_stack, queue.left()), (7, 1, 1));
+        queue.server.set_permissions(&["all"]);
+        queue.with_stacks(on);
+        let pass = queue.pass();
+        assert_eq!((pass.stacked, pass.stacks), (u64::from(on), None));
+        assert_eq!((queue.left(), queue.uploads_asked()), (0, 7));
+    }
+}
+
+/// A pass broken off before the stack goes on with it; a pair whose file is
+/// gone from the server is left alone, and the next one is stacked.
+#[test]
+fn a_stack_is_made_by_the_next_pass() {
+    let queue = Queue::new(&[("a.JPG", 10), ("a.RW2", 20), ("b.JPG", 30), ("b.RW2", 40)]);
+    queue.with_stacks(true);
+    queue.server.fail_at(STACKS, Fault::Status(503, ""));
+    let pass = queue.pass();
+    assert!(matches!(
+        pass.ended,
+        Ended::Later(ImmichError::Busy { status: 503, .. })
+    ));
+    assert_eq!((pass.sent, queue.left()), (4, 2));
+    queue.server.loses(&queue.uploaded("a.RW2").id);
+    let pass = queue.pass();
+    assert_eq!(
+        (pass.stacked, pass.stacks, pass.ended),
+        (1, None, Ended::Done)
+    );
+    assert_eq!(queue.stacks(), [["b.JPG", "b.RW2"]]);
+    assert_eq!((queue.left(), queue.uploads_asked()), (0, 4));
+}
+
 /// A photo goes with its sidecar, whatever its case; one that cannot be
 /// read keeps its photo back, and no other.
 #[test]
@@ -468,6 +612,7 @@ fn a_sidecar_goes_with_its_photo() {
     let to = UploadTo {
         server: queue.server.address().as_str().to_owned(),
         album: None,
+        stacks: false,
     };
     queue.database().queue_import(queue.import, &to).unwrap();
     assert_eq!(queue.pass().sent, 1);
@@ -954,6 +1099,7 @@ fn upload_now_asks_again_about_files_elsewhere_or_in_the_trash() {
     let to = |server: &str| UploadTo {
         server: server.to_owned(),
         album: None,
+        stacks: false,
     };
     let database = queue.database();
     database.queue_import(queue.import, &to(elsewhere)).unwrap();
@@ -1031,6 +1177,7 @@ fn a_file_queued_for_another_server_meanwhile_waits_for_it() {
         let to = UploadTo {
             server: other.to_owned(),
             album: None,
+            stacks: false,
         };
         queue.database().queue_import(queue.import, &to).unwrap();
     });

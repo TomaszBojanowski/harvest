@@ -35,7 +35,7 @@ use crate::session_names::NameUsed;
 
 /// The schema, one step at a time. The position + 1 is the `user_version`
 /// a step leads to.
-const MIGRATIONS: [&str; 16] = [
+const MIGRATIONS: [&str; 17] = [
     "CREATE TABLE imports (
         id INTEGER PRIMARY KEY,
         started_at INTEGER NOT NULL,
@@ -174,6 +174,12 @@ const MIGRATIONS: [&str; 16] = [
     // The seconds the clock of its camera was corrected by when the file was
     // imported (D79); its path goes by the time taken and these.
     "ALTER TABLE files ADD COLUMN shift INTEGER NOT NULL DEFAULT 0;",
+    // Whether the RAW+JPG pairs of an import are to be stacked on the
+    // server, as it was set, and whether a file still is to be in a stack
+    // (D109). Those uploaded before are not.
+    "ALTER TABLE imports ADD COLUMN upload_stacks INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE uploads ADD COLUMN to_stack INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX files_of_shot ON files (import_id, shot);",
 ];
 
 /// An import counts for the speed of the next ones from this size up.
@@ -516,8 +522,9 @@ impl Database {
         )?;
         transaction.execute(
             "INSERT INTO imports (started_at, source_kind, source_label, source_uuid,
-                source_path, destination, pattern, template, upload_server, upload_album, state)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'running')",
+                source_path, destination, pattern, template, upload_server, upload_album,
+                upload_stacks, state)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'running')",
             params![
                 import.started_at,
                 import.source_kind,
@@ -529,6 +536,7 @@ impl Database {
                 import.template,
                 import.upload.as_ref().map(|to| &to.server),
                 import.upload.as_ref().and_then(|to| to.album.as_ref()),
+                import.upload.as_ref().is_some_and(|to| to.stacks),
             ],
         )?;
         let id = transaction.last_insert_rowid();
@@ -1493,6 +1501,7 @@ mod tests {
             [
                 "files_by_sha1",
                 "files_of_import",
+                "files_of_shot",
                 "on_disk_by_key",
                 "renamed_by_old_path",
                 "uploads_of_server"

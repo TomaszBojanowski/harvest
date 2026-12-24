@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 20:12+0100\n"
+"POT-Creation-Date: 2026-12-24 09:20+0100\n"
 "PO-Revision-Date: 2026-12-21 00:31+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -197,20 +197,32 @@ msgstr ""
 "{date} i {YYYY}. Pusta oznacza brak albumu."
 
 #: data/me.bojanowski.Harvest.gschema.xml:96
+msgid "Stack RAW+JPG pairs in Immich"
+msgstr "Łączenie par RAW+JPG w stosy w Immichu"
+
+#: data/me.bojanowski.Harvest.gschema.xml:97
+msgid ""
+"Whether the two files of a RAW+JPG pair, once both are uploaded as new, "
+"become a stack with the JPG on top."
+msgstr ""
+"Czy oba pliki pary RAW+JPG, wysłane jako nowe, stają się stosem z JPG na "
+"wierzchu."
+
+#: data/me.bojanowski.Harvest.gschema.xml:101
 msgid "Upload to Immich after an import"
 msgstr "Wysyłka do Immicha po imporcie"
 
-#: data/me.bojanowski.Harvest.gschema.xml:97
+#: data/me.bojanowski.Harvest.gschema.xml:102
 msgid ""
 "Whether the files of an import are uploaded to the Immich server once they "
 "are verified."
 msgstr "Czy pliki importu są wysyłane na serwer Immich po sprawdzeniu kopii."
 
-#: data/me.bojanowski.Harvest.gschema.xml:101
+#: data/me.bojanowski.Harvest.gschema.xml:106
 msgid "Eject the card after an import"
 msgstr "Wysuwanie karty po imporcie"
 
-#: data/me.bojanowski.Harvest.gschema.xml:102
+#: data/me.bojanowski.Harvest.gschema.xml:107
 msgid ""
 "Whether the card is ejected after an import without errors and warnings. Not "
 "while its files can be deleted from it and none was."
@@ -218,11 +230,11 @@ msgstr ""
 "Czy karta jest wysuwana po imporcie bez błędów i ostrzeżeń. Nie wtedy, gdy "
 "można usunąć z niej pliki i żadnego jeszcze nie usunięto."
 
-#: data/me.bojanowski.Harvest.gschema.xml:106
+#: data/me.bojanowski.Harvest.gschema.xml:111
 msgid "Delete from a card only after the upload"
 msgstr "Usuwanie z karty dopiero po wysłaniu"
 
-#: data/me.bojanowski.Harvest.gschema.xml:107
+#: data/me.bojanowski.Harvest.gschema.xml:112
 msgid ""
 "Whether the files of an import can be deleted from its card only once each "
 "of them is on the Immich server."
@@ -230,11 +242,11 @@ msgstr ""
 "Czy pliki z importu można usunąć z karty dopiero wtedy, gdy każdy z nich "
 "jest na serwerze Immich."
 
-#: data/me.bojanowski.Harvest.gschema.xml:111
+#: data/me.bojanowski.Harvest.gschema.xml:116
 msgid "Import automatically from an inserted card"
 msgstr "Automatyczny import z włożonej karty"
 
-#: data/me.bojanowski.Harvest.gschema.xml:112
+#: data/me.bojanowski.Harvest.gschema.xml:117
 msgid ""
 "Whether the new shots of a card are imported when it is inserted, if there "
 "is nothing to ask. Nothing is ever deleted."
@@ -242,11 +254,11 @@ msgstr ""
 "Czy nowe ujęcia z karty są importowane po jej włożeniu, jeśli nie trzeba "
 "o nic pytać. Nic nie jest nigdy usuwane."
 
-#: data/me.bojanowski.Harvest.gschema.xml:116
+#: data/me.bojanowski.Harvest.gschema.xml:121
 msgid "Notify when the window is not active"
 msgstr "Powiadomienia, gdy okno nie jest aktywne"
 
-#: data/me.bojanowski.Harvest.gschema.xml:117
+#: data/me.bojanowski.Harvest.gschema.xml:122
 msgid ""
 "Whether the end of an import or of a deletion, an ejected card and an upload "
 "that stopped are told by a notification when the window is not the active "
@@ -255,58 +267,58 @@ msgstr ""
 "Czy koniec importu albo usuwania, wysunięcie karty i zatrzymanie wysyłki są "
 "ogłaszane powiadomieniem, gdy okno nie jest aktywne."
 
-#: data/me.bojanowski.Harvest.gschema.xml:128
+#: data/me.bojanowski.Harvest.gschema.xml:133
 msgid "Preset of renaming"
 msgstr "Gotowy wzorzec zmiany nazw"
 
-#: data/me.bojanowski.Harvest.gschema.xml:129
+#: data/me.bojanowski.Harvest.gschema.xml:134
 msgid "The preset of the names of renamed files used last."
 msgstr "Ostatnio użyty gotowy wzorzec nazw przy zmianie nazw plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:133
+#: data/me.bojanowski.Harvest.gschema.xml:138
 msgid "Custom pattern for renaming"
 msgstr "Własny wzorzec zmiany nazw"
 
-#: data/me.bojanowski.Harvest.gschema.xml:134
+#: data/me.bojanowski.Harvest.gschema.xml:139
 msgid "The custom pattern for renaming files."
 msgstr "Własny wzorzec nazw przy zmianie nazw plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:138
+#: data/me.bojanowski.Harvest.gschema.xml:143
 msgid "Rename in subfolders"
 msgstr "Zmiana nazw w podkatalogach"
 
-#: data/me.bojanowski.Harvest.gschema.xml:139
+#: data/me.bojanowski.Harvest.gschema.xml:144
 msgid "Whether files in subfolders are renamed too."
 msgstr "Czy zmieniać nazwy także plików w podkatalogach wybranego katalogu."
 
-#: data/me.bojanowski.Harvest.gschema.xml:143
+#: data/me.bojanowski.Harvest.gschema.xml:148
 msgid "Remove emptied folders"
 msgstr "Usuwanie opróżnionych katalogów"
 
-#: data/me.bojanowski.Harvest.gschema.xml:144
+#: data/me.bojanowski.Harvest.gschema.xml:149
 msgid ""
 "Whether the folders that arranging files emptied are removed after renaming."
 msgstr ""
 "Czy po zmianie nazw usuwać katalogi opróżnione przez porządkowanie plików."
 
-#: data/me.bojanowski.Harvest.gschema.xml:148
+#: data/me.bojanowski.Harvest.gschema.xml:153
 msgid "Folders to import from"
 msgstr "Katalogi do importowania"
 
-#: data/me.bojanowski.Harvest.gschema.xml:149
+#: data/me.bojanowski.Harvest.gschema.xml:154
 msgid "Folders chosen to import from, listed in the sidebar under the cards."
 msgstr ""
 "Katalogi wybrane do importowania, wyświetlane w panelu bocznym pod kartami."
 
-#: data/me.bojanowski.Harvest.gschema.xml:153
+#: data/me.bojanowski.Harvest.gschema.xml:158
 msgid "Window width"
 msgstr "Szerokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:157
+#: data/me.bojanowski.Harvest.gschema.xml:162
 msgid "Window height"
 msgstr "Wysokość okna"
 
-#: data/me.bojanowski.Harvest.gschema.xml:161
+#: data/me.bojanowski.Harvest.gschema.xml:166
 msgid "Window maximized"
 msgstr "Zmaksymalizowane okno"
 
@@ -880,7 +892,7 @@ msgstr "Zwolnij miejsce na karcie"
 
 #: src/ui/gate-card.ui:86 src/ui/import-panel.ui:251
 #: src/ui/import-progress.ui:106 src/ui/import_progress.rs:250
-#: src/ui/preferences.rs:385 src/ui/rename-page.ui:159
+#: src/ui/preferences.rs:387 src/ui/rename-page.ui:159
 #: src/ui/window/deleting.rs:267
 msgid "_Cancel"
 msgstr "_Anuluj"
@@ -1032,12 +1044,12 @@ msgstr "Nie można usunąć pliku z karty"
 msgid "Could not record what was deleted"
 msgstr "Nie udało się zapisać, co usunięto"
 
-#: src/ui/gate_card.rs:476 src/ui/upload_group.rs:420
+#: src/ui/gate_card.rs:476 src/ui/upload_group.rs:438
 msgid "There is no API key for the Immich server"
 msgstr "Brak klucza API do serwera Immich"
 
-#: src/ui/gate_card.rs:481 src/ui/preferences/immich.rs:171
-#: src/ui/upload_group.rs:421
+#: src/ui/gate_card.rs:481 src/ui/preferences/immich.rs:174
+#: src/ui/upload_group.rs:439
 msgid "Cannot read the key from the keyring"
 msgstr "Nie można odczytać klucza z bazy kluczy"
 
@@ -1225,7 +1237,7 @@ msgstr "Wyślij do Immicha"
 msgid "Eject the Card"
 msgstr "Wysuń kartę"
 
-#: src/ui/import-panel.ui:203 src/ui/preferences.ui:354
+#: src/ui/import-panel.ui:203 src/ui/preferences.ui:360
 msgid ""
 "After an import without errors; with files that can be deleted from the "
 "card, once they are or with “Done”"
@@ -1675,7 +1687,7 @@ msgstr "Miejsce docelowe nie chroni plików przed nadpisaniem"
 msgid "The disk did not keep the time of the file"
 msgstr "Dysk nie zachował czasu pliku"
 
-#: src/ui/import_summary.rs:941 src/ui/upload_group.rs:569
+#: src/ui/import_summary.rs:941 src/ui/upload_group.rs:611
 msgid "The copy changed since the import"
 msgstr "Kopia zmieniła się od importu"
 
@@ -1917,15 +1929,15 @@ msgstr "znaki od 1 do 4"
 msgid "“none” where it is empty"
 msgstr "„none”, gdy pole jest puste"
 
-#: src/ui/preferences/immich.rs:207
+#: src/ui/preferences/immich.rs:210
 msgid "Cannot save the key in the keyring"
 msgstr "Nie można zapisać klucza w bazie kluczy"
 
-#: src/ui/preferences/immich.rs:287
+#: src/ui/preferences/immich.rs:291
 msgid "Enter the API key"
 msgstr "Proszę podać klucz API"
 
-#: src/ui/preferences/immich.rs:294
+#: src/ui/preferences/immich.rs:298
 #, rust-format
 msgid ""
 "The name of the album may have {session}, {date} and {YYYY}. For an album "
@@ -1935,38 +1947,38 @@ msgstr ""
 "Nazwa albumu może zawierać {session}, {date} i {YYYY}. Do albumu klucz API "
 "potrzebuje uprawnień album.read, album.create i albumAsset.create."
 
-#: src/ui/preferences/immich.rs:300
+#: src/ui/preferences/immich.rs:304
 msgid "Cannot remove the key from the keyring"
 msgstr "Nie można usunąć klucza z bazy kluczy"
 
-#: src/ui/preferences/immich.rs:306
+#: src/ui/preferences/immich.rs:310
 msgid "Checking the connection…"
 msgstr "Sprawdzanie połączenia…"
 
-#: src/ui/preferences/immich.rs:320
+#: src/ui/preferences/immich.rs:324
 msgid "The connection was not checked"
 msgstr "Nie udało się sprawdzić połączenia"
 
 #. Translators: {name} is the name of the account on the server.
-#: src/ui/preferences/immich.rs:328
+#: src/ui/preferences/immich.rs:332
 #, rust-format
 msgid "account {name}"
 msgstr "konto {name}"
 
 #. Translators: the app can upload to the Immich server.
-#: src/ui/preferences/immich.rs:334
+#: src/ui/preferences/immich.rs:338
 msgid "Connected"
 msgstr "Połączono"
 
-#: src/ui/preferences/immich.rs:342
+#: src/ui/preferences/immich.rs:346
 msgid "Enter the address of the server"
 msgstr "Proszę podać adres serwera"
 
-#: src/ui/preferences/immich.rs:343
+#: src/ui/preferences/immich.rs:347
 msgid "This is not an address of a server"
 msgstr "To nie jest adres serwera"
 
-#: src/ui/preferences/immich.rs:345
+#: src/ui/preferences/immich.rs:349
 msgid ""
 "Use https://, or the IP address of the server on your network: otherwise the "
 "key could be seen by others"
@@ -1974,40 +1986,40 @@ msgstr ""
 "Użyj adresu https:// albo adresu IP serwera w sieci lokalnej, inaczej klucz "
 "byłby widoczny w sieci"
 
-#: src/ui/preferences.rs:220
+#: src/ui/preferences.rs:222
 msgid "Deleting from the card waits for the upload"
 msgstr "Przycisk „Usuń z karty” czeka na wysyłkę"
 
-#: src/ui/preferences.rs:222
+#: src/ui/preferences.rs:224
 msgid "Needs a connection to Immich"
 msgstr "Wymaga połączenia z Immichem"
 
-#: src/ui/preferences.rs:339
+#: src/ui/preferences.rs:341
 msgid "Remove"
 msgstr "Usuń"
 
-#: src/ui/preferences.rs:377
+#: src/ui/preferences.rs:379
 msgid "Name"
 msgstr "Nazwa"
 
-#: src/ui/preferences.rs:383
+#: src/ui/preferences.rs:385
 msgid "Save Pattern"
 msgstr "Zapis wzorca"
 
-#: src/ui/preferences.rs:386
+#: src/ui/preferences.rs:388
 msgid "_Save"
 msgstr "_Zapisz"
 
 #. / “Shift for DC-S5M2”: the title of the field of a camera.
 #. Translators: the field of what the clock of a camera is corrected by;
 #. {model} is its model.
-#: src/ui/preferences.rs:441
+#: src/ui/preferences.rs:443
 #, rust-format
 msgid "Shift for {model}"
 msgstr "Przesunięcie dla {model}"
 
 #. Translators: under the next number of the counter; {n} is it.
-#: src/ui/preferences.rs:456
+#: src/ui/preferences.rs:458
 #, rust-format
 msgid "Numbers from {n} on may have been used"
 msgstr "Numery od {n} mogły być już użyte"
@@ -2015,7 +2027,7 @@ msgstr "Numery od {n} mogły być już użyte"
 #. / The name of a session in the example of a path.
 #. Translators: in the example of a path, where the name of a session
 #. goes.
-#: src/ui/preferences.rs:485
+#: src/ui/preferences.rs:487
 msgid "Session name"
 msgstr "Nazwa sesji"
 
@@ -2163,35 +2175,45 @@ msgstr "Po sprawdzeniu kopii, z dysku, nie z karty"
 msgid "Album"
 msgstr "Album"
 
-#: src/ui/preferences.ui:331
+#. Translators: a stack is what Immich shows as one photo; use the word its translation has.
+#: src/ui/preferences.ui:327
+msgid "Stack RAW+JPG Pairs"
+msgstr "Łącz pary RAW+JPG w stosy"
+
+#. Translators: stack.create is the name of a permission: keep it.
+#: src/ui/preferences.ui:328
+msgid "The JPG is on top; the API key needs stack.create"
+msgstr "JPG jest na wierzchu; klucz API wymaga stack.create"
+
+#: src/ui/preferences.ui:337
 msgid "_Disconnect"
 msgstr "_Rozłącz"
 
-#: src/ui/preferences.ui:346
+#: src/ui/preferences.ui:352
 msgid "Card"
 msgstr "Karta"
 
-#: src/ui/preferences.ui:350
+#: src/ui/preferences.ui:356
 msgid "After Import"
 msgstr "Po imporcie"
 
-#: src/ui/preferences.ui:353
+#: src/ui/preferences.ui:359
 msgid "Eject the Card Automatically"
 msgstr "Wysuwaj kartę automatycznie"
 
-#: src/ui/preferences.ui:359
+#: src/ui/preferences.ui:365
 msgid "Delete Only After the Upload to Immich"
 msgstr "Usuwaj dopiero po wysłaniu do Immicha"
 
-#: src/ui/preferences.ui:366
+#: src/ui/preferences.ui:372
 msgid "Automation"
 msgstr "Automatyzacja"
 
-#: src/ui/preferences.ui:369
+#: src/ui/preferences.ui:375
 msgid "Import Automatically When a Card Is Inserted"
 msgstr "Importuj automatycznie po włożeniu karty"
 
-#: src/ui/preferences.ui:370
+#: src/ui/preferences.ui:376
 msgid ""
 "Only new shots from a card, not from an iPhone, with the latest settings; "
 "nothing is deleted"
@@ -2199,7 +2221,7 @@ msgstr ""
 "Tylko nowe ujęcia z karty, nie z iPhone’a, z ostatnimi ustawieniami; nic nie "
 "jest usuwane"
 
-#: src/ui/preferences.ui:375
+#: src/ui/preferences.ui:381
 msgid ""
 "To start when a card is inserted: Settings → Apps → Default Apps → Removable "
 "Media."
@@ -2742,7 +2764,7 @@ msgstr "Przejście o ekran w górę lub w dół"
 msgid "Time from the file date — no date in the metadata"
 msgstr "Czas z daty pliku – brak daty w metadanych"
 
-#: src/ui/upload-group.ui:66 src/ui/upload_group.rs:263
+#: src/ui/upload-group.ui:66 src/ui/upload_group.rs:281
 msgid "_Upload Now"
 msgstr "Wyślij _teraz"
 
@@ -2754,51 +2776,51 @@ msgstr "Otwórz _Preferencje"
 msgid "Not uploaded and not restored from the trash"
 msgstr "Nie zostały wysłane ani przywrócone z kosza"
 
-#: src/ui/upload-group.ui:119
+#: src/ui/upload-group.ui:119 src/ui/upload-group.ui:132
 msgid "Try _Again"
 msgstr "Spróbuj po_nownie"
 
-#: src/ui/upload-group.ui:138
+#: src/ui/upload-group.ui:151
 msgid "Not Uploaded"
 msgstr "Nie wysłano"
 
-#: src/ui/upload_group.rs:261
+#: src/ui/upload_group.rs:279
 msgid "T_ry Again"
 msgstr "Sp_róbuj ponownie"
 
-#: src/ui/upload_group.rs:347
+#: src/ui/upload_group.rs:365
 #, rust-format
 msgid "Uploading {done} of {n}"
 msgstr "Wysyłanie {done} z {n}"
 
-#: src/ui/upload_group.rs:370
+#: src/ui/upload_group.rs:388
 msgid "No Immich server is set"
 msgstr "Nie ustawiono serwera Immich"
 
 #. Translators: the files of an import wait for a server that is not
 #. the one of the preferences any more.
-#: src/ui/upload_group.rs:376
+#: src/ui/upload_group.rs:394
 #, rust-format
 msgid "They wait for {server}"
 msgstr "Czekają na serwer {server}"
 
 #. Translators: the files of an import are uploaded after those
 #. that go now.
-#: src/ui/upload_group.rs:391
+#: src/ui/upload_group.rs:409
 msgid "Waiting in queue"
 msgstr "Czeka w kolejce"
 
-#: src/ui/upload_group.rs:417
+#: src/ui/upload_group.rs:435
 msgid "The Immich server does not answer. The upload goes on when it does."
 msgstr "Serwer Immich nie odpowiada. Wysyłka ruszy, gdy będzie dostępny."
 
 #. Translators: over the Log while files are uploaded.
-#: src/ui/upload_group.rs:442
+#: src/ui/upload_group.rs:460
 #, rust-format
 msgid "Uploading to Immich: {done} of {n}"
 msgstr "Wysyłanie do Immicha: {done} z {n}"
 
-#: src/ui/upload_group.rs:458
+#: src/ui/upload_group.rs:470
 #, rust-format
 msgid "{n} file is not in its album"
 msgid_plural "{n} files are not in their album"
@@ -2806,19 +2828,28 @@ msgstr[0] "{n} plik nie trafił do albumu"
 msgstr[1] "{n} pliki nie trafiły do albumu"
 msgstr[2] "{n} plików nie trafiło do albumu"
 
-#: src/ui/upload_group.rs:480
+#. Translators: pairs uploaded to Immich that are not one stack each.
+#: src/ui/upload_group.rs:483
+#, rust-format
+msgid "{n} RAW+JPG pair is not stacked"
+msgid_plural "{n} RAW+JPG pairs are not stacked"
+msgstr[0] "{n} para RAW+JPG nie jest w stosie"
+msgstr[1] "{n} pary RAW+JPG nie są w stosach"
+msgstr[2] "{n} par RAW+JPG nie jest w stosach"
+
+#: src/ui/upload_group.rs:522
 msgid "The upload waits for the end of the import"
 msgstr "Wysyłka czeka na koniec importu"
 
-#: src/ui/upload_group.rs:481
+#: src/ui/upload_group.rs:523
 msgid "The upload waits while the system saves power"
 msgstr "Wysyłka czeka, bo system oszczędza energię"
 
-#: src/ui/upload_group.rs:482
+#: src/ui/upload_group.rs:524
 msgid "The upload waits for a network that is not metered"
 msgstr "Wysyłka czeka, bo połączenie jest taryfowe"
 
-#: src/ui/upload_group.rs:489
+#: src/ui/upload_group.rs:531
 #, rust-format
 msgid "{n} file waits for the upload"
 msgid_plural "{n} files wait for the upload"
@@ -2826,7 +2857,7 @@ msgstr[0] "{n} plik czeka na wysyłkę"
 msgstr[1] "{n} pliki czekają na wysyłkę"
 msgstr[2] "{n} plików czeka na wysyłkę"
 
-#: src/ui/upload_group.rs:499
+#: src/ui/upload_group.rs:541
 #, rust-format
 msgid "The server failed on {n} file"
 msgid_plural "The server failed on {n} files"
@@ -2834,7 +2865,7 @@ msgstr[0] "Błąd serwera przy {n} pliku"
 msgstr[1] "Błąd serwera przy {n} plikach"
 msgstr[2] "Błąd serwera przy {n} plikach"
 
-#: src/ui/upload_group.rs:507
+#: src/ui/upload_group.rs:549
 #, rust-format
 msgid "{n} file uploaded"
 msgid_plural "{n} files uploaded"
@@ -2842,7 +2873,7 @@ msgstr[0] "Wysłano {n} plik"
 msgstr[1] "Wysłano {n} pliki"
 msgstr[2] "Wysłano {n} plików"
 
-#: src/ui/upload_group.rs:516
+#: src/ui/upload_group.rs:558
 #, rust-format
 msgid "{n} was on the server already"
 msgid_plural "{n} were on the server already"
@@ -2850,7 +2881,7 @@ msgstr[0] "{n} był już na serwerze"
 msgstr[1] "{n} były już na serwerze"
 msgstr[2] "{n} było już na serwerze"
 
-#: src/ui/upload_group.rs:526
+#: src/ui/upload_group.rs:568
 #, rust-format
 msgid "{n} file is in the trash of Immich"
 msgid_plural "{n} files are in the trash of Immich"
@@ -2860,7 +2891,7 @@ msgstr[2] "{n} plików jest w koszu Immicha"
 
 #. Translators: files uploaded to Immich whose album is named after
 #. their session, and the session has no name.
-#: src/ui/upload_group.rs:549
+#: src/ui/upload_group.rs:591
 #, rust-format
 msgid "{n} file will not be added to an album because the album name is empty"
 msgid_plural ""
@@ -2869,7 +2900,7 @@ msgstr[0] "{n} plik nie trafi do albumu, bo nazwa albumu jest pusta"
 msgstr[1] "{n} pliki nie trafią do albumu, bo nazwa albumu jest pusta"
 msgstr[2] "{n} plików nie trafi do albumu, bo nazwa albumu jest pusta"
 
-#: src/ui/upload_group.rs:558
+#: src/ui/upload_group.rs:600
 #, rust-format
 msgid "Upload {n} File to Immich"
 msgid_plural "Upload {n} Files to Immich"
@@ -2877,31 +2908,31 @@ msgstr[0] "Wyślij {n} plik do Immicha"
 msgstr[1] "Wyślij {n} pliki do Immicha"
 msgstr[2] "Wyślij {n} plików do Immicha"
 
-#: src/ui/upload_group.rs:568
+#: src/ui/upload_group.rs:610
 msgid "The copy is not in its place"
 msgstr "Kopii nie ma na miejscu"
 
-#: src/ui/upload_group.rs:570
+#: src/ui/upload_group.rs:612
 msgid "The copy could not be read"
 msgstr "Nie udało się odczytać kopii"
 
-#: src/ui/upload_group.rs:571
+#: src/ui/upload_group.rs:613
 msgid "The XMP file of the photo could not be read"
 msgstr "Nie udało się odczytać pliku XMP zdjęcia"
 
-#: src/ui/upload_group.rs:572
+#: src/ui/upload_group.rs:614
 msgid "Immich does not support this format"
 msgstr "Immich nie obsługuje tego formatu"
 
-#: src/ui/upload_group.rs:573
+#: src/ui/upload_group.rs:615
 msgid "The file is too large for the server"
 msgstr "Plik jest za duży dla serwera"
 
-#: src/ui/upload_group.rs:574
+#: src/ui/upload_group.rs:616
 msgid "It is no longer on the server"
 msgstr "Nie ma go już na serwerze"
 
-#: src/ui/upload_group.rs:578
+#: src/ui/upload_group.rs:620
 msgid "Immich refused the file"
 msgstr "Immich odrzucił plik"
 
@@ -3776,7 +3807,7 @@ msgstr "{size} · wolne: {free}"
 msgid "{free} free"
 msgstr "Wolne: {free}"
 
-#: src/ui/window/uploading.rs:282
+#: src/ui/window/uploading.rs:285
 msgid "The upload to Immich stopped"
 msgstr "Wysyłka do Immicha zatrzymana"
 
