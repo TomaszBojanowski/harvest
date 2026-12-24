@@ -65,6 +65,14 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.9.0" date="2026-12-24">
+      <description>
+        <ul>
+          <li>RAW+JPG pairs uploaded to Immich can become stacks with the JPG on top; turn it on in Preferences</li>
+          <li>For the stacks, the API key needs the permission stack.create</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.1" date="2026-12-24">
       <description>
         <ul>
