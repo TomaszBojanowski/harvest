@@ -82,7 +82,8 @@ class Server:
 def uploaded(home):
     """The files of the trial that the server took as new, and how many it
     had before."""
-    found = glob.glob(f"{home}/**/harvest.sqlite3", recursive=True)
+    # The Flatpak keeps it in .var, a hidden folder.
+    found = glob.glob(f"{home}/**/harvest.sqlite3", recursive=True, include_hidden=True)
     if not found:
         return [], 0
     database = sqlite3.connect(found[0])
@@ -309,4 +310,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

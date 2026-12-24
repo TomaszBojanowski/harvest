@@ -183,8 +183,8 @@ echo "Import i wysyłka trwają do kilku minut; okno jest niewidoczne."
 mkfifo -m 600 "$work/pipe/key"
 (printf '%s' "$key" > "$work/pipe/key") &
 giver=$!
-# From here on files may be on the account: after Ctrl+C the script goes on
-# to them.
+# From here to the end files may be on the account: after Ctrl+C the script
+# goes on to the question about them.
 stopped=
 trap 'stopped=1' INT TERM HUP
 status=0
@@ -195,21 +195,25 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$work/displa
     work="$work" here="$here" uid="$(id -u)" gid="$(id -g)" user="$user" build="$build" \
     ref="$ref" address="$address" \
     unshare --user --map-root-user --mount sh "$work/inside.sh" || status=$?
-trap 'echo; exit 130' INT TERM HUP
 kill "$giver" 2> /dev/null || true
 giver=
-ask log "$address" "$work/log" "$out.log"
+if [ -f "$work/log" ]; then
+    ask log "$address" "$work/log" "$out.log" || echo "Nie ma logu programu w raportach." >&2
+fi
 if [ "$status" -ne 0 ] && [ -z "$stopped" ]; then
     echo "Program zakończył się kodem $status." >&2
 fi
 
 result=0
+if [ -z "$stopped" ] && [ -f "$work/log" ]; then
+    ask ocen "$address" "$home" "$work/log" "$out" || result=1
+    [ -n "$stopped" ] || echo "Tabela: $out.md, log programu: $out.log"
+else
+    result=1
+fi
 if [ -n "$stopped" ]; then
     echo "Przerwane." >&2
     result=130
-else
-    ask ocen "$address" "$home" "$work/log" "$out" || result=1
-    echo "Tabela: $out.md, log programu: $out.log"
 fi
 
 files=$(ask wyslane "$address" "$home")
