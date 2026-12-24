@@ -60,6 +60,9 @@ impl HarvestWindow {
         ));
         self.imp().large_preview.set(Some(&dialog));
         dialog.present(Some(self));
+        // libadwaita gives it the focus only with a later frame: a key
+        // pressed until then would be lost.
+        dialog.child_focus(gtk::DirectionType::TabForward);
         true
     }
 
@@ -71,6 +74,11 @@ impl HarvestWindow {
             gdk::Key::space | gdk::Key::KP_Space => {
                 self.toggle_large();
                 return true;
+            }
+            // The binding of libadwaita is on the sheet in the dialog, which
+            // takes no keys before its first frame.
+            gdk::Key::Escape => {
+                return self.large_preview().is_some_and(|dialog| dialog.close());
             }
             _ => return false,
         };

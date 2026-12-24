@@ -152,8 +152,9 @@ impl Tour {
     }
 
     /// A HEIC and a screenshot, a PNG, which have no preview in them, have
-    /// their thumbnails and show large (`tests/fixtures/telefon`). In the
-    /// sandbox too: the decoder of HEIC comes with the runtime.
+    /// their thumbnails, show large and take every key there
+    /// (`tests/fixtures/telefon`). In the sandbox too: the decoder of HEIC
+    /// comes with the runtime.
     pub(super) async fn pictures_of_a_phone(&self) {
         let Some(fixtures) = var("FIXTURES") else {
             self.check(false, "the tour has FIXTURES");
@@ -183,17 +184,7 @@ impl Tour {
             .flat_map(|list| names(list))
             .enumerate()
         {
-            self.window.open_large(n);
-            self.expect(
-                &format!("{name} shows large"),
-                || self.seen_large(),
-                |seen| *seen == Some((name.clone(), Some("picture".to_owned()), true)),
-            )
-            .await;
-            if let Some(dialog) = self.window.large_preview() {
-                dialog.close();
-            }
-            until(WAIT, || self.window.large_preview().is_none()).await;
+            self.keys_of_large(n, &name).await;
         }
         let gone = self.remove_from_list("telefon").await;
         self.check(gone, "the photos of a phone are off the list again");

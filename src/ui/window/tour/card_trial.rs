@@ -1013,12 +1013,15 @@ impl Tour {
         Ok((enter, double))
     }
 
-    /// Escape on the dialog of a shot large, by its own binding of the key.
+    /// Escape on the dialog of a shot large, which has the focus.
     async fn escape_large(&self) -> Result<(), String> {
         if self.window.large_preview().is_none() {
             return Err("nie ma okna dużego podglądu".to_owned());
         }
-        if !press_escape(&self.window) {
+        if !self.focus_in_large() {
+            return Err("okno dużego podglądu nie ma fokusu".to_owned());
+        }
+        if !self.window.large_key(Key::Escape) {
             return Err("okno dużego podglądu nie ma klawisza Escape".to_owned());
         }
         if until(WAIT, || self.window.large_preview().is_none()).await {
