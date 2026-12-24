@@ -76,7 +76,7 @@ SHOTS = [
 MANUAL = [
     "wyjęcie karty w trakcie importu i „Dokończ import”",
     "druga karta w trakcie importu (kolejka)",
-    "wysyłka do Immicha",
+    "wysyłka do Immicha: build-aux/proba-immich.sh, na konto testowe",
     "usuwanie z karty, na zapasowej karcie; z „Usuwaj dopiero po wysłaniu do Immicha” raz "
     "z jednym zdjęciem w koszu Immicha: nic nie może zniknąć z karty",
     "ukrywanie na co dzień: czy liczba pod listą wystarcza, żeby o nim pamiętać",

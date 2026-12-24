@@ -131,10 +131,11 @@ pub(crate) mod debug {
 
     use crate::ui::HarvestWindow;
 
-    /// The trial of a release on a real card (`build-aux/proba-karty.sh`):
-    /// nothing is deleted from the card and it is not ejected.
+    /// The trials with a real card (`build-aux/proba-karty.sh`,
+    /// `proba-immich.sh`): nothing is deleted from it and it is not ejected.
     pub(crate) fn card_trial() -> bool {
-        var("HARVEST_DEBUG_TOUR").as_deref() == Some("card-trial")
+        let tour = var("HARVEST_DEBUG_TOUR");
+        matches!(tour.as_deref(), Some("card-trial" | "immich-trial"))
     }
 
     /// The value of the variable `name` of the environment, unless empty.

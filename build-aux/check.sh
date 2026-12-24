@@ -106,7 +106,7 @@ step "No trial and no debug hook in the release build"
 # Built where it is read, whatever CARGO_TARGET_DIR says.
 cargo build --release --quiet --config 'profile.release.lto=false' --target-dir build/cargo
 release=build/cargo/release/harvest
-hooks=$(grep -a -o -e 'harvest: trial' -e 'harvest: tour' -e 'card-trial' \
+hooks=$(grep -a -o -e 'harvest: trial' -e 'harvest: tour' -e 'card-trial' -e 'immich-trial' \
     -e 'HARVEST_TRIAL_[A-Z_]*' -e 'HARVEST_DEBUG_[A-Z_]*' -e 'HARVEST_TOUR[A-Z_]*' \
     "$release" | sort -u | tr '\n' ' ')
 if ! [ -s "$release" ]; then

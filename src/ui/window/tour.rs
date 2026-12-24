@@ -61,6 +61,7 @@ mod clock;
 mod deleting;
 mod hiding;
 mod immich;
+mod immich_trial;
 mod inserting;
 mod large;
 mod no_access;
@@ -344,6 +345,7 @@ impl HarvestWindow {
                 "two-cards" => tour.two_cards().await,
                 "rename-close" => tour.rename_close().await,
                 "card-trial" => tour.card_trial().await,
+                "immich-trial" => tour.immich_trial().await,
                 "phone" => tour.phone().await,
                 "phone-trial" => tour.phone_trial().await,
                 _ => tour.run().await,

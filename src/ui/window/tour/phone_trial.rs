@@ -219,7 +219,7 @@ impl Tour {
 
     /// 8: each file of the import uploaded, as the database says; the script
     /// asks the server for the sums.
-    async fn uploaded(&self) -> Outcome {
+    pub(super) async fn uploaded(&self) -> Outcome {
         if var("HARVEST_TOUR_IMMICH").is_none() {
             return Outcome::Skipped("brak serwera próby".to_owned());
         }
