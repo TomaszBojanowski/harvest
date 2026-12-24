@@ -32,3 +32,8 @@ for libheif.
 PNG, no preview of its own:
 `magick -size 320x320 'xc:#c81e1e' 'xc:#1e1ec8' -append -strip PNG24:IMG_0002.PNG` and
 `exiftool -DateTimeOriginal='2026:12:22 12:14:47' IMG_0002.PNG` make it again.
+
+# Logs of gdb
+
+`gdb/debug-register.log` and `gdb/registers.log` are the logs of two real runs of the tour, a test of
+load and one on GitHub, in which gdb lost the app as it quit. `tests/gdb_lost_threads.py` reads them.

@@ -1,0 +1,20 @@
+warning: Unable to find libthread_db matching inferior's thread library, thread debugging will not be available.
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+harvest: tour: ok: the window is shown
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021394.JPG: Unrecognized image file format
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021395.JPG: Unrecognized image file format
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021395.JPG: Unrecognized image file format
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021394.JPG: Unrecognized image file format
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021395.JPG: Unrecognized image file format
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021394.JPG: Unrecognized image file format
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021394.JPG: Unrecognized image file format
+harvest: no preview of /tmp/tmp.5gwKn8BY3G/rename-en-1210x800/cache/harvest/tour-renaming/P1021395.JPG: Unrecognized image file format
+harvest: tour: ok: "Stop and Close" during a rename gives the files their old names back and closes the window: true true true true true true true
+harvest: tour done
+warning: Can't read pathname for load map.
+warning: Error reading shared library list entry at 0x7fdfa4729f90
+Cannot access memory at address 0x7fdfa88cbb58
+Cannot access memory at address 0x7fdfa88cbb58
+/tmp/tmp.5gwKn8BY3G/rename-en-1210x800/gdb:10: Error in sourced command file:
+Couldn't get registers: No such process.

@@ -295,7 +295,7 @@ gdb_commands() {
 # after the tour was done, and no signal stopped the app. Any other error
 # of gdb fails the run.
 gdb_lost_threads() {
-    grep -q "^Couldn't read debug register: No such process\.$" "$1" &&
+    grep -Eq "^Couldn't (read debug register|get registers): No such process\.$" "$1" &&
         [ "$(grep -c 'Error in sourced command file' "$1")" -eq 1 ] &&
         grep -q '^harvest: tour done$' "$1" &&
         ! grep -q '^harvest: the app crashed$' "$1" &&
