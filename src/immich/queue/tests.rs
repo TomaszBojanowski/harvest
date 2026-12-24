@@ -8,14 +8,17 @@ use std::path::Path;
 use sha1::{Digest, Sha1};
 
 use super::*;
-use crate::copy::hex;
+use crate::copy::{RealFs, hex};
 use crate::db::{FileState, NewFile, NewImport, UploadTo, Verified};
 use crate::immich::fake::{Asset, FakeImmich, Fault, KEY};
+use crate::sidecar::{self, Template};
 use crate::testutil::TestDir;
 
 const UPLOAD: &str = "/api/assets";
 const QUESTION: &str = "/api/assets/bulk-upload-check";
 const ADDED: &str = "/api/albums/album-1/assets";
+/// The versions of Immich whose API the app was checked against.
+const VERSIONS: [(u32, u32); 2] = [(3, 4), (4, 0)];
 
 struct Queue {
     dir: TestDir,
@@ -468,6 +471,40 @@ fn a_sidecar_goes_with_its_photo() {
     };
     queue.database().queue_import(queue.import, &to).unwrap();
     assert_eq!(queue.pass().sent, 1);
+}
+
+/// The sidecar the import wrote from the template goes as it is, with the
+/// description and the keywords that Immich shows as a description and tags
+/// (D108), to 3.4 and 4.0 alike; a photo the server has gets none.
+#[test]
+fn the_description_and_the_keywords_go_with_a_new_photo() {
+    let template = Template {
+        keywords: "wydra, Łazienki & park".to_owned(),
+        description: "Spacer: {session}".to_owned(),
+        ..Template::default()
+    };
+    for (major, minor) in VERSIONS {
+        let queue = three();
+        queue.server.set_version(major, minor);
+        queue.server.has(&queue.sha1("b.RW2"), false);
+        for name in ["a.JPG", "b.RW2"] {
+            let photo = queue.copy(name);
+            assert!(sidecar::write(&RealFs, &photo, &template, "Wieczór", ".part").unwrap());
+        }
+        let pass = queue.pass();
+        assert_eq!((pass.sent, pass.already), (2, 1));
+        let sent = queue.uploaded("a.JPG");
+        let sidecar = sent.field("sidecarData").unwrap();
+        for part in [
+            "<dc:subject><rdf:Bag><rdf:li>wydra</rdf:li>\
+             <rdf:li>Łazienki &amp; park</rdf:li></rdf:Bag></dc:subject>",
+            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">Spacer: Wieczór</rdf:li>",
+        ] {
+            assert!(sidecar.contains(part), "{sidecar}");
+        }
+        assert_eq!(queue.uploads_asked(), 2);
+        assert_eq!(queue.uploaded("c.MP4").field("sidecarData"), None);
+    }
 }
 
 /// Taken by the server, with no answer or with none written down, a file
