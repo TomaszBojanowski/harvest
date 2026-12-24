@@ -19,13 +19,13 @@ Harvest can upload the verified copies to your own Immich server, into an
 album if you name one, right after the import or later from the Log. Files
 the server already has are not uploaded again.
 
-Photos you have already imported are recognized and left unselected, also
+Photos you have already imported are recognized and left unselected, even
 after Harvest has renamed them, and an import interrupted by removing the
 card can be finished where it stopped once the card is back. Folders and
 file names follow a pattern based on the date each photo was taken, and an
 XMP sidecar can carry the author, copyright, keywords, place and description.
-When the clock of a camera is wrong, its photos can be sorted by the
-corrected time.
+When a camera's clock is wrong, its photos can be sorted by the corrected
+time.
 
 After an import, Harvest can free up space on the card once every file has
 a verified copy, and eject the card. It can also start importing as soon as
@@ -34,14 +34,15 @@ a card is inserted. The Log keeps a record of every import and its files.
 Photos already on disk can be renamed by the date they were taken. Every new
 name is shown before anything changes, folders can be arranged by the same
 pattern, and a rename can be undone. A preset produces names that keep a
-Kdenlive slideshow in the order the photos were taken.
+Kdenlive slide show in the order the photos were taken.
 
 When photos are renamed, the comments that gThumb keeps in `.comments` stay
 with them, as do their RAW files and XMP sidecars. An interrupted rename is
 undone the next time Harvest starts.
 
 When automatic import is on, a card inserted during another import waits its
-turn and is then imported automatically. It does not apply to an iPhone.
+turn and is then imported automatically. Automatic import does not apply to
+an iPhone.
 
 An iPhone connected by a USB cable is a source too: once it is unlocked and
 trusts the computer, Harvest opens its files by itself and imports its
