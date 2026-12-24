@@ -6,6 +6,9 @@
 # says the app uploaded as new; no other file of the account is asked about,
 # and nothing it prints or writes has the key or the address in it.
 #
+#   proba-immich.py adres WPISANY
+#       the address as the other commands need it: without /api, and with
+#       http:// when it has no scheme
 #   proba-immich.py uprawnienia ADRES
 #       whether the server answers and the key has what the trial needs
 #   proba-immich.py log ADRES LOG WYNIK
@@ -14,7 +17,8 @@
 #       the table of the points, WYNIK.md: what the app says of the points
 #       1 to 3, and what the server says of its files
 #   proba-immich.py wyslane ADRES DOM
-#       how many files of the trial are on the account
+#       the files of the trial on the account, counted for the question about
+#       them; nothing when there are none
 #   proba-immich.py usun ADRES DOM
 #       deletes them for good, each only with the sum of its copy
 import base64
@@ -30,7 +34,7 @@ import xml.etree.ElementTree as ElementTree
 
 NEEDS = ["asset.upload", "stack.create", "asset.read", "asset.delete"]
 TITLES = {"1": "Połączenie i uprawnienia", "2": "Import z karty", "3": "Wysyłka",
-          "4": "Opis z .xmp", "5": "Słowo kluczowe jako etykieta",
+          "4": "Opis z .xmp", "5": "Słowo kluczowe z .xmp",
           "6": "Stos RAW+JPG z JPG na wierzchu", "7": "Zdjęcia bez pary poza stosem"}
 # The server reads the metadata after it has answered the upload.
 PATIENCE = 180
@@ -98,6 +102,25 @@ def uploaded(home):
         database.close()
     files = [dict(zip(("shot", "source", "copy", "sha1", "id", "already"), row)) for row in rows]
     return [f for f in files if not f["already"]], sum(1 for f in files if f["already"])
+
+
+def completed(typed):
+    """The address of the server, from what the author typed."""
+    address = typed.strip().rstrip("/").removesuffix("/api").rstrip("/")
+    return f"http://{address}" if address and "://" not in address else address
+
+
+def counted(number, one="plik", few="pliki", many="plików"):
+    """The number with the form of the word that Polish has for it."""
+    if number == 1:
+        return f"{number} {one}"
+    is_few = number % 10 in (2, 3, 4) and number % 100 not in (12, 13, 14)
+    return f"{number} {few if is_few else many}"
+
+
+def of_all(files):
+    """“4 z 4 plików”: the word goes with the second number."""
+    return f"{len(files)} z {len(files)} {'pliku' if len(files) == 1 else 'plików'}"
 
 
 def name(file):
@@ -183,8 +206,8 @@ def judge(server, home, log, out):
     if not files:
         why = "żaden plik nie został wysłany jako nowy"
         if before:
-            why = (f"{before} plików z tej próby było już na koncie: usuń je tam, także z kosza, "
-                   "i uruchom próbę jeszcze raz")
+            why = (f"już na koncie z tej próby: {counted(before)}; usuń z konta, także z kosza, "
+                   "to, co wysłała, i uruchom ją jeszcze raz")
         results.update({number: (FAILS, why) for number in "4567"})
     else:
         try:
@@ -214,12 +237,12 @@ def of_server(server, files, before):
     wrong = [f"{name(f)}: „{told(assets[f['id']])[0]}” zamiast „{expected[f['id']][0]}”"
              for f in files if not expected[f["id"]][0]
              or told(assets[f["id"]])[0] != expected[f["id"]][0]]
-    point("4", wrong, f"„{expected[files[0]['id']][0]}” przy {len(files)} z {len(files)} plików")
+    point("4", wrong, f"„{expected[files[0]['id']][0]}” przy {of_all(files)}")
     wrong = [f"{name(f)}: {sorted(map(str, told(assets[f['id']])[1]))}" for f in files
              if not expected[f["id"]][1]
              or not set(expected[f["id"]][1]) <= told(assets[f["id"]])[1]]
     words = ", ".join(expected[files[0]["id"]][1])
-    point("5", wrong, f"„{words}” przy {len(files)} z {len(files)} plików")
+    point("5", wrong, f"„{words}” przy {of_all(files)}")
 
     shots = {}
     for file in files:
@@ -228,7 +251,7 @@ def of_server(server, files, before):
     stack = {f["id"]: assets[f["id"]].get("stack") or {} for f in files}
     if not pairs:
         why = "żadna para nie została wysłana jako nowa"
-        point("6", [why + (f"; już na koncie było plików: {before}" if before else
+        point("6", [why + (f"; już na koncie: {counted(before)}" if before else
                            ": na karcie nie ma pary RAW+JPG albo wysyłka jest niepełna")], "")
     else:
         wrong = []
@@ -239,7 +262,7 @@ def of_server(server, files, before):
             elif ours.get("primaryAssetId") != photo["id"]:
                 wrong.append(f"na wierzchu nie jest {name(photo)}")
             elif ours.get("assetCount", 2) != 2:
-                wrong.append(f"w stosie jest plików: {ours['assetCount']}")
+                wrong.append(f"w stosie: {counted(ours['assetCount'])}")
         point("6", wrong, "; ".join(f"{name(p)} na wierzchu, pod nim {name(r)}" for p, r in pairs))
     alone = [shot[0] for shot in shots.values() if len(shot) == 1]
     wrong = [f"{name(f)} jest w stosie" for f in alone if stack[f["id"]].get("id")]
@@ -292,6 +315,9 @@ def clean(server, text):
 
 def main():
     command, address, *rest = sys.argv[1:]
+    if command == "adres":
+        print(completed(address))
+        return 0
     server = Server(address, sys.stdin.read().strip())
     if command == "uprawnienia":
         return permissions(server)
@@ -302,7 +328,9 @@ def main():
     if command == "ocen":
         return judge(server, *rest)
     if command == "wyslane":
-        print(len(uploaded(rest[0])[0]))
+        number = len(uploaded(rest[0])[0])
+        if number:
+            print(counted(number, "plik, który", "pliki, które", "plików, które"))
         return 0
     try:
         return delete(server, rest[0])

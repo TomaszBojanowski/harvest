@@ -1464,7 +1464,7 @@ fn shots_to_import(shots: &[Shot]) -> Option<(Vec<usize>, Vec<&'static str>)> {
 
 /// `number` with the form of the words that Polish has for it: 1 plik,
 /// 2 pliki, 5 plików, 12 plików, 22 pliki.
-fn counted(number: usize, [one, few, many]: [&str; 3]) -> String {
+pub(super) fn counted(number: usize, [one, few, many]: [&str; 3]) -> String {
     let form = match (number, number % 10, number % 100) {
         (1, ..) => one,
         (_, _, 12..=14) => many,

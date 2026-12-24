@@ -14,7 +14,7 @@
 
 use std::path::Path;
 
-use super::card_trial::{Outcome, begin, fact, report};
+use super::card_trial::{Outcome, begin, counted, fact, report};
 use super::*;
 use crate::phone;
 use crate::scan::MediaFile;
@@ -230,7 +230,8 @@ impl Tour {
         .await;
         let states = self.uploads();
         if done {
-            Outcome::Works(format!("wysłane: {} plików", states.len()))
+            let files = counted(states.len(), ["plik", "pliki", "plików"]);
+            Outcome::Works(format!("wysłane: {files}"))
         } else {
             Outcome::Fails(format!("stany wysyłki po 5 min: {states:?}"))
         }

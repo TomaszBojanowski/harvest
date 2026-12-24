@@ -93,9 +93,12 @@ trap 'echo; exit 130' INT TERM HUP
 
 echo "Podaj konto testowe, nie własne: skrypt wyśle na nie cztery pliki z karty."
 printf 'Adres serwera Immich: '
-read -r address
-address=${address%/}
-address=${address%/api}
+read -r typed
+address=$(python3 -I "$here/proba-immich.py" adres "$typed")
+case $typed in
+    *://*) ;;
+    *) echo "Adres bez http:// ani https://, przyjmuję $address." ;;
+esac
 printf 'Klucz API konta testowego (nie będzie widoczny): '
 stty -echo
 read -r key
@@ -217,8 +220,8 @@ if [ -n "$stopped" ]; then
 fi
 
 files=$(ask wyslane "$address" "$home")
-if [ "$files" -gt 0 ]; then
-    printf 'Usunąć z konta testowego, na stałe, %s plików, które wysłał ten przebieg? [t/N] ' "$files"
+if [ -n "$files" ]; then
+    printf 'Usunąć z konta testowego, na stałe, %s wysłał ten przebieg? [t/N] ' "$files"
     read -r answer || answer=
     case $answer in
         t | T | tak) ask usun "$address" "$home" || result=1 ;;
