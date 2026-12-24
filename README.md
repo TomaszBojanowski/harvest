@@ -61,16 +61,18 @@ The website shows the steps from the card to the server:
   whose files have already been deleted from the card.
 - Optionally into an album, whose name can use `{session}`, `{date}` and
   `{YYYY}`.
-- An XMP sidecar is uploaded with its photo. In Immich 3.4.2, its keywords
-  become tags if tags are turned on for the account (Account Settings →
-  Features → Tags).
+- An XMP sidecar is uploaded with its photo. In Immich 3.4.2, its description
+  is shown with the photo, and its keywords become tags if tags are turned on
+  for the account (Account Settings → Features → Tags).
+- A RAW+JPG pair can become a stack with the JPG on top, when neither file was
+  on the server before. This is off until you turn it on in Preferences.
 - Deleting from the card can wait until every file is on the server.
 - The API key is kept only in the system keyring.
 
 Uploading needs Immich 3.0 or newer and an API key with the `asset.upload`
 permission; uploading to an album also needs `album.read`, `album.create` and
-`albumAsset.create`. With `user.read`, Preferences also shows the account
-name.
+`albumAsset.create`, and stacking RAW+JPG pairs needs `stack.create`. With
+`user.read`, Preferences also shows the account name.
 
 Harvest is an independent app: not affiliated with, endorsed by or supported
 by the Immich project or FUTO. Immich and the Immich logo are trademarks of
