@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 18:07+0100\n"
+"POT-Creation-Date: 2026-12-24 18:08+0100\n"
 "PO-Revision-Date: 2026-12-21 00:31+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -416,14 +416,14 @@ msgstr "Każdy import i każda zmiana nazw zostają w Dzienniku"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:71
 msgid ""
-"RAW+JPG pairs uploaded to Immich can become stacks with the JPG on top; turn "
-"it on in Preferences"
+"RAW+JPG pairs uploaded to Immich can be stacked, with the JPG on top; turn "
+"this on in Preferences"
 msgstr ""
-"Pary RAW+JPG wysłane do Immicha mogą stawać się stosami z JPG na wierzchu; "
+"Pary RAW+JPG wysłane do Immicha mogą być łączone w stosy z JPG na wierzchu; "
 "włącza się to w Preferencjach"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:72
-msgid "For the stacks, the API key needs the permission stack.create"
+msgid "Stacking needs the stack.create permission on the API key."
 msgstr "Do stosów klucz API potrzebuje uprawnienia stack.create"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:79

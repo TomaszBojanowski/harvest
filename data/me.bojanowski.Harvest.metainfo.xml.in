@@ -68,8 +68,8 @@
     <release version="0.9.0" date="2026-12-24">
       <description>
         <ul>
-          <li>RAW+JPG pairs uploaded to Immich can become stacks with the JPG on top; turn it on in Preferences</li>
-          <li>For the stacks, the API key needs the permission stack.create</li>
+          <li>RAW+JPG pairs uploaded to Immich can be stacked, with the JPG on top; turn this on in Preferences</li>
+          <li>Stacking needs the stack.create permission on the API key.</li>
         </ul>
       </description>
     </release>

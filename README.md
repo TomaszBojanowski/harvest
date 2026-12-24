@@ -61,11 +61,11 @@ The website shows the steps from the card to the server:
   whose files have already been deleted from the card.
 - Optionally into an album, whose name can use `{session}`, `{date}` and
   `{YYYY}`.
-- An XMP sidecar is uploaded with its photo. In Immich 3.4.2, its description
-  is shown with the photo, and its keywords become tags if tags are turned on
-  for the account (Account Settings → Features → Tags).
+- An XMP sidecar is uploaded with its photo. In Immich, its description is
+  shown with the photo, and its keywords become tags if tags are turned on for
+  the account (Account Settings → Features → Tags).
 - A RAW+JPG pair can become a stack with the JPG on top, when neither file was
-  on the server before. This is off until you turn it on in Preferences.
+  already on the server. It is off by default; turn it on in Preferences.
 - Deleting from the card can wait until every file is on the server.
 - The API key is kept only in the system keyring.
 
