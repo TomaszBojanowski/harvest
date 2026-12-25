@@ -54,7 +54,7 @@
 
 <div class="wrap">
 <main id="main">
-<section id="story" class="browser" aria-labelledby="story-title">
+<section id="story" class="browser" aria-labelledby="story-title" data-sekcja="sekcja-jak-dziala">
 <h2 id="story-title" class="visually-hidden">From card to server</h2>
 <fieldset class="pick">
 <legend class="visually-hidden">Steps</legend>
@@ -189,7 +189,7 @@
 </ul>
 </nav>
 
-<section id="immich" aria-labelledby="immich-title">
+<section id="immich" aria-labelledby="immich-title" data-sekcja="sekcja-immich">
 <h2 id="immich-title"><a class="mark" href="https://immich.app"><img src="immich-logo.svg" alt="Immich" width="24" height="24"></a> Upload to Immich</h2>
 <ul>
 <li>Right after an import, or later with Upload Now in the Log, even for imports whose files have already been deleted from the card.</li>
@@ -203,7 +203,7 @@
 <p class="independent">Harvest is an independent app: not affiliated with, endorsed by or supported by the Immich project or FUTO. Immich and the Immich logo are trademarks of FUTO.</p>
 </section>
 
-<section id="more" aria-labelledby="more-title">
+<section id="more" aria-labelledby="more-title" data-sekcja="sekcja-funkcje">
 <h2 id="more-title">More features</h2>
 <ul>
 <li>Press Enter on a photo to see a large preview before you import it.</li>
@@ -266,7 +266,7 @@
 </figure>
 </section>
 
-<section id="install" aria-labelledby="install-title">
+<section id="install" aria-labelledby="install-title" data-sekcja="sekcja-instalacja">
 <h2 id="install-title">Install</h2>
 <p>Harvest comes as a Flatpak.</p>
 <h3>From the bojanowski.me repository (recommended)</h3>
@@ -289,7 +289,7 @@ ninja -C build
 meson devenv -C build ./src/harvest</code></pre>
 </section>
 
-<section id="limits" aria-labelledby="limits-title">
+<section id="limits" aria-labelledby="limits-title" data-sekcja="sekcja-ograniczenia">
 <h2 id="limits-title">Known limits</h2>
 <ul>
 <li>Harvest reads cards in a card reader, an iPhone connected by a USB cable and folders you choose. Cameras and other phones connected by a USB cable (PTP, MTP) are not supported yet.</li>
@@ -304,7 +304,7 @@ meson devenv -C build ./src/harvest</code></pre>
 </ul>
 </section>
 
-<section id="untried" aria-labelledby="untried-title">
+<section id="untried" aria-labelledby="untried-title" data-sekcja="sekcja-niesprawdzone">
 <h2 id="untried-title">Not yet tried on real hardware</h2>
 <ul>
 <li>Importing to a network share (NFS, SMB).</li>
@@ -322,7 +322,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li><a href="https://flatpak.bojanowski.me/">Flatpak repository</a></li>
 <li><a href="https://buymeacoffee.com/sojer2005" data-licz="kawa">Buy me a coffee</a></li>
 </ul>
-<p>This website is part of Harvest and is licensed under GPL-3.0-or-later; the icon under CC-BY-SA-4.0, the Immich logo under AGPL-3.0-only, as in the repository of Immich. It counts visits and clicks with self-hosted Umami, without cookies.</p>
+<p>This website is part of Harvest and is licensed under GPL-3.0-or-later; the icon under CC-BY-SA-4.0, the Immich logo under AGPL-3.0-only, as in the repository of Immich. This page counts visits, clicks and the sections people reach with self-hosted Umami, without cookies.</p>
 <p>Made with substantial help from AI.</p>
 </footer>
 </div>
@@ -331,6 +331,17 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-licz]");
   if (el && window.umami) umami.track(el.dataset.licz);
 }, true);
+const timers = new Map();
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    clearTimeout(timers.get(e.target));
+    if (e.isIntersecting) timers.set(e.target, setTimeout(() => {
+      io.unobserve(e.target);
+      if (window.umami) umami.track(e.target.dataset.sekcja);
+    }, 2000));
+  }
+}, { rootMargin: "-50% 0px -50% 0px" });
+document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
 </script>
 </body>
 </html>

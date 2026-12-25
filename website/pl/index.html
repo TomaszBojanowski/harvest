@@ -54,7 +54,7 @@
 
 <div class="wrap">
 <main id="main">
-<section id="story" class="browser" aria-labelledby="story-title">
+<section id="story" class="browser" aria-labelledby="story-title" data-sekcja="sekcja-jak-dziala">
 <h2 id="story-title" class="visually-hidden">Od karty do serwera</h2>
 <fieldset class="pick">
 <legend class="visually-hidden">Kroki</legend>
@@ -189,7 +189,7 @@
 </ul>
 </nav>
 
-<section id="immich" aria-labelledby="immich-title">
+<section id="immich" aria-labelledby="immich-title" data-sekcja="sekcja-immich">
 <h2 id="immich-title"><a class="mark" href="https://immich.app"><img src="../immich-logo.svg" alt="Immich" width="24" height="24"></a> Wysyłka do Immicha</h2>
 <ul>
 <li>Zaraz po imporcie albo później przyciskiem „Wyślij teraz” w Dzienniku, także dla importów, których pliki są już usunięte z karty.</li>
@@ -203,7 +203,7 @@
 <p class="independent">Harvest jest niezależnym programem: nie jest związany z projektem Immich ani z FUTO i nie jest przez nie popierany ani wspierany. Immich i logo Immich są znakami towarowymi FUTO.</p>
 </section>
 
-<section id="more" aria-labelledby="more-title">
+<section id="more" aria-labelledby="more-title" data-sekcja="sekcja-funkcje">
 <h2 id="more-title">Co jeszcze</h2>
 <ul>
 <li>Enter na zdjęciu pokazuje je w dużym rozmiarze, zanim je zaimportujesz.</li>
@@ -266,7 +266,7 @@
 </figure>
 </section>
 
-<section id="install" aria-labelledby="install-title">
+<section id="install" aria-labelledby="install-title" data-sekcja="sekcja-instalacja">
 <h2 id="install-title">Instalacja</h2>
 <p>Harvest jest dostępny jako Flatpak.</p>
 <h3>Z repozytorium bojanowski.me (zalecane)</h3>
@@ -289,7 +289,7 @@ ninja -C build
 meson devenv -C build ./src/harvest</code></pre>
 </section>
 
-<section id="limits" aria-labelledby="limits-title">
+<section id="limits" aria-labelledby="limits-title" data-sekcja="sekcja-ograniczenia">
 <h2 id="limits-title">Znane ograniczenia</h2>
 <ul>
 <li>Harvest czyta karty w czytniku, iPhone’a podłączonego kablem USB i wybrane katalogi. Aparatów i innych telefonów podłączonych kablem USB (PTP, MTP) jeszcze nie obsługuje.</li>
@@ -304,7 +304,7 @@ meson devenv -C build ./src/harvest</code></pre>
 </ul>
 </section>
 
-<section id="untried" aria-labelledby="untried-title">
+<section id="untried" aria-labelledby="untried-title" data-sekcja="sekcja-niesprawdzone">
 <h2 id="untried-title">Jeszcze niesprawdzone na sprzęcie</h2>
 <ul>
 <li>Import na udział sieciowy (NFS, SMB).</li>
@@ -322,7 +322,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li><a href="https://flatpak.bojanowski.me/" hreflang="en">Repozytorium Flatpak</a></li>
 <li><a href="https://buymeacoffee.com/sojer2005" hreflang="en" data-licz="kawa">Postaw kawę</a></li>
 </ul>
-<p>Ta strona jest częścią projektu Harvest i jest objęta licencją GPL-3.0-or-later; ikona licencją CC-BY-SA-4.0, a logo Immicha licencją AGPL-3.0-only, jak w repozytorium Immicha. Liczy odwiedziny i kliknięcia własnym Umami, bez ciasteczek.</p>
+<p>Ta strona jest częścią projektu Harvest i jest objęta licencją GPL-3.0-or-later; ikona licencją CC-BY-SA-4.0, a logo Immicha licencją AGPL-3.0-only, jak w repozytorium Immicha. Ta strona liczy odwiedziny, kliknięcia i sekcje, do których ludzie docierają, za pomocą własnego Umami, bez ciasteczek.</p>
 <p>Harvest powstał w dużej mierze z pomocą AI.</p>
 </footer>
 </div>
@@ -331,6 +331,17 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-licz]");
   if (el && window.umami) umami.track(el.dataset.licz);
 }, true);
+const timers = new Map();
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    clearTimeout(timers.get(e.target));
+    if (e.isIntersecting) timers.set(e.target, setTimeout(() => {
+      io.unobserve(e.target);
+      if (window.umami) umami.track(e.target.dataset.sekcja);
+    }, 2000));
+  }
+}, { rootMargin: "-50% 0px -50% 0px" });
+document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
 </script>
 </body>
 </html>
