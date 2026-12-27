@@ -351,6 +351,7 @@ impl HarvestWindow {
                 "rename-import" => tour.rename_import().await,
                 "card-trial" => tour.card_trial().await,
                 "immich-trial" => tour.immich_trial().await,
+                "immich-trash" => tour.immich_trash().await,
                 "phone" => tour.phone().await,
                 "phone-trial" => tour.phone_trial().await,
                 _ => tour.run().await,

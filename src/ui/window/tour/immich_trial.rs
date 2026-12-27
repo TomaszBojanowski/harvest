@@ -9,6 +9,12 @@
 //! `harvest: trial:`; what the server has of it the script asks the server
 //! itself (`build-aux/proba-immich.py`).
 //!
+//! In a start of its own, `immich-trash`, the card is a dummy in memory with
+//! three pictures of the script, and the files are deleted from it only once
+//! the server has them: with one in the trash of the server nothing may go,
+//! and after it is restored all three. The script moves that one and looks
+//! at the card on its own, each time the window asks for it.
+//!
 //! The key comes once through the pipe `HARVEST_TRIAL_KEY` and stays in
 //! memory (`HARVEST_DEBUG_KEYRING`): it is in no file and in no line.
 
@@ -48,6 +54,87 @@ impl Tour {
         }
         eprintln!("harvest: trial done");
         self.finish();
+    }
+
+    /// 8 to 10, with the dummy card.
+    pub(super) async fn immich_trash(&self) {
+        self.window_shown().await;
+        begin("8");
+        let uploaded = match self.connected_in_trial().await {
+            Outcome::Works(_) => self.pictures_uploaded().await,
+            other => other,
+        };
+        let goes_on = matches!(uploaded, Outcome::Works(_));
+        report("8", uploaded);
+        if goes_on {
+            begin("9");
+            report("9", self.kept_with_one_in_the_trash().await);
+            begin("10");
+            report("10", self.deleted_once_restored().await);
+        }
+        eprintln!("harvest: trial done");
+        self.finish();
+    }
+
+    /// 8: the pictures of the dummy card imported and uploaded.
+    async fn pictures_uploaded(&self) -> Outcome {
+        let shown = until(WAIT, || {
+            self.page() == "files" && self.window.shown_list().is_some()
+        })
+        .await;
+        self.activate("win.select-all");
+        if !(shown && self.import_selected().await) {
+            return Outcome::Fails("import nie kończy się podsumowaniem".to_owned());
+        }
+        self.uploaded().await
+    }
+
+    /// The button that deletes from the card, once it can be clicked or not,
+    /// as `ready`.
+    async fn deletion_ready(&self, ready: bool) -> bool {
+        until(2 * WAIT, || {
+            let (delete, _) = self.imp().summary_page.gate_card().buttons();
+            !self.window.deletion_is_running() && delete.is_sensitive() == ready
+        })
+        .await
+    }
+
+    /// 9: one of the files is in the trash of the server.
+    async fn kept_with_one_in_the_trash(&self) -> Outcome {
+        let asked = self.let_script_look("kosz").await
+            && self.deletion_ready(true).await
+            && self.delete("delete").await;
+        let refused = self.deletion_ready(false).await;
+        let looked = self.let_script_look("po-probie").await;
+        let gate = self.imp().summary_page.gate_card().texts().join("; ");
+        if asked && refused && looked {
+            Outcome::Works(gate)
+        } else {
+            Outcome::Fails(format!(
+                "próba usunięcia: {asked}, odmowa: {refused}, „{gate}”"
+            ))
+        }
+    }
+
+    /// 10: restored, it is found by “Upload Now”, and the files can go.
+    async fn deleted_once_restored(&self) -> Outcome {
+        let restored = self.let_script_look("przywroc").await;
+        let group = self.imp().summary_page.imp().upload_group.get();
+        group.imp().upload_button.activate();
+        let deleted = self.deletion_ready(true).await && self.delete("delete").await;
+        let gone = until(2 * WAIT, || {
+            !self.window.deletion_is_running() && self.window.background_work().is_empty()
+        })
+        .await;
+        let looked = self.let_script_look("po-usunieciu").await;
+        let gate = self.imp().summary_page.gate_card().texts().join("; ");
+        if restored && deleted && gone && looked {
+            Outcome::Works(gate)
+        } else {
+            Outcome::Fails(format!(
+                "przywrócone: {restored}, usunięte: {deleted}, „{gate}”"
+            ))
+        }
     }
 
     /// 1: the server takes the key, which may upload and make a stack, as

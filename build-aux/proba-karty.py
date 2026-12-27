@@ -83,8 +83,7 @@ MANUAL = [
     "wyjęcie karty w trakcie importu i „Dokończ import”",
     "druga prawdziwa karta, w drugim czytniku, w trakcie importu (kolejka)",
     "wysyłka do Immicha: build-aux/proba-immich.sh, na konto testowe",
-    "usuwanie z karty, na zapasowej karcie; z „Usuwaj dopiero po wysłaniu do Immicha” raz "
-    "z jednym zdjęciem w koszu Immicha: nic nie może zniknąć z karty",
+    "usuwanie z prawdziwej karty, zapasowej: build-aux/proba-usuwania.sh",
     "ukrywanie na co dzień: czy liczba pod listą wystarcza, żeby o nim pamiętać",
 ]
 

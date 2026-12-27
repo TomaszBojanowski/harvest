@@ -133,6 +133,7 @@ pub(crate) mod debug {
 
     /// The trials with a real card (`build-aux/proba-karty.sh`,
     /// `proba-immich.sh`): nothing is deleted from it and it is not ejected.
+    /// `immich-trash` has a dummy card, in memory, and deletes from it.
     pub(crate) fn card_trial() -> bool {
         let tour = var("HARVEST_DEBUG_TOUR");
         matches!(tour.as_deref(), Some("card-trial" | "immich-trial"))
