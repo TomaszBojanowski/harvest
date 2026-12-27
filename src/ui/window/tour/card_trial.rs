@@ -14,11 +14,14 @@
 //!
 //! The app starts twice in the same home: `HARVEST_TRIAL_PHASE=1` from the
 //! first scan to the large preview, `2` sees the card again, hides what is
-//! imported, looks at the names offered for a session and at the views. Then it starts a few times with
-//! `start`, each in a home where copies of some shots are already, put
-//! there by the script. Nothing is deleted from the card and it is not ejected: in
-//! this mode the window refuses both (`deleting.rs`, `ejecting.rs`);
-//! `HARVEST_TRIAL_TRY_DELETE=1` asks for both and expects them refused.
+//! imported, looks at the names offered for a session and at the views.
+//! With `queue`, in a new home, a second card comes during an import: a
+//! dummy the script mounts when it is asked. Then it starts a few times
+//! with `start`, each in a home where copies of some shots are already, put
+//! there by the script. Nothing is deleted from the card and it is not
+//! ejected: in this mode the window refuses both (`deleting.rs`,
+//! `ejecting.rs`); `HARVEST_TRIAL_TRY_DELETE=1` asks for both and expects
+//! them refused.
 //!
 //! A new feature of a release gets a scenario here and its check in
 //! `build-aux/proba-karty.py`.
@@ -30,7 +33,9 @@ use std::time::Instant;
 
 use gtk::gdk::{Key, ModifierType};
 
+use super::immich_trial::shots_of_the_trial;
 use super::no_access::{NO_ACCESS, told};
+use super::queue::{FOR_THE_IMPORT, says};
 use super::*;
 use crate::dates::LocalTime;
 use crate::scan::{DateSource, Kind};
@@ -57,6 +62,9 @@ pub(super) enum Outcome {
     Skipped(String),
 }
 
+/// The dummy card the script mounts during an import.
+const SECOND: &str = "HARVEST2";
+
 /// What a scenario sees for a later one.
 #[derive(Default)]
 struct Seen {
@@ -81,6 +89,7 @@ impl Tour {
         let first = match phase.as_str() {
             "2" => "4",
             "start" => "14",
+            "queue" => "16",
             _ => "0",
         };
         begin(first);
@@ -95,6 +104,8 @@ impl Tour {
             report(first, Outcome::Fails(why));
         } else if start {
             report("14", self.known_at_the_start());
+        } else if phase == "queue" {
+            report("16", self.second_card().await);
         } else if second {
             report("4", self.imported_again().await);
             begin("12");
@@ -1223,6 +1234,57 @@ impl Tour {
             ))
         } else {
             Outcome::Fails(wrong.join("; "))
+        }
+    }
+
+    /// 16: with the import by itself on, a second card comes during an import
+    /// from this one, held at its first read: it says what it waits for, and
+    /// is imported once the first import is over. The script compares the
+    /// copies of both.
+    async fn second_card(&self) -> Outcome {
+        let Some(list) = self.window.shown_list() else {
+            return Outcome::Fails("karta nie jest odczytana".to_owned());
+        };
+        let chosen = shots_of_the_trial(list.shots());
+        if chosen.is_empty() {
+            return Outcome::Skipped("na karcie nie ma zdjęć".to_owned());
+        }
+        let on = self.window.settings().set_boolean("auto-import", true);
+        if on.is_err() || !self.select_only(&chosen).await {
+            return Outcome::Fails("wybrane ujęcia nie dają się zaznaczyć kliknięciami".to_owned());
+        }
+        let named = |name: &str| {
+            (self.imp().sources.borrow().iter())
+                .find(|entry| entry.source.name == name)
+                .map(|entry| entry.source.clone())
+        };
+        hold();
+        self.start_import("date").await;
+        self.tell_copies("16");
+        let mounted = self.let_script_look("druga-karta").await;
+        let listed = until(READY, || named(SECOND).is_some()).await;
+        let first = named(self.card.as_deref().unwrap_or_default());
+        let (Some(first), Some(second)) = (first, named(SECOND)) else {
+            go_on();
+            return Outcome::Fails(format!(
+                "drugiej karty nie ma na liście (zamontowana: {mounted}, widoczna: {listed})"
+            ));
+        };
+        let waits = says(self.banner_of(&second).await.as_ref(), FOR_THE_IMPORT);
+        let alone = self.imports_from(&first) && self.imports() == 1;
+        go_on();
+        let both = until(IMPORT, || {
+            self.import_states() == [ImportState::Finished; 2] && !self.window.import_is_running()
+        })
+        .await;
+        let looked = self.let_script_look("po-drugiej").await;
+        if waits && alone && both && looked {
+            Outcome::Works("druga czekała z banerem, oba importy skończone".to_owned())
+        } else {
+            Outcome::Fails(format!(
+                "baner kolejki: {waits}, pierwszy import trwał sam: {alone}, stany importów: {:?}",
+                self.import_states()
+            ))
         }
     }
 

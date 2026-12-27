@@ -16,8 +16,10 @@
 # updated in the installation of trials in ~/.cache/harvest/flatpak/user,
 # on an invisible X server and a private session bus, with a home of its
 # own in ~/.cache/harvest/proby, where the clock of DC-S5M2 is corrected by
-# +01:00:00. It starts twice in that home, and five times more in homes with
-# copies of some shots made outside Harvest, and its window goes through the
+# +01:00:00. It starts twice in that home, once in a new one where a second
+# card comes during an import, a dummy in memory with three photos of the
+# tests, and five times more in homes with copies of some shots made outside
+# Harvest, and its window goes through the
 # scenarios of src/ui/window/tour/card_trial.rs by itself, with the clicks
 # and keys of the tour; build-aux/proba-karty.py checks what it did on the
 # card and on the disk. A new feature of a release gets a scenario there.
@@ -116,8 +118,9 @@ trap 'exit 130' INT TERM HUP
 rm -rf "$work"
 mkdir -p "$work/runtime" "$work/shots" "$work/card" "$(dirname "$out")"
 chmod 700 "$work/runtime"
-# The home of the scenarios, and one for each start with copies on the disk.
-for at in "$home" $(seq -f "$work/start-%g" "$starts"); do
+# The home of the scenarios, that of the second card, and one for each start
+# with copies on the disk.
+for at in "$home" "$work/kolejka" $(seq -f "$work/start-%g" "$starts"); do
     mkdir -p "$at/.config/gtk-4.0" "$at/.var/app/$app/config/gtk-4.0" "$at/$pictures" \
         "$at/$settings"
     printf 'XDG_PICTURES_DIR="%s"\n' "$at/$pictures" > "$at/.config/user-dirs.dirs"
@@ -151,6 +154,8 @@ trap 'exit 130' INT TERM HUP
 mount --bind "$card" "$work/card"
 mount -o "remount,bind,$options" "$work/card"
 . "$here/hide-cards.sh"
+# So that the sandbox of the app sees a card mounted later.
+mount --make-shared /run/media
 seen=/run/media/$user/$label
 mkdir -p "$seen"
 mount --bind "$work/card" "$seen"
@@ -164,7 +169,8 @@ check() { python3 -I "$here/proba-karty.py" "$@"; }
 check stan "$seen" "$work/przed.json"
 check kopie "$seen" "$work/kopie" "$work/shots"
 echo "Próby trwają kilka minut; okno jest niewidoczne."
-check czuwaj "$work" "$log" &
+second=/run/media/$user/HARVEST2
+check czuwaj "$work" "$log" "$second" &
 watcher=$!
 # trial PHASE HOME [VARIABLE=VALUE]: a start of the app.
 trial() {
@@ -190,6 +196,9 @@ trial() {
 }
 trial 1 "$HOME"
 trial 2 "$HOME"
+check druga "$here/../tests/fixtures/karta" "$work/druga-karta"
+trial queue "$work/kolejka"
+if mountpoint -q "$second"; then umount "$second"; fi
 # Copies made outside Harvest, in a folder the pattern does not give, are on
 # the disk before the app starts with the card in. At the last two starts the
 # ends of the scan and of looking through the disk meet for sure.

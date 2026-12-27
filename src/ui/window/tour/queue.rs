@@ -16,7 +16,7 @@ use crate::sources::Source;
 use crate::volumes;
 
 /// What the banner of a card that waits says, in English and in Polish.
-const FOR_THE_IMPORT: [&str; 2] = [
+pub(super) const FOR_THE_IMPORT: [&str; 2] = [
     "Waiting for the current import to finish",
     "Czeka na koniec trwającego importu",
 ];
@@ -100,7 +100,7 @@ impl Tour {
     }
 
     /// An import from `card` is under way.
-    fn imports_from(&self, card: &Source) -> bool {
+    pub(super) fn imports_from(&self, card: &Source) -> bool {
         let source = self.window.job_source();
         self.window.import_is_running() && source.is_some_and(|(path, _)| path == card.path)
     }

@@ -107,7 +107,7 @@ impl Tour {
 }
 
 /// The smallest RAW+JPG pair and the smallest photos alone.
-fn shots_of_the_trial(shots: &[Shot]) -> Vec<usize> {
+pub(super) fn shots_of_the_trial(shots: &[Shot]) -> Vec<usize> {
     let mut photos: Vec<usize> = (0..shots.len())
         .filter(|&i| shots[i].main.kind == Kind::Photo && shots[i].live.is_none())
         .collect();

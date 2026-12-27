@@ -14,11 +14,16 @@
 #       copies of a few files of the card in KATALOG, as if another program
 #       had made them, with the list of the shots in KATALOG.json; the path
 #       of the smallest video of H.265 in SHOTS/h265
-#   proba-karty.py czuwaj PRACA LOG
+#   proba-karty.py druga KARTA_TESTOWA KATALOG
+#       the second card, in memory in KATALOG: three photos of the test card
+#       with dates of their own
+#   proba-karty.py czuwaj PRACA LOG MIEJSCE
 #       while the app runs: a line for each scenario as it ends, and the
 #       files of the destination with their sums each time the app asks
 #       for a look (PRACA/shots/wait-NAME), into PRACA/migawki/NAME.json;
-#       with the name zmien-kopie it changes the time of one copy after that;
+#       with the name zmien-kopie it changes the time of one copy after that,
+#       with druga-karta it mounts the second card, of PRACA/druga-karta, in
+#       MIEJSCE;
 #       ends when PRACA/koniec is there or its parent is gone
 #   proba-karty.py ocen PRACA KARTA ETYKIETA LOG WYNIK START
 #       the table of the scenarios, WYNIK.md, WYNIK.tsv and the picture of
@@ -48,11 +53,12 @@ TITLES = {
     "7": "Bramka usuwania", "8": "Miejsce niedostępne dla piaskownicy", "9": "Wygląd",
     "10": "Miniatury", "11": "Duży podgląd", "12": "Ukrywanie już zaimportowanych",
     "13": "Cofnięcie nazw w części", "14": "Rozpoznanie przy starcie",
-    "15": "Podpowiedzi nazw i wzorców", "U": "Usuwanie i wysuwanie odrzucone",
+    "15": "Podpowiedzi nazw i wzorców", "16": "Druga karta w trakcie importu",
+    "U": "Usuwanie i wysuwanie odrzucone",
     "K": "Karta nietknięta",
 }
 ORDER = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-         "15", "U", "K"]
+         "15", "16", "U", "K"]
 # What the app writes to the log that is not its own: the X server, the
 # graphics, the sound and the buses of the trial.
 NOISE = re.compile(r"DRI3|radv|MESA|libEGL|accessibility bus|a11y|ALSOFT|PipeWire|"
@@ -75,7 +81,7 @@ SHOTS = [
 ]
 MANUAL = [
     "wyjęcie karty w trakcie importu i „Dokończ import”",
-    "druga karta w trakcie importu (kolejka)",
+    "druga prawdziwa karta, w drugim czytniku, w trakcie importu (kolejka)",
     "wysyłka do Immicha: build-aux/proba-immich.sh, na konto testowe",
     "usuwanie z karty, na zapasowej karcie; z „Usuwaj dopiero po wysłaniu do Immicha” raz "
     "z jednym zdjęciem w koszu Immicha: nic nie może zniknąć z karty",
@@ -209,6 +215,19 @@ def is_h265(path):
     return out.stdout.strip() in ("hvc1", "hev1")
 
 
+def second_card(test_card, card):
+    """What `druga` makes."""
+    os.makedirs(card)
+    subprocess.run(["mount", "-t", "ramfs", "-o", "nosuid,nodev", "HARVEST2", card], check=True)
+    folder = os.path.join(card, "DCIM", "100HARV")
+    os.makedirs(folder)
+    for n in (1, 2, 3):
+        shutil.copy(os.path.join(test_card, "DCIM", "100TEST", "P1000001.JPG"),
+                    os.path.join(folder, f"H000000{n}.JPG"))
+        subprocess.run(["exiftool", "-q", "-overwrite_original", f"-AllDates=2020:02:0{n} 10:00:00",
+                        os.path.join(folder, f"H000000{n}.JPG")], check=True)
+
+
 def change_a_copy(destination, files):
     """The time of one photo of FILES moved by a minute, as an edit would:
     which one, and the files that go with it by their names."""
@@ -232,7 +251,7 @@ def snapshot(destination):
     return found
 
 
-def watch(work, log):
+def watch(work, log, place):
     parent = os.getppid()
     shots = os.path.join(work, "shots")
     os.makedirs(os.path.join(work, "migawki"), exist_ok=True)
@@ -248,6 +267,10 @@ def watch(work, log):
             taken = {"destination": destination, "files": snapshot(destination)}
             if name == "wait-zmien-kopie":
                 taken["changed"] = change_a_copy(destination, taken["files"])
+            if name == "wait-druga-karta":
+                os.makedirs(place)
+                subprocess.run(["mount", "--bind", os.path.join(work, "druga-karta"), place],
+                               check=True)
             with open(os.path.join(work, "migawki", name[5:] + ".json"), "w") as file:
                 json.dump(taken, file)
             os.remove(marker)
@@ -758,6 +781,17 @@ class Trial:
                 wrong.append(f"komunikat bez katalogu: „{body}”")
         return wrong, []
 
+    def check_16(self):
+        wrong, seen = self.check_copies("16", "po-drugiej", None)
+        sums = {got[2] for got in self.snaps.get("po-drugiej", {"files": {}})["files"].values()}
+        second = os.path.join(self.work, "druga-karta")
+        photos = [path for path in walk(second) if not path.endswith("/")]
+        lost = [path for path in photos if sha256(os.path.join(second, path)) not in sums]
+        if lost or not photos:
+            wrong.append(f"z drugiej karty nieskopiowane: {', '.join(lost) or 'wszystko'}")
+        seen.append(f"z drugiej karty {files_counted(len(photos))}")
+        return wrong, seen
+
     def check_K(self):
         wrong, seen = [], []
         with open(os.path.join(self.work, "przed.json")) as file:
@@ -860,6 +894,8 @@ def main():
         card_state(*args)
     elif command == "kopie":
         copies_elsewhere(*args)
+    elif command == "druga":
+        second_card(*args)
     elif command == "czuwaj":
         watch(*args)
     elif command == "ocen":
