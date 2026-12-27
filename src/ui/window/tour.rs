@@ -69,6 +69,7 @@ mod phone;
 mod phone_trial;
 mod preferences;
 mod queue;
+mod rename_import;
 mod renaming;
 mod sizes;
 
@@ -344,6 +345,7 @@ impl HarvestWindow {
                 "rename-trial" => tour.rename_trial().await,
                 "two-cards" => tour.two_cards().await,
                 "rename-close" => tour.rename_close().await,
+                "rename-import" => tour.rename_import().await,
                 "card-trial" => tour.card_trial().await,
                 "immich-trial" => tour.immich_trial().await,
                 "phone" => tour.phone().await,

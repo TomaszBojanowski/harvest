@@ -226,6 +226,9 @@ impl HarvestWindow {
             self.toast(&gettext("Files are being deleted from a card"));
             return;
         }
+        if self.waits_for_rename() {
+            return;
+        }
         let Some((request, label)) = self.import_request() else {
             return;
         };
@@ -239,6 +242,15 @@ impl HarvestWindow {
             self.import_panel().ejects(),
         );
         self.follow(import::start(fs, request, db::default_path(), stop));
+    }
+
+    /// While files are renamed no import starts (D110), which a toast says.
+    fn waits_for_rename(&self) -> bool {
+        let renaming = self.imp().renaming.get();
+        if renaming {
+            self.toast(&gettext("Files are being renamed"));
+        }
+        renaming
     }
 
     /// Notes a new import of the source at `source`, a card and the files
@@ -685,6 +697,9 @@ impl HarvestWindow {
     /// the card gone meanwhile nothing is noted, and the user asked for it
     /// is told to insert it (D72).
     pub(super) fn compare_and_go_on(&self, unfinished: Unfinished, source: Source, asked: Asked) {
+        if asked != Asked::No && self.waits_for_rename() {
+            return;
+        }
         let root = source.path.clone();
         let window = self.downgrade();
         #[cfg(debug_assertions)]
@@ -727,7 +742,8 @@ impl HarvestWindow {
     }
 
     fn go_on(&self, comparison: Comparison, source: &Source, how: Resume) {
-        if self.import_is_running() || self.deletion_is_running() {
+        // A rename may have started during the comparison.
+        if self.import_is_running() || self.deletion_is_running() || self.waits_for_rename() {
             return;
         }
         let (stop, fs) = self.begin_job(

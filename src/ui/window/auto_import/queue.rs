@@ -2,7 +2,7 @@
 
 //! The cards whose new shots wait to be imported by themselves (D77): in
 //! the order they were inserted, each once, one at a time. The first has
-//! its turn when no import and no deletion is under way; after work that
+//! its turn when no import, deletion or rename is under way; after work that
 //! ended with a problem while cards waited, once its summary is closed.
 //! Only in memory.
 
@@ -16,6 +16,8 @@ pub(super) enum Doing {
     Summary,
     Importing,
     Deleting,
+    /// Files are renamed, or a rename is taken back.
+    Renaming,
 }
 
 /// What a card waits for.
@@ -23,6 +25,7 @@ pub(super) enum Doing {
 pub(super) enum Wait {
     Import,
     Deletion,
+    Rename,
     /// The summary that is open to be closed.
     Summary,
 }
@@ -88,6 +91,7 @@ impl Queue {
         match doing {
             Doing::Importing => Some(Wait::Import),
             Doing::Deleting => Some(Wait::Deletion),
+            Doing::Renaming => Some(Wait::Rename),
             Doing::Summary if self.after_import || self.after_deletion => Some(Wait::Summary),
             Doing::Summary | Doing::Nothing => None,
         }
@@ -170,12 +174,14 @@ mod tests {
     }
 
     #[test]
-    fn a_card_waits_while_an_import_or_a_deletion_is_under_way() {
+    fn a_card_waits_while_an_import_a_deletion_or_a_rename_is_under_way() {
         let mut queue = queue(&["/media/a"]);
         assert_eq!(queue.waits_for(Doing::Importing), Some(Wait::Import));
         assert_eq!(queue.waits_for(Doing::Deleting), Some(Wait::Deletion));
         assert_eq!(next(&mut queue, Doing::Importing), None);
         assert_eq!(next(&mut queue, Doing::Deleting), None);
+        assert_eq!(queue.waits_for(Doing::Renaming), Some(Wait::Rename));
+        assert_eq!(next(&mut queue, Doing::Renaming), None);
         assert_eq!(waiting(&queue), ["/media/a"]);
         assert_eq!(queue.waits_for(Doing::Nothing), None);
         assert_eq!(
@@ -259,6 +265,7 @@ mod tests {
         for (doing, wait) in [
             (Doing::Importing, Wait::Import),
             (Doing::Deleting, Wait::Deletion),
+            (Doing::Renaming, Wait::Rename),
         ] {
             assert_eq!(queue.wait_of(a, doing), Some(wait));
             assert_eq!(queue.wait_of(b, doing), Some(wait));

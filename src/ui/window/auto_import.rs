@@ -4,9 +4,10 @@
 //! (PLAN.md 4.1, D59): it is shown, and with the setting auto-import its
 //! new shots are imported by themselves with the latest settings. Only when
 //! there is nothing to ask; otherwise the card has a banner that says why.
-//! One inserted during an import or a deletion waits for its turn, with a
-//! banner that says what for (D77). Nothing is ever deleted. An iPhone is
-//! only shown: it is plugged in to be charged too (D104).
+//! One inserted during an import, a deletion or a rename waits for its
+//! turn, with a banner that says what for (D77, D110). Nothing is ever
+//! deleted. An iPhone is only shown: it is plugged in to be charged too
+//! (D104).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -159,6 +160,8 @@ impl HarvestWindow {
             Doing::Importing
         } else if self.deletion_is_running() {
             Doing::Deleting
+        } else if self.imp().renaming.get() {
+            Doing::Renaming
         } else if self.job_source().is_some() {
             Doing::Summary
         } else {
@@ -259,10 +262,9 @@ impl HarvestWindow {
             self.leave_summary_to_cards();
             self.toast_finished(import, label);
             self.import_next();
-        } else {
-            // They say what they wait for now.
-            self.update_content();
         }
+        // They say what they wait for now.
+        self.update_content();
     }
 
     /// The import `import` from the card `card` ended without problems and
@@ -404,6 +406,7 @@ fn wait_text(wait: Wait) -> String {
     match wait {
         Wait::Import => gettext("Waiting for the current import to finish"),
         Wait::Deletion => gettext("Waiting for the current deletion to finish"),
+        Wait::Rename => gettext("Waiting for the current rename to finish"),
         Wait::Summary => gettext("Waiting for the import summary to be closed"),
     }
 }
@@ -469,10 +472,11 @@ mod tests {
     #[test]
     fn a_card_that_waits_says_what_for() {
         assert_eq!(
-            [Wait::Import, Wait::Deletion, Wait::Summary].map(wait_text),
+            [Wait::Import, Wait::Deletion, Wait::Rename, Wait::Summary].map(wait_text),
             [
                 "Waiting for the current import to finish",
                 "Waiting for the current deletion to finish",
+                "Waiting for the current rename to finish",
                 "Waiting for the import summary to be closed"
             ]
         );

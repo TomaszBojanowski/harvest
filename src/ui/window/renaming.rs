@@ -49,7 +49,7 @@ impl HarvestWindow {
                 #[weak(rename_to = window)]
                 self,
                 move |_: glib::Object, running: bool| {
-                    window.pause_browsing_for_rename(running);
+                    window.set_renaming(running);
                     window.update_undo_rename();
                     // Stopped on closing, the files have their old names
                     // again by now.
@@ -151,7 +151,7 @@ impl HarvestWindow {
         }
         self.action_set_enabled("win.undo-rename", false);
         self.action_set_enabled("win.undo-rename-id", false);
-        self.pause_browsing_for_rename(true);
+        self.set_renaming(true);
         #[cfg(debug_assertions)]
         let working = self.working("undoing a rename");
         let undone = gio::spawn_blocking(move || {
@@ -166,7 +166,7 @@ impl HarvestWindow {
                 #[cfg(debug_assertions)]
                 let _working = working;
                 let undone = undone.await.unwrap_or_else(|_| Err(String::new()));
-                window.pause_browsing_for_rename(false);
+                window.set_renaming(false);
                 if window.imp().close_after_rename.take() {
                     window.close();
                     return;
@@ -219,6 +219,15 @@ impl HarvestWindow {
 
     /// At the start: renames that were broken off are taken back (D62).
     pub(super) fn recover_renames(&self) {
+        let broken_off = self
+            .read_database("the renames broken off", |database| {
+                database.running_renames()
+            })
+            .is_some_and(|renames| !renames.is_empty());
+        if !broken_off {
+            return;
+        }
+        self.set_renaming(true);
         #[cfg(debug_assertions)]
         let working = self.working("taking back renames broken off");
         let recovered = gio::spawn_blocking(|| {
@@ -239,6 +248,7 @@ impl HarvestWindow {
                     }
                     Err(_) => Vec::new(),
                 };
+                window.set_renaming(false);
                 for one in &recovered {
                     window.toast(&recovered_text(one));
                 }

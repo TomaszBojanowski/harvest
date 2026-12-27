@@ -11,7 +11,8 @@
 # import or a deletion, which waits for its turn (D77); their root is in
 # memory, as in a Flatpak, for a destination it has no access to, and their
 # pictures are on the disk, in the folder the tests run in. One more closes
-# the window during a rename and stops it (D75). Fails when a check of the
+# the window during a rename and stops it (D75), and one has the card
+# inserted while its copies are renamed. Fails when a check of the
 # tour fails (also when something expected is missing, or something that
 # can be clicked has no expectation), when the app does not finish the
 # tour, or when GTK or GLib print any warning or error.
@@ -305,7 +306,8 @@ gdb_lost_threads() {
 # tour SOURCES LANGUAGE LOCALE SIZE; SOURCES is "card" (the test card and
 # the same folder), "cards" (two copies of the test card), "large" (the
 # large card), "phone" (the test card as the files of an iPhone), "rename"
-# (no card: a folder is renamed and the window closed meanwhile), "stress"
+# (no card: a folder is renamed and the window closed meanwhile),
+# "rename-import" (the test card is inserted while its copies are renamed), "stress"
 # (the test of load) or "none".
 tour() {
     sources=$1 language=$2 locale=$3 size=$4
@@ -324,6 +326,10 @@ tour() {
             ;;
         rename)
             mode=rename-close
+            ;;
+        rename-import)
+            card=TESTCARD
+            mode=rename-import
             ;;
         phone)
             card=TESTCARD
@@ -487,7 +493,8 @@ else
     [ "${HARVEST_TESTS_STRICT:-}" = 1 ] && failed=1
 fi
 lane "large $narrow 370x650" "none en C.UTF-8 1210x800" \
-    ${polish:+"none pl pl_PL.UTF-8 370x650"} "rename en C.UTF-8 1210x800" "phone en C.UTF-8 1210x800" \
+    ${polish:+"none pl pl_PL.UTF-8 370x650"} "rename en C.UTF-8 1210x800" \
+    "rename-import en C.UTF-8 1210x800" "phone en C.UTF-8 1210x800" \
     > "$work/lane-1.out" 2>&1 &
 lanes=$!
 lane "large en C.UTF-8 1210x800" "card en C.UTF-8 370x650" ${polish:+"cards pl pl_PL.UTF-8 370x650"} \

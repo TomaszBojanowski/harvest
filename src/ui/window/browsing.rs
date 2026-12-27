@@ -116,11 +116,19 @@ impl HarvestWindow {
         }
     }
 
-    /// Looking through the photos on disk waits while files are renamed.
-    pub(super) fn pause_browsing_for_rename(&self, running: bool) {
+    /// Files are being renamed, or a rename is taken back: looking through
+    /// the photos on disk waits, and so does every import (D110). The
+    /// database has the new paths only at the end, so until then the copies
+    /// moved look deleted, and a source read meanwhile is recognized again.
+    pub(super) fn set_renaming(&self, running: bool) {
         self.imp().renaming.set(running);
         if let Some(browsing) = self.imp().browsing.borrow().as_ref() {
             browsing.pause.set(Reason::Rename, running);
+        }
+        if !running && !self.imp().close_after_rename.get() {
+            self.recognize_again();
+            self.import_next();
+            self.update_content();
         }
     }
 }
