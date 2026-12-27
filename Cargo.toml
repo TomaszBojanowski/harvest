@@ -4,7 +4,7 @@
 name = "harvest"
 version = "0.9.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95"
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -23,8 +23,8 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # posix_fadvise: no read-ahead while reading the head of each file on a card.
 libc = "0.2.191"
 # The key of the Immich server in the keyring of the system (D53), without
-# tokio: its calls run on the loop of GLib. 0.7 needs a newer Rust.
-oo7 = { version = "0.6.0", default-features = false, features = ["async-std", "native_crypto"] }
+# tokio: its calls run on the loop of GLib.
+oo7 = { version = "0.7.3", default-features = false, features = ["async-std", "native_crypto"] }
 # The log of imports, their state and the counter, in the SQLite of the
 # system (PLAN.md 3, D34).
 rusqlite = "0.43.0"
@@ -32,7 +32,7 @@ rusqlite = "0.43.0"
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 # The answers of an Immich server (PLAN.md 4.9).
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # The checksum of a copy, as Immich compares files (PLAN.md 4.5, 4.9).
 sha1 = "0.11.0"
 # The key of a cached thumbnail (as in Kadr).
