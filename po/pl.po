@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 22:34+0100\n"
+"POT-Creation-Date: 2026-12-27 22:41+0100\n"
 "PO-Revision-Date: 2026-12-21 00:31+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -909,6 +909,10 @@ msgstr "Angielski i polski"
 #: src/application.rs:119
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
+
+#: src/immich/keyring.rs:50
+msgid "The keyring was not unlocked"
+msgstr "Baza kluczy nie została odblokowana"
 
 #: src/ui/gate-card.ui:16
 msgid "Free Up Space on the Card"

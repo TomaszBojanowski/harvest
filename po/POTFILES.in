@@ -3,6 +3,7 @@ data/me.bojanowski.Harvest.desktop.in
 data/me.bojanowski.Harvest.gschema.xml
 data/me.bojanowski.Harvest.metainfo.xml.in
 src/application.rs
+src/immich/keyring.rs
 src/ui/gate-card.ui
 src/ui/gate_card.rs
 src/ui/immich_text.rs

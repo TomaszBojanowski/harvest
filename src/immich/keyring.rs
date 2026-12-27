@@ -5,11 +5,18 @@
 //! GLib and wait for the person when the keyring is locked.
 
 use std::fmt;
+use std::time::Duration;
 
+use gettextrs::gettext;
+use gtk::glib;
 use oo7::{Keyring, XDG_SCHEMA_ATTRIBUTE};
 
 use super::{Address, ApiKey};
 use crate::config::BASE_ID;
+
+/// How long the person has to unlock the keyring (D112): the system may show
+/// no question at all, and the call would wait for ever.
+const UNLOCKING: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 60 });
 
 /// What the keyring says when it fails: the service is not there, the
 /// person did not unlock it.
@@ -38,7 +45,9 @@ fn attributes(address: &Address) -> [(&'static str, &str); 2] {
 
 async fn unlocked() -> Result<Keyring, KeyringError> {
     let keyring = Keyring::new().await?;
-    keyring.unlock().await?;
+    glib::future_with_timeout(UNLOCKING, keyring.unlock())
+        .await
+        .map_err(|_| KeyringError(gettext("The keyring was not unlocked")))??;
     Ok(keyring)
 }
 
@@ -109,8 +118,6 @@ pub(crate) async fn forget(address: &Address) -> Result<(), KeyringError> {
 /// (`tests/keyring.sh`), never with that of the person who runs them.
 #[cfg(test)]
 mod tests {
-    use gtk::glib;
-
     use super::*;
 
     const SECRET: &str = "key-that-must-not-show";
@@ -168,6 +175,12 @@ mod tests {
     fn a_keyring_that_is_not_unlocked_says_so() {
         let said = all_fail();
         assert!(!said.iter().any(|s| s.contains(SECRET)), "{said:?}");
+    }
+
+    #[test]
+    #[ignore = "needs a private bus: tests/keyring.sh"]
+    fn a_question_that_never_ends_is_given_up() {
+        assert_eq!(all_fail(), ["The keyring was not unlocked"; 3]);
     }
 
     #[test]

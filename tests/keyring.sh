@@ -3,8 +3,8 @@
 #
 # The tests of the keyring (src/immich/keyring.rs), each on a private
 # session bus with a Secret Service in memory (tests/fake_secrets.py), with
-# one that is not unlocked, and with none: the keyring of the person who
-# runs them is never asked.
+# one that is not unlocked, one whose question never ends, and with none:
+# the keyring of the person who runs them is never asked.
 #
 # Usage: keyring.sh CARGO [OPTION...], as for `cargo test`. Without what it
 # needs it is skipped (77), but not under HARVEST_TESTS_STRICT=1, which
@@ -60,4 +60,5 @@ cargo=$1
 shift
 on_bus open a_key_is_kept_for_its_server_until_it_is_forgotten "$cargo" test "$@"
 on_bus locked a_keyring_that_is_not_unlocked_says_so "$cargo" test "$@"
+on_bus silent a_question_that_never_ends_is_given_up "$cargo" test "$@"
 on_bus none without_a_keyring_the_error_says_so "$cargo" test "$@"

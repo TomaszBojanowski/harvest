@@ -7,9 +7,10 @@
 # the name.
 #
 # With "locked" its collection is locked, and unlocking it is refused as by
-# a person who closes the question.
+# a person who closes the question. With "silent" it is locked and the
+# question never ends, as when the system does not show it.
 #
-# Usage: fake_secrets.py [locked]
+# Usage: fake_secrets.py [locked|silent]
 
 import sys
 
@@ -68,7 +69,8 @@ XML = """
 INFO = {i.name.rsplit(".", 1)[1]: i for i in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
 
 items = {}  # path: {label, attributes, secret, registration}
-locked = sys.argv[1:] == ["locked"]
+silent = sys.argv[1:] == ["silent"]
+locked = silent or sys.argv[1:] == ["locked"]
 bus = None
 next_item = 0
 
@@ -144,7 +146,7 @@ def called(_bus, _sender, path, interface, method, parameters, invocation):
             answer = item(path, method, args)
         elif name == "Prompt":
             answer = None
-            if method == "Prompt":
+            if method == "Prompt" and not silent:
                 bus.emit_signal(None, path, interface, "Completed", GLib.Variant("(bv)", (True, GLib.Variant("s", ""))))
         else:
             answer = None
