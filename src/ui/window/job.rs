@@ -27,8 +27,8 @@ use super::shot_list::ShotList;
 use crate::copy::{Fs, RealFs};
 use crate::db::{self, Database, DbError, Unfinished};
 use crate::import::{
-    self, CompareError, Comparison, Event, Outcome, Refused, Request, Resume, ShotRequest,
-    SourceFacts,
+    self, CannotAbandon, CompareError, Comparison, Event, Outcome, Refused, Request, Resume,
+    ShotRequest, SourceFacts,
 };
 use crate::pattern::PatternError;
 use crate::sources::{self, Source};
@@ -796,6 +796,68 @@ impl HarvestWindow {
         dialog.present(Some(self));
     }
 
+    /// Asks whether to end import `import`, whose card is not there, with
+    /// what it has (D111).
+    pub(super) fn ask_to_abandon(&self, import: i64) {
+        let dialog = adw::AlertDialog::new(
+            Some(&gettext("Abandon the Rest of This Import?")),
+            Some(&gettext(
+                "You will not be able to finish this import later. Its unfinished temporary files will be deleted. Files that were already copied will stay on the disk.",
+            )),
+        );
+        dialog.add_response("cancel", &gettext("_Cancel"));
+        dialog.add_response("abandon", &gettext("_Abandon the Rest"));
+        dialog.set_response_appearance("abandon", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            Some("abandon"),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.abandon_import(import)
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    fn abandon_import(&self, import: i64) {
+        // The card may be back, and the import under way.
+        if self.import_is_running() {
+            return;
+        }
+        let window = self.downgrade();
+        #[cfg(debug_assertions)]
+        let working = self.working("abandoning an import");
+        glib::spawn_future_local(async move {
+            #[cfg(debug_assertions)]
+            let _working = working;
+            let abandoned = gio::spawn_blocking(move || {
+                let database = Database::open(&db::default_path())?;
+                match database.import_to_go_on(import)? {
+                    Some(unfinished) => import::abandon(&database, &unfinished),
+                    None => Ok(()),
+                }
+            })
+            .await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            match abandoned {
+                Ok(Ok(())) => {}
+                Ok(Err(CannotAbandon::Destination(e))) => {
+                    window.toast(&refused_text(&Refused::Destination(e)));
+                }
+                Ok(Err(CannotAbandon::Database(e))) => {
+                    glib::g_warning!("harvest", "cannot abandon the import: {e}");
+                    window.toast(&system_said(&e));
+                }
+                Err(_) => glib::g_warning!("harvest", "abandoning the import stopped"),
+            }
+            window.refresh_journal();
+        });
+    }
+
     /// Lets the files under way finish; the rest stay for later.
     pub(super) fn stop_import(&self) {
         let imp = self.imp();
@@ -812,6 +874,7 @@ impl HarvestWindow {
         // One import at a time (D51), and no deletion meanwhile.
         self.action_set_enabled("win.finish-import", !running && !deleting);
         self.action_set_enabled("win.try-import-again", !running && !deleting);
+        self.action_set_enabled("win.abandon-import", !running && !deleting);
         self.action_set_enabled("win.stop-deleting", deleting);
         self.show_gates();
         self.pause_browsing_for_import(running);

@@ -161,6 +161,8 @@ mod imp {
         #[template_child]
         pub(crate) resume_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub(crate) abandon_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub(crate) eject_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub(crate) eject_content: TemplateChild<adw::ButtonContent>,
@@ -218,7 +220,8 @@ glib::wrapper! {
 impl ImportSummary {
     /// Shows an import in the Log: without “Done” and how a stopped one goes
     /// on, with “Open in Files” and, when there is something to go on with,
-    /// “Finish” or “Try 2 Files Again”, or why not now (D51).
+    /// “Finish” or “Try 2 Files Again”, or why not now (D51); a stopped one
+    /// whose card is not there can be abandoned (D111).
     pub(crate) fn show_in_log(&self, facts: &SummaryFacts, go_on: Option<&GoOn>) {
         let imp = self.imp();
         imp.in_log.set(true);
@@ -227,6 +230,16 @@ impl ImportSummary {
         imp.note.set_visible(absent.is_some());
         imp.note.set_label(absent.unwrap_or_default());
         imp.note.add_css_class("dimmed");
+        let abandoned =
+            go_on.filter(|go_on| facts.card && go_on.absent.is_some() && go_on.try_again.is_none());
+        imp.abandon_button.set_visible(abandoned.is_some());
+        if let Some(go_on) = abandoned {
+            // The target first: the action takes no other.
+            imp.abandon_button
+                .set_action_target_value(Some(&go_on.import.to_variant()));
+            imp.abandon_button
+                .set_action_name(Some("win.abandon-import"));
+        }
         let go_on = go_on.filter(|_| absent.is_none());
         imp.resume_button.set_visible(go_on.is_some());
         if let Some(go_on) = go_on {

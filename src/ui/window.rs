@@ -264,7 +264,7 @@ mod imp {
                 window.undo_last_rename();
             });
             // With the number of a rename or of an import of the Log.
-            let of_id: [(&str, OfId); 4] = [
+            let of_id: [(&str, OfId); 5] = [
                 ("win.undo-rename-id", |window, rename| {
                     window.undo_rename(rename)
                 }),
@@ -274,6 +274,9 @@ mod imp {
                 ("win.upload-now", |window, import| window.upload_now(import)),
                 ("win.delete-from-card", |window, import| {
                     window.ask_to_delete(import)
+                }),
+                ("win.abandon-import", |window, import| {
+                    window.ask_to_abandon(import)
                 }),
             ];
             for (action, act) in of_id {

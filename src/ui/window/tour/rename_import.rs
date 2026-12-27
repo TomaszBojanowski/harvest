@@ -43,6 +43,7 @@ impl Tour {
             self.inserted_during_a_rename(&card, true).await;
             self.inserted_during_a_rename(&card, false).await;
             self.log_waits_for_a_rename(&card).await;
+            self.abandon_from_log(&card).await;
         } else {
             self.check(false, "the card is found");
         }
@@ -51,7 +52,7 @@ impl Tour {
 
     /// The shots of `card` imported under their own names into a new
     /// folder `name`.
-    async fn imported_into(&self, card: &Source, name: &str) -> PathBuf {
+    pub(super) async fn imported_into(&self, card: &Source, name: &str) -> PathBuf {
         let settings = self.window.settings();
         let folder = glib::user_cache_dir()
             .join("harvest")

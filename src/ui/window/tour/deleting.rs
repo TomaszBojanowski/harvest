@@ -35,7 +35,7 @@ impl Tour {
         files
     }
 
-    fn question(&self) -> Option<adw::AlertDialog> {
+    pub(super) fn question(&self) -> Option<adw::AlertDialog> {
         self.window.visible_dialog().and_downcast()
     }
 
@@ -43,8 +43,13 @@ impl Tour {
     pub(super) async fn delete(&self, answer: &str) -> bool {
         let (delete, _) = self.imp().summary_page.gate_card().buttons();
         delete.activate();
+        self.answer(answer).await
+    }
+
+    /// Waits for a question of the window, and clicks its answer.
+    pub(super) async fn answer(&self, answer: &str) -> bool {
         if !until(WAIT, || self.question().is_some()).await {
-            self.check(false, "the files are asked for before they are deleted");
+            self.check(false, &format!("a question to answer with {answer}"));
             return false;
         }
         let Some(dialog) = self.question() else {

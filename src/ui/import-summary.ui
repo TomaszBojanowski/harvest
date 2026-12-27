@@ -221,6 +221,16 @@
                                   </object>
                                 </child>
                                 <child>
+                                  <object class="GtkButton" id="abandon_button">
+                                    <property name="visible">False</property>
+                                    <property name="label" translatable="yes">_Abandon the Rest</property>
+                                    <property name="use-underline">True</property>
+                                    <style>
+                                      <class name="pill"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
                                   <object class="GtkButton" id="eject_button">
                                     <property name="visible">False</property>
                                     <property name="action-name">win.eject</property>

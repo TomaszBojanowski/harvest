@@ -307,7 +307,8 @@ gdb_lost_threads() {
 # the same folder), "cards" (two copies of the test card), "large" (the
 # large card), "phone" (the test card as the files of an iPhone), "rename"
 # (no card: a folder is renamed and the window closed meanwhile),
-# "rename-import" (the test card is inserted while its copies are renamed), "stress"
+# "rename-import" (the test card is inserted while its copies are renamed, and
+# an import of it is abandoned once it is out), "stress"
 # (the test of load) or "none".
 tour() {
     sources=$1 language=$2 locale=$3 size=$4

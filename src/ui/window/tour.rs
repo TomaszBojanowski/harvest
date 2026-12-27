@@ -56,6 +56,7 @@
 //! with `rename-close` the window is closed during a rename and the rename
 //! stopped (D75, `tour/renaming.rs`).
 
+mod abandoning;
 mod card_trial;
 mod clock;
 mod deleting;
@@ -198,6 +199,8 @@ enum Target {
     JournalFinish,
     /// “Finish” or “Try 1 File Again” on the details of an import.
     JournalGoOn,
+    /// “Abandon the Rest” there, of an import whose card is not there (D111).
+    JournalAbandon,
     /// “Open in Files” there.
     JournalOpen,
     /// The search of the preferences, and a page of them, by its title.
@@ -3761,6 +3764,7 @@ impl Tour {
                     Target::JournalGoOn
                 })
             }
+            "win.abandon-import" => Some(Target::JournalAbandon),
             "win.open-destination" if widget.is_ancestor(&*imp.summary_page) => {
                 Some(Target::OpenCopies)
             }

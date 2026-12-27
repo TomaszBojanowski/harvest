@@ -2721,6 +2721,123 @@ fn a_part_with_another_sum_on_the_card_counts_as_changed() {
     );
 }
 
+/// An import stopped after its first file is abandoned without its card
+/// (D111): the two `.part` files of each file left go, and nothing else.
+#[test]
+fn an_import_abandoned_without_its_card_takes_only_its_own_parts_away() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (request, unfinished) = stopped_import(&dir, &mut db, &card);
+    fs::remove_dir_all(&card.root).unwrap();
+    let id = unfinished.id;
+    let records = db.files(id).unwrap();
+    let left: Vec<_> = (records.iter())
+        .filter(|r| r.state == FileState::Pending)
+        .collect();
+    let done = (records.iter())
+        .find(|r| r.state == FileState::Verified)
+        .unwrap();
+    // Cut off right after its `.part` was written, and one with an error.
+    db.mark_copied(left[0].id, "0000").unwrap();
+    db.mark_error(left[1].id, ISSUE_TIME).unwrap();
+    let [copied, failed, pending, link, folder] = [0, 1, 2, 3, 4].map(|i| left[i].position);
+    let out = &request.destination;
+    let copies = tree(out);
+    let own = [
+        part_name(id, copied),
+        sidecar_part_name(id, copied),
+        part_name(id, failed),
+        part_name(id, pending),
+        sidecar_part_name(id, pending),
+    ];
+    let others = [
+        // Of another import, of a file already copied, and of no file.
+        part_name(id + 1, pending),
+        part_name(id * 10 + 1, pending),
+        part_name(id, done.position),
+        part_name(id, 999),
+        // Of a rename, and of someone else.
+        format!(".harvest-{id}-probe-1"),
+        format!(".harvest-{id}-{pending}"),
+        format!("harvest-{id}-{pending}.part"),
+        "notes.part".to_owned(),
+    ];
+    for name in own.iter().chain(&others) {
+        fs::write(out.join(name), name).unwrap();
+    }
+    std::os::unix::fs::symlink(out.join("notes.part"), out.join(part_name(id, link))).unwrap();
+    fs::create_dir(out.join(part_name(id, folder))).unwrap();
+    fs::write(out.join(part_name(id, folder)).join("kept"), b"kept").unwrap();
+    let before = tree(out);
+
+    abandon(&db, &unfinished).unwrap();
+
+    let after = tree(out);
+    let gone: Vec<_> = (before.iter())
+        .filter(|name| !after.contains(name))
+        .cloned()
+        .collect();
+    let mut expected = own.to_vec();
+    expected.sort();
+    assert_eq!(gone, expected);
+    assert!(copies.iter().all(|copy| after.contains(copy)));
+    assert!(out.join(part_name(id, link)).is_symlink());
+    assert_eq!(fs::read(out.join("notes.part")).unwrap(), b"notes.part");
+
+    let import = db.import_listing(id).unwrap().unwrap();
+    assert_eq!(import.state, ImportState::Finished);
+    // How long it took is not known.
+    assert!(db.is_resumed(id).unwrap());
+    let records = db.files(id).unwrap();
+    let issue = |i: u64| records.iter().find(|r| r.position == i).unwrap();
+    assert_eq!(issue(copied).error.as_deref(), Some(ISSUE_ABANDONED));
+    assert_eq!(issue(pending).error.as_deref(), Some(ISSUE_ABANDONED));
+    assert_eq!(issue(failed).error.as_deref(), Some(ISSUE_TIME));
+    assert_eq!(issue(done.position).state, FileState::Verified);
+}
+
+/// Without its destination nothing of the import changes, so that it can be
+/// abandoned once the disk is there; nor when a `.part` cannot be deleted.
+#[test]
+fn an_import_is_not_abandoned_without_its_destination() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let mut db = database(&dir);
+    let (request, unfinished) = stopped_import(&dir, &mut db, &card);
+    let id = unfinished.id;
+    let left = (db.files(id).unwrap().into_iter())
+        .find(|r| r.state == FileState::Pending)
+        .unwrap();
+    db.mark_copied(left.id, "0000").unwrap();
+    let out = &request.destination;
+    fs::write(out.join(part_name(id, left.position)), b"cut off").unwrap();
+    let before = (db.files(id).unwrap(), tree(out));
+    let same = |out: &Path| {
+        assert_eq!((db.files(id).unwrap(), tree(out)), before);
+        let state = db.import_listing(id).unwrap().unwrap().state;
+        assert_eq!(state, ImportState::Interrupted);
+    };
+
+    let away = dir.path().join("away");
+    fs::rename(out, &away).unwrap();
+    let refused = abandon(&db, &unfinished);
+    assert!(matches!(refused, Err(CannotAbandon::Destination(_))));
+    same(&away);
+    fs::rename(&away, out).unwrap();
+
+    let mode = |mode| fs::set_permissions(out, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o555);
+    let refused = abandon(&db, &unfinished);
+    mode(0o755);
+    assert!(matches!(refused, Err(CannotAbandon::Destination(_))));
+    same(out);
+
+    abandon(&db, &unfinished).unwrap();
+    assert!(tree(out).iter().all(|name| !name.contains(".part")));
+}
+
 /// The files under `root`, sorted, up to `limit` bytes.
 fn files_to_measure(root: &Path, limit: u64) -> Vec<MediaFile> {
     let mut total = 0;

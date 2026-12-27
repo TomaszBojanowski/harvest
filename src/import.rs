@@ -717,6 +717,15 @@ fn sidecar_part_name(import: i64, position: u64) -> String {
     format!(".harvest-{import}-{position}.xmp.part")
 }
 
+/// Where the `.part` files of `record` are while it is copied.
+fn parts_of(import: i64, destination: &Path, record: &FileRecord) -> [PathBuf; 2] {
+    let target = destination.join(&record.target_path);
+    [
+        target.with_file_name(part_name(import, record.position)),
+        target.with_file_name(sidecar_part_name(import, record.position)),
+    ]
+}
+
 /// What the log says of a failed file.
 fn issue_of(error: &CopyError) -> String {
     match error {
@@ -1710,14 +1719,8 @@ fn apply_comparison(database: &Database, comparison: &Comparison) -> Result<(), 
             database.retry(record.id)?;
         }
         if matches!(record.state, FileState::Pending | FileState::Error) {
-            let target = comparison.destination.join(&record.target_path);
-            if let Some(folder) = target.parent() {
-                for name in [
-                    part_name(comparison.import, record.position),
-                    sidecar_part_name(comparison.import, record.position),
-                ] {
-                    let _ = fs::remove_file(folder.join(name));
-                }
+            for part in parts_of(comparison.import, &comparison.destination, record) {
+                let _ = fs::remove_file(part);
             }
         }
     }
@@ -1792,6 +1795,47 @@ fn end_import(database: &Database, import: i64, destination: &Path) -> Result<Ou
     }
     database.set_import_state(import, ImportState::Finished, unix_now())?;
     outcome_of(database, import, destination)
+}
+
+/// Why an import cannot be abandoned.
+#[derive(Debug)]
+pub(crate) enum CannotAbandon {
+    /// Its destination is not there, or does not let a `.part` go.
+    Destination(io::Error),
+    Database(DbError),
+}
+
+impl From<DbError> for CannotAbandon {
+    fn from(e: DbError) -> Self {
+        Self::Database(e)
+    }
+}
+
+/// Ends an unfinished import without its card (D111): the files left are
+/// abandoned, as by [`Resume::End`], and the `.part` files a break left of
+/// them go, by the names the database gives them and only as plain files.
+/// They go first: when one cannot, or the destination is not there, the
+/// import stays unfinished.
+pub(crate) fn abandon(database: &Database, unfinished: &Unfinished) -> Result<(), CannotAbandon> {
+    let destination = Path::new(&unfinished.destination);
+    fs::read_dir(destination).map_err(CannotAbandon::Destination)?;
+    for record in database.files(unfinished.id)? {
+        if !matches!(
+            record.state,
+            FileState::Pending | FileState::Copied | FileState::Error
+        ) {
+            continue;
+        }
+        for part in parts_of(unfinished.id, destination, &record) {
+            if fs::symlink_metadata(&part).is_ok_and(|found| found.is_file()) {
+                fs::remove_file(&part).map_err(CannotAbandon::Destination)?;
+            }
+        }
+    }
+    database.reopen_copied(unfinished.id)?;
+    database.mark_resumed(unfinished.id)?;
+    end_import(database, unfinished.id, destination)?;
+    Ok(())
 }
 
 #[cfg(test)]
