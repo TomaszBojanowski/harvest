@@ -585,8 +585,8 @@ fn refusal(status: u16, retry_after: Option<Duration>, body: &str) -> ImmichErro
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader};
     use std::process::{Command, Stdio};
-    use std::time::Instant;
 
     use super::*;
     use crate::immich::fake::{FakeImmich, Fault, KEY};
@@ -763,33 +763,29 @@ mod tests {
             test_env::skip(test, "openssl cannot make a certificate");
             return;
         }
-        // A port that is free now.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .unwrap()
-            .port();
         let mut server = Command::new("openssl")
-            .args(["s_server", "-quiet", "-www", "-accept", &port.to_string()])
+            .args(["s_server", "-www", "-accept", "127.0.0.1:0"])
             .arg("-key")
             .arg(&key)
             .arg("-cert")
             .arg(&cert)
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
+        // The system picks a free port, and the server says which once it
+        // listens: "ACCEPT 127.0.0.1:41234".
+        let mut said = BufReader::new(server.stdout.take().unwrap()).lines();
+        let port = said
+            .find_map(|line| {
+                let accept = line.unwrap();
+                let port = accept.strip_prefix("ACCEPT ")?.rsplit(':').next()?;
+                port.parse::<u16>().ok()
+            })
+            .expect("openssl says where it listens");
         let address = Address::parse(&format!("https://localhost:{port}")).unwrap();
         let client = Client::new(address, ApiKey::new(KEY).unwrap());
-        let started = Instant::now();
-        // Until the server listens.
-        let checked = loop {
-            let checked = client.check(false, false);
-            let waiting = matches!(checked, Err(ImmichError::Unreachable(_)));
-            if !waiting || started.elapsed() > Duration::from_secs(10) {
-                break checked;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
+        let checked = client.check(false, false);
         let _ = server.kill();
         let _ = server.wait();
         assert!(
