@@ -268,7 +268,7 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D109). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **Zrobione:** M1–M7 (D16–D109). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24, 0.9.1 27 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
 - **W 0.9.0** (D107–D109): opis i etykiety z `.xmp` w Immichu, stosy RAW+JPG.
 - **W 0.9.1:** `zbus` 6.9.0 przez `oo7` 0.7.3 (RUSTSEC-2026-0724), bez nowych funkcji.
 - **Następne:** „Później” w sekcji 2.
