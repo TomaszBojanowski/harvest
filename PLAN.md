@@ -56,7 +56,7 @@ Dwa mechanizmy, oba w wersji 1:
 - **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Działa tak samo dla aparatu po USB (PTP) w przyszłości.
 - **Monitor woluminów GIO w otwartym programie**: `GVolumeMonitor` reaguje na zamontowanie nośnika z `DCIM/` i dodaje je jako źródło / przełącza na nie okno.
 - Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import tylko nowych ujęć rusza sam z ostatnimi ustawieniami, gdy nie trzeba o nic pytać (D59), niezależnie od tego, czy program uruchomił system, czy był już otwarty. iPhone'a ta opcja nie dotyczy: podłączenie telefonu nigdy nie zaczyna importu samo (D104).
-- Karta włożona w trakcie importu albo usuwania czeka przy tej opcji w kolejce i rusza sama po końcu tej pracy: od razu, gdy praca skończyła się bez problemów, a inaczej po zamknięciu jej podsumowania. Okno zostaje przy trwającej pracy, karta ma baner, który mówi, na co czeka, a o końcu poprzedniej karty mówi wtedy powiadomienie w oknie z przyciskiem do jej szczegółów w Dzienniku. Kolejka jest tylko w pamięci (D74, D77).
+- Karta włożona w trakcie importu albo usuwania czeka przy tej opcji w kolejce i rusza sama po końcu tej pracy: od razu, gdy praca skończyła się bez problemów, a inaczej po zamknięciu jej podsumowania. Okno zostaje przy trwającej pracy, karta ma baner, który mówi, na co czeka, a o końcu poprzedniej karty mówi wtedy powiadomienie w oknie z przyciskiem do jej szczegółów w Dzienniku. Tak samo czeka karta włożona w trakcie zmiany nazw albo jej cofania, a import zaczynany ręcznie wtedy nie rusza (D110). Kolejka jest tylko w pamięci (D74, D77).
 - Karta, która była w czytniku przed uruchomieniem programu, nie importuje się sama; gdy ma nowe ujęcia, ma przy tej opcji baner z przyciskiem „Importuj” (D77).
 - Bez pracy w tle i bez portalu Background — zamknięty program nic nie obserwuje; od tego jest mechanizm systemowy.
 - Flatpak: `--filesystem=/run/media` i `--filesystem=/media`, inaczej karta będzie widoczna jako pusta (znany błąd gnome-photos na Flathubie).
@@ -117,6 +117,7 @@ Oraz:
 - **Wznawianie**: stan zadania i każdego pliku w bazie; po wyjęciu karty lub zamknięciu programu — przy ponownym włożeniu tej samej karty propozycja dokończenia zadania.
 - **Wyjęcie karty a błąd pliku** (D43): po błędzie odczytu karty silnik od razu sprawdza urządzenie odczytem z pominięciem pamięci podręcznej. Karty nie ma: plik wraca do `pending`, import jest przerwany bez błędu. Karta odpowiada: to błąd tego pliku; trzy takie pod rząd przerywają import. Błędy odczytu wznowienie ponawia. Odłączony albo zablokowany iPhone (błąd FUSE, katalogu telefonu nie ma albo nie daje czytać) to to samo co wyjęta karta (D102).
 - **Porównanie planu z kartą przed wznowieniem** (D40): każdy plik planu musi mieć na karcie tę samą ścieżkę, rozmiar i czas; przesunięcie czasu o pełne kwadranse do ±14 h jest zgodne, bo FAT zapisuje czas lokalny. Pliki `copied` są czytane z karty jeszcze raz i porównane z zapisaną sumą. Przy tej samej etykiecie i UUID, ale innej zawartości: okno „Zawartość karty się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Porzuć resztę” i „Nie teraz”. Istniejąca kopia starej treści zostaje na dysku.
+- **Porzucenie bez karty** (D111): przerwany import, którego karty nie ma, można porzucić w szczegółach w Dzienniku, po pytaniu; znikają tylko jego pliki `.part`.
 
 ### 4.6. Szablon metadanych (sidecar)
 - Opcjonalny szablon: autor, prawa autorskie, słowa kluczowe, miejsce/opis; w Preferencjach, a w panelu importu tylko przełącznik z przyciskiem do nich (D66).
@@ -157,7 +158,7 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
 - Kolejka w bazie, wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu; czeka w trakcie importu, przy oszczędzaniu energii i w sieci mierzonej (D52).
 - Zmiana adresu serwera albo klucza w trakcie wysyłki: przebieg kończy pliki w drodze (najwyżej dwa, D88) i staje, a następny rusza z nowymi ustawieniami; po zmianie adresu na inny pliki, które czekały na dotychczasowy, czekają na nowy. Import, którego pliki czekają na koniec trwającego przebiegu, mówi „Czeka w kolejce” (D78).
-- Klucz tylko w bazie kluczy; adres `http://` tylko w sieci lokalnej; certyfikaty tylko z magazynu systemu, bez omijania błędów (D53).
+- Klucz tylko w bazie kluczy; adres `http://` tylko w sieci lokalnej; certyfikaty tylko z magazynu systemu, bez omijania błędów (D53). Na odblokowanie bazy kluczy program czeka najwyżej 60 s (D112).
 - Postęp w oknie, błędy w dzienniku.
 - Wysyłane są wyłącznie pliki w stanie `verified`. Ustawienie „wysyłaj automatycznie po imporcie” oznacza: po weryfikacji kopii (D28).
 - Wysyłka idzie z kopii w katalogu docelowym, nie z karty; kartę można wyjąć po zakończeniu importu. Sidecar .xmp brany jest z tego samego katalogu.
@@ -209,6 +210,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem** albo wcale (D60): sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. RW2 obok JPG, 4.2).
 - **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów. Po cofnięciu w części szczegóły pokazują pliki, które zostały z nowymi nazwami, i mówią dlaczego (D86).
 - Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu cofana (D62) — nigdy nie zostaje pół na pół.
+- W trakcie zmiany nazw i jej cofania żaden import się nie zaczyna (D110).
 
 **Zgodność z resztą systemu**
 - Kadr: śledzi katalogi monitorem plików, więc zmianę nazwy wyłapie sam (to samo co przeniesienie w Nautilusie).
@@ -268,11 +270,10 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D109). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24, 0.9.1 27 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W 0.9.0** (D107–D109): opis i etykiety z `.xmp` w Immichu, stosy RAW+JPG.
-- **W 0.9.1:** `zbus` 6.9.0 przez `oo7` 0.7.3 (RUSTSEC-2026-0724), bez nowych funkcji.
+- **Zrobione:** M1–M7 (D16–D112). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24, 0.9.1 27 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **W 0.9.2, niewydane** (D110–D112): import czeka na zmianę nazw, porzucenie importu bez karty, limit czekania na bazę kluczy; próby z drugą kartą i z koszem Immicha na atrapach.
 - **Następne:** „Później” w sekcji 2.
-- **Gałęzie:** tylko `main`.
+- **Gałęzie:** `main`, lokalna `wydanie-0.9.2`.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
 
 ### M1 — okno i podgląd karty
