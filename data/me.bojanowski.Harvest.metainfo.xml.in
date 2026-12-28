@@ -65,6 +65,15 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.9.2" date="2026-12-29">
+      <description>
+        <ul>
+          <li>An import now waits while files are being renamed, so photos are not copied twice.</li>
+          <li>A stopped import can be abandoned from the Log when its card is no longer available.</li>
+          <li>If the keyring is not unlocked within a minute, Harvest says so instead of waiting forever.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.1" date="2026-12-27">
       <description>
         <ul>
