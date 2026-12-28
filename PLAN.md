@@ -211,6 +211,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów. Po cofnięciu w części szczegóły pokazują pliki, które zostały z nowymi nazwami, i mówią dlaczego (D86).
 - Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu cofana (D62) — nigdy nie zostaje pół na pół.
 - W trakcie zmiany nazw i jej cofania żaden import się nie zaczyna (D110).
+- Zmiany nazw nie można cofnąć, gdy trwa import do tego samego katalogu.
 
 **Zgodność z resztą systemu**
 - Kadr: śledzi katalogi monitorem plików, więc zmianę nazwy wyłapie sam (to samo co przeniesienie w Nautilusie).
