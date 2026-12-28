@@ -3,7 +3,8 @@
 //! What the window does for the Rename view (PLAN.md 4.11, D62): the toast
 //! after a rename with “Undo”, the button of the last one in the header bar and
 //! Ctrl+Z, undoing on a thread, a rename that was broken off taken back at
-//! the start, and no rename while an import goes into the same folders.
+//! the start, and no rename or undo while an import goes into the same
+//! folders.
 
 use std::path::{Path, PathBuf};
 
@@ -144,9 +145,19 @@ impl HarvestWindow {
         }
     }
 
-    /// Undoes rename `id` on a thread.
+    /// Undoes rename `id` on a thread, but not while an import goes into the
+    /// same folders, as with a rename.
     pub(super) fn undo_rename(&self, id: i64) {
         if self.imp().rename_page.is_renaming() {
+            return;
+        }
+        let into_it = self.import_destination().is_some_and(|destination| {
+            self.listed_rename(id).is_some_and(|rename| {
+                rename_page::shares_files(Path::new(&rename.root), &destination)
+            })
+        });
+        if into_it {
+            self.toast(&gettext("An import into this folder is in progress"));
             return;
         }
         self.action_set_enabled("win.undo-rename", false);

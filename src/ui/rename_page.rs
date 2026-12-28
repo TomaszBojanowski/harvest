@@ -1850,7 +1850,7 @@ fn rename_label(moves: usize) -> String {
 
 /// The folders `root` and `destination` are one in the other, by their real
 /// paths: either may have been chosen through a link.
-fn shares_files(root: &Path, destination: &Path) -> bool {
+pub(crate) fn shares_files(root: &Path, destination: &Path) -> bool {
     let (root, destination) = (db::real_path(root), db::real_path(destination));
     root.starts_with(&destination) || destination.starts_with(&root)
 }

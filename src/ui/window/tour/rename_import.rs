@@ -4,8 +4,9 @@
 //! (D110). A card inserted meanwhile finds each of its photos copied, under
 //! one name or another, once the rename is over, and none is copied again:
 //! with the import by itself on, and with one the user starts. “Finish” and
-//! “Try 1 File Again” of the Log wait as well. A run of its own
-//! (`tests/tour.sh`).
+//! “Try 1 File Again” of the Log wait as well. The other way round, a
+//! rename is not taken back while an import goes into its folder. A run of
+//! its own (`tests/tour.sh`).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -22,6 +23,11 @@ const RENAMED_NOW: [&str; 2] = ["Files are being renamed", "Trwa zmiana nazw pli
 const WAITS: [&str; 2] = [
     "Waiting for the current rename to finish",
     "Czeka na koniec trwającej zmiany nazw",
+];
+
+const IMPORTS_THERE: [&str; 2] = [
+    "An import into this folder is in progress",
+    "Trwa import do tego katalogu",
 ];
 
 /// The names of the files in `folder`.
@@ -43,6 +49,7 @@ impl Tour {
             self.inserted_during_a_rename(&card, true).await;
             self.inserted_during_a_rename(&card, false).await;
             self.log_waits_for_a_rename(&card).await;
+            self.undone_during_an_import(&card).await;
             self.abandon_from_log(&card).await;
         } else {
             self.check(false, "the card is found");
@@ -208,6 +215,60 @@ impl Tour {
                 .filter(|(i, shot)| selection.is_selected(*i) && !shot.imported())
                 .count()
         })
+    }
+
+    /// A rename is not undone while an import goes into its folder, which a
+    /// toast says, and is while one goes into another.
+    async fn undone_during_an_import(&self, card: &Source) {
+        let folder = self.imported_into(card, "undo").await;
+        let own_names = names_in(&folder);
+        self.rename_half(&folder).await;
+        self.rename_over().await;
+        self.imp().toast_overlay.dismiss_all();
+        let rename = self.window.with_database(|db| db.last_rename());
+        let undo = rename.and_then(Result::ok).flatten().to_variant();
+        let undo = undo.as_maybe();
+        self.window.show_view("import");
+        self.activate("win.select-all");
+        hold();
+        self.start_import("counter").await;
+        WidgetExt::activate_action(&self.window, "win.undo-rename-id", undo.as_ref()).ok();
+        self.expect(
+            "\"Undo\" waits for the import into the folder, and a toast says so",
+            || {
+                let old = names_in(&folder).intersection(&own_names).count();
+                (self.toast_texts(), self.window.import_is_running(), old)
+            },
+            |(toasts, running, old)| {
+                *running && *old == 0 && toasts.iter().any(|toast| says(Some(toast), IMPORTS_THERE))
+            },
+        )
+        .await;
+        go_on();
+        until(WAIT, || self.page() == "summary").await;
+        self.leave_summary().await;
+
+        let other = self.imported_into(card, "undo-other").await;
+        self.activate("win.select-all");
+        hold();
+        self.start_import("counter").await;
+        WidgetExt::activate_action(&self.window, "win.undo-rename-id", undo.as_ref()).ok();
+        self.expect(
+            "\"Undo\" works during an import into another folder",
+            || {
+                let back = own_names.is_subset(&names_in(&folder));
+                (self.window.import_is_running(), back)
+            },
+            |found| *found == (true, true),
+        )
+        .await;
+        go_on();
+        until(WAIT, || self.page() == "summary").await;
+        self.leave_summary().await;
+        self.imp().toast_overlay.dismiss_all();
+        for folder in [folder, other] {
+            let _ = fs::remove_dir_all(folder);
+        }
     }
 
     /// “Finish” of an import that stopped and “Try 1 File Again” of one with
