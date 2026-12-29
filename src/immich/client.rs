@@ -260,6 +260,12 @@ pub(crate) struct Client {
 
 impl Client {
     pub(crate) fn new(address: Address, key: ApiKey) -> Self {
+        Self::with_silence(address, key, SILENCE)
+    }
+
+    /// A client that waits so long for a server that says nothing, except
+    /// for its answer to an upload.
+    fn with_silence(address: Address, key: ApiKey, silence: Duration) -> Self {
         let agent = Agent::config_builder()
             .tls_config(
                 TlsConfig::builder()
@@ -275,8 +281,8 @@ impl Client {
             .http_status_as_error(false)
             .user_agent(format!("Harvest/{VERSION}"))
             .timeout_connect(Some(CONNECT))
-            .timeout_per_read(Some(SILENCE))
-            .timeout_per_write(Some(SILENCE))
+            .timeout_per_read(Some(silence))
+            .timeout_per_write(Some(silence))
             .build()
             .into();
         Self {
@@ -446,6 +452,8 @@ impl Client {
             .header("expect", "100-continue")
             .config()
             .timeout_recv_response(Some(ANSWER))
+            // The shorter of the two counts.
+            .timeout_per_read(Some(ANSWER))
             .build()
             .send(ureq::SendBody::from_reader(&mut body));
         match (response, body.broken()) {
@@ -588,10 +596,23 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::process::{Command, Stdio};
 
+    use sha1::{Digest, Sha1};
+
     use super::*;
+    use crate::copy::hex;
     use crate::immich::fake::{FakeImmich, Fault, KEY};
     use crate::test_env;
     use crate::testutil::TestDir;
+
+    struct Unwatched;
+
+    impl Watch for Unwatched {
+        fn stops(&self) -> bool {
+            false
+        }
+
+        fn sent(&self, _: u64) {}
+    }
 
     fn client(server: &FakeImmich) -> Client {
         Client::new(server.address(), ApiKey::new(KEY).unwrap())
@@ -713,6 +734,31 @@ mod tests {
             client.check(false, false),
             Err(ImmichError::Unreachable(_))
         ));
+    }
+
+    /// The server sums a file before it answers, for longer than it may be
+    /// silent otherwise.
+    #[test]
+    fn a_slow_answer_to_an_upload_is_waited_for() {
+        let dir = TestDir::new();
+        let server = FakeImmich::start();
+        let silence = Duration::from_millis(500);
+        let client = Client::with_silence(server.address(), ApiKey::new(KEY).unwrap(), silence);
+        let upload = Upload {
+            file: 1,
+            import: 1,
+            destination: dir.path().to_owned(),
+            copy: dir.write("a.JPG", b"photo"),
+            size: 5,
+            sha1: hex(&Sha1::digest(b"photo")),
+            tries: 0,
+            tried_at: None,
+        };
+        server.fail_at("/api/assets", Fault::Slow(silence * 3));
+        let sent = client.upload(&upload, &Unwatched);
+        assert!(sent.is_ok(), "{sent:?}");
+        server.fail_at("/api/server/version", Fault::Slow(silence * 3));
+        assert!(matches!(client.version(), Err(ImmichError::Unreachable(_))));
     }
 
     /// The key goes to the address of the settings only (D53).
