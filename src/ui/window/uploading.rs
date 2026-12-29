@@ -24,6 +24,7 @@ use crate::immich::queue::{self, Ended, Event, Pass, UnderWay};
 use crate::immich::{Address, ImmichError, keyring};
 use crate::pattern::AlbumName;
 use crate::sources::display_path;
+use crate::ui::cannot_write_text;
 use crate::ui::upload_group::{Status, UploadFacts, Wait, line_text, notification};
 
 /// The name of the notification of the uploads: another one replaces it.
@@ -154,9 +155,10 @@ impl HarvestWindow {
             return;
         };
         let to = self.upload_to(&server);
-        let queued = self.with_database(|db| db.queue_import(import, &to));
-        if let Some(Err(e)) = queued {
+        let queued = self.try_database(|db| db.queue_import(import, &to));
+        if let Err(e) = queued.and_then(|queued| queued) {
             glib::g_warning!("harvest", "cannot change the uploads: {e}");
+            self.toast(&cannot_write_text(&e));
         }
         self.upload_afresh();
         self.show_uploads();

@@ -461,7 +461,7 @@ impl Tour {
         .await;
         let line = until(WAIT, || imp.upload_line.is_mapped()).await;
         // Counted again while the list is shown, and scrolled to.
-        let (one, kept) = self.one_goes(list).await;
+        let (one, kept) = self.one_goes(list, "http://127.0.0.1:1").await;
         self.check(
             one && kept,
             &format!("a file that goes is counted in its row, in its place: {one} {kept}"),
@@ -907,7 +907,7 @@ impl Tour {
 
     /// Marks a file of the latest import as uploaded: its row in the Log
     /// counts four that wait, and the model of the list is the same.
-    async fn one_goes(&self, list: &gtk::Widget) -> (bool, bool) {
+    pub(super) async fn one_goes(&self, list: &gtk::Widget, server: &str) -> (bool, bool) {
         let model = self.imp().journal_list.model();
         let sent = self.window.with_database(|db| {
             let import = db.latest_import().ok().flatten()?;
@@ -917,7 +917,7 @@ impl Tour {
                 already: false,
                 trashed: false,
             };
-            db.upload_done("http://127.0.0.1:1", file, &there).ok()
+            db.upload_done(server, file, &there).ok()
         });
         self.window.show_uploads();
         let four = crate::ui::upload_group::waiting_text(4);

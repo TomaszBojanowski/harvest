@@ -87,6 +87,27 @@ impl Tour {
             self.window.files_are_renamed(),
             "what waits for a rename waits for the last of two",
         );
+        // The Log has the renames before, between the imports.
+        self.window.show_view("log");
+        self.back_to_the_list().await;
+        let list = self.imp().journal_list.upcast_ref::<gtk::Widget>();
+        let wait = crate::ui::upload_group::waiting_text(5);
+        let listed = until(WAIT, || {
+            let labels = find_all::<gtk::Label>(list);
+            labels
+                .iter()
+                .any(|l| l.label() == wait.as_str() && l.is_mapped())
+        })
+        .await;
+        self.log_read().await;
+        let (one, kept) = self.one_goes(list, &empty).await;
+        self.check(
+            listed && one && kept,
+            &format!(
+                "a file that goes is counted in its row between renames: {listed} {one} {kept}"
+            ),
+        );
+        self.window.show_view("import");
         self.rename_over().await;
         self.expect(
             "the files go once the rename is over",

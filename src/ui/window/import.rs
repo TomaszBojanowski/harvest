@@ -264,6 +264,19 @@ impl HarvestWindow {
             .ok()
     }
 
+    /// The same for what the user asked for: a toast says why not.
+    pub(super) fn read_database_or_tell<T>(
+        &self,
+        f: impl FnOnce(&mut Database) -> Result<T, db::DbError>,
+    ) -> Option<T> {
+        let read = self.try_database(f).and_then(|read| read);
+        read.inspect_err(|e| {
+            glib::g_warning!("harvest", "cannot read the Log: {e}");
+            self.toast(&super::journal::cannot_read_text(e));
+        })
+        .ok()
+    }
+
     /// The tokens of a pattern, with what each stands for.
     pub(super) fn show_pattern_tokens(&self) {
         crate::ui::path_preview::show_tokens(self, false);

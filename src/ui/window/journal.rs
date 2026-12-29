@@ -187,9 +187,7 @@ impl HarvestWindow {
         let shown = imp.journal_rows.replace(rows.clone());
         let renames_shown = imp.journal_renames.replace(renames.clone());
         let same_renames = renames_shown == renames;
-        if same_renames
-            && (shown == rows || (renames.is_empty() && self.replace_rows(&shown, &rows)))
-        {
+        if same_renames && (shown == rows || self.replace_rows(&shown, &rows)) {
             return;
         }
         let empty = rows.is_empty() && renames.is_empty();
@@ -241,6 +239,10 @@ impl HarvestWindow {
 
     /// Counts the files that wait for their upload again, under the rows.
     pub(super) fn show_waiting(&self) {
+        // The Log is read again once it is shown.
+        if !self.shows_view("log") {
+            return;
+        }
         // What is being read may have the numbers from before.
         if self.imp().journal_reading.get() != Reading::Idle {
             self.imp().journal_reading.set(Reading::Again);
@@ -257,16 +259,16 @@ impl HarvestWindow {
         if rows == shown {
             return;
         }
-        if self.imp().journal_renames.borrow().is_empty() && self.replace_rows(&shown, &rows) {
+        if self.replace_rows(&shown, &rows) {
             self.imp().journal_rows.replace(rows);
         } else {
             self.show_journal();
         }
     }
 
-    /// Puts the rows that changed in the place of those `shown`, so that
-    /// the list stays where it was scrolled to; false unless the imports
-    /// are the same.
+    /// Puts the rows that changed in the place of those `shown`, between the
+    /// renames, so that the list stays where it was scrolled to; false
+    /// unless the imports are the same.
     fn replace_rows(&self, shown: &[JournalRow], rows: &[JournalRow]) -> bool {
         let same = shown.iter().map(|row| row.import.id);
         if shown.is_empty() || !same.eq(rows.iter().map(|row| row.import.id)) {
@@ -284,7 +286,8 @@ impl HarvestWindow {
         };
         // The months the rows are under, and how many of a month were so far.
         let mut month: Option<(gio::ListModel, u32)> = None;
-        for (position, (old, new)) in (0..).zip(shown.iter().zip(rows)) {
+        let mut pairs = shown.iter().zip(rows);
+        for (position, entry) in (0..).zip(flat.iter::<glib::Object>().flatten()) {
             let Some(store) = flat.model_for_item(position) else {
                 return false;
             };
@@ -292,7 +295,11 @@ impl HarvestWindow {
                 Some((current, at)) if current == store => at + 1,
                 _ => 0,
             };
-            if old != new
+            let is_import = (entry.downcast_ref::<glib::BoxedAnyObject>())
+                .is_some_and(|entry| entry.try_borrow::<JournalRow>().is_ok());
+            if is_import
+                && let Some((old, new)) = pairs.next()
+                && old != new
                 && let Some(store) = store.downcast_ref::<gio::ListStore>()
             {
                 store.splice(at, 1, &[glib::BoxedAnyObject::new(new.clone())]);
@@ -326,7 +333,8 @@ impl HarvestWindow {
     /// Shows the details of import `import`, unless it is under way: that
     /// one shows its own screen on its source. False when it is not shown.
     pub(super) fn open_logged_import(&self, import: i64) -> bool {
-        let Some(mut import) = self.listed_import(import) else {
+        let read = self.read_database_or_tell(|database| database.import_listing(import));
+        let Some(mut import) = read.flatten() else {
             return false;
         };
         self.stop_if_left(&mut import);
@@ -485,14 +493,16 @@ impl HarvestWindow {
         if self.import_is_running() {
             return;
         }
-        let source = self
-            .listed_import(import)
-            .and_then(|import| self.source_of(&import));
-        let to_go_on = self
-            .read_database("the import to go on with", |database| {
-                database.import_to_go_on(import)
-            })
-            .flatten();
+        let read = self.read_database_or_tell(|database| {
+            Ok((
+                database.import_listing(import)?,
+                database.import_to_go_on(import)?,
+            ))
+        });
+        let Some((import, to_go_on)) = read else {
+            return;
+        };
+        let source = import.and_then(|import| self.source_of(&import));
         match (source, to_go_on) {
             (Some(source), Some(to_go_on)) => {
                 let asked = if try_again {

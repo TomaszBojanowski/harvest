@@ -738,6 +738,9 @@ impl HarvestWindow {
                 }
                 Ok(Err(CompareError::Database(e))) => {
                     glib::g_warning!("harvest", "cannot compare the import: {e}");
+                    if asked != Asked::No {
+                        window.toast(&super::journal::cannot_read_text(&e));
+                    }
                 }
                 Err(_) => glib::g_warning!("harvest", "the comparison of the import stopped"),
             }
