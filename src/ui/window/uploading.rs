@@ -254,7 +254,7 @@ impl HarvestWindow {
         }
         if self.import_is_running() {
             Some(Wait::Import)
-        } else if self.imp().renaming.get() {
+        } else if self.files_are_renamed() {
             Some(Wait::Rename)
         } else if gio::PowerProfileMonitor::get_default().is_power_saver_enabled() {
             Some(Wait::Power)

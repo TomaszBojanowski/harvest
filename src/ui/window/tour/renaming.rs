@@ -753,7 +753,7 @@ impl Tour {
         self.imp().toast_overlay.dismiss_all();
         LEFT.store(0, Relaxed);
         WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
-        let undoing = until(WAIT, || self.window.imp().renaming.get()).await;
+        let undoing = until(WAIT, || self.window.files_are_renamed()).await;
         self.window.close();
         pause(SETTLE).await;
         self.check(

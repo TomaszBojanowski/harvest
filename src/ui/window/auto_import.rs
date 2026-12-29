@@ -160,7 +160,7 @@ impl HarvestWindow {
             Doing::Importing
         } else if self.deletion_is_running() {
             Doing::Deleting
-        } else if self.imp().renaming.get() {
+        } else if self.files_are_renamed() {
             Doing::Renaming
         } else if self.job_source().is_some() {
             Doing::Summary

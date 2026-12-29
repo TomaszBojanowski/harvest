@@ -157,8 +157,8 @@ mod imp {
         pub(crate) renamed_undo: TemplateChild<gtk::Button>,
         /// The rename whose details the Log shows.
         pub(crate) journal_rename: RefCell<Option<crate::db::RenameListing>>,
-        /// Files are renamed, or a rename is undone.
-        pub(crate) renaming: Cell<bool>,
+        /// The renames, and undos of one, under way.
+        pub(crate) renaming: Cell<usize>,
         /// The window closes once the rename it stopped is over (D75).
         pub(crate) close_after_rename: Cell<bool>,
         /// What a screen reader was told at the end of each import (debug

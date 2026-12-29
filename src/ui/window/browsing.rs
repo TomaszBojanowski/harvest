@@ -47,7 +47,7 @@ impl HarvestWindow {
         let power = gio::PowerProfileMonitor::get_default();
         pause.set(Reason::PowerSaver, power.is_power_saver_enabled());
         pause.set(Reason::Import, self.import_is_running());
-        pause.set(Reason::Rename, self.imp().renaming.get());
+        pause.set(Reason::Rename, self.files_are_renamed());
         let power_changed = power.connect_power_saver_enabled_notify({
             let pause = pause.clone();
             move |power| pause.set(Reason::PowerSaver, power.is_power_saver_enabled())
@@ -109,6 +109,11 @@ impl HarvestWindow {
         self.browse(folders)
     }
 
+    /// A rename or an undo of one is under way.
+    pub(super) fn files_are_renamed(&self) -> bool {
+        self.imp().renaming.get() > 0
+    }
+
     /// Looking through the photos on disk waits while an import runs.
     pub(super) fn pause_browsing_for_import(&self, running: bool) {
         if let Some(browsing) = self.imp().browsing.borrow().as_ref() {
@@ -120,9 +125,14 @@ impl HarvestWindow {
     /// the photos on disk waits, and so do every import and the uploads
     /// (D110). The database has the new paths only at the end, so until then
     /// the copies moved look deleted, and a source read meanwhile is
-    /// recognized again.
-    pub(super) fn set_renaming(&self, running: bool) {
-        self.imp().renaming.set(running);
+    /// recognized again. A rename and an undo in another folder may be under
+    /// way at once: the wait ends with the last of them.
+    pub(super) fn set_renaming(&self, begins: bool) {
+        let under_way = self.imp().renaming.get();
+        self.imp()
+            .renaming
+            .set(if begins { under_way + 1 } else { under_way - 1 });
+        let running = self.files_are_renamed();
         if let Some(browsing) = self.imp().browsing.borrow().as_ref() {
             browsing.pause.set(Reason::Rename, running);
         }

@@ -245,7 +245,7 @@ impl HarvestWindow {
 
     /// While files are renamed no import starts (D110), which a toast says.
     fn waits_for_rename(&self) -> bool {
-        let renaming = self.imp().renaming.get();
+        let renaming = self.files_are_renamed();
         if renaming {
             self.toast(&gettext("Files are being renamed"));
         }

@@ -90,10 +90,11 @@ impl HarvestWindow {
         let imp = self.imp();
         if !imp.rename_page.is_renaming() {
             // An undo cannot be stopped: the window closes once it is over.
-            if imp.renaming.get() {
+            let undoing = self.files_are_renamed();
+            if undoing {
                 imp.close_after_rename.set(true);
             }
-            return imp.renaming.get();
+            return undoing;
         }
         if !imp.close_after_rename.get() && self.visible_dialog().is_none() {
             self.ask_to_stop_and_close(
@@ -132,7 +133,7 @@ impl HarvestWindow {
         let imp = self.imp();
         let last = self.last_rename();
         let renaming = self.shows_view("rename");
-        let running = imp.rename_page.is_renaming();
+        let running = self.files_are_renamed();
         imp.undo_rename_button
             .set_visible(renaming && last.is_some());
         self.action_set_enabled("win.undo-rename", renaming && last.is_some() && !running);
@@ -148,7 +149,7 @@ impl HarvestWindow {
     /// Undoes rename `id` on a thread, but not while an import goes into the
     /// same folders, as with a rename.
     pub(super) fn undo_rename(&self, id: i64) {
-        if self.imp().rename_page.is_renaming() {
+        if self.files_are_renamed() {
             return;
         }
         let into_it = self.import_destination().is_some_and(|destination| {

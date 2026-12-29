@@ -80,6 +80,13 @@ impl Tour {
             },
         )
         .await;
+        // As when an undo in another folder ends before the rename.
+        self.window.set_renaming(true);
+        self.window.set_renaming(false);
+        self.check(
+            self.window.files_are_renamed(),
+            "what waits for a rename waits for the last of two",
+        );
         self.rename_over().await;
         self.expect(
             "the files go once the rename is over",
@@ -166,7 +173,7 @@ impl Tour {
     /// The rename goes on to its end, and what waited for it as well.
     async fn rename_over(&self) {
         LEFT.store(u64::MAX, Relaxed);
-        until(WAIT, || !self.imp().renaming.get()).await;
+        until(WAIT, || !self.window.files_are_renamed()).await;
         self.background_over("the rename is over").await;
         until(WAIT, || !self.window.import_is_running()).await;
     }
@@ -205,7 +212,7 @@ impl Tour {
         let undo = rename.map(|(id, _)| id).unwrap_or_default().to_variant();
         WidgetExt::activate_action(&self.window, "win.undo-rename-id", Some(&undo)).ok();
         let half = until(WAIT, || {
-            LEFT.load(Relaxed) == 0 && self.imp().renaming.get()
+            LEFT.load(Relaxed) == 0 && self.window.files_are_renamed()
         })
         .await;
         self.check(half, &format!("{what}: the rename is half undone"));
