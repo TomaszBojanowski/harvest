@@ -5012,13 +5012,12 @@ impl Tour {
             other.execute_batch("BEGIN EXCLUSIVE")?;
             Ok(other)
         });
-        // SQLite says it in English.
-        let locked = said(&["database is locked"]).await;
+        let locked = said(&["in use by another program", "korzysta inny program"]).await;
         drop(lock);
         let aside = path.with_extension("aside");
         let damaged_file = std::fs::rename(&path, &aside).is_ok()
             && std::fs::write(&path, b"not a database, but text").is_ok();
-        let damaged = said(&["not a database"]).await;
+        let damaged = said(&["database file is damaged", "plik bazy jest uszkodzony"]).await;
         // As after a Flatpak older than the one before was installed.
         let newer = std::fs::remove_file(&path).is_ok()
             && rusqlite::Connection::open(&path)
