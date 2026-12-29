@@ -196,7 +196,7 @@
 <li>Zaraz po imporcie albo później przyciskiem „Wyślij teraz” w Dzienniku, także dla importów, których pliki są już usunięte z karty.</li>
 <li>Opcjonalnie do albumu, którego nazwa może zawierać <code>{session}</code>, <code>{date}</code> i <code>{YYYY}</code>.</li>
 <li>Plik poboczny XMP jest wysyłany razem ze zdjęciem. W Immichu 4.0.1 jego opis jest widoczny przy zdjęciu, a słowa kluczowe stają się etykietami, gdy etykiety są włączone na koncie (Ustawienia konta → Funkcje → Etykiety).</li>
-<li>Para RAW+JPG może stać się stosem z JPG na wierzchu, gdy żadnego z jej plików nie było wcześniej na serwerze. Włącza się to w Preferencjach.</li>
+<li>Para RAW+JPG może stać się stosem z JPG na wierzchu, gdy żadnego z jej plików nie było wcześniej na serwerze. Domyślnie wyłączone; włącza się to w Preferencjach.</li>
 <li>Usuwanie z karty może poczekać, aż każdy plik będzie na serwerze.</li>
 <li>Klucz API jest przechowywany tylko w systemowej bazie kluczy.</li>
 </ul>
@@ -282,7 +282,7 @@ flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <p>Pobierz <code>me.bojanowski.Harvest.flatpak</code> z <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" hreflang="en" data-licz="wydanie">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
 <pre><code>flatpak install --user me.bojanowski.Harvest.flatpak</code></pre>
 <h3>Ze źródeł</h3>
-<p>Wymaga GTK 4.24 i libadwaita 1.10 (GNOME 51) lub nowszych, gexiv2 0.16, GStreamera 1.24, libjpeg-turbo, Rusta 1.95 i Mesona.</p>
+<p>Wymaga GTK 4.24 i libadwaita 1.10 (GNOME 51) lub nowszych, gexiv2 0.16, GStreamera 1.24, libjpeg-turbo, SQLite, OpenSSL, Rusta 1.95 i Mesona.</p>
 <pre><code>git clone https://github.com/TomaszBojanowski/harvest.git
 cd harvest
 meson setup build --buildtype=release
@@ -301,6 +301,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Poprawiony zegar przesuwa film, gdy w pliku jest zapisany aparat, jak w filmach z aparatów Panasonic i iPhone’ów. Inne filmy są przesuwane tylko przy imporcie, gdy wszystko na karcie jest z jednego aparatu.</li>
 <li>Flatpak ma własną bazę danych, więc jego Dziennik jest na początku pusty i nie zna importów z innej instalacji.</li>
 <li>Harvest z Flatpaka nie połączy się z serwerem Immich, którego certyfikat wystawił Twój własny urząd certyfikacji, nawet jeśli jest dodany do systemu.</li>
+<li>Z serwerem Immich można łączyć się przez <code>http://</code> tylko w sieci lokalnej albo przez Tailscale; wszędzie indziej potrzebne jest <code>https://</code>.</li>
 <li>Immich 3.4.2 nie pokazuje autora ani miejsca z pliku pobocznego XMP wysłanego ze zdjęciem; pokazuje miejsce z danych GPS zdjęcia.</li>
 </ul>
 </section>

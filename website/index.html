@@ -282,7 +282,7 @@ flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <p>Download <code>me.bojanowski.Harvest.flatpak</code> from the <a href="https://github.com/TomaszBojanowski/harvest/releases/latest" data-licz="wydanie">latest release on GitHub</a> and install it. Flatpak gets the GNOME runtime from Flathub. A package installed this way does not update itself; install a newer release the same way.</p>
 <pre><code>flatpak install --user me.bojanowski.Harvest.flatpak</code></pre>
 <h3>From source</h3>
-<p>Requires GTK 4.24 and libadwaita 1.10 (GNOME 51) or newer, gexiv2 0.16, GStreamer 1.24, libjpeg-turbo, Rust 1.95 and Meson.</p>
+<p>Requires GTK 4.24 and libadwaita 1.10 (GNOME 51) or newer, gexiv2 0.16, GStreamer 1.24, libjpeg-turbo, SQLite, OpenSSL, Rust 1.95 and Meson.</p>
 <pre><code>git clone https://github.com/TomaszBojanowski/harvest.git
 cd harvest
 meson setup build --buildtype=release
@@ -301,6 +301,7 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>A corrected clock applies to a video when the file says which camera made it, as files from Panasonic cameras and iPhones do. For other videos it applies only on import, when everything on the card is from one camera.</li>
 <li>The Flatpak has its own database, so its Log starts empty and does not show imports made by another installation.</li>
 <li>The Flatpak cannot connect to an Immich server whose certificate was issued by your own certificate authority, even if you have added it to the system.</li>
+<li>An Immich server can be reached over <code>http://</code> only on the local network or over Tailscale; anywhere else it needs <code>https://</code>.</li>
 <li>Immich 3.4.2 does not show the author or place from an XMP sidecar uploaded with a photo; it shows the place from the photo’s GPS data.</li>
 </ul>
 </section>

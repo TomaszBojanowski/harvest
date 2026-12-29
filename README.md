@@ -99,8 +99,8 @@ package installed this way does not update itself.
 ## Building
 
 Harvest needs GTK 4.24 and libadwaita 1.10 (GNOME 51) or newer, gexiv2 0.16,
-GStreamer 1.24 with a decoder for your camera’s videos, libjpeg-turbo, Rust
-1.95 and Meson.
+GStreamer 1.24 with a decoder for your camera’s videos, libjpeg-turbo, SQLite,
+OpenSSL, Rust 1.95 and Meson.
 
     meson setup build -Dprofile=development
     ninja -C build
