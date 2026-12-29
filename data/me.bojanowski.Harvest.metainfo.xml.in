@@ -65,7 +65,7 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
-    <release version="0.9.3" date="2026-12-29">
+    <release version="0.9.3" date="2026-12-30">
       <description>
         <ul>
           <li>Uploads to Immich now wait while files are being renamed.</li>
@@ -74,6 +74,7 @@
           <li>Dropping only the RAW file or the video of a shot onto the Rename view no longer leaves it loading forever.</li>
           <li>Messages about an iPhone no longer call it a card, and its photos can be refreshed with F5.</li>
           <li>Harvest now says why a card could not be ejected.</li>
+          <li>Updated a library to fix a known security issue.</li>
         </ul>
       </description>
     </release>
