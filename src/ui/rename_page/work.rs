@@ -13,7 +13,7 @@ use gtk::glib;
 
 use crate::clock_shift::Shifts;
 use crate::copy::RealFs;
-use crate::db::Database;
+use crate::db::{Database, DbError};
 use crate::import::unix_now;
 use crate::pattern::Pattern;
 use crate::rename::look::{self, Looked};
@@ -149,7 +149,7 @@ pub(super) fn selected_as_wished(files: &mut plan::Files, wish: &Wish) {
 #[derive(Debug)]
 pub(super) enum NotRenamed {
     Open(CannotOpen),
-    Database(String),
+    Database(DbError),
     Run(Failed),
 }
 
@@ -164,8 +164,7 @@ pub(super) fn rename(
 ) -> async_channel::Receiver<Told<Result<Done, NotRenamed>>> {
     spawn("rename", move |progress| {
         let place = Place::open(&root).map_err(NotRenamed::Open)?;
-        let mut database =
-            Database::open(&database).map_err(|e| NotRenamed::Database(e.to_string()))?;
+        let mut database = Database::open(&database).map_err(NotRenamed::Database)?;
         let request = Request {
             place: &place,
             plan: &plan,

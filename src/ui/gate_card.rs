@@ -20,7 +20,7 @@ use crate::immich::ImmichError;
 use crate::ui::count;
 use crate::ui::immich_text::{detail, error_texts};
 use crate::ui::smooth_bar::SmoothBar;
-use crate::ui::system_said;
+use crate::ui::{database_said, system_said};
 
 /// Why the last deletion of an import stopped, of what can change.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,7 +56,7 @@ impl Stopped {
             Why::CopyUnreadable(copy, e) => Self::CopyUnreadable(name(copy), e.to_string()),
             Why::Card(e) if e.kind() == io::ErrorKind::ReadOnlyFilesystem => Self::CardReadOnly,
             Why::Card(e) => Self::Card(e.to_string()),
-            Why::Database(e) => Self::Database(e.to_string()),
+            Why::Database(e) => Self::Database(database_said(e)),
         })
     }
 
@@ -465,7 +465,7 @@ fn stopped_texts(stopped: &Stopped, card: &str) -> (String, Option<String>, Opti
         Stopped::Database(e) => (
             gettext("Could not record what was deleted"),
             None,
-            Some(system_said(e)),
+            Some(e.clone()),
         ),
         Stopped::Server(e) => {
             let (title, rest) = error_texts(e);

@@ -44,7 +44,7 @@ use crate::scan::DateSource;
 use crate::thumbs::ThumbKey;
 use crate::ui::path_preview::error_text;
 use crate::ui::preview::Preview;
-use crate::ui::{count, database_said, shift_text, system_said};
+use crate::ui::{cannot_write_text, count, shift_text, system_said};
 pub(super) use row::{Level, RenameRow, RowData};
 pub(super) use work::Kinds;
 use work::{Told, Wish};
@@ -1683,11 +1683,7 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
     use crate::rename::run::Why;
     let failed = match e {
         work::NotRenamed::Open(e) => return cannot_open_text(e),
-        // Translators: {reason} says why the log cannot be written.
-        work::NotRenamed::Database(e) => {
-            return gettext("The log cannot be written: {reason}")
-                .replace("{reason}", &system_said(e));
-        }
+        work::NotRenamed::Database(e) => return cannot_write_text(e),
         work::NotRenamed::Run(failed) => failed,
     };
     let name = |path: &Path| {
@@ -1695,35 +1691,33 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
-    let why =
-        match &failed.why {
-            // Translators: renaming stopped when asked to.
-            Why::Stopped => gettext("Renaming stopped"),
-            // Translators: {name} is a file.
-            Why::Changed(path) => gettext("{name} has changed: the preview is made again")
-                .replace("{name}", &name(path)),
-            Why::Busy => gettext("Another rename is in progress in this folder"),
-            Why::NumbersGone => {
-                gettext("An import used the numbers of the counter: the preview is made again")
-            }
-            Why::CannotKeepFiles => {
-                gettext("This file system could replace files: nothing is renamed on it")
-            }
-            // Translators: {name} is a file, {reason} what the system said.
-            Why::File(path, e) => gettext("{name} cannot be renamed: {reason}")
+    let why = match &failed.why {
+        // Translators: renaming stopped when asked to.
+        Why::Stopped => gettext("Renaming stopped"),
+        // Translators: {name} is a file.
+        Why::Changed(path) => {
+            gettext("{name} has changed: the preview is made again").replace("{name}", &name(path))
+        }
+        Why::Busy => gettext("Another rename is in progress in this folder"),
+        Why::NumbersGone => {
+            gettext("An import used the numbers of the counter: the preview is made again")
+        }
+        Why::CannotKeepFiles => {
+            gettext("This file system could replace files: nothing is renamed on it")
+        }
+        // Translators: {name} is a file, {reason} what the system said.
+        Why::File(path, e) => gettext("{name} cannot be renamed: {reason}")
+            .replace("{name}", &name(path))
+            .replace("{reason}", &system_said(e)),
+        // Translators: {name} is a file, {error} what the system said.
+        Why::CannotWrite(path, e) => {
+            gettext("{name} cannot be renamed: the folder cannot be written to ({error})")
                 .replace("{name}", &name(path))
-                .replace("{reason}", &system_said(e)),
-            // Translators: {name} is a file, {error} what the system said.
-            Why::CannotWrite(path, e) => {
-                gettext("{name} cannot be renamed: the folder cannot be written to ({error})")
-                    .replace("{name}", &name(path))
-                    .replace("{error}", &system_said(e))
-            }
-            // Translators: {reason} says why the log cannot be written.
-            Why::Database(e) => gettext("The log cannot be written: {reason}")
-                .replace("{reason}", &database_said(e)),
-            Why::NotReady => gettext("Nothing to rename"),
-        };
+                .replace("{error}", &system_said(e))
+        }
+        Why::Database(e) => cannot_write_text(e),
+        Why::NotReady => gettext("Nothing to rename"),
+    };
     let left = count(failed.left.len());
     let rest = if failed.again {
         // Translators: after renaming failed.

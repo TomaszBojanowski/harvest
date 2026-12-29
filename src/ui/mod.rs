@@ -21,6 +21,7 @@ pub(crate) use window::HarvestWindow;
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::glib;
+use rusqlite::ErrorCode;
 
 use crate::clock_shift;
 use crate::db::DbError;
@@ -103,14 +104,38 @@ pub(crate) fn system_said(said: &impl std::fmt::Display) -> String {
     without_error_numbers(&said)
 }
 
-/// What is wrong with the database, after “The Log cannot be read: ”.
+/// What is wrong with the database, as the end of a sentence.
 pub(crate) fn database_said(error: &DbError) -> String {
     match error {
         // Translators: why the Log cannot be read: an older version of the
         // app was installed again; it goes on after a colon.
         DbError::TooNew { .. } => gettext("it was made by a newer version of Harvest"),
+        DbError::Sqlite(e) => match e.sqlite_error_code() {
+            // Translators: why the Log cannot be read or written; it goes on
+            // after a colon.
+            Some(ErrorCode::DiskFull) => gettext("the disk is full"),
+            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => {
+                // Translators: as above.
+                gettext("the database is in use by another program")
+            }
+            Some(ErrorCode::CannotOpen | ErrorCode::ReadOnly | ErrorCode::PermissionDenied) => {
+                // Translators: as above.
+                gettext("the database file cannot be opened or written to")
+            }
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
+                // Translators: as above.
+                gettext("the database file is damaged")
+            }
+            _ => system_said(error),
+        },
         _ => system_said(error),
     }
+}
+
+pub(crate) fn cannot_write_text(error: &DbError) -> String {
+    // Translators: {reason} says why the database, which the Log shows,
+    // cannot be written.
+    gettext("Cannot write to the Log: {reason}").replace("{reason}", &database_said(error))
 }
 
 /// `text` without each “ (os error N)” in it.
@@ -166,6 +191,30 @@ pub(crate) fn forget_focus(widget: &gtk::Widget) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_wrong_with_the_database_is_said_in_words_of_the_app() {
+        use rusqlite::ffi;
+        let said = |code| {
+            let error = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
+            database_said(&DbError::Sqlite(error))
+        };
+        assert_eq!(said(ffi::SQLITE_FULL), "the disk is full");
+        for code in [ffi::SQLITE_BUSY, ffi::SQLITE_LOCKED] {
+            assert_eq!(said(code), "the database is in use by another program");
+        }
+        for code in [ffi::SQLITE_CANTOPEN, ffi::SQLITE_READONLY, ffi::SQLITE_PERM] {
+            let text = "the database file cannot be opened or written to";
+            assert_eq!(said(code), text);
+        }
+        for code in [ffi::SQLITE_CORRUPT, ffi::SQLITE_NOTADB] {
+            assert_eq!(said(code), "the database file is damaged");
+        }
+        assert_eq!(
+            cannot_write_text(&DbError::TooNew { found: 99 }),
+            "Cannot write to the Log: it was made by a newer version of Harvest"
+        );
+    }
 
     #[test]
     fn the_number_of_an_error_of_the_system_is_left_out() {

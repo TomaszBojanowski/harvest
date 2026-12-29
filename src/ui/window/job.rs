@@ -32,9 +32,8 @@ use crate::import::{
 };
 use crate::pattern::PatternError;
 use crate::sources::{self, Source};
-use crate::ui::count;
 use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
-use crate::ui::system_said;
+use crate::ui::{cannot_write_text, count, system_said};
 
 /// An import shown in the window.
 pub(crate) struct Job {
@@ -430,7 +429,7 @@ impl HarvestWindow {
                 self.update_import_actions();
                 let why = match &error {
                     DbError::TooNew { .. } => super::journal::cannot_read_text(&error),
-                    _ => system_said(&error),
+                    _ => cannot_write_text(&error),
                 };
                 self.show_alert(&gettext("The Import Failed"), &why);
                 if was_shown {
@@ -850,7 +849,7 @@ impl HarvestWindow {
                 }
                 Ok(Err(CannotAbandon::Database(e))) => {
                     glib::g_warning!("harvest", "cannot abandon the import: {e}");
-                    window.toast(&system_said(&e));
+                    window.toast(&cannot_write_text(&e));
                 }
                 Err(_) => glib::g_warning!("harvest", "abandoning the import stopped"),
             }
