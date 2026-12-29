@@ -8,7 +8,7 @@ mod ffi;
 mod gexiv2;
 pub(crate) mod head;
 
-use std::io::Read;
+use std::io::{self, Read};
 use std::ops::Deref;
 use std::path::Path;
 
@@ -85,6 +85,15 @@ pub(crate) struct InMemory {
     _bytes: Vec<u8>,
 }
 
+impl InMemory {
+    pub(crate) fn new(bytes: Vec<u8>) -> Result<Self, Error> {
+        Ok(Self {
+            metadata: Metadata::open_buf(&bytes)?,
+            _bytes: bytes,
+        })
+    }
+}
+
 impl Deref for InMemory {
     type Target = Metadata;
 
@@ -95,24 +104,17 @@ impl Deref for InMemory {
 
 /// The first `limit` bytes of the file at `path`, read by us: a library
 /// opening the path would update its time of access.
-fn read_source(path: &Path, limit: u64) -> Result<Vec<u8>, Error> {
-    let error = |e: std::io::Error| Error(format!("{}: {e}", path.display()));
+fn read_source(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    crate::source_file::open(path)
-        .map_err(error)?
+    crate::source_file::open(path)?
         .take(limit)
-        .read_to_end(&mut bytes)
-        .map_err(error)?;
+        .read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
-/// The metadata of the whole file at `path`, with its previews.
-pub(crate) fn open_whole(path: &Path) -> Result<InMemory, Error> {
-    let bytes = read_source(path, LARGEST_READ)?;
-    Ok(InMemory {
-        metadata: Metadata::open_buf(&bytes)?,
-        _bytes: bytes,
-    })
+/// The whole file at `path`, for its metadata with the previews in it.
+pub(crate) fn read_whole(path: &Path) -> io::Result<Vec<u8>> {
+    read_source(path, LARGEST_READ)
 }
 
 /// The metadata of a file that is neither a JPEG nor an RW2: from its
@@ -120,7 +122,7 @@ pub(crate) fn open_whole(path: &Path) -> Result<InMemory, Error> {
 fn open_other(path: &Path) -> Option<InMemory> {
     let bytes = read_source(path, FIRST_READ).ok()?;
     let whole = (bytes.len() as u64) < FIRST_READ;
-    match Metadata::open_buf(&bytes) {
+    match InMemory::new(bytes) {
         Ok(metadata)
             if whole
                 || matches!(
@@ -128,13 +130,10 @@ fn open_other(path: &Path) -> Option<InMemory> {
                     Ok(Some(_))
                 ) =>
         {
-            Some(InMemory {
-                metadata,
-                _bytes: bytes,
-            })
+            Some(metadata)
         }
         _ if whole => None,
-        _ => open_whole(path).ok(),
+        _ => InMemory::new(read_whole(path).ok()?).ok(),
     }
 }
 
@@ -151,10 +150,7 @@ fn open(path: &Path) -> Option<InMemory> {
         }
     })();
     match segments {
-        Ok(Some(segments)) => Some(InMemory {
-            metadata: Metadata::open_buf(&segments).ok()?,
-            _bytes: segments,
-        }),
+        Ok(Some(segments)) => InMemory::new(segments).ok(),
         _ => open_other(path),
     }
 }

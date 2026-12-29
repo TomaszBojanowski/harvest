@@ -153,11 +153,10 @@ impl LargePreview {
             glib::clone!(
                 #[weak(rename_to = dialog)]
                 self,
-                #[strong]
-                key,
                 move || {
                     let imp = dialog.imp();
-                    if imp.loading.get() && imp.key.borrow().as_ref() == Some(&key) {
+                    // Also while the file of the photo before is read.
+                    if imp.loading.get() {
                         imp.stack.set_visible_child_name("loading");
                     }
                 }
