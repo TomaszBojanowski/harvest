@@ -1127,6 +1127,13 @@ fn the_files_left_wait_when_the_folder_goes_during_a_pass() {
     let photos = queue.dir.path().join("photos");
     let away = queue.dir.path().join("away");
     let pass = queue.pass_in_order("a.JPG", "b.RW2", &|| {
+        // The server has read the second one too, and only its answer waits.
+        for _ in 0..2_000 {
+            if queue.server.assets().len() == 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
         std::fs::rename(&photos, &away).unwrap();
     });
     assert_eq!((pass.sent, pass.failed), (2, 0));
