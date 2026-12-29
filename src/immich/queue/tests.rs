@@ -999,6 +999,8 @@ fn a_pass_told_to_end_finishes_both_files() {
     let ends = Arc::new(AtomicBool::new(false));
     let told = Fault::Stops(ends.clone(), 1000);
     queue.fail_file("a.MP4", told);
+    // Taken only then, or the third one starts before the pass is told.
+    queue.fail_file("b.MP4", Fault::Waits(ends.clone()));
     let address = queue.server.address();
     let client = Client::new(address.clone(), ApiKey::new(KEY).unwrap());
     let stop = AtomicBool::new(false);
