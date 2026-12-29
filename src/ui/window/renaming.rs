@@ -17,6 +17,7 @@ use super::HarvestWindow;
 use crate::copy::RealFs;
 use crate::db::{self, Database, FileOfRename, RenameListing, RenameState, RenamedState};
 use crate::import::unix_now;
+use crate::rename::plan::is_comments;
 use crate::rename::run::{self, CannotUndo, Recovered, TakenBack};
 use crate::ui::count;
 use crate::ui::rename_page;
@@ -416,9 +417,14 @@ fn left_by_undo(rename: &RenameListing, files: &[FileOfRename]) -> Vec<FileOfRen
     }
     (files.iter())
         .filter(|file| file.state == RenamedState::Failed)
-        .filter(|file| !file.old_path.contains("/.comments/"))
+        .filter(|file| !is_comment(Path::new(&file.old_path)))
         .cloned()
         .collect()
+}
+
+/// The file at `path` is a comment of gThumb.
+fn is_comment(path: &Path) -> bool {
+    path.parent().is_some_and(is_comments)
 }
 
 /// Why so many files have their new names after the undo of a rename.
@@ -523,8 +529,22 @@ fn recovered_text(recovered: &Recovered) -> String {
     let folder = folder_name(&recovered.root);
     match &recovered.taken {
         Some(taken) if !taken.again => {
-            // Translators: a toast at the start: {folder} is a folder.
-            gettext("An interrupted rename in {folder} was undone").replace("{folder}", &folder)
+            // As the Log counts them.
+            let left = taken.left.iter().filter(|path| !is_comment(path)).count();
+            if left == 0 {
+                // Translators: a toast at the start: {folder} is a folder.
+                gettext("An interrupted rename in {folder} was undone")
+            } else {
+                // Translators: a toast at the start: {folder} is a folder, and
+                // {n} files of it still have other names than before.
+                ngettext(
+                    "An interrupted rename in {folder} was undone, but {n} file could not be renamed back",
+                    "An interrupted rename in {folder} was undone, but {n} files could not be renamed back",
+                    count(left),
+                )
+                .replace("{n}", &left.to_string())
+            }
+            .replace("{folder}", &folder)
         }
         // Translators: a toast at the start: {folder} is a folder that is
         // not there, or cannot be written now.
@@ -581,6 +601,38 @@ mod tests {
         assert!(left_by_undo(&rename(RenameState::Undone), &files[..1]).is_empty());
         assert!(left_text(1).starts_with("1 file kept its new name."));
         assert!(left_text(3).starts_with("3 files kept their new names."));
+    }
+
+    #[test]
+    fn a_rename_taken_back_at_the_start_tells_the_files_it_left() {
+        let recovered = |left: &[&str], again| Recovered {
+            root: PathBuf::from("/home/ala/Obrazy/2024"),
+            taken: Some(TakenBack {
+                back: 5,
+                of: 8,
+                left: left.iter().map(PathBuf::from).collect(),
+                again,
+            }),
+        };
+        assert_eq!(
+            recovered_text(&recovered(&[], false)),
+            "An interrupted rename in 2024 was undone"
+        );
+        assert_eq!(
+            recovered_text(&recovered(
+                &["/2024/a.JPG", "/2024/.comments/a.JPG.xml"],
+                false
+            )),
+            "An interrupted rename in 2024 was undone, but 1 file could not be renamed back"
+        );
+        assert_eq!(
+            recovered_text(&recovered(&["/2024/a.JPG", "/2024/b.JPG"], false)),
+            "An interrupted rename in 2024 was undone, but 2 files could not be renamed back"
+        );
+        assert_eq!(
+            recovered_text(&recovered(&["/2024/a.JPG"], true)),
+            "A rename in 2024 that was broken off is undone at the next start"
+        );
     }
 
     #[test]
