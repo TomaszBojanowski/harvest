@@ -83,6 +83,11 @@ pub(crate) fn shift_text(camera: &str, by: i64) -> String {
         .replace("{model}", camera)
 }
 
+/// The folder an import is from or goes to is not there now.
+pub(crate) fn folder_away_text(folder: &str) -> String {
+    gettext("Folder “{source}” is not available.").replace("{source}", folder)
+}
+
 /// `n` as the number by which `ngettext` picks a plural form; one past
 /// `u32::MAX` takes the form of the largest.
 pub(crate) fn count(n: impl TryInto<u32>) -> u32 {

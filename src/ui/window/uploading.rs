@@ -8,6 +8,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -22,6 +23,7 @@ use crate::db::{self, DbError, UploadTo};
 use crate::immich::queue::{self, Ended, Event, Pass, UnderWay};
 use crate::immich::{Address, ImmichError, keyring};
 use crate::pattern::AlbumName;
+use crate::sources::display_path;
 use crate::ui::upload_group::{Status, UploadFacts, Wait, line_text, notification};
 
 /// The name of the notification of the uploads: another one replaces it.
@@ -308,10 +310,13 @@ impl HarvestWindow {
             return;
         }
         let waiting = self.immich_server().and_then(|server| {
-            let left = self.with_database(|db| db.left_for(server.as_str()))?;
-            let left = left
-                .inspect_err(|e| glib::g_warning!("harvest", "cannot read the uploads: {e}"))
-                .ok()?;
+            let left = match self.with_database(|db| db.left_for(server.as_str()))? {
+                Ok(left) => left,
+                Err(e) => {
+                    self.database_failed(&e);
+                    return None;
+                }
+            };
             (left > 0).then_some(server)
         });
         let Some(server) = waiting else {
@@ -401,7 +406,7 @@ impl HarvestWindow {
         let pass = match pass {
             Ok(pass) => pass,
             Err(e) => {
-                glib::g_warning!("harvest", "cannot read or write the uploads: {e}");
+                self.database_failed(&e);
                 self.set_upload_status(Status::Idle);
                 return;
             }
@@ -452,6 +457,13 @@ impl HarvestWindow {
                 self.set_upload_status(Status::Later(error));
             }
         }
+    }
+
+    /// The database cannot be read or written, as on a full disk: another
+    /// pass is tried later.
+    fn database_failed(&self, error: &DbError) {
+        glib::g_warning!("harvest", "cannot read or write the uploads: {error}");
+        self.retry_upload(Some(queue::LAST_RETRY));
     }
 
     /// Starts another pass after `delay`, if any.
@@ -529,12 +541,16 @@ impl HarvestWindow {
                 uploads.bytes_done += file.sent;
             }
         }
+        let folder = Path::new(&uploads.destination);
+        let away = (uploads.waiting > 0 && !folder.is_dir())
+            .then(|| display_path(folder, &glib::home_dir()));
         let imports = self.imp().uploading.imports.borrow();
         Some(UploadFacts {
             import,
             uploads,
             status: self.imp().uploading.status.borrow().clone(),
             outside_pass: imports.as_ref().is_some_and(|i| !i.contains(&import)),
+            away,
             album: self.imp().uploading.album.borrow().clone(),
             stacks: self.imp().uploading.stacks.borrow().clone(),
             server: self.immich_server().map(|s| s.as_str().to_owned()),

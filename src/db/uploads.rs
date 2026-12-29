@@ -89,6 +89,8 @@ pub(crate) struct FailedUpload {
 pub(crate) struct ImportUploads {
     /// The server they go to.
     pub(crate) server: Option<String>,
+    /// The folder of the import, where the copies are.
+    pub(crate) destination: String,
     /// The files that are uploaded or to be.
     pub(crate) total: u64,
     /// The files the server has: those it had before and those of them in
@@ -270,7 +272,8 @@ impl Database {
                 i.upload_album,
                 coalesce(sum(u.state <> 'failed' AND u.trashed = 0
                     AND trim(coalesce(f.session, '')) = ''
-                    AND i.upload_album IS NOT NULL), 0)
+                    AND i.upload_album IS NOT NULL), 0),
+                i.destination
              FROM imports i LEFT JOIN files f ON f.import_id = i.id
                 LEFT JOIN uploads u ON u.file_id = f.id
              WHERE i.id = ?1",
@@ -291,6 +294,7 @@ impl Database {
                     to_album: number(10)?,
                     album: row.get(11)?,
                     no_session: number(12)?,
+                    destination: row.get(13)?,
                     to_stack: 0,
                     failed: Vec::new(),
                 })
@@ -839,6 +843,7 @@ mod tests {
             uploads,
             ImportUploads {
                 server: Some(OLD.to_owned()),
+                destination: uploads.destination.clone(),
                 total: 4,
                 done: 2,
                 already: 1,

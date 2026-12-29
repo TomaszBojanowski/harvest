@@ -26,7 +26,7 @@ use crate::sources::{self, Source};
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
 use crate::ui::upload_group::waiting_text;
-use crate::ui::{count, database_said};
+use crate::ui::{count, database_said, folder_away_text};
 
 /// A row of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -736,7 +736,7 @@ pub(super) fn absent_text(card: bool, source: &str, try_again: bool) -> String {
         (true, false) => gettext("Insert card {source} to finish the import."),
         // Translators: on an import with files that could not be copied.
         (true, true) => gettext("Insert card {source} to try again."),
-        (false, _) => gettext("Folder “{source}” is not available."),
+        (false, _) => return folder_away_text(source),
     };
     text.replace("{source}", source)
 }

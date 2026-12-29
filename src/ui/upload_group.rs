@@ -19,7 +19,7 @@ use crate::immich::queue;
 use crate::pattern::AlbumName;
 use crate::ui::count;
 use crate::ui::smooth_bar::SmoothBar;
-use crate::ui::system_said;
+use crate::ui::{folder_away_text, system_said};
 
 /// Why the uploads wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +61,9 @@ pub(crate) struct UploadFacts {
     pub(crate) status: Status,
     /// A pass is under way and has none of its files.
     pub(crate) outside_pass: bool,
+    /// The folder of the import while it is away, as on a disk unplugged:
+    /// the files wait for it (D91).
+    pub(crate) away: Option<String>,
     /// Why files on the server are not in their albums, and pairs there not
     /// stacked.
     pub(crate) album: Option<ImmichError>,
@@ -397,6 +400,9 @@ fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
             .replace("{server}", facts.uploads.server.as_deref().unwrap_or(""));
         return (text, None, Button::UploadNow);
     }
+    if let Some(folder) = &facts.away {
+        return (folder_away_text(folder), None, Button::UploadNow);
+    }
     let status = &facts.status;
     let mut text = status_text(status).unwrap_or_default();
     if text.is_empty() && facts.uploads.tried > 0 {
@@ -639,6 +645,7 @@ mod tests {
             import: 1,
             uploads: ImportUploads {
                 server: Some(SERVER.to_owned()),
+                destination: "/mnt/photos".to_owned(),
                 total,
                 done,
                 already,
@@ -656,6 +663,7 @@ mod tests {
             },
             status: Status::Idle,
             outside_pass: false,
+            away: None,
             album: None,
             stacks: None,
             server: Some(SERVER.to_owned()),
@@ -845,6 +853,15 @@ mod tests {
         );
         for wait in [Wait::Import, Wait::Rename, Wait::Power, Wait::Metered] {
             assert_eq!(with(Status::Waiting(wait)), (wait_text(wait), Button::None));
+        }
+        // The disk of the copies is unplugged, whatever else goes on.
+        let mut away = facts(140, 0, 0);
+        away.away = Some("/mnt/photos".to_owned());
+        for status in [Status::Idle, Status::Running { speed: None }] {
+            away.status = status;
+            away.outside_pass = true;
+            assert_eq!(told(&away).1, "Folder “/mnt/photos” is not available.");
+            assert_eq!(told(&away).2, Button::UploadNow);
         }
         // No server, or another one than they wait for.
         let mut none = facts(3, 0, 0);
