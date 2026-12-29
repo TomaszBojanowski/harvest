@@ -6,6 +6,7 @@
 use gettextrs::gettext;
 
 use crate::immich::ImmichError;
+use crate::immich::keyring::KeyringError;
 use crate::ui::system_said;
 
 /// What an error of the server says, and what to do about it or what the
@@ -45,6 +46,18 @@ pub(super) fn error_texts(error: &ImmichError) -> (String, String) {
         ImmichError::Refused { message, .. } => {
             (gettext("Immich refused the request"), message.clone())
         }
+    }
+}
+
+/// Why there is no key from the keyring, and what the keyring said, for a
+/// tooltip, when that says more.
+pub(super) fn keyring_texts(error: &KeyringError) -> (String, Option<String>) {
+    match error {
+        KeyringError::NotUnlocked => (error.to_string(), None),
+        KeyringError::Failed(why) => (
+            gettext("Cannot read the key from the keyring"),
+            Some(system_said(why)),
+        ),
     }
 }
 

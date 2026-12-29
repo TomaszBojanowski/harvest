@@ -360,7 +360,7 @@ impl HarvestWindow {
                 let key = match keyring::load(&server).await {
                     Ok(Some(key)) => Ok(key),
                     Ok(None) => Err(Stopped::NoKey),
-                    Err(e) => Err(Stopped::Keyring(e.to_string())),
+                    Err(e) => Err(Stopped::Keyring(e)),
                 };
                 match key {
                     Ok(key) => task.after_upload = Some((server, key)),

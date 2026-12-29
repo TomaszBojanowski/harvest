@@ -12,9 +12,10 @@ use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::glib;
 
-use super::immich_text::{detail, error_texts};
+use super::immich_text::{detail, error_texts, keyring_texts};
 use crate::db::{FailedUpload, ImportUploads, file_name};
 use crate::immich::ImmichError;
+use crate::immich::keyring::KeyringError;
 use crate::immich::queue;
 use crate::pattern::AlbumName;
 use crate::ui::count;
@@ -50,7 +51,7 @@ pub(crate) enum Status {
     Blocked(ImmichError),
     /// There is no key, or the keyring did not give it.
     NoKey,
-    Keyring(String),
+    Keyring(KeyringError),
 }
 
 /// What the group shows of an import.
@@ -428,7 +429,7 @@ fn waiting_texts(facts: &UploadFacts) -> (String, Option<String>, Button) {
             (Some(detail(error)), button)
         }
         Status::NoKey => (None, Button::Preferences),
-        Status::Keyring(why) => (Some(system_said(why)), Button::UploadNow),
+        Status::Keyring(error) => (keyring_texts(error).1, Button::UploadNow),
     };
     (text, detail, button)
 }
@@ -444,14 +445,17 @@ pub(super) fn status_text(status: &Status) -> Option<String> {
         )),
         Status::Blocked(error) => Some(joined(error_texts(error))),
         Status::NoKey => Some(gettext("There is no API key for the Immich server")),
-        Status::Keyring(_) => Some(gettext("Cannot read the key from the keyring")),
+        Status::Keyring(error) => Some(keyring_texts(error).0),
     }
 }
 
 /// The text of a notification: of an error that stays until something is
 /// changed, unless the window is looked at or it was told (D55).
 pub(super) fn notification(status: &Status, active: bool, told: Option<&Status>) -> Option<String> {
-    let stays = matches!(status, Status::Blocked(_) | Status::NoKey);
+    let stays = matches!(
+        status,
+        Status::Blocked(_) | Status::NoKey | Status::Keyring(_)
+    );
     (stays && !active && told != Some(status))
         .then(|| status_text(status))
         .flatten()
@@ -783,13 +787,7 @@ mod tests {
             Some(wait_text(Wait::Power))
         );
         assert_eq!(line(&bad), status_text(&bad));
-        let quiet = [
-            Status::Idle,
-            Status::Keyring("locked".to_owned()),
-            Status::Waiting(Wait::Import),
-            later,
-            running,
-        ];
+        let quiet = [Status::Idle, Status::Waiting(Wait::Import), later, running];
         for status in &quiet {
             assert_eq!(notification(status, false, None), None);
         }
@@ -800,6 +798,11 @@ mod tests {
         assert_eq!(notification(&bad, true, None), None);
         assert_eq!(notification(&bad, false, Some(&bad)), None);
         assert!(notification(&Status::NoKey, false, Some(&bad)).is_some());
+        let locked = Status::Keyring(KeyringError::NotUnlocked);
+        assert_eq!(
+            notification(&locked, false, None).as_deref(),
+            Some("The keyring was not unlocked")
+        );
     }
 
     #[test]
@@ -847,10 +850,16 @@ mod tests {
             Button::None
         );
         assert_eq!(with(Status::NoKey).1, Button::Preferences);
-        assert_eq!(
-            with(Status::Keyring("locked".to_owned())).1,
-            Button::UploadNow
-        );
+        for (error, text) in [
+            (KeyringError::NotUnlocked, "The keyring was not unlocked"),
+            (
+                KeyringError::Failed("no service".to_owned()),
+                "Cannot read the key from the keyring",
+            ),
+        ] {
+            let told = (text.to_owned(), Button::UploadNow);
+            assert_eq!(with(Status::Keyring(error)), told);
+        }
         for wait in [Wait::Import, Wait::Rename, Wait::Power, Wait::Metered] {
             assert_eq!(with(Status::Waiting(wait)), (wait_text(wait), Button::None));
         }

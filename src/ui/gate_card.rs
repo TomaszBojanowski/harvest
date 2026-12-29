@@ -17,8 +17,9 @@ use crate::deletion::Why;
 use crate::deletion::gate::{Gate, Unmet};
 use crate::deletion::look::Look;
 use crate::immich::ImmichError;
+use crate::immich::keyring::KeyringError;
 use crate::ui::count;
-use crate::ui::immich_text::{detail, error_texts};
+use crate::ui::immich_text::{detail, error_texts, keyring_texts};
 use crate::ui::smooth_bar::SmoothBar;
 use crate::ui::{database_said, system_said};
 
@@ -40,8 +41,8 @@ pub(crate) enum Stopped {
     Server(ImmichError),
     /// There is no key to ask it with.
     NoKey,
-    /// The keyring did not give the key, with what it said.
-    Keyring(String),
+    /// The keyring did not give the key.
+    Keyring(KeyringError),
 }
 
 impl Stopped {
@@ -477,11 +478,10 @@ fn stopped_texts(stopped: &Stopped, card: &str) -> (String, Option<String>, Opti
             None,
             None,
         ),
-        Stopped::Keyring(e) => (
-            gettext("Cannot read the key from the keyring"),
-            None,
-            Some(system_said(e)),
-        ),
+        Stopped::Keyring(e) => {
+            let (title, said) = keyring_texts(e);
+            (title, None, said)
+        }
     }
 }
 
@@ -835,8 +835,8 @@ mod tests {
                 "There is no API key for the Immich server: 60 of 140 files were deleted.",
             ),
             (
-                Stopped::Keyring("locked".to_owned()),
-                "Cannot read the key from the keyring: 60 of 140 files were deleted.",
+                Stopped::Keyring(KeyringError::NotUnlocked),
+                "The keyring was not unlocked: 60 of 140 files were deleted.",
             ),
         ];
         for (stopped, row) in server {

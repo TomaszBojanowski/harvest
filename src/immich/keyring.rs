@@ -20,18 +20,27 @@ const UNLOCKING: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 60 })
 
 /// What the keyring says when it fails: the service is not there, the
 /// person did not unlock it.
-#[derive(Debug)]
-pub(crate) struct KeyringError(String);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum KeyringError {
+    NotUnlocked,
+    Failed(String),
+}
 
 impl fmt::Display for KeyringError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        match self {
+            Self::NotUnlocked => f.write_str(&gettext("The keyring was not unlocked")),
+            Self::Failed(why) => f.write_str(why),
+        }
     }
 }
 
 impl From<oo7::Error> for KeyringError {
     fn from(e: oo7::Error) -> Self {
-        Self(e.to_string())
+        match e {
+            oo7::Error::DBus(oo7::dbus::Error::Dismissed) => Self::NotUnlocked,
+            e => Self::Failed(e.to_string()),
+        }
     }
 }
 
@@ -44,11 +53,15 @@ fn attributes(address: &Address) -> [(&'static str, &str); 2] {
 }
 
 async fn unlocked() -> Result<Keyring, KeyringError> {
-    let keyring = Keyring::new().await?;
-    glib::future_with_timeout(UNLOCKING, keyring.unlock())
+    let unlocked = async {
+        // In a sandbox the system asks here already.
+        let keyring = Keyring::new().await?;
+        keyring.unlock().await?;
+        Ok(keyring)
+    };
+    glib::future_with_timeout(UNLOCKING, unlocked)
         .await
-        .map_err(|_| KeyringError(gettext("The keyring was not unlocked")))??;
-    Ok(keyring)
+        .unwrap_or(Err(KeyringError::NotUnlocked))
 }
 
 /// `HARVEST_DEBUG_KEYRING=memory`: the keys are kept in memory alone, by
@@ -128,7 +141,10 @@ mod tests {
             Ok("private"),
             "only tests/keyring.sh runs it: here it would ask your keyring"
         );
-        glib::MainContext::new().block_on(test)
+        // A call that never ends fails the test, not the whole run.
+        let ends = glib::future_with_timeout(Duration::from_secs(20), test);
+        let ended = glib::MainContext::new().block_on(ends);
+        ended.expect("the keyring answers, or is given up")
     }
 
     fn address(text: &str) -> Address {
@@ -173,8 +189,7 @@ mod tests {
     #[test]
     #[ignore = "needs a private bus: tests/keyring.sh"]
     fn a_keyring_that_is_not_unlocked_says_so() {
-        let said = all_fail();
-        assert!(!said.iter().any(|s| s.contains(SECRET)), "{said:?}");
+        assert_eq!(all_fail(), ["The keyring was not unlocked"; 3]);
     }
 
     #[test]

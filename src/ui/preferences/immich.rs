@@ -216,7 +216,11 @@ impl Preferences {
     fn keyring_failed(&self, title: String, error: &KeyringError) {
         // What the keyring says has no key in it.
         glib::g_warning!("harvest", "the keyring: {error}");
-        self.show_status(Some(&Status::failed(title, String::new())));
+        let why = match error {
+            KeyringError::NotUnlocked => error.to_string(),
+            KeyringError::Failed(_) => String::new(),
+        };
+        self.show_status(Some(&Status::failed(title, why)));
     }
 
     /// Saves the address and the key, then asks the server.

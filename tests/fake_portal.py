@@ -5,9 +5,10 @@
 # serves on the session bus it finds, which must be a private one, prints
 # "ready" once it has the name, then what it was asked. The secret is one of
 # this run, and a folder chooser is dismissed. The network is not metered
-# and the system does not save power.
+# and the system does not save power. With "silent" the secret never comes,
+# as when the keyring of the system asks and nobody answers.
 #
-# Usage: fake_portal.py
+# Usage: fake_portal.py [silent]
 
 import os
 import sys
@@ -18,6 +19,7 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
 SECRET = os.urandom(64)
+SILENT = sys.argv[1:] == ["silent"]
 XML = """
 <node>
   <interface name="org.freedesktop.portal.Secret">
@@ -134,9 +136,13 @@ def called(connection, sender, path, interface, method, args, invocation):
         invocation.return_value(respond(connection, sender, token, 1, none))
     elif method == "RetrieveSecret":
         for fd in fds.steal_fds():
-            os.write(fd, SECRET)
+            if not SILENT:
+                os.write(fd, SECRET)
             os.close(fd)
         said("Secret: asked")
+        if SILENT:
+            invocation.return_value(GLib.Variant("(o)", (f"{PATH}/request/silent",)))
+            return
         invocation.return_value(respond(connection, sender, values[1].get("handle_token", "t")))
     elif method == "AddNotification":
         said("Notification:", values[0], values[1].get("title"), "|", values[1].get("body"))

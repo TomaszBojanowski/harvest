@@ -347,7 +347,7 @@ impl HarvestWindow {
                 failed => {
                     if let Some(window) = window.upgrade() {
                         window.upload_without_key(match failed {
-                            Err(e) => Status::Keyring(e.to_string()),
+                            Err(e) => Status::Keyring(e),
                             Ok(_) => Status::NoKey,
                         });
                     }
