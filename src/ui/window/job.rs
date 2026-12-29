@@ -409,7 +409,7 @@ impl HarvestWindow {
             .map(|e| e.source.clone())
     }
 
-    fn import_event(&self, event: Event) {
+    pub(super) fn import_event(&self, event: Event) {
         let imp = self.imp();
         match event {
             Event::Refused(refused) => {
@@ -420,21 +420,20 @@ impl HarvestWindow {
                     None => self
                         .show_alert(&gettext("Cannot Start the Import"), &refused_text(&refused)),
                 }
+                self.update_content();
                 // No import after all: a card that waited for it has its turn.
                 self.import_next();
             }
             Event::Failed(error) => {
                 glib::g_warning!("harvest", "the import failed: {error}");
-                let was_shown = imp.job.take().is_some_and(|job| job.shown);
+                imp.job.take();
                 self.update_import_actions();
                 let why = match &error {
                     DbError::TooNew { .. } => super::journal::cannot_read_text(&error),
                     _ => cannot_write_text(&error),
                 };
                 self.show_alert(&gettext("The Import Failed"), &why);
-                if was_shown {
-                    self.update_content();
-                }
+                self.update_content();
                 self.import_next();
             }
             Event::Started { files } => {
@@ -850,6 +849,12 @@ impl HarvestWindow {
                 return;
             };
             match abandoned {
+                Ok(Ok(())) if window.summary_import() == Some(import) => {
+                    // There is nothing to finish any more.
+                    window.leave_summary_to_cards();
+                    window.update_content();
+                    window.import_next();
+                }
                 Ok(Ok(())) => {}
                 Ok(Err(CannotAbandon::Destination(e))) => {
                     window.toast(&refused_text(&Refused::Destination(e)));

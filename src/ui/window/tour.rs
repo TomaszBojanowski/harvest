@@ -2439,7 +2439,9 @@ impl Tour {
         })
         .await;
         slow::DELAY_MS.store(0, Ordering::Relaxed);
-        self.imp().summary_page.resume_button().activate();
+        self.finish_refused().await;
+        self.window.offer_resume();
+        self.answer("finish").await;
         let resumed = until(WAIT, || {
             self.page() == "summary" && !self.imp().summary_page.resume_button().is_visible()
         })
@@ -2447,6 +2449,21 @@ impl Tour {
         self.check(resumed, "\"Finish the Import\" copies the files left");
         self.check_copies(5);
         self.leave_summary().await;
+    }
+
+    /// “Finish the Import” that is refused, as in a Flatpak without access
+    /// to the destination: after the message the shots of the card are shown.
+    async fn finish_refused(&self) {
+        let refused = crate::import::Refused::NoAccess(self.window.destination());
+        self.window
+            .import_event(crate::import::Event::Refused(refused));
+        self.answer("close").await;
+        self.expect(
+            "after \"Finish the Import\" was refused the shots are shown",
+            || self.page(),
+            |page| page == "files",
+        )
+        .await;
     }
 
     /// “Finish” in the rows of the Log on screen, the latest first.

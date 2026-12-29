@@ -253,8 +253,15 @@ impl Tour {
     /// The card, inserted during `work`, is not imported from: by itself it
     /// has a banner, by hand “Start Import” is refused.
     async fn inserted_and_waits(&self, card: &Source, automatic: bool, work: &str) {
-        self.window.show_view("import");
+        self.window.show_view("rename");
         self.insert_again(card).await;
+        self.expect(
+            &format!("a card inserted during {work} does not take the place of the Rename view"),
+            || self.imp().view_stack.visible_child_name(),
+            |view| view.as_deref() == Some("rename"),
+        )
+        .await;
+        self.window.open_card(&card.path);
         if automatic {
             self.expect(
                 &format!("a card inserted during {work} says what it waits for"),
