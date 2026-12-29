@@ -427,6 +427,7 @@
                     </child>
                     <child>
                       <object class="AdwSpinRow" id="start_row">
+                        <property name="sensitive">False</property>
                         <property name="title" translatable="yes">_Start</property>
                         <property name="use-underline">True</property>
                         <property name="adjustment">

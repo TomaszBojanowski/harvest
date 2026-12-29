@@ -23,7 +23,7 @@ use sha1::{Digest, Sha1};
 use super::{SETTLE, Target, Tour, WAIT, find_all, next_frame, pause, until, write_at};
 use crate::clock_shift::Shifts;
 use crate::db::{Database, FileOfRename, NewRename, PlannedRename, RenamedState};
-use crate::ui::rename_page::{LEFT, Preset, RenamePage, choose_folder_title, comment_note};
+use crate::ui::rename_page::{LEFT, Level, Preset, RenamePage, choose_folder_title, comment_note};
 
 /// The files of the folder: a photo with its RAW file and sidecar, another
 /// photo, and a video, each with its own time.
@@ -1061,8 +1061,27 @@ impl Tour {
                 self.rename_targets(&[Target::RenameShowAll])
             })
             .await;
+            page.select_all(false);
+            let off = page.imp().state.borrow().selected.clone();
             page.activate_action("rename.show-all", None).ok();
             until(WAIT, || self.shown_rename_rows().len() == KITS).await;
+            self.check(
+                off.into_values().collect::<Vec<_>>() == [false],
+                "\"Deselect All\" leaves the rows the filter hides",
+            );
+            page.select_all(true);
+            until(WAIT, || page.imp().warning_box.is_visible()).await;
+            page.show_only(Level::Error);
+            page.look_again();
+            self.expect(
+                "looked through again, the folder has all its rows and no banner",
+                || {
+                    let banner = page.imp().filter_banner.is_revealed();
+                    (self.shown_rename_rows().len(), banner)
+                },
+                |found| *found == (KITS, false),
+            )
+            .await;
         } else if !self.is_narrow_rename() {
             self.check(false, "the conflict has a note to click");
         }
@@ -1145,6 +1164,17 @@ impl Tour {
         self.survey("More Options", || self.rename_targets(&[]))
             .await;
         self.check_mnemonics("More Options", self.window.upcast_ref());
+        let before = page.count_group.active_name();
+        let starts = ["on", "folder", "day"].map(|count| {
+            page.count_group.set_active_name(Some(count));
+            page.start_row.is_sensitive()
+        });
+        page.count_group.set_active_name(before.as_deref());
+        self.check(
+            starts == [false, true, true],
+            &format!("only a counter that begins anew has a start: {starts:?}"),
+        );
+        until(WAIT, || page.rename_button.is_sensitive()).await;
         page.panel.pop();
         let back = until(WAIT, || {
             page.panel.visible_page_tag().as_deref() == Some("options")

@@ -449,7 +449,12 @@ impl RenamePage {
         imp.count_group.connect_active_name_notify(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            move |_| page.counter_changed()
+            move |groups| {
+                // “On” goes on from the numbers of the imports.
+                let has_start = groups.active_name().as_deref() != Some("on");
+                page.imp().start_row.set_sensitive(has_start);
+                page.counter_changed();
+            }
         ));
         imp.kinds.connect_active_name_notify(glib::clone!(
             #[weak(rename_to = page)]
@@ -487,8 +492,17 @@ impl RenamePage {
                 let Ok(files) = value.get::<gtk::gdk::FileList>() else {
                     return false;
                 };
-                let paths: Vec<PathBuf> = files.files().iter().filter_map(|f| f.path()).collect();
-                if paths.is_empty() || page.is_renaming() {
+                if page.is_renaming() {
+                    return false;
+                }
+                // The files of an iPhone have paths too (D96).
+                let files = files.files();
+                let paths: Vec<PathBuf> = (files.iter())
+                    .filter(|file| file.is_native())
+                    .filter_map(FileExt::path)
+                    .collect();
+                if paths.is_empty() {
+                    page.tell_no_files_there();
                     return false;
                 }
                 page.open_paths(&paths);
@@ -635,11 +649,11 @@ impl RenamePage {
             state.selected.clear();
             state.cameras.clear();
             state.rows.clear();
-            state.only = None;
         }
         if let Some(store) = imp.store.get() {
             store.remove_all();
         }
+        self.show_all();
         imp.stack.set_visible_child_name("work");
         self.emit_by_name::<()>("opened", &[]);
         imp.folder_row
@@ -1134,30 +1148,33 @@ impl RenamePage {
         match dialog.select_folder_future(Some(&window)).await {
             Ok(file) => match file.path().filter(|_| file.is_native()) {
                 Some(path) => self.open(path, None),
-                None => {
-                    let text = gettext("Files in this location cannot be renamed");
-                    self.emit_by_name::<()>("told", &[&text]);
-                }
+                None => self.tell_no_files_there(),
             },
             Err(e) if e.matches(gtk::DialogError::Dismissed) => {}
             Err(e) => glib::g_warning!("harvest", "cannot choose a folder: {e}"),
         }
     }
 
+    fn tell_no_files_there(&self) {
+        let text = gettext("Files in this location cannot be renamed");
+        self.emit_by_name::<()>("told", &[&text]);
+    }
+
     fn root_window(&self) -> Option<gtk::Window> {
         gtk::Widget::root(self.upcast_ref()).and_downcast()
     }
 
-    /// Selects every row shown, or none.
+    /// Selects every row shown, or none; those the filter hides stay.
     pub(crate) fn select_all(&self, selected: bool) {
         let imp = self.imp();
+        let rows: Vec<RenameRow> = (imp.list.model().iter())
+            .flat_map(|model| model.iter::<glib::Object>().flatten())
+            .filter_map(|row| row.downcast().ok())
+            .collect();
         let mut state = imp.state.borrow_mut();
-        let files: Vec<usize> = state.rows.keys().copied().collect();
-        for file in files {
-            state.selected.insert(file, selected);
-        }
-        for row in state.rows.values() {
+        for row in rows {
             row.update(|data| data.selected = selected);
+            state.selected.insert(row.data().file, selected);
         }
         drop(state);
         if let Some(store) = imp.store.get() {
@@ -1181,7 +1198,7 @@ impl RenamePage {
     }
 
     /// Only the rows with notes of `level` are shown.
-    fn show_only(&self, level: Level) {
+    pub(crate) fn show_only(&self, level: Level) {
         let imp = self.imp();
         imp.state.borrow_mut().only = Some(level);
         let title = match level {
