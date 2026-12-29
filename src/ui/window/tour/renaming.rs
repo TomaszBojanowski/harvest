@@ -1485,6 +1485,17 @@ impl Tour {
             .map(|r| r.old.clone())
             .collect();
         self.check(only, &format!("two files opened are the rows: {old:?}"));
+        self.window.open_paths(&[folder.join("P1021394.RW2")]);
+        self.expect(
+            "a RAW file opened alone is shown as its photo",
+            || {
+                (self.shown_rename_rows().into_iter())
+                    .map(|r| r.old)
+                    .collect()
+            },
+            |rows: &Vec<String>| *rows == ["P1021394.JPG"],
+        )
+        .await;
         // The folder of the tour is the destination for a while.
         let settings = self.window.settings().clone();
         let destination = settings.string("destination-folder");

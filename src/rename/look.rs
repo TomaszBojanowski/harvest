@@ -13,7 +13,7 @@ use std::time::SystemTime;
 
 use gtk::glib;
 
-use super::plan::{COMMENTS, Files, Found, Media, is_comments};
+use super::plan::{self, COMMENTS, Files, Found, Media, is_comments};
 use super::{CannotOpen, Place};
 use crate::db::Database;
 use crate::scan::{self, Head};
@@ -47,6 +47,22 @@ impl Looked {
     pub(crate) fn path(&self, file: usize) -> PathBuf {
         let found = &self.files.files[file];
         self.root.join(&found.folder).join(&found.name)
+    }
+
+    /// Shows and selects only the kits that have one of the files `only`.
+    fn show_only(&mut self, only: &HashSet<PathBuf>) {
+        self.shown.clear();
+        for kit in plan::kits(&self.files.files) {
+            let asked = kit.iter().any(|i| only.contains(&self.path(*i)));
+            for i in kit {
+                if let Some(media) = self.files.files[i].media.as_mut() {
+                    media.selected = asked;
+                    if asked {
+                        self.shown.push(i);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -189,13 +205,11 @@ pub(crate) fn look(
             media.original = Some(original.clone());
             media.session = session.clone().unwrap_or_default();
         }
-        if let Some(only) = &asked.only {
-            media.selected = only.contains(&path);
-        }
-        if media.selected {
-            looked.shown.push(*i);
-        }
+        looked.shown.push(*i);
         progress(done + 1, total);
+    }
+    if let Some(only) = &asked.only {
+        looked.show_only(only);
     }
     Ok(looked)
 }
@@ -232,6 +246,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::pattern::split;
     use crate::testutil::TestDir;
 
     fn names(looked: &Looked) -> Vec<String> {
@@ -331,6 +346,30 @@ mod tests {
             file.media.as_ref().unwrap().selected
         };
         assert!(selected("P2.JPG") && !selected("P1.JPG"));
+    }
+
+    /// A RAW file, the film of a Live Photo or a sidecar opened alone stands
+    /// for its photo: they are renamed together.
+    #[test]
+    fn a_file_opened_without_its_photo_shows_the_photo() {
+        let dir = TestDir::new();
+        for name in ["P1.JPG", "P1.RW2", "P2.JPG", "P2.RW2", "P2.xmp"] {
+            dir.write(&format!("photos/{name}"), b"photo");
+        }
+        dir.write("photos/P3.JPG", b"photo");
+        for name in ["P1.RW2", "P2.xmp"] {
+            let only = HashSet::from([dir.path().join("photos").join(name)]);
+            let looked = look_at(&dir, false, Some(only));
+            let shown = (looked.shown.iter()).map(|i| looked.files.files[*i].name.as_str());
+            let kit = [".JPG", ".RW2"].map(|ext| format!("{}{ext}", split(name).0));
+            let kit = kit.iter().map(String::as_str).collect();
+            assert_eq!(shown.collect::<HashSet<_>>(), kit, "{name}");
+            let selected: HashSet<&str> = (looked.files.files.iter())
+                .filter(|f| f.media.as_ref().is_some_and(|media| media.selected))
+                .map(|f| split(&f.name).0)
+                .collect();
+            assert_eq!(selected, HashSet::from([split(name).0]));
+        }
     }
 
     #[test]

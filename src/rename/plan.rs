@@ -346,6 +346,15 @@ fn groups(files: &[Found]) -> (Vec<Group>, usize) {
     (groups, left_out)
 }
 
+/// The files of each kit, by their places among `files`, the photo or video
+/// that stands for it first.
+pub(crate) fn kits(files: &[Found]) -> Vec<Vec<usize>> {
+    let (groups, _) = groups(files);
+    (groups.iter())
+        .map(|group| group.files.iter().map(|(i, _)| *i).collect())
+        .collect()
+}
+
 /// By date, the fraction of a second, then the old name; those without a
 /// date last.
 fn by_date(a: &Found, b: &Found) -> Ordering {
