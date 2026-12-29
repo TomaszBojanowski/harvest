@@ -46,7 +46,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 - Baza: SQLite (rusqlite) w katalogu danych aplikacji.
 - Sumy: SHA-1 (ten sam skrót, którego Immich używa do deduplikacji).
 - Wykrywanie nośników, wysuwanie: GIO (`GVolumeMonitor`, `g_mount_eject_with_operation`).
-- Immich: klient HTTP (reqwest lub ureq), klucz API w keyringu przez Secret Service (crate oo7).
+- Immich: klient HTTP (ureq), klucz API w keyringu przez Secret Service (crate oo7).
 - Tłumaczenia: gettext, UI po angielsku, polski w `po/pl.po` w konwencji polskiego zespołu GNOME.
 
 ## 4. Funkcje — specyfikacja
@@ -128,8 +128,8 @@ Oraz:
 - Tabela importów: data, źródło (etykieta i UUID woluminu), liczba plików, wynik.
 - Tabela plików: ścieżka na karcie, ścieżka docelowa, rozmiar, SHA-1, data zdjęcia z aparatu, przesunięcie zegara w sekundach (D79), stan (`pending` / `copied` / `verified` / `uploaded` / `deleted_from_card` / `error`), komunikat błędu.
 - Tabela zdjęć na dysku: ścieżka, rozmiar, czas modyfikacji, rodzaj, klucz ujęcia, SHA-1 (gdy znana z importu).
-- **Szybkie rozpoznanie już zaimportowanych przy skanie karty** bez czytania całych plików, po kluczu ujęcia w tabeli zdjęć na dysku (D46): zdjęcie — rodzaj, rozmiar, EXIF `DateTimeOriginal` z ułamkiem sekundy, model aparatu; film — rodzaj, rozmiar, czas `mvhd` w UTC. Plik z datą tylko z czasu modyfikacji nie ma klucza i jest rozpoznawany po rozmiarze i SHA-1 zawartości, liczonej tylko wtedy, gdy na dysku jest już plik o tym samym rozmiarze (D105). Klucz to ocena bez porównania treści; pewność daje suma przy kopiowaniu (D33).
-- Duplikat rozpoznawany po treści, nie po nazwie (licznik plików w Lumixie się zeruje).
+- **Szybkie rozpoznanie już zaimportowanych przy skanie karty** bez czytania całych plików, po kluczu ujęcia w tabeli zdjęć na dysku (D46): zdjęcie — rodzaj, rozmiar, EXIF `DateTimeOriginal` z ułamkiem sekundy, model aparatu; film — rodzaj, rozmiar, czas `mvhd` w UTC. Plik z datą tylko z czasu modyfikacji nie ma klucza i jest rozpoznawany po rozmiarze i SHA-1 zawartości, liczonej tylko wtedy, gdy na dysku jest już plik o tym samym rozmiarze ze znaną sumą, czyli skopiowany przez Harvest (D105). Klucz to ocena bez porównania treści; pewność daje suma przy kopiowaniu (D33).
+- Duplikat rozpoznawany po kluczu albo po treści, nie po nazwie (licznik plików w Lumixie się zeruje).
 - **Przeglądanie zdjęć na dysku** w tle przy każdym starcie (D49), żeby rozpoznawać zdjęcia zgrane wcześniej innymi programami: katalog Obrazy i każdy katalog docelowy z dziennika; tylko nagłówki plików, z `O_NOATIME`, bez zapisu w przeglądanych katalogach; potem tylko pliki nowe i zmienione; pauza w trakcie importu i w trybie oszczędzania energii.
 - Widok Dziennik (D50): lista importów bez limitu, szczegóły w układzie podsumowania z błędami, ostrzeżeniami, pominiętymi i porzuconymi, stan przeglądania zdjęć na dysku. „Dokończ” dokańcza dokładnie ten przerwany import, „Ponów N plików” ponawia pliki, których nie udało się skopiować, z wynikiem w tym samym imporcie; oba po porównaniu z kartą jak przy wznowieniu, tylko gdy źródło jest dostępne i nie trwa inny import. „Otwórz w Plikach” otwiera katalog docelowy (D51).
 
@@ -148,17 +148,17 @@ Katalog jako źródło nie ma bramki, iPhone też nie: z telefonu nic nie jest u
 
 Rozpoznanie „już zaimportowane” przy skanie (4.7) jest oceną po kluczu, bez porównania treści: takie pliki nigdy nie liczą się do bramki. Liczy się wyłącznie zgodność sum z odczytu w tym imporcie (D37, D47).
 
-Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. W dymku podpowiedź, że karta najlepiej formatować w aparacie.
+Okno potwierdzenia z liczbą plików i rozmiarem. Usuwane są tylko pliki zaimportowane w tym zadaniu, nigdy cała karta i nigdy formatowanie. Pod przyciskiem zdanie, że kartę najlepiej formatować w aparacie.
 Przed usunięciem każdego pliku kopia jest czytana z dysku jeszcze raz i porównywana z sumą z importu; niezgodna zatrzymuje całe usuwanie i zamyka bramkę na stałe (D57). Usuwanie nigdy nie jest automatyczne (D58). Gdy włączono „usuwaj dopiero po wysłaniu do Immicha”, przed pierwszym plikiem serwer jest pytany po SHA-1 o wszystkie pliki importu: gdy któregoś nie ma, jest w koszu albo serwer nie odpowiada, nic nie jest usuwane (D87). Bramka jest w podsumowaniu i w szczegółach importu w Dzienniku.
 Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero po wysłaniu do Immicha” jest wyłączone: bramka dotyczy kopii i weryfikacji (D28).
 
 ### 4.9. Immich
 - Preferencje: adres serwera, klucz API (w keyringu), opcjonalny album docelowy, „wysyłaj automatycznie po imporcie”.
 - Przed wysyłką: sprawdzenie, które pliki serwer już ma (po SHA-1) — tych nie wysyła; pliku z kosza serwera nie wysyła ani nie przywraca (D54).
-- Wysyłka z danymi pliku (czas utworzenia i modyfikacji, identyfikator urządzenia) oraz sidecarem .xmp, jeśli powstał.
+- Wysyłka z danymi pliku (nazwa, czas utworzenia i modyfikacji, oba z czasu modyfikacji kopii) oraz sidecarem .xmp, jeśli powstał.
 - Kolejka w bazie, wznawialna: przerwana wysyłka dokańcza się przy następnym uruchomieniu; czeka w trakcie importu, przy oszczędzaniu energii i w sieci mierzonej (D52).
 - Zmiana adresu serwera albo klucza w trakcie wysyłki: przebieg kończy pliki w drodze (najwyżej dwa, D88) i staje, a następny rusza z nowymi ustawieniami; po zmianie adresu na inny pliki, które czekały na dotychczasowy, czekają na nowy. Import, którego pliki czekają na koniec trwającego przebiegu, mówi „Czeka w kolejce” (D78).
-- Klucz tylko w bazie kluczy; adres `http://` tylko w sieci lokalnej; certyfikaty tylko z magazynu systemu, bez omijania błędów (D53). Na odblokowanie bazy kluczy program czeka najwyżej 60 s (D112).
+- Klucz tylko w bazie kluczy; adres `http://` tylko w sieci lokalnej i przez Tailscale (D76); certyfikaty tylko z magazynu systemu, bez omijania błędów (D53). Na odblokowanie bazy kluczy program czeka najwyżej 60 s (D112).
 - Postęp w oknie, błędy w dzienniku.
 - Wysyłane są wyłącznie pliki w stanie `verified`. Ustawienie „wysyłaj automatycznie po imporcie” oznacza: po weryfikacji kopii (D28).
 - Wysyłka idzie z kopii w katalogu docelowym, nie z karty; kartę można wyjąć po zakończeniu importu. Sidecar .xmp brany jest z tego samego katalogu.
@@ -185,7 +185,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 
 **Wzorzec**
 - Ten sam silnik i te same tokeny co w imporcie (4.4), więc wzorzec raz ustawiony działa w obu miejscach. Domyślnie zmienia się tylko nazwa pliku; opcja „Uporządkuj też katalogi” pozwala użyć pełnej ścieżki (np. przenieść luźne zdjęcia do układu `{YYYY}/{date}/`).
-- Gotowe presety (wbudowane, nie do usunięcia; użytkownik może dodawać własne):
+- Gotowe presety (wbudowane, nie do usunięcia); wzorce zapisane w Preferencjach są tylko w imporcie:
   - **Data i godzina** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}{ext|lower}`
   - **Data, sesja, licznik** — `{date}_{session}_{counter}{ext|lower}`
   - **Do pokazu slajdów (Kdenlive)** — `{YYYY}-{MM}-{DD}_{HH}{mm}{ss}_{counter}{ext|lower}` z licznikiem „od 1 w katalogu”, 4 cyfry, rozszerzenia małymi literami. Cel: nazwy sortujące się bajt po bajcie zgodnie z czasem wykonania, bo producent `qimage`/`pixbuf` w MLT układa sekwencję obrazów przez `strcmp` po nazwach plików (nie naturalnie, z rozróżnianiem wielkości liter), a Kdenlive filtruje po jednym rozszerzeniu. Preset działa dla mieszanki aparatów (Lumix `P102xxxx.JPG` + iPhone `IMG_xxxx.jpg`), bo porządek bierze z daty EXIF, nie z nazwy aparatu; licznik rozstrzyga serie z tej samej sekundy. W opisie presetu w UI ostrzeżenie: zegary obu aparatów muszą być zgodne albo poprawione w Preferencjach; HEIC z iPhone'a trzeba wcześniej wyeksportować do JPEG (Kdenlive go nie wczyta).
@@ -195,12 +195,12 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - Modyfikatory tokenów: wielkie/małe litery, wycinek znaków, wartość domyślna gdy pole puste, np. `{camera|lower}`, `{name|1:4}`, `{session|default:bez-nazwy}`.
 - Licznik w trzech trybach: ciągły (jak w imporcie), od 1 w każdym katalogu, od 1 w każdym dniu; ustawialny start, krok i liczba cyfr.
 - Znajdź i zamień (zwykły tekst lub wyrażenie regularne) jako ostatni etap.
-- Rozszerzenia ujednolicane opcjonalnie do małych liter (`.JPG` → `.jpg`).
+- Rozszerzenia małymi literami (`.JPG` → `.jpg`) daje `{ext|lower}` we wzorcu, tak jak w gotowych presetach; osobnej opcji nie ma.
 
 **Data wykonania**
 - Kolejność źródeł: EXIF `DateTimeOriginal` → data z kontenera MP4/MOV → czas modyfikacji pliku.
 - Pliki, dla których użyto czasu modyfikacji, są wyraźnie oznaczone w podglądzie.
-- Dwa zdjęcia z tą samą sekundą (seria) rozróżniane ułamkiem sekundy, a gdy go brak — przyrostkiem `-1`, `-2`.
+- Dwa zdjęcia z tą samą nową nazwą (seria z jednej sekundy) rozróżniane przyrostkiem `-1`, `-2`, według czasu wykonania (D61). Ułamek sekundy trafia do nazwy tylko z `{subsec}` we wzorcu.
 
 **Podgląd i bezpieczeństwo**
 - Tryb zapamiętuje ostatnio użyte ustawienia: preset, „Z podkatalogami”, „Usuń puste katalogi” (D60).
@@ -210,7 +210,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem** albo wcale (D60): sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. RW2 obok JPG, 4.2).
 - **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów. Po cofnięciu w części szczegóły pokazują pliki, które zostały z nowymi nazwami, i mówią dlaczego (D86).
 - Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu cofana (D62) — nigdy nie zostaje pół na pół.
-- W trakcie zmiany nazw i jej cofania żaden import się nie zaczyna (D110).
+- W trakcie zmiany nazw i jej cofania nie zaczyna się żaden import ani wysyłka (D110).
 - Zmiany nazw nie można cofnąć, gdy trwa import do tego samego katalogu.
 
 **Zgodność z resztą systemu**
@@ -252,14 +252,14 @@ Widżety z najnowszych wydań, które mają być użyte (zamiast składania z Gt
 | Panel importu i tryb „Zmień nazwy” (ustawienia obok treści) | `AdwOverlaySplitView`; przy wąskim oknie `AdwBottomSheet` | 1.4 / 1.6 |
 | Presety wzorca w panelu importu, tryby licznika, filtr typów | `AdwToggleGroup` | 1.7 |
 | Podpowiedzi nazw sesji („Ostatnie: …”) | `AdwWrapBox` z przyciskami `.pill` | 1.7 |
-| Preferencje, lista presetów związana z modelem | `AdwPreferencesDialog`, `AdwPreferencesGroup::bind_model` | 1.5 / 1.8 |
-| Skanowanie karty, liczenie sum | `AdwSpinner` / `AdwSpinnerPaintable` w pasku stanu, nie modalne | 1.6 |
-| Potwierdzenie usunięcia z karty, konflikt nazw | `AdwAlertDialog` z przyciskiem `destructive` | 1.5 |
-| „Cofnij” po zmianie nazw i po imporcie | `AdwToast` z akcją | 1.0 |
-| Stany plików w tabeli (zweryfikowany/ostrzeżenie/błąd) → klasy CSS | `AdwCssClassBinding` | 1.10 |
+| Preferencje, z listą zapisanych wzorców | `AdwPreferencesDialog`, `AdwPreferencesGroup` | 1.5 |
+| Skanowanie karty | `AdwSpinnerPaintable` na `AdwStatusPage` w miejscu ujęć, nie modalne | 1.6 |
+| Potwierdzenie usunięcia z karty | `AdwAlertDialog` z przyciskiem `destructive` | 1.5 |
+| „Cofnij” po zmianie nazw | `AdwToast` z akcją | 1.0 |
+| Uwagi w tabeli zmiany nazw (ostrzeżenie/błąd) | klasy `.warning` i `.error` nadawane w kodzie | 1.0 |
 | Skróty klawiszowe | `AdwShortcutsDialog` ładowany automatycznie z `shortcuts-dialog.ui` | 1.8 |
-| Przycisk w liście („Zmień katalog…”) | `AdwButtonRow` | 1.6 |
-| Okno „O programie” | `AdwAboutDialog` (z `other-apps-title` → Kadr; pozostałe programy, gdy dostaną identyfikator AppStream) | 1.5 / 1.10 |
+| Przycisk w liście („Dodaj bieżący wzorzec”, „Sprawdź połączenie”) | `AdwButtonRow` | 1.6 |
+| Okno „O programie” | `AdwAboutDialog` | 1.5 |
 | Ujęcia w sesjach | `GtkListView` z nagłówkami sesji (`header-factory`); wiersz to rząd kafelków przeliczany przy zmianie szerokości; recykling widżetów (1000 zdjęć bez zacięć); kafelek: `.card` → `GtkOverlay` → `GtkPicture` + nakładki, pole wyboru `.selection-mode` w rogu (D17, D20) | GTK 4.12 |
 
 Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `GtkShortcutsWindow` (przestarzałe od 1.8), `AdwEnumListModel` (przestarzałe od 1.10, jest `GtkEnumList`), osobnych plików `style-dark.css` (zamiast tego media queries, ale i tak nie mamy własnego CSS).
