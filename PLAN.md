@@ -271,8 +271,8 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D112). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24, 0.9.1 27, 0.9.2 29 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
-- **W 0.9.2** (D110–D112): import czeka na zmianę nazw, porzucenie importu bez karty, limit czekania na bazę kluczy; próby z drugą kartą i z koszem Immicha na atrapach.
+- **Zrobione:** M1–M7 (D16–D112). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24, 0.9.1 27, 0.9.2 i 0.9.3 29 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **W 0.9.3** (dopiski do D91, D110, D112): wysyłka czeka na zmianę nazw i na odłączony dysk, limit na bazę kluczy we Flatpaku, teksty o iPhonie.
 - **Następne:** „Później” w sekcji 2.
 - **Gałęzie:** tylko `main`.
 - **Niesprawdzone na sprzęcie:** szybkość importu z karty UHS-II; `link()` na NFS i SMB; digiKam na prawdziwej karcie; zmiana nazw w katalogu, który obserwuje Kadr; sekwencja w Kdenlive; kolory HEIC w Display P3 we Flatpaku; baner karty sprzed startu z nowymi zdjęciami; zmiana adresu w trakcie wysyłki; karta z „&”; usuwanie z karty po odzyskaniu dostępu.
