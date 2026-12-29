@@ -26,6 +26,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use gtk::glib;
+
 use super::plan::{Move, Plan};
 use super::{CannotOpen, Folder, Place};
 use crate::at::Stat;
@@ -336,10 +338,13 @@ pub(crate) fn run<S: Steps>(
         Ok(()) => Ok(Done { id, files }),
         Err(why) => Err(match take_back(database, steps, place, id, now) {
             Ok(TakenBack { left, again, .. }) => Failed { why, left, again },
-            Err(_) => Failed {
-                again: true,
-                ..not_begun(why)
-            },
+            Err(e) => {
+                glib::g_warning!("harvest", "cannot take back a rename: {e}");
+                Failed {
+                    again: true,
+                    ..not_begun(why)
+                }
+            }
         }),
     }
 }
@@ -1006,7 +1011,7 @@ pub(crate) fn recover<S: Steps>(
         let taken = match Place::open(&root) {
             Ok(place) => Some(take_back(database, steps, &place, id, now)?),
             Err(e) => {
-                gtk::glib::g_message!(
+                glib::g_message!(
                     "harvest",
                     "cannot take back the rename in {}: {e:?}",
                     root.display()

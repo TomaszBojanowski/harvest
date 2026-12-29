@@ -1125,7 +1125,7 @@ const KILLED_FILES: usize = 160;
 /// none is lost, and none is left with a hidden name.
 #[test]
 fn after_a_kill_at_any_moment_every_file_has_its_old_name() {
-    let base = gtk::glib::user_cache_dir().join("harvest");
+    let base = glib::user_cache_dir().join("harvest");
     let dir = Cached(base.join(format!("test-killed-{}", std::process::id())));
     let mut seed = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos() as u64;
     let mut next = |below: u64| {
