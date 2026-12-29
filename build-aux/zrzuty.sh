@@ -32,7 +32,7 @@ mkdir -p "$out"
 # person (Obrazy, Pictures) come along, and stand under the home of the app.
 home=$(mktemp -d)
 xvfb=
-trap '[ -z "$xvfb" ] || kill "$xvfb"; rm -rf "$home"' EXIT
+trap '[ -z "$xvfb" ] || kill "$xvfb" || true; rm -rf "$home"' EXIT
 mkdir -p "$home/home" "$home/config/gtk-4.0" "$home/runtime"
 chmod 700 "$home/runtime"
 dirs=${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs

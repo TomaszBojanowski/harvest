@@ -208,8 +208,9 @@ PY
     printf '%s\t%s\t%s\n' "$name" "$status" "$(($(date +%s) - started))" >> /out/steps.tsv
     [ "$status" = 0 ] || failed=1
 done
-# The post step of actions/cache keeps what a missed key had.
-if [ -s /ci-cache-wanted ]; then
+# The post step of actions/cache keeps what a missed key had, after a run
+# without errors.
+if [ "$failed" = 0 ] && [ -s /ci-cache-wanted ]; then
     read -r key paths < /ci-cache-wanted
     if [ ! -d "/cache/$key" ]; then
         mkdir -p "/cache/$key.new"

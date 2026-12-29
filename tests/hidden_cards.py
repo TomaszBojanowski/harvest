@@ -21,6 +21,7 @@ READERS = [
     "tests/tour.sh",
     "build-aux/flatpak/tour.sh",
     "build-aux/proba-karty.sh",
+    "build-aux/proba-immich.sh",
     "build-aux/proba-importu.sh",
     "build-aux/proba-zmiany-nazw.sh",
     "build-aux/zrzuty.sh",

@@ -85,7 +85,7 @@ work=$(mktemp -d)
 # be.
 disk=$(mktemp -d "$PWD/.tour-XXXXXX")
 # shellcheck disable=SC2154 # set in the trap
-trap 'for x in "$work"/*.xvfb "$work"/immich*.pid; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null; done; rm -rf "$work" "$disk"' EXIT
+trap 'for x in "$work"/*.xvfb "$work"/immich*.pid; do [ -f "$x" ] && kill "$(cat "$x")" 2> /dev/null || true; done; rm -rf "$work" "$disk"' EXIT
 
 # One server for every run: it keeps nothing.
 tests=$(cd "$(dirname "$0")" && pwd)

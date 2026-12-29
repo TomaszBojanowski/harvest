@@ -54,7 +54,7 @@ base=${XDG_CACHE_HOME:-$HOME/.cache}/harvest
 mkdir -p "$base/robocze" "$base/raporty"
 work=$(mktemp -d -p "$base/robocze" proba-zmiany-nazw.XXXXXX)
 xvfb=
-trap '[ -z "$xvfb" ] || kill "$xvfb" 2> /dev/null; [ "${KEEP:-}" = 1 ] || rm -rf "$work"' EXIT
+trap '[ -z "$xvfb" ] || kill "$xvfb" 2> /dev/null || true; [ "${KEEP:-}" = 1 ] || rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 report=$base/raporty/proba-zmiany-nazw-$(date +%Y%m%d-%H%M%S).txt
 # The cache of the program is in the work folder: its guard lets it rename
