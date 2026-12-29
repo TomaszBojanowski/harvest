@@ -139,21 +139,14 @@ fn read_at(file: &File, pos: u64, len: usize) -> io::Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use super::*;
+    use crate::testutil::TestDir;
 
     fn segment(marker: u8, data: &[u8]) -> Vec<u8> {
         let mut s = vec![0xFF, marker];
         s.extend_from_slice(&((data.len() + 2) as u16).to_be_bytes());
         s.extend_from_slice(data);
         s
-    }
-
-    fn temp_file(name: &str, contents: &[u8]) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("harvest-{name}-{}", std::process::id()));
-        fs::write(&path, contents).unwrap();
-        path
     }
 
     #[test]
@@ -177,29 +170,29 @@ mod tests {
             &[0xFF, 0xD9],
         ]
         .concat();
-        let path = temp_file("segments.jpg", &jpeg);
+        let dir = TestDir::new();
+        let path = dir.write("segments.jpg", &jpeg);
         let file = open(&path).unwrap();
         let out = jpeg_segments(&file, 0, jpeg.len() as u64).unwrap().unwrap();
         assert_eq!(
             out,
             [&[0xFF, 0xD8][..], &app0, &exif, &xmp, &[0xFF, 0xD9]].concat()
         );
-        fs::remove_file(&path).unwrap();
     }
 
     #[test]
     fn no_exif_gives_none() {
-        let path = temp_file("not.jpg", b"GIF89a");
+        let dir = TestDir::new();
+        let path = dir.write("not.jpg", b"GIF89a");
         let file = open(&path).unwrap();
         assert_eq!(jpeg_segments(&file, 0, 6).unwrap(), None);
-        fs::remove_file(&path).unwrap();
 
         let app1 = segment(0xE1, &[0; 100]);
         let cut = [&[0xFF, 0xD8][..], &app1[..50]].concat();
-        let path = temp_file("cut.jpg", &cut);
+        let dir = TestDir::new();
+        let path = dir.write("cut.jpg", &cut);
         let file = open(&path).unwrap();
         assert_eq!(jpeg_segments(&file, 0, cut.len() as u64).unwrap(), None);
-        fs::remove_file(&path).unwrap();
     }
 
     #[test]
@@ -223,11 +216,11 @@ mod tests {
         assert_eq!(rw2.len(), 38);
         rw2.extend_from_slice(&embedded);
 
-        let path = temp_file("p.rw2", &rw2);
+        let dir = TestDir::new();
+        let path = dir.write("p.rw2", &rw2);
         let file = open(&path).unwrap();
         let (start, end) = rw2_jpeg(&file).unwrap().unwrap();
         assert_eq!((start, end), (38, 38 + embedded.len() as u64));
         assert_eq!(jpeg_segments(&file, start, end).unwrap().unwrap(), embedded);
-        fs::remove_file(&path).unwrap();
     }
 }

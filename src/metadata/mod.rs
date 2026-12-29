@@ -157,9 +157,8 @@ fn open(path: &Path) -> Option<InMemory> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::fs;
-
     use super::*;
+    use crate::testutil::TestDir;
 
     /// A JPEG with nothing but EXIF `DateTimeOriginal` (and
     /// `SubSecTimeOriginal` when given): a little-endian TIFF with IFD0
@@ -210,14 +209,13 @@ pub(crate) mod tests {
             crate::test_env::skip("the_date_comes_from_exif", &e.to_string());
             return;
         }
-        let dir = std::env::temp_dir().join(format!("harvest-exif-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let with = dir.join("P1034577.JPG");
-        fs::write(&with, exif_jpeg("2026:10:07 20:03:04", Some("832"))).unwrap();
-        let without = dir.join("P1034578.JPG");
-        fs::write(&without, exif_jpeg("2026:10:07 20:03:05", None)).unwrap();
-        let broken = dir.join("broken.jpg");
-        fs::write(&broken, b"not a JPEG").unwrap();
+        let dir = TestDir::new();
+        let with = dir.write(
+            "P1034577.JPG",
+            &exif_jpeg("2026:10:07 20:03:04", Some("832")),
+        );
+        let without = dir.write("P1034578.JPG", &exif_jpeg("2026:10:07 20:03:05", None));
+        let broken = dir.write("broken.jpg", b"not a JPEG");
 
         assert_eq!(
             photo_details(&with).time.map(|t| t.iso()).as_deref(),
@@ -228,8 +226,11 @@ pub(crate) mod tests {
             Some("2026-10-07 20:03:05")
         );
         assert!(photo_details(&broken).time.is_none());
-        assert!(photo_details(&dir.join("missing.jpg")).time.is_none());
-        fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            photo_details(&dir.path().join("missing.jpg"))
+                .time
+                .is_none()
+        );
     }
 
     #[test]

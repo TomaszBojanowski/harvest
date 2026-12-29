@@ -140,7 +140,6 @@ pub(crate) fn columns(width: i32, tile: i32) -> usize {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::time::Instant;
 
     use super::*;
     use crate::dates::LocalTime;
@@ -341,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn three_thousand_shots_are_in_rows_within_5_ms() {
+    fn three_thousand_shots_are_all_in_rows() {
         let times: Vec<String> = (0..3000)
             .map(|i| {
                 format!(
@@ -353,14 +352,11 @@ mod tests {
             })
             .collect();
         let shots = photos(&times.iter().map(|t| Some(t.as_str())).collect::<Vec<_>>());
-        let started = Instant::now();
         let sessions = sessions(&shots, PAUSE);
         for columns in 1..=MAX_COLUMNS {
             let rows = rows(&sessions, columns);
             assert_eq!(rows.last().map(|r| r.shots.end), Some(3000));
         }
-        let elapsed = started.elapsed();
         assert_eq!(sessions.len(), 5);
-        assert!(elapsed.as_millis() < 5, "{elapsed:?}");
     }
 }

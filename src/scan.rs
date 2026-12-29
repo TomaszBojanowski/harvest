@@ -469,31 +469,7 @@ fn display_name(path: &Path, root: &Path) -> String {
 mod tests {
     use super::*;
     use crate::metadata;
-
-    /// A folder of its own under the temporary folder, removed afterwards.
-    struct TestDir(PathBuf);
-
-    impl TestDir {
-        fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("harvest-{name}-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&path);
-            fs::create_dir_all(&path).unwrap();
-            Self(path)
-        }
-
-        fn file(&self, name: &str, contents: &[u8]) -> PathBuf {
-            let path = self.0.join(name);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(&path, contents).unwrap();
-            path
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::testutil::TestDir;
 
     fn scan(root: &Path) -> io::Result<Contents> {
         let (tx, rx) = async_channel::unbounded();
@@ -528,27 +504,27 @@ mod tests {
             );
             return;
         }
-        let dir = TestDir::new("scan");
+        let dir = TestDir::new();
         let exif = metadata::tests::exif_jpeg;
-        dir.file(
+        dir.write(
             "103_PANA/P1034578.JPG",
             &exif("2026:10:07 20:03:05", Some("1")),
         );
-        dir.file(
+        dir.write(
             "103_PANA/P1034577.JPG",
             &exif("2026:10:07 20:03:04", Some("832")),
         );
-        dir.file(
+        dir.write(
             "103_PANA/P1034577.RW2",
             &exif("2026:10:07 20:03:04", Some("832")),
         );
         // No EXIF: the time it was modified.
-        dir.file("103_PANA/P1034579.JPG", b"\xFF\xD8\xFF\xD9");
-        dir.file("103_PANA/notes.txt", b"");
-        dir.file("103_PANA/._P1034577.JPG", b"");
-        dir.file(".fseventsd/x.jpg", b"");
+        dir.write("103_PANA/P1034579.JPG", b"\xFF\xD8\xFF\xD9");
+        dir.write("103_PANA/notes.txt", b"");
+        dir.write("103_PANA/._P1034577.JPG", b"");
+        dir.write(".fseventsd/x.jpg", b"");
 
-        let contents = scan(&dir.0).unwrap();
+        let contents = scan(dir.path()).unwrap();
         let names: Vec<_> = contents.files.iter().map(|f| f.name.as_str()).collect();
         // The JPEG and the RAW of one shot side by side, by time then path.
         assert_eq!(
@@ -583,13 +559,13 @@ mod tests {
                 None
             ]
         );
-        assert_eq!(contents.others, [dir.0.join("103_PANA/notes.txt")]);
+        assert_eq!(contents.others, [dir.path().join("103_PANA/notes.txt")]);
         assert!(contents.unreadable.is_empty());
     }
 
     #[test]
     fn a_video_has_the_time_of_mvhd_in_local_time() {
-        let dir = TestDir::new("scan-video");
+        let dir = TestDir::new();
         // moov with a version 0 mvhd: 2026-10-09 09:37:13 UTC.
         let mut mvhd = vec![0, 0, 0, 0];
         mvhd.extend_from_slice(&((1_791_538_633u64 + 2_082_844_800) as u32).to_be_bytes());
@@ -599,7 +575,7 @@ mod tests {
         moov.extend_from_slice(&((mvhd.len() + 8) as u32).to_be_bytes());
         moov.extend_from_slice(b"mvhd");
         moov.extend_from_slice(&mvhd);
-        let path = dir.file("P1034609.MP4", &moov);
+        let path = dir.write("P1034609.MP4", &moov);
 
         let zone = glib::TimeZone::from_identifier(Some("Europe/Warsaw")).unwrap();
         let header = movie_header(&path);
@@ -616,16 +592,16 @@ mod tests {
 
     #[test]
     fn a_folder_that_cannot_be_read_is_reported() {
-        let dir = TestDir::new("scan-missing");
-        assert!(scan(&dir.0.join("DCIM")).is_err());
+        let dir = TestDir::new();
+        assert!(scan(&dir.path().join("DCIM")).is_err());
 
-        dir.file("DCIM/100/a.jpg", b"");
-        let locked = dir.0.join("DCIM/101");
+        dir.write("DCIM/100/a.jpg", b"");
+        let locked = dir.path().join("DCIM/101");
         fs::create_dir_all(&locked).unwrap();
         fs::write(locked.join("b.jpg"), b"").unwrap();
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-        let contents = scan(&dir.0.join("DCIM"));
+        let contents = scan(&dir.path().join("DCIM"));
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         let contents = contents.unwrap();
         assert_eq!(contents.files.len(), 1);
@@ -638,12 +614,12 @@ mod tests {
     #[test]
     fn a_file_without_the_right_to_read_it_is_still_a_shot() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = TestDir::new("scan-locked-file");
-        dir.file("DCIM/100/a.jpg", b"");
-        let locked = dir.0.join("DCIM/100/b.jpg");
+        let dir = TestDir::new();
+        dir.write("DCIM/100/a.jpg", b"");
+        let locked = dir.path().join("DCIM/100/b.jpg");
         fs::write(&locked, b"").unwrap();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-        let contents = scan(&dir.0.join("DCIM"));
+        let contents = scan(&dir.path().join("DCIM"));
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
         let contents = contents.unwrap();
         let names: Vec<&str> = contents.files.iter().map(|f| f.name.as_str()).collect();
@@ -653,10 +629,10 @@ mod tests {
 
     #[test]
     fn a_stopped_scan_does_not_finish() {
-        let dir = TestDir::new("scan-stop");
-        dir.file("a.jpg", b"");
+        let dir = TestDir::new();
+        dir.write("a.jpg", b"");
         let (tx, rx) = async_channel::unbounded();
-        run(&dir.0, None, &AtomicBool::new(true), &tx);
+        run(dir.path(), None, &AtomicBool::new(true), &tx);
         drop(tx);
         while let Ok(event) = rx.recv_blocking() {
             assert!(!matches!(event, Event::Finished(_)));
