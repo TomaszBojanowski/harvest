@@ -46,9 +46,11 @@
 <p class="lead">Harvest copies the photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card.</p>
 <p class="lead-note">It can then upload them to your own Immich server and clear the card once nothing on it would be lost.</p>
 <div class="actions">
-<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref" data-licz="instalacja">Install</a>
+<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref" data-licz="instalacja">Install with Flatpak</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/harvest" data-licz="github">Source on GitHub</a>
 </div>
+<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+<p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
 </div>
 </div>
 </header>
@@ -272,7 +274,7 @@
 <p>Harvest comes as a Flatpak.</p>
 <h3>From the bojanowski.me repository (recommended)</h3>
 <p>The repository is signed and shared with the author’s other apps. Updates come with a regular <code>flatpak update</code>; the GNOME runtime comes from Flathub.</p>
-<p>The Install button at the top downloads a file that opens in GNOME Software. Or in a terminal:</p>
+<p>“Install with Flatpak” at the top downloads a file that opens in GNOME Software. Or in a terminal:</p>
 <pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
 <p>Or add the repository once and install from it:</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

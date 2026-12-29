@@ -80,6 +80,8 @@ FUTO.
 
 ## Install
 
+### From the bojanowski.me repository (recommended)
+
 Harvest comes as a Flatpak from the bojanowski.me repository, which is
 signed and shared with the author's other apps:
 
@@ -91,8 +93,12 @@ Or add the repository once and install from it:
     flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
     flatpak install --user bojanowski me.bojanowski.Harvest
 
-Updates come with `flatpak update`; the GNOME runtime comes from Flathub. Each
-release on GitHub also includes the file `me.bojanowski.Harvest.flatpak`.
+Updates come with `flatpak update` or in GNOME Software; the GNOME runtime
+comes from Flathub.
+
+### From the release file
+
+Each release on GitHub also includes the file `me.bojanowski.Harvest.flatpak`.
 Install it with `flatpak install --user me.bojanowski.Harvest.flatpak`; a
 package installed this way does not update itself.
 
