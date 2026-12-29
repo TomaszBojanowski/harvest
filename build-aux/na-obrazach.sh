@@ -10,18 +10,22 @@
 # in a session makes the desktop start the Harvest installed there.
 #
 # Usage: build-aux/na-obrazach.sh [TEST...], all of them by default. Needs
-# udisksctl, mkfs.vfat, mkfs.exfat and their fsck. The mount, the loop
-# device and the image are removed at the end, also after a failure.
+# udisksctl, PyGObject, mkfs.vfat, mkfs.exfat and their fsck. The mount, the
+# loop device and the image are removed at the end, also after a failure.
+# The system asks for the password before the first image, and again only
+# when the tests take more than five minutes.
 set -eu
 # Run without a terminal, by a tool or another script, it stops at once:
 # it would mount an image with DCIM in the session of the author.
 [ -t 0 ] || { echo "only by hand, in a terminal" >&2; exit 1; }
 cd "$(dirname "$0")/.."
+python3 -c 'import gi' || exit 1
 
 base=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/karty
 mkdir -p "$base"
 work=$(mktemp -d -p "$base" obrazy.XXXXXX)
 loop=
+setup=
 
 unmount() {
     [ -n "$loop" ] || return 0
@@ -32,14 +36,46 @@ unmount() {
     timeout 15 udisksctl loop-delete --no-user-interaction -b "$loop" > /dev/null 2>&1 || true
     loop=
 }
-trap 'unmount; rm -rf "$work"' EXIT
+trap 'unmount; [ -z "$setup" ] || kill "$setup" 2> /dev/null || true; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
+
+# Reads the paths of images and writes the loop device of each. The consent
+# to set one up is kept for the process that asked, so one process asks for
+# all of them: udisksctl would ask for the password for each image.
+cat > "$work/loops.py" << 'PYTHON'
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+udisks = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+for image in sys.stdin:
+    file = os.open(image.rstrip("\n"), os.O_RDWR)
+    try:
+        # No limit of time: the password is being typed.
+        answer, _ = udisks.call_with_unix_fd_list_sync(
+            "org.freedesktop.UDisks2", "/org/freedesktop/UDisks2/Manager",
+            "org.freedesktop.UDisks2.Manager", "LoopSetup",
+            GLib.Variant("(ha{sv})", (0, {})), GLib.VariantType("(o)"),
+            Gio.DBusCallFlags.NONE, GLib.MAXINT32,
+            Gio.UnixFDList.new_from_array([file]))
+    except GLib.Error as error:
+        name = Gio.DBusError.get_remote_error(error) or ""
+        if ".NotAuthorized" in name:
+            sys.exit("stopped: without the password the system sets up no loop device "
+                     "for the image of a card")
+        sys.exit(f"no loop device: {error.message}")
+    print("/dev/" + os.path.basename(answer.unpack()[0]), flush=True)
+PYTHON
+mkfifo "$work/images" "$work/loops"
+python3 -I "$work/loops.py" < "$work/images" > "$work/loops" &
+setup=$!
+exec 3> "$work/images" 4< "$work/loops"
 
 # mount IMAGE OPTIONS: sets $loop and $folder.
 mount_image() {
-    loop=$(timeout 15 udisksctl loop-setup --no-user-interaction -f "$1" |
-        sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
-    [ -n "$loop" ] || { echo "no loop device"; exit 1; }
+    echo "$1" >&3
+    read -r loop <&4 || exit 1
     folder=
     for _ in $(seq 50); do
         folder=$(findmnt -n -o TARGET -S "$loop" 2> /dev/null || true)
