@@ -2,9 +2,9 @@
 
 //! The files that wait for the Immich server uploaded in the background
 //! (D52): at the start, after an import, and when something that stood in
-//! the way is gone. It waits during an import, while the system saves power
-//! and on a metered network. How it goes is on the summary of an import and
-//! in the Log (D55).
+//! the way is gone. It waits during an import and a rename, while the system
+//! saves power and on a metered network. How it goes is on the summary of an
+//! import and in the Log (D55).
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -243,8 +243,8 @@ impl HarvestWindow {
         self.upload_again();
     }
 
-    /// The uploads wait for the end of an import, for power or for another
-    /// network.
+    /// The uploads wait for the end of an import or of a rename, for power
+    /// or for another network.
     fn uploads_wait(&self) -> Option<Wait> {
         #[cfg(debug_assertions)]
         if let Some(wait) = self.imp().uploading.pretended.get() {
@@ -252,6 +252,8 @@ impl HarvestWindow {
         }
         if self.import_is_running() {
             Some(Wait::Import)
+        } else if self.imp().renaming.get() {
+            Some(Wait::Rename)
         } else if gio::PowerProfileMonitor::get_default().is_power_saver_enabled() {
             Some(Wait::Power)
         } else if gio::NetworkMonitor::default().is_network_metered() {

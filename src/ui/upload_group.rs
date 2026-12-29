@@ -26,6 +26,8 @@ use crate::ui::system_said;
 pub(crate) enum Wait {
     /// For the end of an import.
     Import,
+    /// For the end of a rename (D110).
+    Rename,
     /// The system saves power.
     Power,
     /// The network is metered.
@@ -520,6 +522,7 @@ fn joined((title, more): (String, String)) -> String {
 pub(super) fn wait_text(wait: Wait) -> String {
     match wait {
         Wait::Import => gettext("The upload waits for the end of the import"),
+        Wait::Rename => gettext("Upload is waiting for the current rename to finish"),
         Wait::Power => gettext("The upload waits while the system saves power"),
         Wait::Metered => gettext("The upload waits for a network that is not metered"),
     }
@@ -840,7 +843,7 @@ mod tests {
             with(Status::Keyring("locked".to_owned())).1,
             Button::UploadNow
         );
-        for wait in [Wait::Import, Wait::Power, Wait::Metered] {
+        for wait in [Wait::Import, Wait::Rename, Wait::Power, Wait::Metered] {
             assert_eq!(with(Status::Waiting(wait)), (wait_text(wait), Button::None));
         }
         // No server, or another one than they wait for.

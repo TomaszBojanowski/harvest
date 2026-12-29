@@ -5,8 +5,8 @@
 //! one name or another, once the rename is over, and none is copied again:
 //! with the import by itself on, and with one the user starts. “Finish” and
 //! “Try 1 File Again” of the Log wait as well. The other way round, a
-//! rename is not taken back while an import goes into its folder. A run of
-//! its own (`tests/tour.sh`).
+//! rename is not taken back while an import goes into its folder. Uploads
+//! wait for a rename too. A run of its own (`tests/tour.sh`).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -17,6 +17,7 @@ use super::queue::says;
 use super::*;
 use crate::sources::Source;
 use crate::ui::rename_page::{LEFT, Preset};
+use crate::ui::upload_group::{Status, Wait};
 
 /// What the toast and the banner say, in each language of the tour.
 const RENAMED_NOW: [&str; 2] = ["Files are being renamed", "Trwa zmiana nazw plików"];
@@ -50,11 +51,46 @@ impl Tour {
             self.inserted_during_a_rename(&card, false).await;
             self.log_waits_for_a_rename(&card).await;
             self.undone_during_an_import(&card).await;
+            self.uploads_wait_for_a_rename(&card).await;
             self.abandon_from_log(&card).await;
         } else {
             self.check(false, "the card is found");
         }
         self.finish();
+    }
+
+    /// The uploads wait while the copies are renamed, and then find each
+    /// under its new name.
+    async fn uploads_wait_for_a_rename(&self, card: &Source) {
+        let folder = self.imported_into(card, "upload").await;
+        self.rename_half(&folder).await;
+        let server = var("HARVEST_TOUR_IMMICH").unwrap_or_default();
+        // An account that has none of the files.
+        let empty = format!("{server}/renamed-{}", std::process::id());
+        self.set_server(&empty, "good-key").await;
+        let import = self.window.with_database(|db| db.latest_import());
+        let import = import.and_then(Result::ok).flatten().unwrap_or_default();
+        self.window.upload_now(import);
+        let uploading = &self.imp().uploading;
+        self.expect(
+            "the uploads wait for the rename",
+            || (uploading.status.borrow().clone(), self.uploads()),
+            |(status, states)| {
+                *status == Status::Waiting(Wait::Rename) && *states == ["waiting"; 5]
+            },
+        )
+        .await;
+        self.rename_over().await;
+        self.expect(
+            "the files go once the rename is over",
+            || self.uploads(),
+            |states| *states == ["done"; 5],
+        )
+        .await;
+        self.background_over("the files are uploaded").await;
+        let removed = self.window.settings().set_string("immich-server", "");
+        self.check(removed.is_ok(), "the server is removed");
+        let _ = fs::remove_dir_all(&folder);
     }
 
     /// The shots of `card` imported under their own names into a new
