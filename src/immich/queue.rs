@@ -34,11 +34,8 @@ const AT_ONCE: usize = 2;
 /// broke off, is tried again. A file then only after a start of the
 /// program, the return of the network or “Upload Now”; a pass every five
 /// minutes, as long as the server does not answer (D89).
-const RETRIES: [Duration; 3] = [
-    Duration::from_secs(10),
-    Duration::from_secs(60),
-    Duration::from_secs(300),
-];
+const RETRIES: [Duration; 3] = [Duration::from_secs(10), Duration::from_secs(60), LAST_RETRY];
+pub(crate) const LAST_RETRY: Duration = Duration::from_secs(300);
 
 /// Why a file was not uploaded, in the database.
 pub(crate) const MISSING: &str = "missing";
@@ -311,14 +308,26 @@ pub(crate) fn run(
         pace: Pace::default(),
     };
     pass.ended = upload_due(database, client, server, reporter, now, &mut pass)?;
-    pass.next = database
-        .waiting_uploads(server.as_str())?
+    pass.next = waiting(database, server)?
         .iter()
         .filter(|u| u.tries > 0)
         .filter_map(|u| due(u.tries, u.tried_at))
         .min()
         .map(|at| Duration::from_secs(u64::try_from(at - now).unwrap_or(0).max(1)));
     Ok(pass)
+}
+
+/// The files that wait for `server`, but not those of a folder that is
+/// away, as on a disk unplugged: they wait for it (D91).
+fn waiting(database: &Database, server: &Address) -> Result<Vec<Upload>, DbError> {
+    let mut uploads = database.waiting_uploads(server.as_str())?;
+    let mut away = HashMap::new();
+    uploads.retain(|u| {
+        !*away
+            .entry(u.import)
+            .or_insert_with(|| !u.destination.is_dir())
+    });
+    Ok(uploads)
 }
 
 fn upload_due(
@@ -329,16 +338,8 @@ fn upload_due(
     now: i64,
     pass: &mut Pass,
 ) -> Result<Ended, DbError> {
-    let mut uploads = database.waiting_uploads(server.as_str())?;
+    let mut uploads = waiting(database, server)?;
     uploads.retain(|u| due(u.tries, u.tried_at).is_some_and(|at| at <= now));
-    // The files of a folder that is away, as on a disk unplugged, wait for
-    // it; they are not gone (D91).
-    let mut away = HashMap::new();
-    uploads.retain(|u| {
-        !*away
-            .entry(u.import)
-            .or_insert_with(|| !u.destination.is_dir())
-    });
     if uploads.is_empty()
         && database.files_for_albums(server.as_str())?.is_empty()
         && database.pairs_to_stack(server.as_str())?.is_empty()
@@ -692,14 +693,20 @@ impl Files<'_> {
             }
             Err(NotSent::Copy(broken)) => {
                 let why = match broken {
-                    Broken::Stopped => {
-                        (self.reporter.tell)(Event::File(upload.file));
-                        return Ok(Some(Ended::Stopped));
-                    }
-                    Broken::Missing => MISSING,
-                    Broken::Unreadable => UNREADABLE,
-                    Broken::Sidecar => SIDECAR,
-                    Broken::Changed => CHANGED,
+                    Broken::Stopped => None,
+                    Broken::Missing => Some(MISSING),
+                    Broken::Unreadable => Some(UNREADABLE),
+                    Broken::Sidecar => Some(SIDECAR),
+                    Broken::Changed => Some(CHANGED),
+                };
+                // Told to stop for a rename, the pass may look for the copy
+                // under its old name (D110), and the disk may have been
+                // unplugged since the pass began (D91): the file waits.
+                let stopped = self.reporter.ends();
+                let why = why.filter(|_| !stopped && upload.destination.is_dir());
+                let Some(why) = why else {
+                    (self.reporter.tell)(Event::File(upload.file));
+                    return Ok(stopped.then_some(Ended::Stopped));
                 };
                 self.failed(upload, why, pass)?;
                 return Ok(None);

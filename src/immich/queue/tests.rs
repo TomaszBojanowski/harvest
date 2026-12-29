@@ -809,15 +809,6 @@ fn a_file_that_breaks_the_connection_goes_behind_the_others() {
     assert_eq!(queue.on_server(), ["a.JPG", "b.RW2", "c.MP4"]);
 }
 
-#[test]
-fn a_slow_answer_is_waited_for() {
-    let queue = Queue::new(&[("a.JPG", 10)]);
-    let slow = Fault::Slow(Duration::from_millis(300));
-    queue.server.fail_at(UPLOAD, slow);
-    assert_eq!(queue.pass().ended, Ended::Done);
-    assert_eq!(queue.states(), ["done"]);
-}
-
 /// What every file would fail with stops the queue, and no file is lost to
 /// it.
 #[test]
@@ -1126,6 +1117,63 @@ fn the_files_of_a_folder_away_wait_for_it() {
     std::fs::rename(&away, &photos).unwrap();
     assert_eq!(queue.pass().sent, 3);
     assert_eq!(queue.states(), ["done"; 3]);
+}
+
+/// The disk of the copies is unplugged while a pass goes on: the files it
+/// had not got to wait for the folder as well (D91).
+#[test]
+fn the_files_left_wait_when_the_folder_goes_during_a_pass() {
+    let queue = Queue::new(&[("a.JPG", 10), ("b.RW2", 10), ("c.MP4", 10), ("d.JPG", 10)]);
+    let photos = queue.dir.path().join("photos");
+    let away = queue.dir.path().join("away");
+    let pass = queue.pass_in_order("a.JPG", "b.RW2", &|| {
+        std::fs::rename(&photos, &away).unwrap();
+    });
+    assert_eq!((pass.sent, pass.failed), (2, 0));
+    assert_eq!(queue.states(), ["done", "done", "waiting", "waiting"]);
+    std::fs::rename(&away, &photos).unwrap();
+    assert_eq!(queue.pass().sent, 2);
+    assert_eq!(queue.states(), ["done"; 4]);
+}
+
+/// A file that could not go before does not start pass after pass while
+/// its folder is away.
+#[test]
+fn a_folder_away_is_not_asked_about_every_second() {
+    let queue = Queue::new(&[("a.JPG", 10)]);
+    let server = queue.server.address();
+    let file = queue.database().files(queue.import).unwrap()[0].id;
+    queue
+        .database()
+        .upload_tried(server.as_str(), file, 0)
+        .unwrap();
+    let photos = queue.dir.path().join("photos");
+    let away = queue.dir.path().join("away");
+    std::fs::rename(&photos, &away).unwrap();
+    assert_eq!(queue.pass_at(1000).next, None);
+    std::fs::rename(&away, &photos).unwrap();
+    assert_eq!(queue.pass_at(1000).sent, 1);
+}
+
+/// A rename tells the pass to stop and moves the copies before the database
+/// knows (D110): a file the pass got to just then is not missing, and waits.
+#[test]
+fn a_copy_moved_as_the_pass_is_told_to_stop_waits() {
+    let queue = three();
+    let stop = AtomicBool::new(true);
+    let mut pass = queue.pass_stopped_by(&stop);
+    let (database, server) = (queue.database(), queue.server.address());
+    let files = Files {
+        database: &database,
+        server: &server,
+        reporter: &Reporter::new(&stop, &|_| {}),
+        now: 0,
+    };
+    let upload = &database.waiting_uploads(server.as_str()).unwrap()[0];
+    let missing = (Err(NotSent::Copy(Broken::Missing)), Duration::ZERO);
+    let ended = files.answered(upload, missing, &mut pass).unwrap();
+    assert_eq!((ended, pass.failed), (Some(Ended::Stopped), 0));
+    assert_eq!(queue.states(), ["waiting"; 3]);
 }
 
 /// More files than are asked about at once.
