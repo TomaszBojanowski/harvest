@@ -178,7 +178,7 @@ impl HarvestWindow {
             folder: sources::display_path(&self.destination(), &glib::home_dir()),
             sessions,
             sample,
-            speed: self.earlier_speed(),
+            speed: self.earlier_speed(self.shown_source_uuid().as_deref()),
             recent_names: self.recent_names(),
             empty_files: import::empty_files(files_of_selected(shots, &selection)),
             badly_named: import::badly_named_files(files_of_selected(shots, &selection)),
@@ -201,10 +201,9 @@ impl HarvestWindow {
         })
     }
 
-    /// How fast earlier imports of the source shown went.
-    pub(super) fn earlier_speed(&self) -> Option<u64> {
-        let uuid = self.shown_source_uuid();
-        self.with_database(|database| database.recent_speed(uuid.as_deref()))
+    /// How fast earlier imports of the source `uuid` went.
+    pub(super) fn earlier_speed(&self, uuid: Option<&str>) -> Option<u64> {
+        self.with_database(|database| database.recent_speed(uuid))
             .and_then(|speed| {
                 speed
                     .inspect_err(|e| {

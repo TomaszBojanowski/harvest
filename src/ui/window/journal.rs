@@ -18,7 +18,7 @@ use gtk::{gio, glib};
 
 use super::HarvestWindow;
 use super::clock::{capitalized, clock_text};
-use super::job::{Asked, duration_text, summary_details};
+use super::job::{Asked, summary_details};
 use crate::dates::LocalTime;
 use crate::db::{self, Database, DbError, ImportListing, ImportState, RenameListing, RenameState};
 use crate::import;
@@ -26,7 +26,7 @@ use crate::sources::{self, Source};
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
 use crate::ui::preview::Preview;
 use crate::ui::upload_group::waiting_text;
-use crate::ui::{count, database_said, folder_away_text};
+use crate::ui::{count, database_said, folder_away_text, time_text};
 
 /// A row of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -419,7 +419,7 @@ impl HarvestWindow {
         let mut outcome = import::counted(&files);
         outcome.interrupted = stopped;
         let details = SummaryDetails {
-            time: import.took.map(duration_text),
+            time: import.took.map(|seconds| time_text(seconds.max(1))),
             ..summary_details(&import.source_label, &destination, &files)
         };
         let try_again = (import.to_try_again > 0 && !stopped).then_some(import.to_try_again);

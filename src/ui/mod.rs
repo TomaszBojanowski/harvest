@@ -52,8 +52,8 @@ pub(crate) fn marked_row(
     row
 }
 
-/// How long an import takes: “40 s”, “2 min”, “2 min 5 s”, then hours and
-/// minutes, “1 h 5 min”.
+/// How long an import takes or took: “40 s”, “2 min”, “2 min 5 s”, then
+/// hours and minutes, “1 h 5 min”.
 pub(crate) fn time_text(seconds: u64) -> String {
     if seconds < 60 {
         // Translators: how long an import takes.

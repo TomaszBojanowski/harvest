@@ -33,7 +33,7 @@ use crate::import::{
 use crate::pattern::PatternError;
 use crate::sources::{self, Source};
 use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
-use crate::ui::{cannot_write_text, count, system_said};
+use crate::ui::{cannot_write_text, count, system_said, time_text};
 
 /// An import shown in the window.
 pub(crate) struct Job {
@@ -445,8 +445,11 @@ impl HarvestWindow {
                     .map(|job| (job.label.clone(), job.source.clone()))
                     .unwrap_or_default();
                 self.forget_refusal(&root);
-                imp.progress_page
-                    .start(files, self.earlier_speed(), &source, root);
+                let uuid = (imp.sources.borrow().iter())
+                    .find(|e| e.source.path == root)
+                    .and_then(|e| e.source.uuid());
+                let speed = self.earlier_speed(uuid.as_deref());
+                imp.progress_page.start(files, speed, &source, root);
                 let from_log = imp.job.borrow_mut().as_mut().is_some_and(|job| {
                     job.shown = true;
                     std::mem::take(&mut job.from_log)
@@ -505,7 +508,7 @@ impl HarvestWindow {
             let job = job.as_ref().expect("the job was there above");
             (
                 SummaryDetails {
-                    time: (!resumed).then(|| duration_text(job.started.elapsed().as_secs())),
+                    time: (!resumed).then(|| time_text(job.started.elapsed().as_secs().max(1))),
                     ..summary_details(&job.label, &job.destination, &files)
                 },
                 job.label.clone(),
@@ -1051,32 +1054,21 @@ fn finish_label(comparison: &Comparison) -> String {
     .replace("{n}", &comparison.left.to_string())
 }
 
-/// “LUMIX → ~/Pictures · 16.1 GB”, the time still to come.
+/// “LUMIX → ~/Pictures · 16.1 GB” of the files copied, the time still to
+/// come.
 pub(super) fn summary_details(
     label: &str,
     destination: &std::path::Path,
     files: &[db::FileRecord],
 ) -> SummaryDetails {
-    let size: u64 = files.iter().map(|f| f.size).sum();
+    let copied = files.iter().filter(|f| f.state.has_copy());
+    let size: u64 = copied.map(|f| f.size).sum();
     SummaryDetails {
         source: label.to_owned(),
         destination: destination.to_owned(),
         shown_destination: sources::display_path(destination, &glib::home_dir()),
         size: glib::format_size(size).to_string(),
         time: None,
-    }
-}
-
-/// “29 s”, “2 min 51 s”: how long an import took.
-pub(super) fn duration_text(seconds: u64) -> String {
-    if seconds < 60 {
-        // Translators: how long an import took.
-        gettext("{seconds} s").replace("{seconds}", &seconds.max(1).to_string())
-    } else {
-        // Translators: how long an import took.
-        gettext("{minutes} min {seconds} s")
-            .replace("{minutes}", &(seconds / 60).to_string())
-            .replace("{seconds}", &(seconds % 60).to_string())
     }
 }
 
@@ -1123,4 +1115,39 @@ pub(super) fn refused_text(refused: &Refused) -> String {
 
 fn pattern_problem(error: &PatternError) -> String {
     crate::ui::path_preview::error_text(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{FileRecord, FileState};
+
+    #[test]
+    fn the_size_of_an_import_is_that_of_the_files_copied() {
+        let file = |state| FileRecord {
+            id: 1,
+            position: 0,
+            shot: 0,
+            source_path: "DCIM/100/P1.JPG".to_owned(),
+            size: 1000,
+            mtime_ns: 0,
+            target_path: "P1.JPG".to_owned(),
+            sha1: None,
+            state,
+            duplicate: false,
+            error: None,
+            source_changed: false,
+            session: None,
+        };
+        let files = [
+            FileState::Verified,
+            FileState::Uploaded,
+            FileState::DeletedFromCard,
+            FileState::Pending,
+            FileState::Error,
+        ]
+        .map(file);
+        let details = summary_details("LUMIX", std::path::Path::new("/photos"), &files);
+        assert_eq!(details.size, glib::format_size(3000));
+    }
 }

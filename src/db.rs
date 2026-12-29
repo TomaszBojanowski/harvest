@@ -399,7 +399,7 @@ pub(crate) struct ImportListing {
     pub(crate) to_try_again: u64,
     /// The files that wait for their upload.
     pub(crate) waiting: u64,
-    /// Of all its files.
+    /// Of the files copied.
     pub(crate) size: u64,
     /// The first file copied, for a thumbnail.
     pub(crate) photo: Option<FileRecord>,
@@ -656,7 +656,8 @@ impl Database {
                 i.source_path, i.destination, i.state, count(f.id),
                 coalesce(sum(f.state IN ('verified', 'uploaded', 'deleted_from_card')), 0),
                 coalesce(sum(f.state = 'error'), 0),
-                coalesce(sum(f.size), 0), i.source_uuid,
+                coalesce(sum(CASE WHEN f.state IN ('verified', 'uploaded', 'deleted_from_card')
+                    THEN f.size END), 0), i.source_uuid,
                 coalesce(sum(f.state = 'error' AND coalesce(f.error, '')
                     NOT IN ({not_again})), 0),
                 coalesce(sum(u.state = 'waiting'), 0)
@@ -1868,8 +1869,8 @@ mod tests {
         assert_eq!(
             numbers,
             [
-                (second, false, ImportState::Running, 1, 0, 0, 1000),
-                (first, true, ImportState::Finished, 4, 2, 2, 4000),
+                (second, false, ImportState::Running, 1, 0, 0, 0),
+                (first, true, ImportState::Finished, 4, 2, 2, 2000),
             ]
         );
         assert_eq!(listed[1].source_uuid.as_deref(), Some("1234-ABCD"));
