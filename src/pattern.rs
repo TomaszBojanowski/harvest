@@ -389,10 +389,15 @@ impl Pattern {
         Ok(pattern)
     }
 
-    /// The fields of the name of a file.
-    fn fields(&self) -> impl Iterator<Item = &Field> {
-        let name = self.segments.last().into_iter().flatten();
-        name.filter_map(|piece| match piece {
+    /// The fields of the name of a file, and of its folders too
+    /// `with_folders`.
+    fn fields(&self, with_folders: bool) -> impl Iterator<Item = &Field> {
+        let from = if with_folders {
+            0
+        } else {
+            self.segments.len().saturating_sub(1)
+        };
+        (self.segments[from..].iter().flatten()).filter_map(|piece| match piece {
             Piece::Field(field) => Some(field),
             Piece::Text(_) => None,
         })
@@ -400,18 +405,20 @@ impl Pattern {
 
     /// A file without a date can have no name of this pattern.
     pub(crate) fn needs_date(&self) -> bool {
-        self.fields()
+        self.fields(false)
             .any(|field| field.token.is_of_date() && !field.has_default())
     }
 
-    /// The name of a file has `{counter}`.
-    pub(crate) fn counts(&self) -> bool {
-        self.fields().any(|field| field.token == Token::Counter)
+    /// The name of a file has `{counter}`, or its folders `with_folders`.
+    pub(crate) fn counts(&self, with_folders: bool) -> bool {
+        self.fields(with_folders)
+            .any(|field| field.token == Token::Counter)
     }
 
-    /// The keys of EXIF that the name asks for.
-    pub(crate) fn exif_keys(&self) -> Vec<&str> {
-        self.fields()
+    /// The keys of EXIF that the name asks for, and the folders too
+    /// `with_folders`.
+    pub(crate) fn exif_keys(&self, with_folders: bool) -> Vec<&str> {
+        self.fields(with_folders)
             .filter_map(|field| match &field.token {
                 Token::Exif(key) => Some(key.as_str()),
                 _ => None,
@@ -980,9 +987,22 @@ mod tests {
             renamed("{date|default:bez daty} {w|default:x}", &f),
             "bez daty x.JPG"
         );
-        assert!(of("{counter|1:2}").counts() && !of("{counter}/{name}").counts());
-        assert_eq!(of("{exif:A}{exif:B|lower}").exif_keys(), ["A", "B"]);
-        assert!(of("{exif:A}/{name}").exif_keys().is_empty());
+        // The folders count only where the files are put into them.
+        for (text, name, with_folders) in [
+            ("{counter|1:2}", true, true),
+            ("{counter}/{name}", false, true),
+            ("{date}/{name}", false, false),
+        ] {
+            let pattern = of(text);
+            assert_eq!(
+                [pattern.counts(false), pattern.counts(true)],
+                [name, with_folders],
+                "{text}"
+            );
+        }
+        let pattern = of("{exif:C}/{exif:A}{exif:B|lower}");
+        assert_eq!(pattern.exif_keys(false), ["A", "B"]);
+        assert_eq!(pattern.exif_keys(true), ["C", "A", "B"]);
     }
 
     #[test]

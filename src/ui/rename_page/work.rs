@@ -104,7 +104,8 @@ impl Kinds {
 pub(super) fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan {
     let mut looked = looked.lock().unwrap_or_else(PoisonError::into_inner);
     if let Naming::Pattern(pattern) = &wish.naming {
-        let keys: Vec<String> = pattern.exif_keys().into_iter().map(str::to_owned).collect();
+        let keys = pattern.exif_keys(wish.organize);
+        let keys: Vec<String> = keys.into_iter().map(str::to_owned).collect();
         if !keys.is_empty() {
             look::read_exif(&mut looked, &keys, &AtomicBool::new(false));
         }

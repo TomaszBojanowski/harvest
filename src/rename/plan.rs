@@ -539,7 +539,7 @@ pub(crate) fn plan(found: &Files, asked: &Asked) -> Plan {
     let (mut groups, _left_out) = groups(files);
     groups.sort_by(|a, b| by_date(&files[a.files[0].0], &files[b.files[0].0]));
     let (given, after) = numbers(&groups, files, &asked.counter);
-    let counts = matches!(&asked.naming, Naming::Pattern(p) if p.counts());
+    let counts = matches!(&asked.naming, Naming::Pattern(p) if p.counts(asked.organize));
 
     let mut kits: Vec<Kit> = Vec::with_capacity(groups.len());
     let mut wants: Vec<Option<Wanted>> = Vec::with_capacity(groups.len());
