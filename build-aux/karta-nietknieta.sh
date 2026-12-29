@@ -11,9 +11,10 @@
 # Only the author runs it, by hand: an image with DCIM mounted through udisks
 # in a session makes the desktop start the Harvest installed there.
 #
-# Usage: build-aux/karta-nietknieta.sh. Needs udisksctl, mkfs.vfat,
-# mkfs.exfat and python3. The mount, the loop device and the image are
-# removed at the end, also after a failure.
+# Usage: build-aux/karta-nietknieta.sh. Needs udisksctl, PyGObject,
+# mkfs.vfat and mkfs.exfat. The mount, the loop device and the image are
+# removed at the end, also after a failure. The system asks for the password
+# for the loop devices (build-aux/loop-devices.sh).
 set -eu
 # Run without a terminal, by a tool or another script, it stops at once:
 # it would mount an image with DCIM in the session of the author.
@@ -27,6 +28,7 @@ mkdir -p "$base"
 work=$(mktemp -d -p "$base" nietknieta.XXXXXX)
 image=$work/karta.img
 loop=
+. build-aux/loop-devices.sh
 
 # Lets go of the loop device of the image, unmounted first.
 let_go() {
@@ -42,6 +44,7 @@ let_go() {
 
 cleanup() {
     let_go
+    loop_end
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -112,12 +115,7 @@ new_card() {
         vfat) mkfs.vfat -F 32 -n HARVESTTEST "$image" > /dev/null ;;
         exfat) mkfs.exfat -L HARVESTTEST "$image" > /dev/null ;;
     esac
-    loop=$(timeout 15 udisksctl loop-setup --no-user-interaction -f "$image" |
-        sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
-    [ -n "$loop" ] || {
-        echo "no loop device"
-        exit 1
-    }
+    loop_setup "$image" || exit 1
     mount_card
     mkdir -p "$folder/DCIM"
     cp -r tests/fixtures/karta/DCIM/100TEST "$folder/DCIM/"

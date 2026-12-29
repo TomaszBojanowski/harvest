@@ -12,7 +12,8 @@
 # dmsetup, mount and umount need sudo; every such command is shown before
 # the first one. The card is mounted at ~/HARVESTTEST, not as LUMIX. All
 # of it is undone at the end, also after an error or Ctrl+C, and the end
-# checks that nothing is left.
+# checks that nothing is left. The system asks for the password for the
+# loop device too (build-aux/loop-devices.sh).
 #
 # Usage: build-aux/odciecie-karty.sh
 
@@ -46,6 +47,7 @@ mkdir -p "$base"
 work=$(mktemp -d -p "$base" odciecie.XXXXXX)
 image=$work/karta.img
 loop='' mapped='' made_point='' trial=''
+. build-aux/loop-devices.sh
 
 # shellcheck disable=SC2329 # called by the trap
 cleanup() {
@@ -73,6 +75,7 @@ cleanup() {
         fi
         udisksctl loop-delete --no-user-interaction -b "$loop" > /dev/null 2>&1 || true
     fi
+    loop_end
     rm -rf "$work"
     left=''
     findmnt -n --mountpoint "$point" > /dev/null 2>&1 && left="$left montowanie $point;"
@@ -100,12 +103,7 @@ ask() {
 echo "== karta testowa: $image ($files plików, ok. 1,5 GB)"
 truncate -s 4G "$image"
 mkfs.exfat -L "$label" "$image" > /dev/null
-loop=$(udisksctl loop-setup --no-user-interaction -f "$image" |
-    sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
-if [ -z "$loop" ]; then
-    echo "udisksctl nie dał urządzenia pętli" >&2
-    exit 1
-fi
+loop_setup "$image" || exit 1
 filled=''
 for _ in $(seq 40); do
     filled=$(findmnt -n -o TARGET -S "$loop" || true)

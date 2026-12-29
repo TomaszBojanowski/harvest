@@ -9,8 +9,9 @@
 # the test can fail.
 #
 # Usage: build-aux/awaria-fat32.sh [RUNS]; 5 runs of each by default. Needs
-# udisksctl, mkfs.vfat and mcopy. The mount, the loop device and the image
-# are removed at the end, also after a failure.
+# udisksctl, PyGObject, mkfs.vfat and mcopy. The mount, the loop device and
+# the image are removed at the end, also after a failure. The system asks
+# for the password for the loop device (build-aux/loop-devices.sh).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -20,6 +21,7 @@ base=${XDG_CACHE_HOME:-$HOME/.cache}/harvest/karty
 mkdir -p "$base"
 work=$(mktemp -d -p "$base" awaria.XXXXXX)
 loop=
+. build-aux/loop-devices.sh
 
 cleanup() {
     if [ -n "$loop" ]; then
@@ -29,6 +31,7 @@ cleanup() {
         timeout 15 udisksctl loop-delete --no-user-interaction -b "$loop" > /dev/null 2>&1 ||
             echo "the loop device stays: sudo losetup -d $loop"
     fi
+    loop_end
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -36,12 +39,7 @@ trap 'exit 130' INT TERM
 
 truncate -s 128M "$work/fat32.img"
 mkfs.vfat -F 32 -n HPROBA "$work/fat32.img" > /dev/null
-loop=$(timeout 15 udisksctl loop-setup --no-user-interaction -f "$work/fat32.img" |
-    sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
-[ -n "$loop" ] || {
-    echo "no loop device"
-    exit 1
-}
+loop_setup "$work/fat32.img" || exit 1
 # The desktop may mount it first.
 folder=
 for _ in $(seq 30); do

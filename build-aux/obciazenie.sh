@@ -29,7 +29,8 @@
 #      through; in the end the card has none of them but what is not of the
 #      import, every copy is as the file was, the server has each, and
 #      fsck -n finds nothing. The image is in ~/.cache/harvest/karty, on a
-#      loop device, without root (udisksctl).
+#      loop device, without root (udisksctl; the system asks for the
+#      password, build-aux/loop-devices.sh).
 #   i) 2000 files made of the large card in the cache of the run are
 #      renamed and the rename undone, three times a run, while they are
 #      looked through (D49), which waits for the rename; in the end every
@@ -63,6 +64,7 @@ mkdir -p "$reports"
 work=$(mktemp -d)
 image=
 loop=
+. build-aux/loop-devices.sh
 
 # The image of a card: card_mount KIND FROM sets $image, $loop and $point,
 # and card_unmount takes it away. The loop device goes before its image:
@@ -76,9 +78,7 @@ card_mount() {
         fat32) mkfs.vfat -F 32 -n HPROBA "$image" > /dev/null ;;
         exfat) mkfs.exfat -L HPROBA "$image" > /dev/null ;;
     esac
-    loop=$(udisksctl loop-setup --no-user-interaction -f "$image" |
-        sed -n 's|.* as \(/dev/loop[0-9]*\)\.$|\1|p')
-    [ -n "$loop" ] || return 1
+    loop_setup "$image" || return 1
     point=
     for _ in $(seq 50); do
         point=$(findmnt -n -o TARGET -S "$loop" 2> /dev/null || true)
@@ -100,7 +100,7 @@ card_unmount() {
         loop=
     fi
 }
-trap 'card_unmount; [ -z "$image" ] || rm -f "$image"; rm -rf "$work"' EXIT
+trap 'card_unmount; loop_end; [ -z "$image" ] || rm -f "$image"; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 test=tests/fixtures/karta/DCIM/100TEST
 
