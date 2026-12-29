@@ -749,7 +749,7 @@ impl RenamePage {
             ),
             // Translators: the note under the preset of the names on the card.
             Preset::Original => {
-                gettext("The names the files had on the card, as the log of imports has them.")
+                gettext("The names the files had on the card, according to the Log.")
             }
             _ => String::new(),
         };
@@ -1622,7 +1622,7 @@ fn row_data(looked: &Looked, kit: &Kit) -> RowData {
             Note::Suffix(n) => (format!("-{n}"), Level::Quiet),
             // Translators: a note of the table of renaming: the name on the
             // card is not known.
-            Note::NotInLog => (gettext("Not in the log"), Level::Warning),
+            Note::NotInLog => (gettext("Not in the Log"), Level::Warning),
         });
     }
     if !others.is_empty() {

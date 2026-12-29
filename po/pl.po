@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 08:54+0100\n"
-"PO-Revision-Date: 2026-12-29 09:04+0100\n"
+"POT-Creation-Date: 2026-12-29 09:17+0100\n"
+"PO-Revision-Date: 2026-12-29 09:17+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
 "Language: pl\n"
@@ -2102,7 +2102,7 @@ msgstr ""
 
 #: src/ui/preferences.rs:222
 msgid "Deleting from the card waits for the upload"
-msgstr "Przycisk „Usuń z karty” czeka na wysyłkę"
+msgstr "Usuwanie z karty czeka na wysyłkę"
 
 #: src/ui/preferences.rs:224
 msgid "Needs a connection to Immich"
@@ -2211,7 +2211,7 @@ msgstr "Kliknięcie wzorca ustawia go jako wzorzec zdjęć."
 
 #: src/ui/preferences.ui:141
 msgid "_Add Current Pattern"
-msgstr "_Dodaj obecny wzorzec"
+msgstr "_Dodaj bieżący wzorzec"
 
 #: src/ui/preferences.ui:153
 msgid "Next Number"
@@ -2267,8 +2267,8 @@ msgstr "_Sprawdź połączenie"
 
 #: src/ui/preferences.ui:299
 msgid ""
-"The API key is kept in the keyring of the system. It needs the permission "
-"asset.upload, and user.read to show the name of the account."
+"The API key is kept in the system keyring. It needs the asset.upload "
+"permission, and user.read to show the account name."
 msgstr ""
 "Klucz API jest w bazie kluczy systemu. Potrzebuje uprawnienia asset.upload, "
 "a user.read do wyświetlenia nazwy konta."
@@ -2358,7 +2358,7 @@ msgstr "_Wybierz katalog…"
 
 #: src/ui/rename-page.ui:44
 msgid "Show A_ll"
-msgstr "Pokaż w_szystkie"
+msgstr "Wyświetl w_szystkie"
 
 #: src/ui/rename-page.ui:58
 msgid "Reading the Folder"
@@ -2503,7 +2503,7 @@ msgstr ""
 "w katalogu licznik ma pięć cyfr."
 
 #: src/ui/rename_page.rs:752
-msgid "The names the files had on the card, as the log of imports has them."
+msgid "The names the files had on the card, according to the Log."
 msgstr "Nazwy, które pliki miały na karcie, według Dziennika."
 
 #. Translators: under the pattern of renaming, as
@@ -2539,7 +2539,7 @@ msgstr "Tylko pliki bez zmian"
 
 #: src/ui/rename_page.rs:1284
 msgid "Current Name"
-msgstr "Obecna nazwa"
+msgstr "Bieżąca nazwa"
 
 #: src/ui/rename_page.rs:1291
 msgid "New Name"
@@ -2556,7 +2556,7 @@ msgstr "Uwagi"
 
 #: src/ui/rename_page.rs:1407
 msgid "Show only these"
-msgstr "Pokaż tylko te"
+msgstr "Wyświetl tylko te"
 
 #. / The name of the check box of the row of `name`.
 #. Translators: read by a screen reader at the check box of a file.
@@ -2593,7 +2593,7 @@ msgstr "data z pliku"
 #. Translators: a note of the table of renaming: the name on the
 #. card is not known.
 #: src/ui/rename_page.rs:1625
-msgid "Not in the log"
+msgid "Not in the Log"
 msgstr "Brak w Dzienniku"
 
 #: src/ui/rename_page.rs:1634
@@ -2827,7 +2827,7 @@ msgstr "Zaznaczenie wszystkich ujęć"
 
 #: src/ui/shortcuts-dialog.ui:86
 msgctxt "shortcut window"
-msgid "Clear All Shots"
+msgid "Deselect All Shots"
 msgstr "Odznaczenie wszystkich ujęć"
 
 #: src/ui/shortcuts-dialog.ui:92
@@ -3061,7 +3061,7 @@ msgstr "Zakończono import z karty {card}"
 #: src/ui/window/auto_import.rs:281 src/ui/window/renaming.rs:210
 #: src/ui/window.ui:423
 msgid "_Show"
-msgstr "_Pokaż"
+msgstr "_Wyświetl"
 
 #. Translators: {why} is a whole sentence.
 #: src/ui/window/auto_import.rs:327
@@ -3390,9 +3390,9 @@ msgstr "_Usuń z karty"
 #, rust-format
 msgid "Delete {n} File From Card {card}?"
 msgid_plural "Delete {n} Files From Card {card}?"
-msgstr[0] "Usunąć {n} plik z karty {card}?"
-msgstr[1] "Usunąć {n} pliki z karty {card}?"
-msgstr[2] "Usunąć {n} plików z karty {card}?"
+msgstr[0] "Czy usunąć {n} plik z karty {card}?"
+msgstr[1] "Czy usunąć {n} pliki z karty {card}?"
+msgstr[2] "Czy usunąć {n} plików z karty {card}?"
 
 #: src/ui/window/deleting.rs:643
 #, rust-format

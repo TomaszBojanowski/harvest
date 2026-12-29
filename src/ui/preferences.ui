@@ -296,7 +296,7 @@
             </child>
             <child>
               <object class="GtkLabel">
-                <property name="label" translatable="yes">The API key is kept in the keyring of the system. It needs the permission asset.upload, and user.read to show the name of the account.</property>
+                <property name="label" translatable="yes">The API key is kept in the system keyring. It needs the asset.upload permission, and user.read to show the account name.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">True</property>
                 <property name="margin-top">6</property>

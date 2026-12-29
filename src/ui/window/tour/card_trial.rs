@@ -752,7 +752,7 @@ impl Tour {
         until(WAIT, || show().is_some()).await;
         let toast = self.toast_texts().join(" ");
         let Some(button) = show() else {
-            return Outcome::Fails(format!("komunikat bez „Pokaż”: „{toast}”"));
+            return Outcome::Fails(format!("komunikat bez „Wyświetl”: „{toast}”"));
         };
         button.activate();
         let imp = self.imp();

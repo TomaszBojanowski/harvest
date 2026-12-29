@@ -83,7 +83,7 @@
         </child>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Clear All Shots</property>
+            <property name="title" translatable="yes" context="shortcut window">Deselect All Shots</property>
             <property name="action-name">win.select-none</property>
           </object>
         </child>
