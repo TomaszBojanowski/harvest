@@ -53,7 +53,7 @@ pub(crate) fn look(
     if found.files.is_empty() {
         return Ok(None);
     }
-    let to_delete = |f: &&CardFile| f.is_left() && !stays(f, card.as_ref());
+    let to_delete = |f: &&CardFile| f.state.is_left() && !stays(f, card.as_ref());
     let changed = |f: &&CardFile| f.issue.as_deref() == Some(COPY_CHANGED);
     Ok(Some(Look {
         import,
@@ -84,7 +84,7 @@ fn raw_left(import: &CardImport, card: &OpenCard) -> usize {
         .collect();
     let mut raws: HashMap<PathBuf, HashSet<OsString>> = HashMap::new();
     (import.files.iter())
-        .filter(|f| f.is_left() && is_jpeg_name(Path::new(&f.source_path)))
+        .filter(|f| f.state.is_left() && is_jpeg_name(Path::new(&f.source_path)))
         .filter(|f| {
             let path = Path::new(&f.source_path);
             let (Some(folder), Some(stem)) = (path.parent(), path.file_stem()) else {

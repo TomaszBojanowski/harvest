@@ -1914,9 +1914,6 @@ fn contents(sums: &BTreeMap<String, (String, SystemTime)>) -> Vec<(String, Syste
     all
 }
 
-/// The comment of gThumb of the first photo is in `.comments` of `folder`,
-/// under the name of the file there with the contents the photo had in
-/// `before` and `.xml`.
 /// The folder of the tour to rename in, made anew in its cache: the files
 /// and a comment of gThumb; and whether it was made.
 fn rename_folder() -> (PathBuf, bool) {
@@ -1935,6 +1932,9 @@ fn rename_folder() -> (PathBuf, bool) {
     (folder, made)
 }
 
+/// The comment of gThumb of the first photo is in `.comments` of `folder`,
+/// under the name of the file there with the contents the photo had in
+/// `before` and `.xml`.
 fn comment_with_photo(folder: &Path, before: &BTreeMap<String, (String, SystemTime)>) -> bool {
     let Some((photo, _)) = before.get("P1021394.JPG") else {
         return false;

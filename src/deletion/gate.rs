@@ -32,13 +32,6 @@ pub(crate) struct FileFacts {
     pub(crate) upload_failed: bool,
 }
 
-impl FileFacts {
-    /// Its copy was verified, and it was not deleted from the card yet.
-    fn is_left(&self) -> bool {
-        self.state.has_copy() && self.state != FileState::DeletedFromCard
-    }
-}
-
 /// The card of the import.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Card {
@@ -117,7 +110,7 @@ const CONDITIONS: [Condition; 9] = [
 pub(crate) fn gate(facts: &Facts) -> Gate {
     let count = |is: fn(&FileFacts) -> bool| facts.files.iter().filter(|f| is(f)).count();
     let deleted = count(|f| f.state == FileState::DeletedFromCard);
-    let stay = count(|f| f.is_left() && f.stays);
+    let stay = count(|f| f.state.is_left() && f.stays);
     let done = Gate::Done { deleted, stay };
     // There is nothing left to ask for, with the card away too.
     if deleted > 0 && deleted + stay == facts.files.len() {
@@ -128,7 +121,7 @@ pub(crate) fn gate(facts: &Facts) -> Gate {
         return Gate::Closed(unmet);
     }
     let left: Vec<&FileFacts> = (facts.files.iter())
-        .filter(|f| f.is_left() && !f.stays)
+        .filter(|f| f.state.is_left() && !f.stays)
         .collect();
     if left.is_empty() {
         return done;
@@ -198,7 +191,7 @@ fn card_there(facts: &Facts) -> Option<Unmet> {
 
 /// 7. Each copy of a file still on the card is in its place.
 fn copies_in_place(facts: &Facts) -> Option<Unmet> {
-    let missing = |f: &FileFacts| f.is_left() && !f.copy_in_place;
+    let missing = |f: &FileFacts| f.state.is_left() && !f.copy_in_place;
     some(facts, missing, Unmet::CopiesMissing)
 }
 
@@ -208,7 +201,7 @@ fn uploaded(facts: &Facts) -> Option<Unmet> {
     if !facts.after_upload {
         return None;
     }
-    let waits = |f: &FileFacts| f.is_left() && !f.uploaded && !f.upload_failed;
+    let waits = |f: &FileFacts| f.state.is_left() && !f.uploaded && !f.upload_failed;
     some(facts, waits, Unmet::NotUploaded)
 }
 
@@ -218,7 +211,7 @@ fn not_uploaded(facts: &Facts) -> Option<Unmet> {
     if !facts.after_upload {
         return None;
     }
-    let failed = |f: &FileFacts| f.is_left() && !f.uploaded && f.upload_failed;
+    let failed = |f: &FileFacts| f.state.is_left() && !f.uploaded && f.upload_failed;
     some(facts, failed, Unmet::UploadFailed)
 }
 

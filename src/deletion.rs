@@ -313,7 +313,7 @@ fn facts(file: &CardFile, root: Option<&OpenCard>) -> FileFacts {
         issue: file.issue.clone(),
         source_changed: file.source_changed,
         copy_in_place: copy_in_place(file, root).is_some(),
-        stays: file.is_left() && stays(file, root),
+        stays: file.state.is_left() && stays(file, root),
         uploaded: file.uploaded,
         upload_failed: file.upload_failed,
     }
@@ -370,7 +370,7 @@ pub(crate) fn run(
     mut tell: impl FnMut(usize, usize),
 ) -> Result<Outcome, Refused> {
     let import = open_import(database, request)?;
-    let files: Vec<&CardFile> = import.files.iter().filter(|f| f.is_left()).collect();
+    let files: Vec<&CardFile> = import.files.iter().filter(|f| f.state.is_left()).collect();
     if let Some(ask) = request.after_upload
         && !all_on_server(
             database,
@@ -618,7 +618,7 @@ pub(crate) fn settle(
     let found = database.card_import(import, None)?;
     let mut buffer = vec![0; copy::CHUNK];
     let (mut settled, mut known) = (0, true);
-    for file in found.files.iter().filter(|f| f.is_left()) {
+    for file in found.files.iter().filter(|f| f.state.is_left()) {
         match on_card(steps, root, file) {
             Ok(_) => {}
             Err(e) if is_missing(&e) => {

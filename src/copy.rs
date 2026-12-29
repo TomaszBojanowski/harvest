@@ -334,23 +334,18 @@ pub(crate) fn sum_of_source(
     stop: &AtomicBool,
 ) -> Result<Option<String>, CopyError> {
     let mut input = RealFs.open_source(path).map_err(CopyError::Source)?;
-    let mut buffer = vec![0; CHUNK];
     let mut sum = Sha1::new();
-    let mut found = 0;
-    loop {
+    let read = read_whole(&RealFs, &mut input, &mut vec![0; CHUNK], &mut |data| {
         if stop.load(Ordering::Relaxed) {
-            return Ok(None);
+            return Err(CopyError::Source(io::ErrorKind::Interrupted.into()));
         }
-        match RealFs.read_source(&mut input, &mut buffer) {
-            Ok(0) => break,
-            Ok(read) => {
-                sum.update(&buffer[..read]);
-                found += read as u64;
-            }
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(CopyError::Source(e)),
-        }
+        sum.update(data);
+        Ok(())
+    });
+    if stop.load(Ordering::Relaxed) {
+        return Ok(None);
     }
+    let found = read?;
     sys::drop_cache(&input);
     if found != size {
         return Err(CopyError::SourceChanged {

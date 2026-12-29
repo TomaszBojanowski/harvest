@@ -634,7 +634,7 @@ fn the_description_and_the_keywords_go_with_a_new_photo() {
         queue.server.has(&queue.sha1("b.RW2"), false);
         for name in ["a.JPG", "b.RW2"] {
             let photo = queue.copy(name);
-            assert!(sidecar::write(&RealFs, &photo, &template, "Wieczór", ".part").unwrap());
+            sidecar::write(&RealFs, &photo, &template, "Wieczór", ".part").unwrap();
         }
         let pass = queue.pass();
         assert_eq!((pass.sent, pass.already), (2, 1));

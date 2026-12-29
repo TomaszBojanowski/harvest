@@ -1008,7 +1008,6 @@ impl<F: Fs> Placing<'_, F> {
             record.session.as_deref().unwrap_or(""),
             &sidecar_part_name(self.import, record.position),
         )
-        .map(|_| ())
     }
 
     /// The second stage of a file: compares it with what is at its name,
@@ -1460,7 +1459,7 @@ pub(crate) fn outcome_of(
     let files = database.files(import)?;
     let mut outcome = counted(&files);
     outcome.missing = (files.into_iter())
-        .filter(|file| is_verified(file.state))
+        .filter(|file| file.state.has_copy())
         .filter(|file| !on_disk::in_place(&destination.join(&file.target_path), file.size))
         .map(|file| file.target_path)
         .collect();
@@ -1486,13 +1485,6 @@ pub(crate) fn counted(files: &[FileRecord]) -> Outcome {
         }
     }
     outcome
-}
-
-fn is_verified(state: FileState) -> bool {
-    matches!(
-        state,
-        FileState::Verified | FileState::Uploaded | FileState::DeletedFromCard
-    )
 }
 
 /// The time of a file on the card is what the plan says, or that time

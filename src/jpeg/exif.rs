@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/jpeg/exif.rs (e79beaa), unchanged.
+// From Kadr: src/jpeg/exif.rs (e79beaa), adapted: items are pub(crate).
 
 //! EXIF values read straight from the APP1 segment, without Exiv2.
 

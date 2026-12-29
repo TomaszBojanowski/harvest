@@ -793,8 +793,6 @@ fn needs_name(patterns: &Patterns, session: &SessionFacts) -> bool {
         || (session.videos && patterns.of(Kind::Video).uses_session())
 }
 
-/// Which of the saved `patterns` is `text`: the first, when some are the
-/// same.
 /// The path `pattern` gives `file` in a session named `session`, with the
 /// number `counter` in at least `digits` digits.
 pub(super) fn preview_path(

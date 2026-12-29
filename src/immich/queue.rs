@@ -657,9 +657,8 @@ impl Files<'_> {
     /// The file with its copy where it is now: names may change while
     /// files wait in a pass (D63).
     fn as_now(&self, upload: &Upload) -> Result<Upload, DbError> {
-        let copy = self.database.copy_of(upload.file)?;
         Ok(Upload {
-            copy: copy.unwrap_or_else(|| upload.copy.clone()),
+            copy: self.database.copy_of(upload.file)?,
             ..upload.clone()
         })
     }

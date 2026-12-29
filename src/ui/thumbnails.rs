@@ -133,7 +133,7 @@ impl ThumbnailLoader {
     /// Shows the thumbnail of `key` in `tile`, now or when it is ready.
     pub(crate) fn request(&self, key: &ThumbKey, tile: &Tile) {
         if self.0.failed.borrow().contains(key) {
-            self.forget(tile);
+            self.release(tile);
             tile.set_failed();
             return;
         }
@@ -144,7 +144,7 @@ impl ThumbnailLoader {
             };
             let cached = self.0.cache.borrow_mut().get(&job);
             if let Some(texture) = cached {
-                self.forget(tile);
+                self.release(tile);
                 tile.set_texture(&texture, bounds);
                 return;
             }
@@ -174,12 +174,6 @@ impl ThumbnailLoader {
         }
         drop(pending);
         self.queue_flush();
-    }
-
-    /// `tile` lets go of its shot; the work is cancelled if no other tile
-    /// waits for it.
-    pub(crate) fn release(&self, tile: &Tile) {
-        self.forget(tile);
     }
 
     /// The size of `tile` changed: once it has stayed put for
@@ -269,10 +263,10 @@ impl ThumbnailLoader {
         }
     }
 
-    /// Drops the entry of `tile` and cancels its job if no other tile
-    /// waits for it. The entries of tiles that are gone go at the next
-    /// flush.
-    fn forget(&self, tile: &Tile) {
+    /// `tile` lets go of its shot: its entry goes, and its job is cancelled
+    /// if no other tile waits for it. The entries of tiles that are gone go
+    /// at the next flush.
+    pub(crate) fn release(&self, tile: &Tile) {
         let removed = self
             .0
             .pending

@@ -160,6 +160,23 @@ fn failure_marker(cached: &Path) -> PathBuf {
     cached.with_extension("failed")
 }
 
+/// The thumbnail in the file `cached`, which is marked as used.
+fn from_cache(cached: &Path) -> Option<Thumbnail> {
+    let data = fs::read(cached).ok()?;
+    match image::load_from_memory_with_format(&data, ImageFormat::Jpeg) {
+        Ok(img) => {
+            if let Err(e) = age::mark_used(cached, std::time::SystemTime::now()) {
+                eprintln!("harvest: cannot mark {} as used: {e}", cached.display());
+            }
+            Some(into_thumbnail(img))
+        }
+        Err(e) => {
+            eprintln!("harvest: damaged thumbnail {}: {e}", cached.display());
+            None
+        }
+    }
+}
+
 /// Returns the cached thumbnail, or generates and caches it. A failure
 /// leaves a marker, so that the next request (e.g. at the next start) does
 /// not try again; a changed file has another key and is tried again. A
@@ -168,16 +185,8 @@ fn failure_marker(cached: &Path) -> PathBuf {
 /// same file reads well once the card is back.
 pub(crate) fn load_or_generate(cache_root: &Path, key: &ThumbKey) -> Result<Thumbnail, ThumbError> {
     let cached = cache_path(cache_root, key);
-    if let Ok(data) = fs::read(&cached) {
-        match image::load_from_memory_with_format(&data, ImageFormat::Jpeg) {
-            Ok(img) => {
-                if let Err(e) = age::mark_used(&cached, std::time::SystemTime::now()) {
-                    eprintln!("harvest: cannot mark {} as used: {e}", cached.display());
-                }
-                return Ok(into_thumbnail(img));
-            }
-            Err(e) => eprintln!("harvest: damaged thumbnail {}: {e}", cached.display()),
-        }
+    if let Some(thumbnail) = from_cache(&cached) {
+        return Ok(thumbnail);
     }
     let marker = failure_marker(&cached);
     if marker.exists() {
@@ -215,10 +224,8 @@ pub(crate) fn from_copy(
     copy: &Path,
 ) -> Result<Thumbnail, ThumbError> {
     let cached = cache_path(cache_root, key);
-    if let Ok(data) = fs::read(&cached)
-        && let Ok(img) = image::load_from_memory_with_format(&data, ImageFormat::Jpeg)
-    {
-        return Ok(into_thumbnail(img));
+    if let Some(thumbnail) = from_cache(&cached) {
+        return Ok(thumbnail);
     }
     let img = generate(copy, THUMB_SIZE)?;
     if let Err(e) = store(&cached, &img) {

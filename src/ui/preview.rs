@@ -12,11 +12,12 @@ use std::path::{Path, PathBuf};
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gio, glib};
 
 use crate::db::FileRecord;
 use crate::scan::{self, Kind};
 use crate::thumbs::{self, ThumbKey, Thumbnail};
+use crate::ui::thumbnails::texture_from;
 
 /// The length of the cross-fade, in milliseconds.
 const FADE_MS: u32 = 400;
@@ -200,15 +201,8 @@ impl Preview {
         let imp = self.imp();
         match thumbnail {
             Some(thumb) => {
-                let texture = gdk::MemoryTexture::new(
-                    i32::try_from(thumb.width).unwrap_or(i32::MAX),
-                    i32::try_from(thumb.height).unwrap_or(i32::MAX),
-                    gdk::MemoryFormat::R8g8b8,
-                    &glib::Bytes::from_owned(thumb.rgb),
-                    thumb.width as usize * 3,
-                );
                 let next = 1 - imp.shown.get();
-                imp.pictures[next].set_paintable(Some(&texture));
+                imp.pictures[next].set_paintable(Some(&texture_from(thumb)));
                 imp.stack.set_visible_child(&imp.pictures[next]);
                 imp.shown.set(next);
                 imp.pictured.set(true);

@@ -324,7 +324,6 @@ impl Tour {
         );
     }
 
-    /// Only the new shot of the card is imported.
     /// The card comes back to a deletion broken off: the new shot waits
     /// until that is settled (UI2-1), and is imported then.
     async fn imported_by_itself(&self, card: &Source) {

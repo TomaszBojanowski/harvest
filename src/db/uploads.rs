@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension, ToSql, params};
+use rusqlite::{Connection, ToSql, params};
 
 use super::{Database, DbError};
 use crate::scan::{Kind, kind_of};
@@ -406,19 +406,16 @@ impl Database {
 
     /// Where the copy of `file` is now: a rename may have moved it since
     /// it was read with its upload (D63).
-    pub(crate) fn copy_of(&self, file: i64) -> Result<Option<PathBuf>, DbError> {
-        Ok(self
-            .connection
-            .query_row(
-                "SELECT i.destination, f.target_path
-                 FROM files f JOIN imports i ON i.id = f.import_id WHERE f.id = ?1",
-                [file],
-                |row| {
-                    let (destination, target): (String, String) = (row.get(0)?, row.get(1)?);
-                    Ok(Path::new(&destination).join(target))
-                },
-            )
-            .optional()?)
+    pub(crate) fn copy_of(&self, file: i64) -> Result<PathBuf, DbError> {
+        Ok(self.connection.query_row(
+            "SELECT i.destination, f.target_path
+             FROM files f JOIN imports i ON i.id = f.import_id WHERE f.id = ?1",
+            [file],
+            |row| {
+                let (destination, target): (String, String) = (row.get(0)?, row.get(1)?);
+                Ok(Path::new(&destination).join(target))
+            },
+        )?)
     }
 
     /// How many files of each import wait for their upload.

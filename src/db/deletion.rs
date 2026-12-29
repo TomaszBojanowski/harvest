@@ -39,13 +39,6 @@ pub(crate) struct CardFile {
     pub(crate) upload_failed: bool,
 }
 
-impl CardFile {
-    /// Its copy was verified, and it was not deleted yet.
-    pub(crate) fn is_left(&self) -> bool {
-        self.state.has_copy() && self.state != FileState::DeletedFromCard
-    }
-}
-
 /// An import whose files may be deleted from its card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CardImport {

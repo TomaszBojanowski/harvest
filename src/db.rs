@@ -291,6 +291,11 @@ impl FileState {
         )
     }
 
+    /// The copy was verified, and the file was not deleted from the card yet.
+    pub(crate) fn is_left(self) -> bool {
+        self.has_copy() && self != Self::DeletedFromCard
+    }
+
     fn parse(text: &str) -> Option<Self> {
         Some(match text {
             "pending" => Self::Pending,

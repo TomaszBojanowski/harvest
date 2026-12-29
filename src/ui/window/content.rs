@@ -1087,7 +1087,6 @@ mod tests {
         );
     }
 
-    /// The badge is short enough for a tile of a window of 360 px (D83).
     /// A Live Photo is one tile marked LIVE, with the names of both files,
     /// and one of its files on disk is told apart from a RAW+JPG pair (D97).
     #[test]

@@ -152,7 +152,7 @@ fn sidecar_path(photo: &Path, ext: &str) -> PathBuf {
 
 /// Writes the sidecar of the copy at `photo`, unless it has one. The packet
 /// goes to a hidden file named `temporary`, synced, and takes its name
-/// without replacing anything. `true` when it was written.
+/// without replacing anything.
 ///
 /// `temporary` belongs to this file of this import: one left by a crash is
 /// removed first.
@@ -162,13 +162,13 @@ pub(crate) fn write<F: Fs>(
     template: &Template,
     session: &str,
     temporary: &str,
-) -> Result<bool, CopyError> {
+) -> Result<(), CopyError> {
     for ext in EXTENSIONS {
         if let Ok(existing) = fs::symlink_metadata(sidecar_path(photo, ext)) {
             if existing.is_file() && existing.len() == 0 {
                 return Err(CopyError::TargetExists);
             }
-            return Ok(false);
+            return Ok(());
         }
     }
     let target = sidecar_path(photo, "xmp");
@@ -188,10 +188,10 @@ pub(crate) fn write<F: Fs>(
             if let Some(folder) = target.parent() {
                 copy::sync_folder(fs, folder).map_err(copy::target_error)?;
             }
-            Ok(true)
+            Ok(())
         }
         // Someone else was first: theirs stays.
-        Err(CopyError::TargetExists) => Ok(false),
+        Err(CopyError::TargetExists) => Ok(()),
         Err(e) => Err(e),
     }
 }
@@ -297,7 +297,7 @@ mod tests {
     fn a_sidecar_is_named_as_in_kadr_and_the_photo_stays() {
         let dir = TestDir::new();
         let photo = dir.write("P1.JPG", b"the photo");
-        assert!(write(&RealFs, &photo, &template(), "Spacer", ".tmp.xmp").unwrap());
+        write(&RealFs, &photo, &template(), "Spacer", ".tmp.xmp").unwrap();
         assert_eq!(fs::read(&photo).unwrap(), b"the photo");
         let text = fs::read_to_string(dir.path().join("P1.JPG.xmp")).unwrap();
         assert!(text.contains("Sesja: Spacer"));
@@ -310,8 +310,9 @@ mod tests {
         let photo = dir.write("P1.JPG", b"x");
         for name in ["P1.JPG.xmp", "P1.JPG.XMP"] {
             let existing = dir.write(name, b"from Kadr");
-            assert!(!write(&RealFs, &photo, &template(), "", ".tmp.xmp").unwrap());
+            write(&RealFs, &photo, &template(), "", ".tmp.xmp").unwrap();
             assert_eq!(fs::read(&existing).unwrap(), b"from Kadr");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "{name}");
             fs::remove_file(existing).unwrap();
         }
     }
@@ -331,7 +332,7 @@ mod tests {
         let dir = TestDir::new();
         let photo = dir.write("P1.JPG", b"x");
         dir.write(".tmp.xmp", b"cut");
-        assert!(write(&RealFs, &photo, &template(), "Spacer", ".tmp.xmp").unwrap());
+        write(&RealFs, &photo, &template(), "Spacer", ".tmp.xmp").unwrap();
         let text = fs::read_to_string(dir.path().join("P1.JPG.xmp")).unwrap();
         assert!(text.contains("Sesja: Spacer"));
         assert!(!dir.path().join(".tmp.xmp").exists());
@@ -351,7 +352,7 @@ mod tests {
     fn a_sidecar_that_appears_meanwhile_stays() {
         let dir = TestDir::new();
         let photo = dir.write("P1.JPG", b"x");
-        assert!(!write(&WritesFirst, &photo, &template(), "", ".tmp.xmp").unwrap());
+        write(&WritesFirst, &photo, &template(), "", ".tmp.xmp").unwrap();
         assert_eq!(fs::read(dir.path().join("P1.JPG.xmp")).unwrap(), b"theirs");
         assert!(!dir.path().join(".tmp.xmp").exists());
     }

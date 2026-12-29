@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From Kadr: src/jpeg/ifd.rs (e79beaa), unchanged.
+// From Kadr: src/jpeg/ifd.rs (e79beaa), adapted: items are pub(crate).
 
 //! Reading TIFF-structured data (image file directories), as used by EXIF
 //! and by the MPF index. Every access is bounds-checked.
