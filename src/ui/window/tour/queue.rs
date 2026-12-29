@@ -545,7 +545,7 @@ impl Tour {
             format!("Karty {} nie można wysunąć", first.name),
         ];
         let tried = until(WAIT, || {
-            self.toast_texts().iter().any(|t| texts.contains(t))
+            (self.toast_texts().iter()).any(|t| texts.iter().any(|text| t.starts_with(text)))
         })
         .await;
         self.check(

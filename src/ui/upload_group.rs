@@ -629,10 +629,8 @@ fn failed_texts(error: &str) -> (String, Option<String>) {
         queue::GONE => gettext("It is no longer on the server"),
         queue::IN_TRASH => trash_text(1),
         other => {
-            return (
-                gettext("Immich refused the file"),
-                Some(system_said(&other)),
-            );
+            let said = other.strip_prefix(queue::REFUSED).unwrap_or(other);
+            return (gettext("Immich refused the file"), Some(system_said(&said)));
         }
     };
     (text, None)
@@ -1038,7 +1036,7 @@ mod tests {
         assert_eq!(texts[4], "The file is too large for the server");
         let (text, detail) = failed_texts("refused: 400 bad name");
         assert_eq!(text, "Immich refused the file");
-        assert_eq!(detail.as_deref(), Some("refused: 400 bad name"));
+        assert_eq!(detail.as_deref(), Some("400 bad name"));
         assert!(!texts.contains(&text));
     }
 }

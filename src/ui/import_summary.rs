@@ -5,6 +5,7 @@
 //! disk in one line when the result does not say them, and the files with
 //! a problem.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
@@ -746,14 +747,33 @@ pub(crate) fn end_announcement(outcome: &Outcome, source: &str, kind: (bool, boo
         )
         .replace("{reason}", &note);
     }
+    if outcome.errors > 0 {
+        return format!("{}: {}", window_title(outcome), headline_text(outcome));
+    }
     let copied = outcome.verified - outcome.duplicates;
-    ngettext(
+    let finished = ngettext(
         // Translators: told to a screen reader when an import ends.
         "Import finished: {n} file copied and verified",
         "Import finished: {n} files copied and verified",
         count(copied),
     )
-    .replace("{n}", &copied.to_string())
+    .replace("{n}", &copied.to_string());
+    match warnings_text(outcome) {
+        Some(warnings) => format!("{finished}. {warnings}"),
+        None => finished,
+    }
+}
+
+/// “2 files have a warning”, when some have.
+fn warnings_text(outcome: &Outcome) -> Option<String> {
+    (outcome.warnings > 0).then(|| {
+        ngettext(
+            "{n} file has a warning",
+            "{n} files have a warning",
+            count(outcome.warnings),
+        )
+        .replace("{n}", &outcome.warnings.to_string())
+    })
 }
 
 /// The title of the window over the summary, which says what its headline
@@ -791,15 +811,9 @@ pub(super) fn notification(outcome: &Outcome, source: &str) -> (String, Option<S
         .replace("{n}", &copied.to_string())
         .replace("{source}", source)
     };
-    let warnings = (outcome.warnings > 0).then(|| {
-        ngettext(
-            "{n} file has a warning",
-            "{n} files have a warning",
-            count(outcome.warnings),
-        )
-        .replace("{n}", &outcome.warnings.to_string())
-    });
-    let parts: Vec<String> = numbers_text(outcome).into_iter().chain(warnings).collect();
+    let parts: Vec<String> = (numbers_text(outcome).into_iter())
+        .chain(warnings_text(outcome))
+        .collect();
     (title, (!parts.is_empty()).then(|| parts.join(" · ")))
 }
 
@@ -897,14 +911,13 @@ fn problems(
 /// other file, which was on disk already: another file had the name next
 /// to that copy (D33, D46). It says where the file went.
 fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
-    let copied = |f: &&FileRecord| f.state.has_copy();
+    let (on_disk, written): (Vec<&FileRecord>, Vec<&FileRecord>) = (files.iter())
+        .filter(|f| f.state.has_copy())
+        .partition(|f| f.duplicate);
+    let on_disk: HashMap<u64, &FileRecord> = on_disk.into_iter().map(|f| (f.shot, f)).collect();
     let mut found = Vec::new();
-    for file in files.iter().filter(copied).filter(|f| !f.duplicate) {
-        let Some(on_disk) = files
-            .iter()
-            .filter(copied)
-            .find(|f| f.shot == file.shot && f.id != file.id && f.duplicate)
-        else {
+    for file in written {
+        let Some(on_disk) = on_disk.get(&file.shot) else {
             continue;
         };
         let stem = |path: &str| Path::new(path).with_extension("");
@@ -1177,6 +1190,20 @@ mod tests {
         let mut errors = outcome(19, 0, 0);
         errors.errors = 1;
         assert_eq!(details_parts(&errors, &details).0[0], "LUMIX →");
+    }
+
+    #[test]
+    fn a_screen_reader_is_told_of_errors_and_warnings() {
+        let told = |outcome: &Outcome| end_announcement(outcome, "LUMIX", (true, false));
+        let mut ended = outcome(8, 3, 0);
+        assert_eq!(told(&ended), "Import finished: 5 files copied and verified");
+        ended.warnings = 2;
+        assert_eq!(
+            told(&ended),
+            "Import finished: 5 files copied and verified. 2 files have a warning"
+        );
+        ended.errors = 1;
+        assert_eq!(told(&ended), "Finished With Errors: Copied 8 of 9 Files");
     }
 
     /// What a notification says: the files, and what else, or what went

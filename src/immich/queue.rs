@@ -252,6 +252,9 @@ fn due(tries: usize, tried_at: Option<i64>) -> Option<i64> {
     Some(tried_at.unwrap_or(0) + i64::try_from(delay.as_secs()).ok()?)
 }
 
+/// Before the status and the message of a refusal, in the error of a file.
+pub(crate) const REFUSED: &str = "refused: ";
+
 /// What an error means for the rest of a pass.
 enum Meaning {
     /// It is about this file only.
@@ -264,7 +267,7 @@ fn meaning(error: &ImmichError) -> Meaning {
     match error {
         ImmichError::Refused { status: 413, .. } => Meaning::File(TOO_LARGE.to_owned()),
         ImmichError::Refused { status, message } => {
-            Meaning::File(format!("refused: {status} {message}"))
+            Meaning::File(format!("{REFUSED}{status} {message}"))
         }
         ImmichError::Unreachable(_) | ImmichError::Busy { .. } => Meaning::Later,
         ImmichError::Certificate(_)

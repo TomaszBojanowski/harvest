@@ -219,7 +219,7 @@ impl HarvestWindow {
                 return Ok(());
             };
             if !is_in_use(&error) {
-                return Err(Refusal::Failed(error.message().to_owned()));
+                return Err(Refusal::Failed(error.message().trim_end().to_owned()));
             }
             let others = others(&users.take());
             tries += 1;
@@ -255,7 +255,7 @@ impl HarvestWindow {
                     dialog.add_response("close", &gettext("_Close"));
                     dialog.present(Some(self));
                 } else {
-                    self.toast(&heading);
+                    self.toast(&format!("{heading}: {body}"));
                 }
             }
         }
