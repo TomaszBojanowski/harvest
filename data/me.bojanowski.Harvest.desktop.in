@@ -9,5 +9,5 @@ Terminal=false
 Type=Application
 MimeType=x-content/image-dcf;x-content/video-dcf;inode/directory;
 Categories=Graphics;Photography;GTK;
-Keywords=photo;picture;video;import;camera;card;SD;rename;Immich;
+Keywords=photo;picture;video;import;camera;card;SD;phone;iPhone;rename;Immich;
 StartupNotify=true

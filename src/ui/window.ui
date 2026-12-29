@@ -5,7 +5,7 @@
   <requires lib="libadwaita" version="1.10"/>
   <menu id="primary_menu">
     <section>
-      <!-- For a folder: its files may have changed. -->
+      <!-- For a folder or an iPhone: its files may have changed. -->
       <item>
         <attribute name="label" translatable="yes">Re_fresh</attribute>
         <attribute name="action">win.refresh</attribute>

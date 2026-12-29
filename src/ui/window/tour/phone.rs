@@ -76,10 +76,17 @@ impl Tour {
             .map(|e| e.source.path.clone())
             .unwrap_or_default();
         self.not_imported_by_itself().await;
+        self.phone_read_again().await;
         let settings = self.window.settings();
         let asked = settings.set_boolean("eject-after-import", true);
         self.check(asked.is_ok(), "an iPhone is to be ejected after its import");
         self.start_import("date").await;
+        let row = &self.window.import_panel().imp().eject_row;
+        self.check(
+            EJECT.contains(&row.title().as_str())
+                && !row.subtitle().unwrap_or_default().contains("card"),
+            "the import panel ejects an iPhone, not a card",
+        );
         self.phone_summary().await;
         self.ejected_after_the_import().await;
         settings.reset("eject-after-import");
@@ -218,6 +225,19 @@ impl Tour {
             },
         )
         .await;
+    }
+
+    /// "Refresh" reads an iPhone again: it takes photos while it is plugged
+    /// in.
+    async fn phone_read_again(&self) {
+        self.activate("win.refresh");
+        let read = self.page() == "scanning";
+        let title = self.imp().scanning_page.title();
+        let done = until(WAIT, || self.page() == "files").await;
+        self.check(
+            read && done && title.contains("iPhone"),
+            &format!("\"Refresh\" reads the iPhone again: {title}"),
+        );
     }
 
     /// With the import by itself on, an iPhone in before the start has no

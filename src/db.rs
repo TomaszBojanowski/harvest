@@ -1110,8 +1110,8 @@ impl Database {
     }
 
     /// The latest import of this source with files left: a card by its
-    /// UUID and label, a folder by its path. One still `running` was cut
-    /// off by a crash.
+    /// UUID and label, an iPhone by its UDID, a folder by its path. One
+    /// still `running` was cut off by a crash.
     pub(crate) fn unfinished_import(
         &self,
         kind: &str,
@@ -1131,10 +1131,10 @@ impl Database {
         let found = if kind == "card" {
             self.connection.query_row(
                 &format!(
-                    "{columns} AND source_uuid IS ?2 AND source_label = ?3
+                    "{columns} AND source_uuid IS ?2 AND (source_label = ?3 OR ?4)
                      ORDER BY id DESC LIMIT 1"
                 ),
-                params![kind, uuid, label],
+                params![kind, uuid, label, uuid.is_some_and(crate::phone::is_udid)],
                 row,
             )
         } else {
@@ -2086,6 +2086,15 @@ mod tests {
             .set_import_state(id, ImportState::Finished, 4)
             .unwrap();
         assert_eq!(find(&database, Some("1234-ABCD"), "LUMIX"), None);
+
+        // An iPhone may have another name since.
+        let udid = "00008110-0011AA22BB33C44D";
+        let mut phone = import();
+        phone.source_uuid = Some(udid.to_owned());
+        let id = database
+            .plan_import(&phone, 0, |_| vec![file(0, "a.JPG")])
+            .unwrap();
+        assert_eq!(find(&database, Some(udid), "iPhone (Ala)"), Some(id));
 
         let mut folder = import();
         folder.source_kind = "folder";

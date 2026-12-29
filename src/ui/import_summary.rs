@@ -389,8 +389,8 @@ impl ImportSummary {
         imp.phone_label.set_visible(facts.phone);
         imp.phone_label.set_label(&no_deletion_text());
         // How a stopped import goes on is said where it can go on.
-        let note =
-            note_text(outcome, &facts.details.source, facts.card).filter(|_| !imp.in_log.get());
+        let note = note_text(outcome, &facts.details.source, (facts.card, facts.phone))
+            .filter(|_| !imp.in_log.get());
         imp.note.set_visible(note.is_some());
         for class in ["warning", "dimmed"] {
             imp.note.remove_css_class(class);
@@ -419,7 +419,8 @@ impl ImportSummary {
         imp.clocks_label.set_visible(!clocks.is_empty());
         imp.clocks_label.set_label(&clocks.join("\n"));
 
-        let problems = problems(&facts.files, outcome, facts.card, imp.in_log.get());
+        let card = facts.card && !facts.phone;
+        let problems = problems(&facts.files, outcome, card, imp.in_log.get());
         for (group, box_, list) in [
             (Group::Errors, &imp.errors_group, &imp.errors_list),
             (Group::Warnings, &imp.warnings_group, &imp.warnings_list),
@@ -683,7 +684,11 @@ fn headline_text(outcome: &Outcome) -> String {
 
 /// The line under the headline, and whether it warns: why a stopped import
 /// stopped and how it goes on. The line of numbers says the rest.
-fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, bool)> {
+fn note_text(
+    outcome: &Outcome,
+    source: &str,
+    (card, phone): (bool, bool),
+) -> Option<(String, bool)> {
     if outcome.pending == 0 {
         return None;
     }
@@ -705,6 +710,13 @@ fn note_text(outcome: &Outcome, source: &str, card: bool) -> Option<(String, boo
         Some(Stop::CardGone) | None => {}
     }
     let text = match (outcome.card_gone(), card) {
+        (true, _) if phone => gettext(
+            // Translators: on a stopped import; {source} is the name of an iPhone.
+            "{source} was disconnected. Connect and unlock it, then choose “Finish the Import”.",
+        ),
+        (false, _) if phone => {
+            gettext("The import can be finished now or after connecting the iPhone again.")
+        }
         (true, true) => {
             gettext("Card {source} was removed. Put it back and choose “Finish the Import”.")
         }
@@ -726,8 +738,8 @@ fn no_deletion_text() -> String {
 
 /// What a screen reader is told when an import ends: how many files were
 /// copied and verified, or why it stopped and how it goes on.
-pub(crate) fn end_announcement(outcome: &Outcome, source: &str, card: bool) -> String {
-    if let Some((note, _)) = note_text(outcome, source, card) {
+pub(crate) fn end_announcement(outcome: &Outcome, source: &str, kind: (bool, bool)) -> String {
+    if let Some((note, _)) = note_text(outcome, source, kind) {
         return gettext(
             // Translators: told to a screen reader; {reason} is a sentence of the summary.
             "The import stopped: {reason}",
@@ -916,7 +928,7 @@ fn away_from_pair(files: &[FileRecord]) -> Vec<Problem> {
 }
 
 /// What the log says of a file, plainly, and the error of the system
-/// behind it, if there is one (D44); of a file on a card or in a folder.
+/// behind it, if there is one (D44); of a file on a card or elsewhere.
 pub(super) fn issue_text(issue: &str, card: bool) -> (String, Option<String>) {
     let (code, detail) = match issue.split_once(": ") {
         Some((code, detail)) => (code, Some(system_said(&detail))),
@@ -1052,10 +1064,25 @@ mod tests {
         }
         let mut gone = outcome(3, 0, 5);
         gone.stopped = Some(Stop::CardGone);
-        let (text, _) = note_text(&gone, "Zdjęcia", false).unwrap();
+        let (text, _) = note_text(&gone, "Zdjęcia", (false, false)).unwrap();
         assert!(
             text.starts_with("Folder Zdjęcia is no longer available"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn an_iphone_is_not_called_a_card() {
+        let note = |outcome: &Outcome| note_text(outcome, "iPhone (Ala)", (true, true)).unwrap().0;
+        let mut stopped = outcome(3, 0, 5);
+        assert_eq!(
+            note(&stopped),
+            "The import can be finished now or after connecting the iPhone again."
+        );
+        stopped.stopped = Some(Stop::CardGone);
+        assert_eq!(
+            note(&stopped),
+            "iPhone (Ala) was disconnected. Connect and unlock it, then choose “Finish the Import”."
         );
     }
 
@@ -1064,19 +1091,19 @@ mod tests {
         let mut ended = outcome(263, 0, 0);
         ended.errors = 47;
         assert_eq!(headline_text(&ended), "Copied 263 of 310 Files");
-        assert_eq!(note_text(&ended, "LUMIX", true), None);
+        assert_eq!(note_text(&ended, "LUMIX", (true, false)), None);
         assert_eq!(numbers_text(&ended), None, "the list says the errors");
         let mut pulled = outcome(26, 0, 284);
         pulled.stopped = Some(Stop::CardGone);
         assert_eq!(headline_text(&pulled), "Import Stopped: 284 Files Left");
         assert_eq!(
-            note_text(&pulled, "LUMIX", true),
+            note_text(&pulled, "LUMIX", (true, false)),
             Some((
                 "Card LUMIX was removed. Put it back and choose “Finish the Import”.".to_owned(),
                 true
             ))
         );
-        assert_eq!(note_text(&outcome(5, 0, 0), "LUMIX", true), None);
+        assert_eq!(note_text(&outcome(5, 0, 0), "LUMIX", (true, false)), None);
     }
 
     #[test]
@@ -1084,7 +1111,7 @@ mod tests {
         let mut full = outcome(3, 0, 5);
         full.stopped = Some(Stop::NoSpace);
         assert_eq!(
-            note_text(&full, "LUMIX", true),
+            note_text(&full, "LUMIX", (true, false)),
             Some((
                 "The disk ran out of space. Free up some space and choose “Finish the Import”."
                     .to_owned(),
@@ -1098,7 +1125,7 @@ mod tests {
         let mut refused = outcome(0, 0, 8);
         refused.stopped = Some(Stop::Refused("Permission denied (os error 13)".to_owned()));
         assert_eq!(
-            note_text(&refused, "LUMIX", true),
+            note_text(&refused, "LUMIX", (true, false)),
             Some((
                 "Cannot write to the destination: Permission denied. Once it can be written to again, choose “Finish the Import”.".to_owned(),
                 true

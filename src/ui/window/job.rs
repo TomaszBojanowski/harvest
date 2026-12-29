@@ -521,7 +521,7 @@ impl HarvestWindow {
         self.eject_after_import(import, &outcome, eject && card);
         let (title, body) = import_summary::notification(&outcome, &source);
         self.tell(Of::Import(import), &title, body.as_deref());
-        let told = import_summary::end_announcement(&outcome, &source, card);
+        let told = import_summary::end_announcement(&outcome, &source, (card, phone));
         self.mark_imported(&root, &destination, &files);
         // Its sessions are the latest now.
         imp.recent_names.take();
@@ -673,8 +673,8 @@ impl HarvestWindow {
 
     /// “Finish the Import” on the summary of a stopped import.
     pub(super) fn resume_shown(&self) {
-        let Some((path, card, label)) = (self.imp().job.borrow().as_ref())
-            .map(|job| (job.source.clone(), job.card, job.label.clone()))
+        let Some((path, kind, label)) = (self.imp().job.borrow().as_ref())
+            .map(|job| (job.source.clone(), (job.card, job.phone), job.label.clone()))
         else {
             return;
         };
@@ -686,7 +686,7 @@ impl HarvestWindow {
             Some((unfinished, source)) => {
                 self.compare_and_go_on(unfinished, source, Asked::ToFinish);
             }
-            None => self.toast(&absent_text(card, &label, false)),
+            None => self.toast(&absent_text(kind, &label, false)),
         }
     }
 
@@ -729,7 +729,8 @@ impl HarvestWindow {
                 Ok(Err(CompareError::Absent)) => {
                     if asked != Asked::No {
                         let try_again = asked == Asked::ToTryAgain;
-                        window.toast(&absent_text(source.is_card(), &source.name, try_again));
+                        let kind = (source.is_card(), source.is_phone());
+                        window.toast(&absent_text(kind, &source.name, try_again));
                     }
                 }
                 Ok(Err(CompareError::Database(e))) => {
@@ -941,8 +942,13 @@ impl HarvestWindow {
     }
 
     fn ask_to_stop(&self) {
-        let card = self.imp().job.borrow().as_ref().is_none_or(|j| j.card);
-        let body = if card {
+        let (card, phone) =
+            (self.imp().job.borrow().as_ref()).map_or((true, false), |job| (job.card, job.phone));
+        let body = if phone {
+            gettext(
+                "The current file will be finished first. The rest stays on the iPhone, and the import can be finished later.",
+            )
+        } else if card {
             gettext(
                 "The current file will be finished first. The rest stays on the card, and the import can be finished later.",
             )
@@ -1013,7 +1019,10 @@ fn resume_texts(comparison: &Comparison, source: &Source) -> (String, String) {
             body,
         );
     }
-    let heading = if source.is_card() {
+    let heading = if source.is_phone() {
+        // Translators: {source} is the name of an iPhone.
+        gettext("The Contents of {source} Changed")
+    } else if source.is_card() {
         gettext("The Contents of Card {source} Changed")
     } else {
         gettext("The Contents of Folder {source} Changed")

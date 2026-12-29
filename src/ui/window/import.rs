@@ -171,6 +171,7 @@ impl HarvestWindow {
         let (files, size) = selected_files(shots, &selection);
         Some(Facts {
             card: self.shows_card(),
+            phone: self.shown_source().is_some_and(|source| source.is_phone()),
             files,
             size,
             free: self.imp().destination_free.get(),

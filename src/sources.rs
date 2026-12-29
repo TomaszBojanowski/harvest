@@ -71,6 +71,12 @@ impl Source {
         self.phone.is_some()
     }
 
+    /// Its files may change while it is there: a phone takes photos while it
+    /// is plugged in, a card is in the reader.
+    pub(crate) fn may_change(&self) -> bool {
+        !self.is_card() || self.is_phone()
+    }
+
     /// The folder scanned for photos and videos: `DCIM` on a card, the
     /// chosen folder itself.
     pub(crate) fn scan_root(&self) -> PathBuf {

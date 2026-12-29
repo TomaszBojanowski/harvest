@@ -80,15 +80,14 @@ impl HarvestWindow {
         let _ = imp.thumbnails.set(loader);
     }
 
-    /// Reads the folder shown again (`win.refresh`): its files may have
-    /// changed. A card does not change while it is in the reader.
+    /// Reads the folder or iPhone shown again (`win.refresh`).
     pub(super) fn refresh(&self) {
         let imp = self.imp();
         let current = imp.current.borrow().clone();
         let mut list = imp.sources.borrow_mut();
         let Some(index) = list
             .iter()
-            .position(|e| Some(&e.item) == current.as_ref() && !e.source.is_card())
+            .position(|e| Some(&e.item) == current.as_ref() && e.source.may_change())
         else {
             return;
         };
@@ -123,7 +122,7 @@ impl HarvestWindow {
         let imp = self.imp();
         self.action_set_enabled(
             "win.refresh",
-            self.shows_folder() && !self.import_is_running(),
+            self.shows_what_may_change() && !self.import_is_running(),
         );
         let journal = self.update_journal_header();
         if imp.view_stack.visible_child_name().as_deref() != Some("import") {
@@ -562,9 +561,12 @@ impl HarvestWindow {
         }
     }
 
-    /// The Import view shows a folder chosen by the user.
-    fn shows_folder(&self) -> bool {
-        self.shows_view("import") && self.shown_source().is_some_and(|source| !source.is_card())
+    /// The Import view shows a folder chosen by the user, or an iPhone.
+    fn shows_what_may_change(&self) -> bool {
+        self.shows_view("import")
+            && self
+                .shown_source()
+                .is_some_and(|source| source.may_change())
     }
 }
 
@@ -765,7 +767,9 @@ fn duration_text(seconds: f64) -> String {
 }
 
 fn reading_title(source: &Source) -> String {
-    if source.is_card() {
+    if source.is_phone() {
+        gettext("Reading iPhone…")
+    } else if source.is_card() {
         gettext("Reading Card…")
     } else {
         gettext("Reading Folder…")
@@ -952,7 +956,9 @@ fn failure_texts(source: &Source, error: &io::Error) -> (String, String) {
             gettext("It may be on a disk that is not connected."),
         );
     }
-    let title = if source.is_card() {
+    let title = if source.is_phone() {
+        gettext("Cannot Read iPhone")
+    } else if source.is_card() {
         gettext("Cannot Read Card")
     } else {
         gettext("Cannot Read Folder")

@@ -357,7 +357,7 @@
             <child>
               <object class="AdwSwitchRow" id="eject_row">
                 <property name="title" translatable="yes">Eject the Card Automatically</property>
-                <property name="subtitle" translatable="yes">After an import without errors; with files that can be deleted from the card, once they are or with “Done”</property>
+                <property name="subtitle" translatable="yes">After an import without errors or warnings. If files can be deleted from the card, it is ejected after they are deleted or when you choose “Done”.</property>
               </object>
             </child>
             <child>

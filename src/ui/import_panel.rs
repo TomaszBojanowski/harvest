@@ -76,6 +76,8 @@ pub(crate) struct Facts {
     pub(crate) recent_names: Vec<NameUsed>,
     /// They are on a card, not in a folder.
     pub(crate) card: bool,
+    /// They are the files of an iPhone.
+    pub(crate) phone: bool,
 }
 
 /// The row of a session: its day and hours, and a field for its name.
@@ -262,8 +264,26 @@ impl ImportPanel {
     /// The switches of what comes after the import, when there are some.
     fn show_after(&self) {
         let imp = self.imp();
-        let card = imp.facts.borrow().as_ref().is_some_and(|facts| facts.card);
+        let (card, phone) =
+            (imp.facts.borrow().as_ref()).map_or((false, false), |facts| (facts.card, facts.phone));
         imp.eject_row.set_visible(card);
+        let (title, subtitle) = if phone {
+            (
+                gettext("Eject iPhone"),
+                // Translators: when an iPhone is ejected.
+                gettext("After an import without errors or warnings."),
+            )
+        } else {
+            (
+                gettext("Eject the Card"),
+                gettext(
+                    // Translators: when the card is ejected; “Done” is a button.
+                    "After an import without errors or warnings. If files can be deleted from the card, it is ejected after they are deleted or when you choose “Done”.",
+                ),
+            )
+        };
+        imp.eject_row.set_title(&title);
+        imp.eject_row.set_subtitle(&subtitle);
         imp.after_group
             .set_visible(card || imp.upload_row.get_visible());
     }

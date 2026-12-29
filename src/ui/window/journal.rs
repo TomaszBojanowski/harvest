@@ -426,10 +426,13 @@ impl HarvestWindow {
         let go_on = (stopped || try_again.is_some()).then(|| GoOn {
             import: import.id,
             try_again,
-            absent: self
-                .source_of(&import)
-                .is_none()
-                .then(|| absent_text(import.card, &import.source_label, try_again.is_some())),
+            absent: self.source_of(&import).is_none().then(|| {
+                absent_text(
+                    (import.card, import.is_phone()),
+                    &import.source_label,
+                    try_again.is_some(),
+                )
+            }),
         });
         imp.journal_summary.show_in_log(
             &SummaryFacts {
@@ -723,15 +726,23 @@ fn subtitle_parts(import: &ImportListing) -> Vec<String> {
     parts
 }
 
-/// The card with this UUID and label is the one `import` is from.
+/// The card with this UUID and label is the one `import` is from; an iPhone
+/// is told by its UDID alone, for it can be renamed.
 fn is_its_card(import: &ImportListing, uuid: Option<&str>, label: &str) -> bool {
-    import.card && import.source_uuid.as_deref() == uuid && import.source_label == label
+    import.card
+        && import.source_uuid.as_deref() == uuid
+        && (import.is_phone() || import.source_label == label)
 }
 
 /// What an import waits for while its source, a card or a folder, is not
 /// there: to be finished or tried again.
-pub(super) fn absent_text(card: bool, source: &str, try_again: bool) -> String {
+pub(super) fn absent_text((card, phone): (bool, bool), source: &str, try_again: bool) -> String {
     let text = match (card, try_again) {
+        // Translators: on a stopped import; {source} is the name of its iPhone.
+        (_, false) if phone => gettext("Connect {source} to finish the import."),
+        // Translators: on an import with files that could not be copied;
+        // {source} is the name of its iPhone.
+        (_, true) if phone => gettext("Connect {source} to try again."),
         // Translators: on a stopped import; {source} is the name of its card.
         (true, false) => gettext("Insert card {source} to finish the import."),
         // Translators: on an import with files that could not be copied.
@@ -1151,18 +1162,38 @@ mod tests {
     }
 
     #[test]
+    fn an_iphone_renamed_since_is_still_that_of_the_import() {
+        let udid = "00008110-0011AA22BB33C44D";
+        let import = ImportListing {
+            source_uuid: Some(udid.to_owned()),
+            ..listing(ImportState::Interrupted, 8, 1, 0)
+        };
+        assert!(is_its_card(&import, Some(udid), "iPhone (Ala)"));
+        let other = "00008110-0011AA22BB33C44E";
+        assert!(!is_its_card(&import, Some(other), "LUMIX"));
+    }
+
+    #[test]
     fn without_its_source_an_import_says_what_it_waits_for() {
         assert_eq!(
-            absent_text(true, "LUMIX", false),
+            absent_text((true, false), "LUMIX", false),
             "Insert card LUMIX to finish the import."
         );
         assert_eq!(
-            absent_text(true, "LUMIX", true),
+            absent_text((true, false), "LUMIX", true),
             "Insert card LUMIX to try again."
+        );
+        assert_eq!(
+            absent_text((true, true), "iPhone (Ala)", false),
+            "Connect iPhone (Ala) to finish the import."
+        );
+        assert_eq!(
+            absent_text((true, true), "iPhone (Ala)", true),
+            "Connect iPhone (Ala) to try again."
         );
         for try_again in [false, true] {
             assert_eq!(
-                absent_text(false, "holidays", try_again),
+                absent_text((false, false), "holidays", try_again),
                 "Folder “holidays” is not available."
             );
         }
