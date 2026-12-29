@@ -43,6 +43,10 @@ pub(crate) struct Deleting {
     /// The number of the last look at the imports shown: what an earlier
     /// one found is out of date.
     turn: Cell<u64>,
+    /// The gates of the last look that are not known yet.
+    looking: Cell<usize>,
+    /// Another look was asked for meanwhile, and waits for them.
+    look_again: Cell<bool>,
     /// What deletions that were broken off left is being settled.
     settling: Cell<bool>,
     /// Settling was asked for while a deletion ran or another settling was
@@ -128,6 +132,17 @@ impl HarvestWindow {
         self.deletion_is_running() || self.settles()
     }
 
+    /// Looks at the gates again once what is being looked at is known: files
+    /// uploaded one after another would put the answer off for ever.
+    pub(super) fn show_gates_in_turn(&self) {
+        let deleting = &self.imp().deleting;
+        if deleting.looking.get() > 0 {
+            deleting.look_again.set(true);
+        } else {
+            self.show_gates();
+        }
+    }
+
     /// Looks at the gates of the import on the summary and of the one whose
     /// details the Log shows, on another thread, and shows them.
     pub(super) fn show_gates(&self) {
@@ -155,6 +170,8 @@ impl HarvestWindow {
                 async move { window.eject_without_gate(listing.id, source) }
             ));
         }
+        deleting.looking.set(listings.len());
+        deleting.look_again.set(false);
         for listing in listings {
             let source = self.source_of(&listing);
             let card = source.as_ref().map(|source| source.path.clone());
@@ -201,6 +218,14 @@ impl HarvestWindow {
                 drop(all);
                 window.show_gate(import);
                 window.eject_once_known(import, gate.as_ref(), source);
+                let deleting = &window.imp().deleting;
+                // Ejecting may have begun another look.
+                if deleting.turn.get() == turn {
+                    deleting.looking.set(deleting.looking.get() - 1);
+                    if deleting.looking.get() == 0 && deleting.look_again.get() {
+                        window.show_gates();
+                    }
+                }
             });
         }
     }

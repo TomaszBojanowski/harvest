@@ -523,7 +523,7 @@ impl HarvestWindow {
         }
         // What goes may be what the gates wait for.
         if self.deletes_after_upload() {
-            self.show_gates();
+            self.show_gates_in_turn();
         }
         let shown = imp.journal_shown.borrow().as_ref().map(|import| import.id);
         if let Some(facts) = shown.and_then(|import| self.upload_facts(import, true)) {

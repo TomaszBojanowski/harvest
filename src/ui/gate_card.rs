@@ -600,8 +600,17 @@ fn caption(facts: &GateFacts) -> Option<String> {
     let format = || gettext("It is best to format the card in the camera.");
     match &look.gate {
         _ if look.changed.is_some() => None,
-        // That does not change any more.
-        Gate::Closed(unmet) if unmet.contains(&Unmet::CardChanged) => None,
+        // That does not change any more, or only when they are tried again.
+        Gate::Closed(unmet)
+            if unmet.iter().any(|unmet| {
+                matches!(
+                    unmet,
+                    Unmet::CardChanged | Unmet::Failed(_) | Unmet::Warned(_)
+                )
+            }) =>
+        {
+            None
+        }
         Gate::Closed(_) => Some(gettext(
             "The button will be active once all the conditions are met.",
         )),
@@ -697,6 +706,13 @@ mod tests {
         assert_eq!(texts(&facts), rows);
         let button = delete(&facts).unwrap();
         assert_eq!(button.off.as_deref(), Some("2 files were not copied"));
+        // Files that were not copied do not get their copies by waiting.
+        assert_eq!(caption(&facts), None);
+    }
+
+    #[test]
+    fn a_gate_that_can_still_open_says_when() {
+        let facts = facts(Gate::Closed(vec![Unmet::CardAway, Unmet::NotUploaded(12)]));
         assert!(caption(&facts).unwrap().contains("once all the conditions"));
     }
 
