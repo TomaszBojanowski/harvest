@@ -102,6 +102,7 @@ impl Tour {
         self.window.show_view("import");
         self.known_without_a_date().await;
         self.opened_for_its_camera().await;
+        self.opened_for_a_camera().await;
         self.phone_not_mounted().await;
         self.phone_as_it_was(&root);
         self.pictures_of_a_phone().await;
@@ -340,6 +341,49 @@ impl Tour {
             |(phone, import)| *phone == Some(true) && *import,
         )
         .await;
+    }
+
+    /// Started for a camera that is no USB drive, or with a folder of it, the
+    /// app says what to do and reads nothing, until a source is shown.
+    async fn opened_for_a_camera(&self) {
+        let Some(app) = self.window.application() else {
+            self.check(false, "the window has its app");
+            return;
+        };
+        let camera = "gphoto2:host=Canon_Inc._Canon_EOS_R6_0123";
+        let folder = glib::user_cache_dir().join(camera).join("DCIM");
+        self.check(
+            std::fs::create_dir_all(&folder).is_ok(),
+            "a folder stands for that of a camera",
+        );
+        let paths = || -> Vec<PathBuf> {
+            (self.imp().sources.borrow().iter())
+                .map(|e| e.source.path.clone())
+                .collect()
+        };
+        let (before, shown) = (paths(), self.window.shown_source_path());
+        for file in [
+            gio::File::for_uri("gphoto2://Canon_Inc._Canon_EOS_R6_0123/"),
+            gio::File::for_path(&folder),
+        ] {
+            self.window.show_view("log");
+            app.open(&[file], "");
+            self.expect(
+                "the app started for a camera says to switch it to USB storage, and reads nothing",
+                || (self.page(), self.window.shows_view("import"), paths()),
+                |(page, import, paths)| page == "camera" && *import && *paths == before,
+            )
+            .await;
+            if let Some(path) = &shown {
+                self.window.show_source_at(path);
+            }
+            self.expect(
+                "a source shown takes the place of what to do with the camera",
+                || (self.page(), self.window.shown_source_path()),
+                |(page, path)| page == "files" && *path == shown,
+            )
+            .await;
+        }
     }
 
     /// What to do with the iPhone fits in the sidebar, which a narrow window

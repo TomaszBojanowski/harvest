@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 22:00+0100\n"
+"POT-Creation-Date: 2026-12-30 21:31+0100\n"
 "PO-Revision-Date: 2026-12-29 09:17+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -24,7 +24,7 @@ msgid "Harvest"
 msgstr "Harvest"
 
 #: data/me.bojanowski.Harvest.desktop.in:5
-#: data/me.bojanowski.Harvest.metainfo.xml.in:8 src/application.rs:115
+#: data/me.bojanowski.Harvest.metainfo.xml.in:8 src/application.rs:118
 msgid "Import photos from camera cards"
 msgstr "Import zdjęć z kart aparatu"
 
@@ -974,7 +974,7 @@ msgid "English and Polish"
 msgstr "Angielski i polski"
 
 #. Translators: your name and email, one translator per line.
-#: src/application.rs:119
+#: src/application.rs:122
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>, 2026"
 
@@ -1398,14 +1398,14 @@ msgstr "Za mało miejsca na dysku"
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
 #: src/ui/import_panel.rs:809 src/ui/preferences.ui:106
-#: src/ui/rename-page.ui:228 src/ui/rename_page.rs:833 src/ui/window/job.rs:389
+#: src/ui/rename-page.ui:228 src/ui/rename_page.rs:835 src/ui/window/job.rs:389
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
 #: src/ui/import_panel.rs:813 src/ui/preferences.ui:122
-#: src/ui/rename-page.ui:234 src/ui/rename_page.rs:834 src/ui/window/job.rs:390
+#: src/ui/rename-page.ui:234 src/ui/rename_page.rs:836 src/ui/window/job.rs:390
 msgid "Videos"
 msgstr "Filmy"
 
@@ -1547,7 +1547,7 @@ msgstr "_Porzuć resztę"
 msgid "_Eject Card"
 msgstr "_Wysuń kartę"
 
-#: src/ui/import-summary.ui:251 src/ui/window.ui:686
+#: src/ui/import-summary.ui:251 src/ui/window.ui:698
 msgid "_Open in Files"
 msgstr "_Otwórz w Plikach"
 
@@ -1718,7 +1718,7 @@ msgstr[0] "Ponów {n} pli_k"
 msgstr[1] "Ponów {n} pli_ki"
 msgstr[2] "Ponów {n} pli_ków"
 
-#: src/ui/import_summary.rs:892 src/ui/rename_page.rs:1812
+#: src/ui/import_summary.rs:892 src/ui/rename_page.rs:1831
 #: src/ui/window/bar.rs:127 src/ui/window/journal.rs:724
 #: src/ui/window/journal.rs:805
 #, rust-format
@@ -2408,7 +2408,7 @@ msgstr "Wyświetl w_szystkie"
 msgid "Reading the Folder"
 msgstr "Odczytywanie katalogu"
 
-#: src/ui/rename-page.ui:74 src/ui/window.ui:457
+#: src/ui/rename-page.ui:74 src/ui/window.ui:469
 msgid "No Photos or Videos"
 msgstr "Brak zdjęć i filmów"
 
@@ -2416,7 +2416,7 @@ msgstr "Brak zdjęć i filmów"
 msgid "Name Pattern"
 msgstr "Wzorzec nazwy"
 
-#: src/ui/rename-page.ui:193 src/ui/window.ui:479 src/ui/window.ui:608
+#: src/ui/rename-page.ui:193 src/ui/window.ui:491 src/ui/window.ui:620
 msgid "Rename"
 msgstr "Zmień nazwy"
 
@@ -2534,7 +2534,7 @@ msgstr "Do pokazu slajdów (Kdenlive)"
 msgid "Original from the Camera"
 msgstr "Oryginalna z aparatu"
 
-#: src/ui/rename_page.rs:748
+#: src/ui/rename_page.rs:750
 msgid ""
 "The names sort as the photos were taken, also from several cameras. Their "
 "clocks must agree or be corrected in Preferences; HEIC photos are to be "
@@ -2546,160 +2546,160 @@ msgstr ""
 "zdjęcia HEIC trzeba wcześniej wyeksportować do JPEG. Ponad 9999 plików "
 "w katalogu licznik ma pięć cyfr."
 
-#: src/ui/rename_page.rs:752
+#: src/ui/rename_page.rs:754
 msgid "The names the files had on the card, according to the Log."
 msgstr "Nazwy, które pliki miały na karcie, według Dziennika."
 
 #. Translators: under the pattern of renaming, as
 #. “Example: 2024-08-17_073012.jpg”.
-#: src/ui/rename_page.rs:972
+#: src/ui/rename_page.rs:974
 #, rust-format
 msgid "Example: {name}"
 msgstr "Przykład: {name}"
 
-#: src/ui/rename_page.rs:1022 src/ui/window/renaming.rs:162
+#: src/ui/rename_page.rs:1024 src/ui/window/renaming.rs:162
 msgid "An import into this folder is in progress"
 msgstr "Trwa import do tego katalogu"
 
-#: src/ui/rename_page.rs:1039
+#: src/ui/rename_page.rs:1041
 msgid "_Rename…"
 msgstr "Zmień _nazwy…"
 
-#: src/ui/rename_page.rs:1159
+#: src/ui/rename_page.rs:1161
 msgid "Files in this location cannot be renamed"
 msgstr "W tym miejscu nie można zmieniać nazw plików"
 
-#: src/ui/rename_page.rs:1205
+#: src/ui/rename_page.rs:1207
 msgid "Only the files that cannot get their new names"
 msgstr "Tylko pliki, które nie mogą dostać nowej nazwy"
 
-#: src/ui/rename_page.rs:1206
+#: src/ui/rename_page.rs:1208
 msgid "Only the files with a note"
 msgstr "Tylko pliki z uwagą"
 
-#: src/ui/rename_page.rs:1207
+#: src/ui/rename_page.rs:1209
 msgid "Only the files that stay as they are"
 msgstr "Tylko pliki bez zmian"
 
-#: src/ui/rename_page.rs:1284
+#: src/ui/rename_page.rs:1286
 msgid "Current Name"
 msgstr "Bieżąca nazwa"
 
-#: src/ui/rename_page.rs:1291
+#: src/ui/rename_page.rs:1293
 msgid "New Name"
 msgstr "Nowa nazwa"
 
-#: src/ui/rename_page.rs:1302
+#: src/ui/rename_page.rs:1304
 msgid "Taken"
 msgstr "Data wykonania"
 
 #. Translators: the title of a column of the table of renaming.
-#: src/ui/rename_page.rs:1308
+#: src/ui/rename_page.rs:1310
 msgid "Notes"
 msgstr "Uwagi"
 
-#: src/ui/rename_page.rs:1407
+#: src/ui/rename_page.rs:1400
 msgid "Show only these"
 msgstr "Wyświetl tylko te"
 
 #. / The name of the check box of the row of `name`.
 #. Translators: read by a screen reader at the check box of a file.
-#: src/ui/rename_page.rs:1510
+#: src/ui/rename_page.rs:1529
 #, rust-format
 msgid "Rename {name}"
 msgstr "Zmień nazwę {name}"
 
-#: src/ui/rename_page.rs:1603
+#: src/ui/rename_page.rs:1622
 msgid "A file with this name exists"
 msgstr "Plik o tej nazwie już jest"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1606 src/ui/window/content.rs:814
+#: src/ui/rename_page.rs:1625 src/ui/window/content.rs:817
 msgid "No date"
 msgstr "Brak daty"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1608
+#: src/ui/rename_page.rs:1627
 msgid "Name not allowed"
 msgstr "Niedozwolona nazwa"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1614
+#: src/ui/rename_page.rs:1633
 msgid "Unchanged"
 msgstr "Bez zmian"
 
 #. Translators: a note of the table of renaming: the date is that
 #. of the file.
-#: src/ui/rename_page.rs:1617
+#: src/ui/rename_page.rs:1636
 msgid "date of the file"
 msgstr "data z pliku"
 
 #. Translators: a note of the table of renaming: the name on the
 #. card is not known.
-#: src/ui/rename_page.rs:1625
+#: src/ui/rename_page.rs:1644
 msgid "Not in the Log"
 msgstr "Brak w Dzienniku"
 
-#: src/ui/rename_page.rs:1634
+#: src/ui/rename_page.rs:1653
 msgid "no date"
 msgstr "bez daty"
 
-#: src/ui/rename_page.rs:1689
+#: src/ui/rename_page.rs:1708
 msgid "This is the card of a camera. Files on a card are not renamed."
 msgstr "To karta aparatu. Nazwy plików na karcie nie są zmieniane."
 
-#: src/ui/rename_page.rs:1693
+#: src/ui/rename_page.rs:1712
 #, rust-format
 msgid "The folder cannot be opened: {reason}"
 msgstr "Nie można otworzyć katalogu: {reason}"
 
 #. Translators: renaming stopped when asked to.
-#: src/ui/rename_page.rs:1713
+#: src/ui/rename_page.rs:1732
 msgid "Renaming stopped"
 msgstr "Zmiana nazw została przerwana"
 
-#: src/ui/rename_page.rs:1716
+#: src/ui/rename_page.rs:1735
 #, rust-format
 msgid "{name} has changed: the preview is made again"
 msgstr "Plik {name} się zmienił: podgląd jest tworzony od nowa"
 
-#: src/ui/rename_page.rs:1718
+#: src/ui/rename_page.rs:1737
 msgid "Another rename is in progress in this folder"
 msgstr "W tym katalogu trwa inna zmiana nazw"
 
-#: src/ui/rename_page.rs:1720
+#: src/ui/rename_page.rs:1739
 msgid "An import used the numbers of the counter: the preview is made again"
 msgstr "Import wykorzystał numery licznika: podgląd jest tworzony od nowa"
 
-#: src/ui/rename_page.rs:1723
+#: src/ui/rename_page.rs:1742
 msgid "This file system could replace files: nothing is renamed on it"
 msgstr ""
 "Ten system plików mógłby zastąpić pliki, więc nazwy nie zostały zmienione"
 
 #. Translators: {name} is a file, {reason} what the system said.
-#: src/ui/rename_page.rs:1726
+#: src/ui/rename_page.rs:1745
 #, rust-format
 msgid "{name} cannot be renamed: {reason}"
 msgstr "Nie można zmienić nazwy pliku {name}: {reason}"
 
-#: src/ui/rename_page.rs:1731
+#: src/ui/rename_page.rs:1750
 #, rust-format
 msgid "{name} cannot be renamed: the folder cannot be written to ({error})"
 msgstr ""
 "Nie można zmienić nazwy pliku {name}, bo w katalogu nie można zapisywać "
 "({error})"
 
-#: src/ui/rename_page.rs:1736
+#: src/ui/rename_page.rs:1755
 msgid "Nothing to rename"
 msgstr "Nie ma nic do zmiany"
 
 #. Translators: after renaming failed.
-#: src/ui/rename_page.rs:1741
+#: src/ui/rename_page.rs:1760
 msgid "What was renamed is undone at the next start."
 msgstr ""
 "To, co zostało zmienione, zostanie cofnięte przy następnym uruchomieniu."
 
-#: src/ui/rename_page.rs:1745
+#: src/ui/rename_page.rs:1764
 #, rust-format
 msgid "All files but {n} have their old names."
 msgid_plural "All files but {n} have their old names."
@@ -2708,11 +2708,11 @@ msgstr[1] "Wszystkie pliki mają stare nazwy poza {n}."
 msgstr[2] "Wszystkie pliki mają stare nazwy poza {n}."
 
 #. Translators: after renaming failed.
-#: src/ui/rename_page.rs:1752
+#: src/ui/rename_page.rs:1771
 msgid "Every file has its old name."
 msgstr "Wszystkie pliki mają stare nazwy."
 
-#: src/ui/rename_page.rs:1766
+#: src/ui/rename_page.rs:1785
 msgid "Rename Files in a Folder"
 msgstr "Zmiana nazw plików w katalogu"
 
@@ -2720,12 +2720,12 @@ msgstr "Zmiana nazw plików w katalogu"
 #. / extensions of the files that go with its photo.
 #. Translators: a note of the table of renaming: after the extensions of
 #. the files that go with a photo, its comment in gThumb goes with it too.
-#: src/ui/rename_page.rs:1774
+#: src/ui/rename_page.rs:1793
 msgid "gThumb comment"
 msgstr "komentarz gThumb"
 
 #. Translators: while a folder is read for renaming.
-#: src/ui/rename_page.rs:1780 src/ui/window/journal.rs:720
+#: src/ui/rename_page.rs:1799 src/ui/window/journal.rs:720
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
@@ -2734,7 +2734,7 @@ msgstr[1] "{done} z {n} plików"
 msgstr[2] "{done} z {n} plików"
 
 #. Translators: the photos and videos of a folder to rename in.
-#: src/ui/rename_page.rs:1789
+#: src/ui/rename_page.rs:1808
 #, rust-format
 msgid "{n} photo or video"
 msgid_plural "{n} photos and videos"
@@ -2744,7 +2744,7 @@ msgstr[2] "{n} zdjęć i filmów"
 
 #. Translators: under the folder to rename in: files that are no photos
 #. or videos, which go with one or stay.
-#: src/ui/rename_page.rs:1806
+#: src/ui/rename_page.rs:1825
 #, rust-format
 msgid "Skipped {n} other file."
 msgid_plural "Skipped {n} other files."
@@ -2753,7 +2753,7 @@ msgstr[1] "Pominięto {n} inne pliki."
 msgstr[2] "Pominięto {n} innych plików."
 
 #. Translators: in the bar while files are renamed.
-#: src/ui/rename_page.rs:1818
+#: src/ui/rename_page.rs:1837
 #, rust-format
 msgid "Renaming: {done} of {n}"
 msgid_plural "Renaming: {done} of {n}"
@@ -2761,7 +2761,7 @@ msgstr[0] "Zmienianie nazw: {done} z {n}"
 msgstr[1] "Zmienianie nazw: {done} z {n}"
 msgstr[2] "Zmienianie nazw: {done} z {n}"
 
-#: src/ui/rename_page.rs:1827
+#: src/ui/rename_page.rs:1846
 #, rust-format
 msgid "{n} file cannot get its new name. Deselect it or change the pattern."
 msgid_plural ""
@@ -2774,7 +2774,7 @@ msgstr[2] ""
 "{n} plików nie może dostać nowej nazwy. Odznacz je albo zmień wzorzec."
 
 #. Translators: in the bar of renaming in a narrow window.
-#: src/ui/rename_page.rs:1838
+#: src/ui/rename_page.rs:1857
 #, rust-format
 msgid "{n} conflict"
 msgid_plural "{n} conflicts"
@@ -2782,7 +2782,7 @@ msgstr[0] "{n} konflikt"
 msgstr[1] "{n} konflikty"
 msgstr[2] "{n} konfliktów"
 
-#: src/ui/rename_page.rs:1845
+#: src/ui/rename_page.rs:1864
 #, rust-format
 msgid "{n} file has the date of the file"
 msgid_plural "{n} files have the date of the file"
@@ -2791,12 +2791,12 @@ msgstr[1] "{n} pliki mają datę z pliku"
 msgstr[2] "{n} plików ma datę z pliku"
 
 #. Translators: the button that renames files, with nothing to rename.
-#: src/ui/rename_page.rs:1855
+#: src/ui/rename_page.rs:1874
 msgid "_Rename"
 msgstr "Zmień _nazwy"
 
 #. Translators: the button that renames files.
-#: src/ui/rename_page.rs:1859
+#: src/ui/rename_page.rs:1878
 #, rust-format
 msgid "_Rename {n} File"
 msgid_plural "_Rename {n} Files"
@@ -3096,66 +3096,66 @@ msgstr "Immich odrzucił plik"
 #. / toast says so, and its button shows the import in the Log (D77).
 #. Translators: {card} is the name of a card; its summary is not
 #. shown, the import of the next card starts.
-#: src/ui/window/auto_import.rs:276
+#: src/ui/window/auto_import.rs:313
 #, rust-format
 msgid "Import from {card} finished"
 msgstr "Zakończono import z karty {card}"
 
 #. Translators: the button of that toast, which shows the import in the Log.
-#: src/ui/window/auto_import.rs:281 src/ui/window/renaming.rs:210
-#: src/ui/window.ui:423
+#: src/ui/window/auto_import.rs:318 src/ui/window/renaming.rs:210
+#: src/ui/window.ui:435
 msgid "_Show"
 msgstr "_Wyświetl"
 
 #. Translators: {why} is a whole sentence.
-#: src/ui/window/auto_import.rs:327
+#: src/ui/window/auto_import.rs:364
 #, rust-format
 msgid "Not imported automatically. {why}"
 msgstr "Import nie ruszył automatycznie. {why}"
 
 #. Translators: the button of the banner of a card that was in the
 #. reader before the app started; it imports its new shots.
-#: src/ui/window/auto_import.rs:366
+#: src/ui/window/auto_import.rs:403
 msgid "_Import"
 msgstr "_Importuj"
 
 #. Translators: the title of a banner over the shots of a card that
 #. was in the reader before the app started; {card} is its name.
-#: src/ui/window/auto_import.rs:389
+#: src/ui/window/auto_import.rs:426
 #, rust-format
 msgid "New photos on {card}"
 msgstr "Nowe zdjęcia na karcie {card}"
 
-#: src/ui/window/auto_import.rs:407
+#: src/ui/window/auto_import.rs:444
 msgid "Waiting for the current import to finish"
 msgstr "Czeka na koniec trwającego importu"
 
-#: src/ui/window/auto_import.rs:408
+#: src/ui/window/auto_import.rs:445
 msgid "Waiting for the current deletion to finish"
 msgstr "Czeka na koniec trwającego usuwania"
 
-#: src/ui/window/auto_import.rs:409
+#: src/ui/window/auto_import.rs:446
 msgid "Waiting for the current rename to finish"
 msgstr "Czeka na koniec trwającej zmiany nazw"
 
-#: src/ui/window/auto_import.rs:410
+#: src/ui/window/auto_import.rs:447
 msgid "Waiting for the import summary to be closed"
 msgstr "Czeka na zamknięcie podsumowania importu"
 
 #. Translators: in Flatpak, after “Not imported automatically.”;
 #. {path} is the destination folder, such as “~/Pictures”.
-#: src/ui/window/auto_import.rs:420
+#: src/ui/window/auto_import.rs:457
 #, rust-format
 msgid "Harvest has no access to {path}: choose the destination folder again."
 msgstr ""
 "Harvest nie ma dostępu do katalogu {path}: wybierz miejsce docelowe jeszcze "
 "raz."
 
-#: src/ui/window/auto_import.rs:430
+#: src/ui/window/auto_import.rs:467
 msgid "An earlier import from this card is not finished."
 msgstr "Wcześniejszy import z tej karty nie jest dokończony."
 
-#: src/ui/window/auto_import.rs:432
+#: src/ui/window/auto_import.rs:469
 #, rust-format
 msgid "{n} file has 0 bytes, usually a sign of a damaged card."
 msgid_plural "{n} files have 0 bytes, usually a sign of a damaged card."
@@ -3246,100 +3246,100 @@ msgstr "%-l∶%M∶%S %p"
 msgid "%H:%M:%S"
 msgstr "%H∶%M∶%S"
 
-#: src/ui/window/content.rs:192
+#: src/ui/window/content.rs:195
 msgid "Already imported photos and videos are hidden."
 msgstr "Już zaimportowane zdjęcia i filmy są ukryte."
 
 #. Translators: on a RAW+JPEG pair whose RAW file the preferences
 #. leave on the card.
-#: src/ui/window/content.rs:614
+#: src/ui/window/content.rs:617
 msgid "The RAW file will not be imported"
 msgstr "RAW nie będzie importowany"
 
 #. Translators: on a photo or video imported before; {path} is
 #. its copy.
-#: src/ui/window/content.rs:656
+#: src/ui/window/content.rs:659
 #, rust-format
 msgid "Imported already: {path}"
 msgstr "Już zaimportowane: {path}"
 
-#: src/ui/window/content.rs:660
+#: src/ui/window/content.rs:663
 #, rust-format
 msgid "Imported before, but the copy {path} is gone"
 msgstr "Zaimportowane wcześniej, ale kopii {path} już nie ma"
 
 #. Translators: on a RAW+JPEG pair of which only the JPEG is on
 #. disk, at {path}; the import adds the RAW file.
-#: src/ui/window/content.rs:672
+#: src/ui/window/content.rs:675
 #, rust-format
 msgid "RAW missing, only {path} is on disk"
 msgstr "Brakuje RAW, na dysku jest tylko {path}"
 
 #. Translators: on a RAW+JPEG pair of which only the RAW file is on
 #. disk, at {path}; the import adds the JPEG.
-#: src/ui/window/content.rs:675
+#: src/ui/window/content.rs:678
 #, rust-format
 msgid "JPG missing, only {path} is on disk"
 msgstr "Brakuje JPG, na dysku jest tylko {path}"
 
 #. Translators: on a Live Photo of an iPhone of which only the
 #. photo is on disk, at {path}; the import adds its video.
-#: src/ui/window/content.rs:678
+#: src/ui/window/content.rs:681
 #, rust-format
 msgid "Video missing, only {path} is on disk"
 msgstr "Brakuje filmu, na dysku jest tylko {path}"
 
 #. Translators: on a Live Photo of an iPhone of which only the
 #. video is on disk, at {path}; the import adds its photo.
-#: src/ui/window/content.rs:681
+#: src/ui/window/content.rs:684
 #, rust-format
 msgid "Photo missing, only {path} is on disk"
 msgstr "Brakuje zdjęcia, na dysku jest tylko {path}"
 
 #. Translators: said of a time that is the time the file was
 #. modified, as the photo or video has no time of its own.
-#: src/ui/window/content.rs:702
+#: src/ui/window/content.rs:705
 msgid "time from the file date"
 msgstr "czas z daty pliku"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:708
+#: src/ui/window/content.rs:711
 msgid "photo"
 msgstr "zdjęcie"
 
 #. Translators: the kind of a shot, said after its name and time.
-#: src/ui/window/content.rs:712
+#: src/ui/window/content.rs:715
 msgid "video"
 msgstr "film"
 
 #. Translators: how long a video is, in hours, minutes and seconds,
 #. the last two with two digits.
-#: src/ui/window/content.rs:754
+#: src/ui/window/content.rs:757
 #, rust-format
 msgid "{hours}:{minutes}:{seconds}"
 msgstr "{hours}:{minutes}:{seconds}"
 
 #. Translators: how long a video is, in minutes and seconds, the
 #. seconds with two digits.
-#: src/ui/window/content.rs:758
+#: src/ui/window/content.rs:761
 #, rust-format
 msgid "{minutes}:{seconds}"
 msgstr "{minutes}:{seconds}"
 
-#: src/ui/window/content.rs:771
+#: src/ui/window/content.rs:774
 msgid "Reading iPhone…"
 msgstr "Odczytywanie iPhone’a…"
 
-#: src/ui/window/content.rs:773
+#: src/ui/window/content.rs:776
 msgid "Reading Card…"
 msgstr "Odczytywanie karty…"
 
-#: src/ui/window/content.rs:775
+#: src/ui/window/content.rs:778
 msgid "Reading Folder…"
 msgstr "Odczytywanie katalogu…"
 
 #. Translators: the photos and videos whose time has been read so far.
-#: src/ui/window/content.rs:782
+#: src/ui/window/content.rs:785
 #, rust-format
 msgid "{done} of {total} file"
 msgid_plural "{done} of {total} files"
@@ -3349,12 +3349,12 @@ msgstr[2] "{done} z {total} plików"
 
 #. Translators: the file has no time it was taken, only the
 #. time it was modified.
-#: src/ui/window/content.rs:811
+#: src/ui/window/content.rs:814
 #, rust-format
 msgid "Modified {time}"
 msgstr "Zmodyfikowano {time}"
 
-#: src/ui/window/content.rs:857
+#: src/ui/window/content.rs:860
 #, rust-format
 msgid "{n} photo"
 msgid_plural "{n} photos"
@@ -3364,7 +3364,7 @@ msgstr[2] "{n} zdjęć"
 
 #. Translators: after the number of photos, how many of
 #. them have a RAW file.
-#: src/ui/window/content.rs:864
+#: src/ui/window/content.rs:867
 #, rust-format
 msgid "({n} with RAW)"
 msgid_plural "({n} with RAW)"
@@ -3372,7 +3372,7 @@ msgstr[0] "({n} z RAW)"
 msgstr[1] "({n} z RAW)"
 msgstr[2] "({n} z RAW)"
 
-#: src/ui/window/content.rs:875
+#: src/ui/window/content.rs:878
 #, rust-format
 msgid "{n} video"
 msgid_plural "{n} videos"
@@ -3382,7 +3382,7 @@ msgstr[2] "{n} filmów"
 
 #. Translators: under the photos and videos of a card, when those
 #. imported before are hidden.
-#: src/ui/window/content.rs:889
+#: src/ui/window/content.rs:892
 #, rust-format
 msgid "{n} already imported photo or video is hidden."
 msgid_plural "{n} already imported photos and videos are hidden."
@@ -3390,7 +3390,7 @@ msgstr[0] "Ukryto {n} już zaimportowane zdjęcie lub film."
 msgstr[1] "Ukryto {n} już zaimportowane zdjęcia i filmy."
 msgstr[2] "Ukryto {n} już zaimportowanych zdjęć i filmów."
 
-#: src/ui/window/content.rs:909
+#: src/ui/window/content.rs:912
 #, rust-format
 msgid "{n} file is neither a photo nor a video."
 msgid_plural "{n} files are neither photos nor videos."
@@ -3398,7 +3398,7 @@ msgstr[0] "{n} plik nie jest zdjęciem ani filmem."
 msgstr[1] "{n} pliki nie są zdjęciami ani filmami."
 msgstr[2] "{n} plików nie jest zdjęciami ani filmami."
 
-#: src/ui/window/content.rs:920
+#: src/ui/window/content.rs:923
 #, rust-format
 msgid "{n} file or folder cannot be read."
 msgid_plural "{n} files or folders cannot be read."
@@ -3406,23 +3406,23 @@ msgstr[0] "Nie można odczytać {n} pliku lub katalogu."
 msgstr[1] "Nie można odczytać {n} plików lub katalogów."
 msgstr[2] "Nie można odczytać {n} plików lub katalogów."
 
-#: src/ui/window/content.rs:955
+#: src/ui/window/content.rs:958
 msgid "Folder Not Found"
 msgstr "Nie odnaleziono katalogu"
 
-#: src/ui/window/content.rs:956
+#: src/ui/window/content.rs:959
 msgid "It may be on a disk that is not connected."
 msgstr "Może znajdować się na dysku, który nie jest podłączony."
 
-#: src/ui/window/content.rs:960
+#: src/ui/window/content.rs:963
 msgid "Cannot Read iPhone"
 msgstr "Nie można odczytać iPhone’a"
 
-#: src/ui/window/content.rs:962
+#: src/ui/window/content.rs:965
 msgid "Cannot Read Card"
 msgstr "Nie można odczytać karty"
 
-#: src/ui/window/content.rs:964
+#: src/ui/window/content.rs:967
 msgid "Cannot Read Folder"
 msgstr "Nie można odczytać katalogu"
 
@@ -3985,38 +3985,38 @@ msgstr "Karty i telefony"
 msgid "Cards"
 msgstr "Karty"
 
-#: src/ui/window/sidebar.rs:516
+#: src/ui/window/sidebar.rs:522
 msgid "Cannot import from this location"
 msgstr "Nie można importować z tego położenia"
 
-#: src/ui/window/sidebar.rs:597
+#: src/ui/window/sidebar.rs:603
 msgid "Only folders can be imported from"
 msgstr "Można importować tylko z katalogów"
 
-#: src/ui/window/sidebar.rs:622
+#: src/ui/window/sidebar.rs:628
 msgid "Cannot import to this location"
 msgstr "Nie można importować do tego położenia"
 
-#: src/ui/window/sidebar.rs:646
+#: src/ui/window/sidebar.rs:652
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
-#: src/ui/window/sidebar.rs:704
+#: src/ui/window/sidebar.rs:710
 msgid "Choose Folder"
 msgstr "Wybór katalogu"
 
-#: src/ui/window/sidebar.rs:708
+#: src/ui/window/sidebar.rs:714
 msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:774
+#: src/ui/window/sidebar.rs:780
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · wolne: {free}"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:779
+#: src/ui/window/sidebar.rs:785
 #, rust-format
 msgid "{free} free"
 msgstr "Wolne: {free}"
@@ -4073,7 +4073,7 @@ msgstr "Wyświetl panel boczny"
 msgid "Back"
 msgstr "Wstecz"
 
-#: src/ui/window.ui:204 src/ui/window.ui:489 src/ui/window.ui:499
+#: src/ui/window.ui:204 src/ui/window.ui:501 src/ui/window.ui:511
 msgid "Log"
 msgstr "Dziennik"
 
@@ -4089,7 +4089,7 @@ msgstr "Cofnij ostatnią zmianę nazw"
 msgid "Selection"
 msgstr "Zaznaczenie"
 
-#: src/ui/window.ui:316 src/ui/window.ui:705
+#: src/ui/window.ui:316 src/ui/window.ui:717
 msgid "Import"
 msgstr "Import"
 
@@ -4101,18 +4101,31 @@ msgstr "Włóż kartę aparatu"
 msgid "Harvest detects it automatically. You can also choose a folder."
 msgstr "Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog."
 
-#: src/ui/window.ui:420
+#. Translators: a camera was plugged in by a USB cable, but not as a USB drive.
+#: src/ui/window.ui:361
+msgid "Switch the Camera to USB Storage"
+msgstr "Przełącz aparat na tryb dysku USB"
+
+#: src/ui/window.ui:362
+msgid ""
+"Harvest cannot read photos over this connection. Change the USB mode on the "
+"camera, or insert its card into a card reader."
+msgstr ""
+"Aplikacja Harvest nie może odczytać zdjęć przy tym połączeniu. Zmień tryb "
+"USB w aparacie albo włóż jego kartę do czytnika."
+
+#: src/ui/window.ui:432
 msgid "Everything Is Already Imported"
 msgstr "Wszystko jest już zaimportowane"
 
-#: src/ui/window.ui:567
+#: src/ui/window.ui:579
 msgid "The Log Is Empty"
 msgstr "Dziennik jest pusty"
 
-#: src/ui/window.ui:568
+#: src/ui/window.ui:580
 msgid "Imports and renames will appear here."
 msgstr "Tutaj pojawią się importy i zmiany nazw."
 
-#: src/ui/window.ui:674
+#: src/ui/window.ui:686
 msgid "_Undo Rename"
 msgstr "_Cofnij zmianę nazw"

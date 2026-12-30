@@ -211,6 +211,7 @@ Osiem okien: strony „Ogólne”, „Nazwy”, „Metadane” i „Karta”, ka
 - Live Photo (D97): kafelek zdjęcia z plakietką „LIVE” w prawym górnym rogu, jak „RAW+JPG”; film MOV nie ma osobnego kafelka.
 - Sesja „Bez daty” na końcu listy: ujęcia bez żadnego czasu, także bez daty pliku.
 - Pusty stan (brak karty): `AdwStatusPage` z ikoną `media-flash-symbolic`, tytuł „Włóż kartę aparatu”, opis „Aplikacja Harvest wykryje ją automatycznie. Można też wybrać katalog.”, przycisk „Wybierz katalog…”.
+- Aparat na kablu w trybie PTP, inny niż iPhone: `AdwStatusPage` z ikoną `camera-photo-symbolic`, tytuł „Przełącz aparat na tryb dysku USB”, opis „Aplikacja Harvest nie może odczytać zdjęć przy tym połączeniu. Zmień tryb USB w aparacie albo włóż jego kartę do czytnika.”, bez przycisku; źródło wybrane na liście zajmuje jego miejsce.
 - Skróty: `AdwShortcutsDialog` z `shortcuts-dialog.ui` — Ctrl+I import, Ctrl+A zaznacz wszystko, Ctrl+Shift+A odznacz, Ctrl+E wysuń kartę, Ctrl+Z cofnij zmianę nazw, Ctrl+, preferencje; na liście ujęć strzałki, Home/End, PgUp/PgDn, Spacja (ujęcie), Shift+Spacja (zakres od ostatnio przełączonego), Ctrl+Spacja (sesja).
 - Okno „O programie”: `AdwAboutDialog`, bez sekcji innych programów autora.
 - Wąskie okno (< 1000 px): boczny panel chowa się (`AdwOverlaySplitView` collapsed, przycisk w nagłówku), panel importu staje się `AdwBottomSheet`; przy 360 px 3 kafelki w rzędzie.

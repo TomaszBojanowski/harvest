@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 /// folder gvfs-fuse keeps it in.
 const CAMERA: &str = "gphoto2://Apple_Inc._";
 const CAMERA_FOLDER: &str = "gphoto2:host=Apple_Inc._";
+/// What starts those of any camera.
+const ANY_CAMERA: &str = "gphoto2://";
+const ANY_CAMERA_FOLDER: &str = "gphoto2:host=";
 
 /// The address of the files of the iPhone `udid`, which the app mounts.
 pub(crate) fn files_address(udid: &str) -> String {
@@ -89,28 +92,53 @@ fn udid_of_camera_folder(path: &Path) -> Option<String> {
     })
 }
 
-/// What the app was opened with, each by its address and its path on this
-/// computer: the UDIDs of the iPhones whose camera it was, each once, and the
-/// paths of the rest (D100).
-pub(crate) fn split_opened(
-    files: impl IntoIterator<Item = (String, Option<PathBuf>)>,
-) -> (Vec<String>, Vec<PathBuf>) {
-    let mut phones: Vec<String> = Vec::new();
-    let mut paths = Vec::new();
+/// `address` or `path` is that of a camera of another make, or of something
+/// in it: gvfs reads each file of it whole to give its first bytes.
+fn is_other_camera(address: &str, path: Option<&Path>) -> bool {
+    let folder = path
+        .into_iter()
+        .flat_map(Path::components)
+        .find_map(|part| {
+            let name = part.as_os_str().to_str()?;
+            name.starts_with(ANY_CAMERA_FOLDER).then_some(name)
+        });
+    (address.starts_with(ANY_CAMERA) && !address.starts_with(CAMERA))
+        || folder.is_some_and(|name| !name.starts_with(CAMERA_FOLDER))
+}
+
+/// What the app was opened with.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Opened {
+    /// The UDIDs of the iPhones whose camera it was, each once (D100).
+    pub(crate) phones: Vec<String>,
+    /// It was a camera of another make, which is not read.
+    pub(crate) camera: bool,
+    /// The paths of the rest.
+    pub(crate) paths: Vec<PathBuf>,
+}
+
+/// Tells apart the `files` the app was opened with, each by its address and
+/// its path on this computer.
+pub(crate) fn split_opened(files: impl IntoIterator<Item = (String, Option<PathBuf>)>) -> Opened {
+    let mut opened = Opened::default();
     for (address, path) in files {
+        if is_other_camera(&address, path.as_deref()) {
+            opened.camera = true;
+            continue;
+        }
         let camera =
             udid_of_camera(&address).or_else(|| path.as_deref().and_then(udid_of_camera_folder));
         match (camera, path) {
             (Some(udid), _) => {
-                if !phones.contains(&udid) {
-                    phones.push(udid);
+                if !opened.phones.contains(&udid) {
+                    opened.phones.push(udid);
                 }
             }
-            (None, Some(path)) => paths.push(path),
+            (None, Some(path)) => opened.paths.push(path),
             (None, None) => {}
         }
     }
-    (phones, paths)
+    opened
 }
 
 #[cfg(test)]
@@ -170,7 +198,6 @@ mod tests {
     #[test]
     fn the_camera_of_an_iphone_is_never_opened_as_a_folder() {
         let camera = format!("/run/user/1000/gvfs/gphoto2:host=Apple_Inc._iPhone_{SERIAL}");
-        let canon = "/run/user/1000/gvfs/gphoto2:host=Canon_Inc._Canon_EOS_R6_0123";
         let opened = [
             // As GNOME starts the app for the camera.
             (
@@ -188,16 +215,41 @@ mod tests {
                 "file:///run/media/ala/LUMIX".to_owned(),
                 Some(PathBuf::from("/run/media/ala/LUMIX")),
             ),
-            (
-                "gphoto2://Canon_Inc._Canon_EOS_R6_0123/".to_owned(),
-                Some(PathBuf::from(canon)),
-            ),
         ];
-        let (phones, paths) = split_opened(opened);
-        assert_eq!(phones, [UDID]);
-        assert_eq!(
-            paths,
-            [PathBuf::from("/run/media/ala/LUMIX"), PathBuf::from(canon)]
-        );
+        let expected = Opened {
+            phones: vec![UDID.to_owned()],
+            camera: false,
+            paths: vec![PathBuf::from("/run/media/ala/LUMIX")],
+        };
+        assert_eq!(split_opened(opened), expected);
+    }
+
+    #[test]
+    fn a_camera_of_another_make_is_not_opened_as_a_folder() {
+        let camera = Opened {
+            camera: true,
+            ..Opened::default()
+        };
+        let address = "gphoto2://Canon_Inc._Canon_EOS_R6_0123/";
+        let folder = "/run/user/1000/gvfs/gphoto2:host=Canon_Inc._Canon_EOS_R6_0123";
+        // As GNOME starts the app for it, with gvfs-fuse and without, and a
+        // folder of it by its path alone.
+        for (address, path) in [
+            (address.to_owned(), Some(PathBuf::from(folder))),
+            (address.to_owned(), None),
+            (
+                format!("file://{folder}/store_00010001/DCIM"),
+                Some(PathBuf::from(format!("{folder}/store_00010001/DCIM"))),
+            ),
+        ] {
+            assert_eq!(split_opened([(address.clone(), path)]), camera, "{address}");
+        }
+        // An Apple device whose serial number is no UDID stays a folder.
+        let apple = PathBuf::from("/run/user/1000/gvfs/gphoto2:host=Apple_Inc._iPhone_1");
+        let opened = split_opened([(
+            "gphoto2://Apple_Inc._iPhone_1/".to_owned(),
+            Some(apple.clone()),
+        )]);
+        assert_eq!((opened.camera, opened.paths), (false, vec![apple]));
     }
 }

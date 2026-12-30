@@ -23,7 +23,7 @@ pub(crate) fn run() -> glib::ExitCode {
     });
     // The system starts the app for a card, with the folder it is mounted
     // on; Files with folders and files to rename (PLAN.md 4.11). The camera
-    // of an iPhone is never read (D100).
+    // of an iPhone is never read (D100), nor is any other over PTP.
     app.connect_open(|app, files, _| {
         let Some(window) = show_window(app) else {
             return;
@@ -32,11 +32,14 @@ pub(crate) fn run() -> glib::ExitCode {
         let opened = files
             .iter()
             .map(|file| (file.uri().to_string(), file.path()));
-        let (phones, paths) = crate::phone::split_opened(opened);
-        for udid in &phones {
+        let opened = crate::phone::split_opened(opened);
+        for udid in &opened.phones {
             window.open_phone(udid);
         }
-        window.open_paths(&paths);
+        if opened.camera {
+            window.open_camera();
+        }
+        window.open_paths(&opened.paths);
     });
     app.run()
 }

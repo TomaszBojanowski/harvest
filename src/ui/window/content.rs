@@ -147,11 +147,14 @@ impl HarvestWindow {
             return;
         }
         let Some(index) = index else {
-            imp.source_stack.set_visible_child_name("empty");
+            let camera = self.is_told_of_camera();
+            let page = if camera { "camera" } else { "empty" };
+            imp.source_stack.set_visible_child_name(page);
             imp.window_title.set_title(app_name());
             imp.window_title.set_subtitle("");
             return;
         };
+        self.forget_camera();
         let ejecting = self.is_ejecting(&imp.sources.borrow()[index].source.path);
         if imp.sources.borrow()[index].scan.is_none() {
             if ejecting {

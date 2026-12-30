@@ -354,6 +354,18 @@
                                     </child>
                                     <child>
                                       <object class="GtkStackPage">
+                                        <property name="name">camera</property>
+                                        <property name="child">
+                                          <object class="AdwStatusPage">
+                                            <property name="icon-name">camera-photo-symbolic</property>
+                                            <property name="title" translatable="yes" comments="Translators: a camera was plugged in by a USB cable, but not as a USB drive.">Switch the Camera to USB Storage</property>
+                                            <property name="description" translatable="yes">Harvest cannot read photos over this connection. Change the USB mode on the camera, or insert its card into a card reader.</property>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
                                         <property name="name">scanning</property>
                                         <property name="child">
                                           <object class="AdwStatusPage" id="scanning_page">

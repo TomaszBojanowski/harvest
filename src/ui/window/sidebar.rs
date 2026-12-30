@@ -463,6 +463,13 @@ impl HarvestWindow {
         self.show_item(Some(&item));
     }
 
+    /// Shows the Import view without a source.
+    pub(super) fn show_no_source(&self) {
+        // In this order: the view would show the source it had.
+        self.show_item(None);
+        self.imp().view_stack.set_visible_child_name("import");
+    }
+
     /// Selects `item` and shows its source; `None` shows the empty state.
     fn show_item(&self, item: Option<&adw::SidebarItem>) {
         let imp = self.imp();

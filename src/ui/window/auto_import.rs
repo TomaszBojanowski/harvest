@@ -9,7 +9,7 @@
 //! deleted. An iPhone is only shown: it is plugged in to be charged too
 //! (D104).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -36,8 +36,12 @@ use queue::{Doing, Queue, Wait};
 /// The cards inserted.
 #[derive(Default)]
 pub(crate) struct AutoImport {
-    /// The card the system started the app for, until it is found.
-    opened: RefCell<Option<PathBuf>>,
+    /// What the system started the app for, until the cards mounted at the
+    /// start are known.
+    opened: RefCell<Option<Opened>>,
+    /// The window says what to do with a camera that is not read, until a
+    /// source is shown.
+    camera: Cell<bool>,
     /// The cards whose new shots are imported by themselves, each in its
     /// turn.
     queue: RefCell<Queue>,
@@ -49,6 +53,12 @@ pub(crate) struct AutoImport {
     /// The cards that were in before the app started, but the one it was
     /// started for, until an import of them starts or they are removed.
     at_start: RefCell<HashSet<PathBuf>>,
+}
+
+enum Opened {
+    Card(PathBuf),
+    /// A camera over PTP.
+    Camera,
 }
 
 /// Why nothing is imported by itself.
@@ -78,15 +88,42 @@ impl HarvestWindow {
         } else if self.imp().ready.get() {
             self.add_folder(path.to_owned());
         } else {
-            self.imp().auto_import.opened.replace(Some(path.to_owned()));
+            self.imp()
+                .auto_import
+                .opened
+                .replace(Some(Opened::Card(path.to_owned())));
         }
     }
 
-    /// The cards mounted at the start are known: the one the app was started
-    /// for is shown.
+    /// The system started the app for a camera over PTP: nothing is read from
+    /// it, and the window says to switch it to USB storage.
+    pub(crate) fn open_camera(&self) {
+        let auto_import = &self.imp().auto_import;
+        if self.imp().ready.get() {
+            auto_import.camera.set(true);
+            self.show_no_source();
+        } else {
+            auto_import.opened.replace(Some(Opened::Camera));
+        }
+    }
+
+    /// The window says what to do with a camera, when no source is shown.
+    pub(super) fn is_told_of_camera(&self) -> bool {
+        self.imp().auto_import.camera.get()
+    }
+
+    /// A source is shown in the place of what to do with a camera.
+    pub(super) fn forget_camera(&self) {
+        self.imp().auto_import.camera.set(false);
+    }
+
+    /// The cards mounted at the start are known: what the app was started for
+    /// is shown.
     pub(super) fn show_opened(&self) {
-        if let Some(path) = self.imp().auto_import.opened.take() {
-            self.open_card(&path);
+        match self.imp().auto_import.opened.take() {
+            Some(Opened::Card(path)) => self.open_card(&path),
+            Some(Opened::Camera) => self.open_camera(),
+            None => {}
         }
     }
 
