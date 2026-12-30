@@ -196,6 +196,8 @@ mod imp {
         #[template_child]
         pub(crate) folders_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
+        pub(crate) more_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub(crate) example_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(crate) tokens_label: TemplateChild<gtk::Label>,
@@ -738,6 +740,8 @@ impl RenamePage {
         let has_pattern = preset != Preset::Original;
         imp.pattern_row.set_visible(has_pattern);
         imp.tokens_label.set_visible(has_pattern);
+        imp.folders_row.set_visible(has_pattern);
+        imp.more_row.set_visible(has_pattern);
         if let Some((count, counter)) = preset.counter() {
             imp.count_group.set_active_name(Some(count_name(count)));
             imp.start_row.set_value(counter.start as f64);
@@ -798,23 +802,23 @@ impl RenamePage {
     /// The wish of the panel, or why the pattern cannot be read.
     fn wish(&self) -> Result<Wish, String> {
         let imp = self.imp();
-        let naming = if self.preset() == Preset::Original {
-            Naming::Original
+        let (naming, replace) = if self.preset() == Preset::Original {
+            (Naming::Original, None)
         } else {
             let text = self.pattern_text();
             let pattern = work::parsed(&text).map_err(|e| error_text(&e))?;
-            Naming::Pattern(pattern)
+            let replace = Replace::new(
+                &imp.find_row.text(),
+                &imp.replace_row.text(),
+                imp.regex_row.is_active(),
+            )?;
+            (Naming::Pattern(pattern), replace)
         };
         let count = match imp.count_group.active_name().as_deref() {
             Some("folder") => Count::InFolder,
             Some("day") => Count::InDay,
             _ => Count::On,
         };
-        let replace = Replace::new(
-            &imp.find_row.text(),
-            &imp.replace_row.text(),
-            imp.regex_row.is_active(),
-        )?;
         let number = |row: &adw::SpinRow| row.value().max(1.0) as u64;
         let counter = Counter {
             count,

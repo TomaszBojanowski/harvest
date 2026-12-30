@@ -317,11 +317,14 @@ impl Tour {
                     Target::RenameSubfolders,
                     Target::RenameKinds,
                     Target::RenamePreset,
-                    Target::RenameArrange,
-                    Target::RenameMore,
                 ]);
                 if page.preset_row.selected() != Preset::Original.index() {
-                    targets.extend([Target::RenamePattern, Target::TokensLink]);
+                    targets.extend([
+                        Target::RenamePattern,
+                        Target::RenameArrange,
+                        Target::RenameMore,
+                        Target::TokensLink,
+                    ]);
                 }
             }
         }
@@ -530,31 +533,50 @@ impl Tour {
         self.rename_panel_over_the_files().await;
         self.checks_named_by_their_files().await;
         self.window.settings().reset("clock-shifts");
-        // The original names have no pattern to edit, so no tokens for it.
+        // The original names are not made of a pattern: what goes with one is
+        // hidden, and an expression that cannot be read does not stop them.
         let page = self.rename_page().imp();
         let preset = page.preset_row.selected();
         let pattern = self.rename_page().pattern_text();
+        page.folders_row.set_active(true);
+        page.find_row.set_text("(");
+        page.regex_row.set_active(true);
         page.preset_row.set_selected(Preset::Original.index());
         self.survey("the Rename view with the original names", || {
             self.rename_targets(&[])
         })
         .await;
+        self.expect(
+            "the original names are shown whatever is to be found and replaced",
+            || page.example_label.label().to_string(),
+            |example| example.contains(": P1"),
+        )
+        .await;
         let shown = || {
             (
                 page.pattern_row.is_visible(),
                 page.tokens_label.is_visible(),
+                page.folders_row.is_visible(),
+                page.more_row.is_visible(),
             )
         };
         let original = shown();
         page.preset_row.set_selected(preset);
         let back = self.rename_page().pattern_text();
+        let kept = page.folders_row.is_active() && page.find_row.text() == "(";
         self.check(
-            original == (false, false) && shown() == (true, true) && back == pattern,
+            original == (false, false, false, false)
+                && shown() == (true, true, true, true)
+                && back == pattern
+                && kept,
             &format!(
-                "the original names hide the pattern and the link to its tokens, \
-                 and a preset shows both as they were: {original:?}, {back}"
+                "the original names hide the pattern and all that goes with it, \
+                 and a preset shows it as it was: {original:?}, {back}, {kept}"
             ),
         );
+        page.regex_row.set_active(false);
+        page.find_row.set_text("");
+        page.folders_row.set_active(false);
         self.tokens_of(&self.rename_page().imp().tokens_label).await;
         self.rename_preview().await;
         self.rename_kinds_and_checks().await;

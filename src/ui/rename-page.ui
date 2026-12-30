@@ -315,7 +315,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="AdwActionRow">
+                  <object class="AdwActionRow" id="more_row">
                     <property name="title" translatable="yes">_More Options</property>
                     <property name="use-underline">True</property>
                     <property name="subtitle" translatable="yes">Counter, find and replace</property>
