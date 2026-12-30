@@ -65,6 +65,15 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.9.4" date="2026-12-31">
+      <description>
+        <ul>
+          <li>If a camera is connected in PTP mode, Harvest now asks you to switch it to USB storage instead of trying to read it.</li>
+          <li>When restoring original camera names, the Rename view hides the options that have no effect.</li>
+          <li>In the Rename view, an error on a file no longer turns its other notes red.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.3" date="2026-12-30">
       <description>
         <ul>
