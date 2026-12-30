@@ -170,8 +170,9 @@ is meant for a spare card.
 ## Known limits
 
 - Harvest reads cards in a card reader, an iPhone connected by a USB cable
-  and folders you choose. Cameras and other phones connected by a USB cable
-  (PTP, MTP) are not supported yet.
+  and folders you choose. A camera connected by a USB cable works too if it
+  is set to USB storage mode, such as PC(Storage) on a Lumix. Cameras in PTP
+  mode and other phones (MTP) are not supported yet.
 - From an iPhone, Harvest copies only what is on the phone: if iCloud Photos
   is set to optimize iPhone storage, originals kept only in iCloud are not
   there. The `.AAE` files, which hold edits made in Photos, are not copied.
