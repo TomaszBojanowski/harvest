@@ -1365,12 +1365,7 @@ impl RenamePage {
             let button = gtk::Button::new();
             button.add_css_class("flat");
             button.set_halign(gtk::Align::Start);
-            // A note goes on to a second line rather than being cut short.
-            let label = gtk::Label::new(None);
-            label.add_css_class("caption");
-            label.set_wrap(true);
-            label.set_xalign(0.0);
-            button.set_child(Some(&label));
+            button.set_child(Some(&notes_box()));
             let page = page.clone();
             let bound = item.downgrade();
             button.connect_clicked(move |_| {
@@ -1395,14 +1390,10 @@ impl RenamePage {
                 return;
             };
             let data = row.data();
-            let Some(label) = button.child().and_downcast::<gtk::Label>() else {
+            let Some(notes) = button.child().and_downcast::<adw::WrapBox>() else {
                 return;
             };
-            label.set_label(&data.notes_text());
-            for class in ["dimmed", "warning", "error"] {
-                label.remove_css_class(class);
-            }
-            label.add_css_class(data.level().class());
+            show_notes(&notes, &data);
             button.set_visible(!data.notes.is_empty());
             button.set_tooltip_text(Some(&gettext("Show only these")));
         });
@@ -1439,11 +1430,9 @@ impl RenamePage {
                 .xalign(0.0)
                 .ellipsize(gtk::pango::EllipsizeMode::Middle)
                 .build();
-            let note = gtk::Label::builder().xalign(0.0).wrap(true).build();
-            note.add_css_class("caption");
             grid.attach(&old, 1, 0, 1, 1);
             grid.attach(&new, 1, 1, 1, 1);
-            grid.attach(&note, 1, 2, 1, 1);
+            grid.attach(&notes_box(), 1, 2, 1, 1);
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
             let page = page.clone();
@@ -1481,13 +1470,9 @@ impl RenamePage {
             if let Some(label) = at(1, 1).and_downcast::<gtk::Label>() {
                 label.set_label(data.new.as_deref().unwrap_or("—"));
             }
-            if let Some(label) = at(1, 2).and_downcast::<gtk::Label>() {
-                label.set_label(&data.notes_text());
-                label.set_visible(!data.notes.is_empty());
-                for class in ["dimmed", "warning", "error"] {
-                    label.remove_css_class(class);
-                }
-                label.add_css_class(data.level().class());
+            if let Some(notes) = at(1, 2).and_downcast::<adw::WrapBox>() {
+                show_notes(&notes, &data);
+                notes.set_visible(!data.notes.is_empty());
             }
             if let Some(check) = at(2, 0).and_downcast::<gtk::CheckButton>() {
                 check.set_active(data.selected);
@@ -1496,6 +1481,38 @@ impl RenamePage {
         });
         factory
     }
+}
+
+/// Where the notes of a row are: a screen reader reads them as one text.
+/// A note goes on to a second line rather than being cut short.
+fn notes_box() -> adw::WrapBox {
+    adw::WrapBox::builder()
+        .child_spacing(4)
+        .valign(gtk::Align::Center)
+        .accessible_role(gtk::AccessibleRole::Label)
+        .build()
+}
+
+/// Shows the notes of `data` in `notes`, each in the color of its level.
+fn show_notes(notes: &adw::WrapBox, data: &RowData) {
+    notes.remove_all();
+    for (at, (text, level)) in data.notes.iter().enumerate() {
+        let last = at + 1 == data.notes.len();
+        let label = gtk::Label::builder()
+            .label(if last {
+                text.clone()
+            } else {
+                format!("{text} ·")
+            })
+            .wrap(true)
+            .xalign(0.0)
+            .css_classes(["caption", level.class()])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        notes.append(&label);
+    }
+    let read: &gtk::Widget = notes.upcast_ref();
+    read.update_property(&[gtk::accessible::Property::Label(&data.notes_text())]);
 }
 
 /// The check box of a row is named for a screen reader by the file it

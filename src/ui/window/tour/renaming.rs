@@ -805,6 +805,64 @@ impl Tour {
         .await;
     }
 
+    /// The photo in the conflict has a note of each level, in the table and
+    /// in the list: each has its own color, and a screen reader reads them
+    /// as one text.
+    async fn notes_in_their_colors(&self) {
+        let page = self.rename_page().imp();
+        let seen = || {
+            let boxes = [page.table.upcast_ref(), page.list.upcast_ref()]
+                .into_iter()
+                .flat_map(find_all::<adw::WrapBox>);
+            boxes
+                .map(|notes| {
+                    let labels: Vec<(String, Vec<&str>)> =
+                        find_all::<gtk::Label>(notes.upcast_ref())
+                            .iter()
+                            .map(|label| {
+                                let colors = ["dimmed", "warning", "error"]
+                                    .into_iter()
+                                    .filter(|class| label.has_css_class(class))
+                                    .collect();
+                                (label.label().to_string(), colors)
+                            })
+                            .collect();
+                    let texts: Vec<&str> = labels.iter().map(|(text, _)| text.as_str()).collect();
+                    let read = super::accessible_is(
+                        notes.upcast_ref::<gtk::Widget>(),
+                        gtk::AccessibleProperty::Label,
+                        &texts.join(" "),
+                    );
+                    (labels, read)
+                })
+                .collect::<Vec<_>>()
+        };
+        let is_of = |(text, colors): &(String, Vec<&str>), starts: [&str; 2], color: &str| {
+            starts.iter().any(|start| text.starts_with(start)) && *colors == [color]
+        };
+        self.expect(
+            "each note of the photo in the conflict has its own color",
+            seen,
+            |rows| {
+                rows.iter().all(|(_, read)| *read)
+                    && rows.iter().any(|(labels, _)| match labels.as_slice() {
+                        [error, warning, quiet] => {
+                            let exists = ["A file with this name", "Plik o\u{a0}tej nazwie"];
+                            is_of(error, exists, "error")
+                                && is_of(
+                                    warning,
+                                    ["date of the file", "data z\u{a0}pliku"],
+                                    "warning",
+                                )
+                                && is_of(quiet, ["+ RW2", "+ RW2"], "dimmed")
+                        }
+                        _ => false,
+                    })
+            },
+        )
+        .await;
+    }
+
     /// Returns while the plan of the folder shown is being made, for a
     /// clock that was corrected: what is opened then is another folder, and
     /// that plan is not to be shown in it.
@@ -1006,6 +1064,7 @@ impl Tour {
             blocked,
             "a conflict keeps the button off and is told in the bar",
         );
+        self.notes_in_their_colors().await;
         // On one line or cut, once it has its width.
         let warning = &page.imp().warning_label;
         let bar = || {
