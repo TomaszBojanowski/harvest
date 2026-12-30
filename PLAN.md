@@ -28,7 +28,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 - opis i słowa kluczowe z `.xmp` w Immichu.
 
 **Później (poza wersją 1):**
-- aparat podłączony kablem USB (PTP/MTP przez gvfs),
+- import z aparatu w trybie PTP i z telefonu z Androidem (MTP) przez gvfs,
 - Flathub z Weblate,
 - geotagowanie z GPX (gpxfoto; D107): położenie daje karta gpxcam w aparacie, a zdjęcia, które mają już GPS, Harvest by pomijał. Droga jest znana: Immich 3.4.2 i 4.0.1 czyta współrzędne (`exif:GPSLatitude`, `exif:GPSLongitude`) z pliku `.xmp` wysłanego ze zdjęciem, więc samo zdjęcie zostaje bez zmian.
 
@@ -53,7 +53,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 
 ### 4.1. Wykrywanie karty
 Dwa mechanizmy, oba w wersji 1:
-- **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Działa tak samo dla aparatu po USB (PTP) w przyszłości.
+- **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Aparat w trybie PTP dostaje komunikat (D113).
 - **Monitor woluminów GIO w otwartym programie**: `GVolumeMonitor` reaguje na zamontowanie nośnika z `DCIM/` i dodaje je jako źródło / przełącza na nie okno.
 - Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import tylko nowych ujęć rusza sam z ostatnimi ustawieniami, gdy nie trzeba o nic pytać (D59), niezależnie od tego, czy program uruchomił system, czy był już otwarty. iPhone'a ta opcja nie dotyczy: podłączenie telefonu nigdy nie zaczyna importu samo (D104).
 - Karta włożona w trakcie importu albo usuwania czeka przy tej opcji w kolejce i rusza sama po końcu tej pracy: od razu, gdy praca skończyła się bez problemów, a inaczej po zamknięciu jej podsumowania. Okno zostaje przy trwającej pracy, karta ma baner, który mówi, na co czeka, a o końcu poprzedniej karty mówi wtedy powiadomienie w oknie z przyciskiem do jej szczegółów w Dzienniku. Tak samo czeka karta włożona w trakcie zmiany nazw albo jej cofania, a import zaczynany ręcznie wtedy nie rusza (D110). Kolejka jest tylko w pamięci (D74, D77).
@@ -61,6 +61,7 @@ Dwa mechanizmy, oba w wersji 1:
 - Bez pracy w tle i bez portalu Background — zamknięty program nic nie obserwuje; od tego jest mechanizm systemowy.
 - Flatpak: `--filesystem=/run/media` i `--filesystem=/media`, inaczej karta będzie widoczna jako pusta (znany błąd gnome-photos na Flathubie).
 - **iPhone na kablu** (D93–D95, D100, D101): źródłem są pliki telefonu, `afc://UDID/`, czytane ścieżką gvfs-fuse, tylko `DCIM`. Gdy GIO pokaże aparat Apple (`gphoto2://`) albo dokumenty aplikacji (`afc://UDID:3/`), Harvest sam montuje pliki telefonu; aparatu nie czyta nigdy, także gdy system uruchomi program dla niego. Nieudane montowanie (telefon zablokowany albo niezaufany) daje na liście źródeł nieaktywny wpis telefonu ze zdaniem, co zrobić. Flatpak: `--filesystem=xdg-run/gvfs:ro`.
+- **Aparat na kablu** (D113): w trybie dysku USB, np. PC(Storage) w Lumixie, jest zwykłą kartą. Aparatu w trybie PTP, innego niż iPhone, program nie czyta: gdy system uruchomi Harvest dla niego albo użytkownik otworzy jego katalog, widok „Import” mówi, żeby przełączyć go na tryb dysku USB albo włożyć kartę do czytnika.
 - Ręcznie: przycisk „Wybierz katalog…”.
 - Obsługa kilku kart naraz: każda jako osobne źródło na liście. Sekcja listy nazywa się „Karty”, a z telefonem „Karty i telefony” (D70, D106).
 
@@ -271,7 +272,7 @@ Nie używać: `GtkStackSidebar` (zastąpione przez `AdwViewSwitcherSidebar`), `G
 Każdy kamień milowy dzielony na kroki; po każdym kroku test i zgoda przed następnym.
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 150 słów):
-- **Zrobione:** M1–M7 (D16–D112). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24, 0.9.1 27, 0.9.2 29, 0.9.3 30 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
+- **Zrobione:** M1–M7 (D16–D113). Harvest 0.1.0 i 0.1.1 opublikowane 7, 0.2.0 10, 0.2.1 11, 0.3.0 i 0.4.0 13, 0.5.0 17, 0.6.0 18, 0.7.0 20, 0.7.1 21, 0.8.0 22, 0.8.1 i 0.9.0 24, 0.9.1 27, 0.9.2 29, 0.9.3 30 grudnia 2026: tagi, wydania na GitHubie, repozytorium flatpak.bojanowski.me.
 - **W 0.9.3** (dopiski do D91, D110, D112): wysyłka czeka na zmianę nazw i na odłączony dysk, limit na bazę kluczy we Flatpaku, teksty o iPhonie.
 - **Następne:** „Później” w sekcji 2.
 - **Gałęzie:** tylko `main`.
