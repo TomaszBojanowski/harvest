@@ -644,6 +644,9 @@ impl Tour {
                  {title:?} {waits:?}"
             ),
         );
+        // The pass after this one waits for its key until its line is read.
+        let keyring_held = glib::user_runtime_dir().join("keyring-held");
+        let held = std::fs::write(&keyring_held, "").is_ok();
         group.upload_button.emit_clicked();
         // The pass under way has none of them; the import it has tells on
         // its summary how far it got.
@@ -666,9 +669,9 @@ impl Tour {
             self.current_targets(&[])
         })
         .await;
-        let lines = self.lines_before_told(older).await;
+        let lines = self.lines_before_told(older, &keyring_held).await;
         self.check(
-            !lines.is_empty() && lines.iter().all(String::is_empty),
+            held && !lines.is_empty() && lines.iter().all(String::is_empty),
             &format!("a pass that has not told its files shows no numbers over the Log: {lines:?}"),
         );
         let done = until(WAIT, || {
@@ -699,8 +702,9 @@ impl Tour {
 
     /// What the line over the Log says from the end of the pass under way
     /// until the next one, which has the files of `import`, tells how many
-    /// files it has: each thing it says, once.
-    async fn lines_before_told(&self, import: i64) -> Vec<String> {
+    /// files it has: each thing it says, once. The keyring answers once
+    /// `keyring_held` is gone, which it is as soon as the line is read.
+    async fn lines_before_told(&self, import: i64, keyring_held: &std::path::Path) -> Vec<String> {
         let uploading = &self.imp().uploading;
         let mut lines: Vec<String> = Vec::new();
         let start = std::time::Instant::now();
@@ -717,10 +721,13 @@ impl Tour {
                 if !lines.contains(&line) {
                     lines.push(line);
                 }
+                std::fs::remove_file(keyring_held).ok();
             }
             // The next turn of the loop: the key is read meanwhile.
             pause(0).await;
         }
+        // Gone already, unless nothing was read.
+        std::fs::remove_file(keyring_held).ok();
         lines
     }
 

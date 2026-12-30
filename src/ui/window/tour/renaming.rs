@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, SystemTime};
 
@@ -894,20 +895,27 @@ impl Tour {
     /// Returns while the plan of the folder shown is being made, for a
     /// clock that was corrected: what is opened then is another folder, and
     /// that plan is not to be shown in it.
+    #[allow(
+        clippy::await_holding_lock,
+        reason = "the plan on its thread waits for it; the main loop takes it for a plan made"
+    )]
     async fn while_a_plan_is_made(&self) {
         let page = self.rename_page().imp();
+        let looked = page.state.borrow().looked.clone();
+        // The plan cannot be ready before it is seen here.
+        let held = looked
+            .as_ref()
+            .map(|looked| looked.lock().unwrap_or_else(PoisonError::into_inner));
         let planned = page.state.borrow().planned;
         let settings = self.window.settings().clone();
         Shifts::new([("X100V".to_owned(), 1)]).save(&settings);
-        let start = std::time::Instant::now();
-        let made = || {
+        let made = until(WAIT, || {
             let state = page.state.borrow();
             state.planned > planned && state.plan_timer.is_none() && state.shown != state.planned
-        };
-        while !made() && start.elapsed().as_millis() < u128::from(WAIT) {
-            pause(0).await;
-        }
-        self.check(made(), "a plan of the folder before is being made");
+        })
+        .await;
+        drop(held);
+        self.check(made, "a plan of the folder before is being made");
     }
 
     /// The question asked on closing the window, once it is shown.

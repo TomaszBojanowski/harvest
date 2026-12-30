@@ -10,8 +10,13 @@
 # a person who closes the question. With "silent" it is locked and the
 # question never ends, as when the system does not show it.
 #
+# While there is a file keyring-held in XDG_RUNTIME_DIR it answers nothing,
+# for up to 20 s: the tour looks meanwhile at what the window shows before
+# it has the key.
+#
 # Usage: fake_secrets.py [locked|silent]
 
+import pathlib
 import sys
 
 import gi
@@ -71,6 +76,7 @@ INFO = {i.name.rsplit(".", 1)[1]: i for i in Gio.DBusNodeInfo.new_for_xml(XML).i
 items = {}  # path: {label, attributes, secret, registration}
 silent = sys.argv[1:] == ["silent"]
 locked = silent or sys.argv[1:] == ["locked"]
+held = pathlib.Path(GLib.get_user_runtime_dir()) / "keyring-held"
 bus = None
 next_item = 0
 
@@ -134,7 +140,11 @@ def item(path, method, args):
     raise LookupError("org.freedesktop.DBus.Error.UnknownMethod")
 
 
-def called(_bus, _sender, path, interface, method, parameters, invocation):
+def called(*call, waited=0):
+    if held.exists() and waited < 20_000:
+        GLib.timeout_add(10, lambda: called(*call, waited=waited + 10))
+        return
+    _bus, _sender, path, interface, method, parameters, invocation = call
     name = interface.rsplit(".", 1)[1]
     args = parameters.unpack()
     try:
