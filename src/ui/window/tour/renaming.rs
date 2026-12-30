@@ -317,12 +317,11 @@ impl Tour {
                     Target::RenameSubfolders,
                     Target::RenameKinds,
                     Target::RenamePreset,
-                    Target::TokensLink,
                     Target::RenameArrange,
                     Target::RenameMore,
                 ]);
                 if page.preset_row.selected() != Preset::Original.index() {
-                    targets.push(Target::RenamePattern);
+                    targets.extend([Target::RenamePattern, Target::TokensLink]);
                 }
             }
         }
@@ -531,7 +530,7 @@ impl Tour {
         self.rename_panel_over_the_files().await;
         self.checks_named_by_their_files().await;
         self.window.settings().reset("clock-shifts");
-        // The original names have no pattern to edit.
+        // The original names have no pattern to edit, so no tokens for it.
         let page = self.rename_page().imp();
         let preset = page.preset_row.selected();
         let pattern = self.rename_page().pattern_text();
@@ -540,13 +539,20 @@ impl Tour {
             self.rename_targets(&[])
         })
         .await;
-        let shown = page.pattern_row.is_visible();
+        let shown = || {
+            (
+                page.pattern_row.is_visible(),
+                page.tokens_label.is_visible(),
+            )
+        };
+        let original = shown();
         page.preset_row.set_selected(preset);
         let back = self.rename_page().pattern_text();
         self.check(
-            !shown && page.pattern_row.is_visible() && back == pattern,
+            original == (false, false) && shown() == (true, true) && back == pattern,
             &format!(
-                "the original names hide the pattern, and a preset shows it as it was: {back}"
+                "the original names hide the pattern and the link to its tokens, \
+                 and a preset shows both as they were: {original:?}, {back}"
             ),
         );
         self.tokens_of(&self.rename_page().imp().tokens_label).await;
