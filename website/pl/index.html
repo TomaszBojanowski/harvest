@@ -49,8 +49,8 @@
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref" data-licz="instalacja">Zainstaluj z Flatpaka</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/harvest" hreflang="en" data-licz="github">Kod na GitHubie</a>
 </div>
-<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
-<p class="hint">Z <a href="https://flatpak.bojanowski.me/" hreflang="en">repozytorium Flatpak</a> bojanowski.me. Aktualizacje przez <code>flatpak update</code> lub w GNOME Software.</p>
+<pre data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+<p class="hint">Z <a href="https://flatpak.bojanowski.me/" hreflang="en">repozytorium Flatpak</a> bojanowski.me. Aktualizacje przez <code>flatpak update</code> lub w aplikacji Oprogramowanie.</p>
 </div>
 </div>
 </header>
@@ -273,11 +273,11 @@
 <h2 id="install-title">Instalacja</h2>
 <p>Harvest jest dostępny jako Flatpak.</p>
 <h3>Z repozytorium bojanowski.me (zalecane)</h3>
-<p>Repozytorium jest podpisane i wspólne z innymi aplikacjami autora. Aktualizacje przychodzą ze zwykłym <code>flatpak update</code>, a środowisko GNOME pochodzi z Flathuba.</p>
+<p>Repozytorium jest podpisane i wspólne z innymi aplikacjami autora. Aktualizacje przez <code>flatpak update</code> lub w aplikacji Oprogramowanie, a środowisko GNOME pochodzi z Flathuba.</p>
 <p>Przycisk „Zainstaluj z Flatpaka” u góry pobiera plik, który otwiera się w aplikacji Oprogramowanie. Albo w terminalu:</p>
-<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
-<p>Albo z repozytorium dodanym raz:</p>
-<pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+<pre data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+<p>Albo dodaj repozytorium raz i zainstaluj z niego:</p>
+<pre data-licz="instalacja"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Harvest</code></pre>
 <h3>Z pliku z wydania</h3>
