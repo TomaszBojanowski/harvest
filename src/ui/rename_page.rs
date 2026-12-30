@@ -735,7 +735,7 @@ impl RenamePage {
             None => self.settings().string("rename-pattern").to_string(),
         };
         self.set_pattern_text(&pattern);
-        imp.pattern_row.set_sensitive(preset != Preset::Original);
+        imp.pattern_row.set_visible(preset != Preset::Original);
         if let Some((count, counter)) = preset.counter() {
             imp.count_group.set_active_name(Some(count_name(count)));
             imp.start_row.set_value(counter.start as f64);
