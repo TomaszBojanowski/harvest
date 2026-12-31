@@ -17,7 +17,7 @@ use crate::import;
 use crate::scan::{Kind, MediaFile};
 use crate::session_names::NameUsed;
 use crate::shots::Shot;
-use crate::sources;
+use crate::sources::{self, Source};
 use crate::ui::import_panel::{Facts, ImportPanel, SessionFacts};
 
 /// How many of the session names used lately the panel gets: more than it
@@ -169,16 +169,17 @@ impl HarvestWindow {
             }
         }
         let (files, size) = selected_files(shots, &selection);
+        let source = self.shown_source();
         Some(Facts {
-            card: self.shows_card(),
-            phone: self.shown_source().is_some_and(|source| source.is_phone()),
+            card: source.as_ref().is_some_and(Source::is_card),
+            phone: source.as_ref().is_some_and(Source::is_phone),
             files,
             size,
             free: self.imp().destination_free.get(),
             folder: sources::display_path(&self.destination(), &glib::home_dir()),
             sessions,
             sample,
-            speed: self.earlier_speed(self.shown_source_uuid().as_deref()),
+            speed: self.earlier_speed(source.and_then(|source| source.uuid()).as_deref()),
             recent_names: self.recent_names(),
             empty_files: import::empty_files(files_of_selected(shots, &selection)),
             badly_named: import::badly_named_files(files_of_selected(shots, &selection)),
@@ -203,25 +204,8 @@ impl HarvestWindow {
 
     /// How fast earlier imports of the source `uuid` went.
     pub(super) fn earlier_speed(&self, uuid: Option<&str>) -> Option<u64> {
-        self.with_database(|database| database.recent_speed(uuid))
-            .and_then(|speed| {
-                speed
-                    .inspect_err(|e| {
-                        glib::g_warning!("harvest", "cannot read earlier imports: {e}");
-                    })
-                    .ok()
-                    .flatten()
-            })
-    }
-
-    /// The source shown is a card.
-    fn shows_card(&self) -> bool {
-        self.shown_source().is_some_and(|source| source.is_card())
-    }
-
-    /// The UUID of the card shown.
-    fn shown_source_uuid(&self) -> Option<String> {
-        self.shown_source().and_then(|source| source.uuid())
+        self.read_database("earlier imports", |database| database.recent_speed(uuid))
+            .flatten()
     }
 
     /// Runs `f` on the database of the window, opened at first use.

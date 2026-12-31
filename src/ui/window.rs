@@ -112,8 +112,6 @@ mod imp {
         #[template_child]
         pub(crate) import_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub(crate) selection_menu_button: TemplateChild<gtk::MenuButton>,
-        #[template_child]
         pub(crate) switcher_bar: TemplateChild<adw::ViewSwitcherBar>,
         #[template_child]
         pub(crate) progress_page: TemplateChild<ImportProgress>,
@@ -264,7 +262,7 @@ mod imp {
                 window.undo_last_rename();
             });
             // With the number of a rename or of an import of the Log.
-            let of_id: [(&str, OfId); 5] = [
+            let of_id: [(&str, OfId); 7] = [
                 ("win.undo-rename-id", |window, rename| {
                     window.undo_rename(rename)
                 }),
@@ -277,6 +275,12 @@ mod imp {
                 }),
                 ("win.abandon-import", |window, import| {
                     window.ask_to_abandon(import)
+                }),
+                ("win.finish-import", |window, import| {
+                    window.go_on_from_log(import, false)
+                }),
+                ("win.try-import-again", |window, import| {
+                    window.go_on_from_log(import, true)
                 }),
             ];
             for (action, act) in of_id {
@@ -368,20 +372,6 @@ mod imp {
             klass.install_action("win.stop-deleting", None, |window, _, _| {
                 window.stop_deleting();
             });
-            // Going on with an import of the Log, with its number.
-            for (action, try_again) in
-                [("win.finish-import", false), ("win.try-import-again", true)]
-            {
-                klass.install_action(
-                    action,
-                    Some(glib::VariantTy::INT64),
-                    move |window, _, import| {
-                        if let Some(import) = import.and_then(|i| i.get::<i64>()) {
-                            window.go_on_from_log(import, try_again);
-                        }
-                    },
-                );
-            }
             // The check box of a session, with the number of the session.
             klass.install_action(
                 "win.toggle-session",

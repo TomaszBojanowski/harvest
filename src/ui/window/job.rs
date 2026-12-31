@@ -30,7 +30,6 @@ use crate::import::{
     self, CannotAbandon, CompareError, Comparison, Event, Outcome, Refused, Request, Resume,
     ShotRequest, SourceFacts,
 };
-use crate::pattern::PatternError;
 use crate::sources::{self, Source};
 use crate::ui::import_summary::{self, SummaryDetails, SummaryFacts};
 use crate::ui::{cannot_write_text, count, system_said, time_text};
@@ -669,11 +668,9 @@ impl HarvestWindow {
         let kind = if source.is_card() { "card" } else { "folder" };
         let uuid = source.uuid();
         let path = source.path.to_string_lossy();
-        self.with_database(|database| {
+        self.read_database("earlier imports", |database| {
             database.unfinished_import(kind, uuid.as_deref(), &source.name, &path)
-        })?
-        .inspect_err(|e| glib::g_warning!("harvest", "cannot read earlier imports: {e}"))
-        .ok()
+        })
         .flatten()
     }
 
@@ -1091,7 +1088,7 @@ pub(super) fn summary_details(
 /// Why an import did not start, for people.
 pub(super) fn refused_text(refused: &Refused) -> String {
     match refused {
-        Refused::Pattern(error) => pattern_problem(error),
+        Refused::Pattern(error) => crate::ui::path_preview::error_text(error),
         Refused::SessionsWithoutName(n) => ngettext(
             "The pattern has {session}, and {n} shot has no session name.",
             "The pattern has {session}, and {n} shots have no session name.",
@@ -1127,10 +1124,6 @@ pub(super) fn refused_text(refused: &Refused) -> String {
             gettext("Cannot use the destination: {reason}").replace("{reason}", &system_said(e))
         }
     }
-}
-
-fn pattern_problem(error: &PatternError) -> String {
-    crate::ui::path_preview::error_text(error)
 }
 
 #[cfg(test)]

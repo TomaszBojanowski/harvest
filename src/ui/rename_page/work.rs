@@ -15,7 +15,6 @@ use crate::clock_shift::Shifts;
 use crate::copy::RealFs;
 use crate::db::{Database, DbError};
 use crate::import::unix_now;
-use crate::pattern::Pattern;
 use crate::rename::look::{self, Looked};
 use crate::rename::plan::{self, Asked, Counter, Naming, Plan};
 use crate::rename::replace::Replace;
@@ -232,8 +231,3 @@ impl crate::copy::Fs for Slow {
 
 #[cfg(debug_assertions)]
 impl run::Steps for Slow {}
-
-/// A pattern as the user typed it, for renaming.
-pub(super) fn parsed(text: &str) -> Result<Pattern, crate::pattern::PatternError> {
-    Pattern::of_renaming(text)
-}

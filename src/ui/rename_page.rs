@@ -34,7 +34,7 @@ use gtk::{gio, glib};
 use crate::clock_shift::Shifts;
 use crate::config;
 use crate::db;
-use crate::pattern::split;
+use crate::pattern::{Pattern, split};
 use crate::rename::CannotOpen;
 use crate::rename::look::{self, Looked};
 use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem, is_comments};
@@ -331,10 +331,6 @@ impl RenamePage {
             .get_or_init(|| gio::Settings::new(config::BASE_ID))
     }
 
-    fn database_path() -> PathBuf {
-        db::default_path()
-    }
-
     fn setup(&self) {
         let imp = self.imp();
         imp.quiet.set(true);
@@ -371,12 +367,11 @@ impl RenamePage {
         imp.preset_row.connect_selected_notify(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            move |row| {
+            move |_| {
                 if page.imp().quiet.get() {
                     return;
                 }
-                let preset = Preset::ALL[row.selected() as usize % Preset::ALL.len()];
-                page.choose_preset(preset);
+                page.choose_preset(page.preset());
             }
         ));
         // The text view counts its lines while it is laid out, when it cannot
@@ -668,7 +663,7 @@ impl RenamePage {
         imp.reading_page.set_description(None);
         imp.files_stack.set_visible_child_name("reading");
         self.update_bar();
-        let replies = work::look(asked, Self::database_path(), stop.clone());
+        let replies = work::look(asked, db::default_path(), stop.clone());
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -807,7 +802,7 @@ impl RenamePage {
             (Naming::Original, None)
         } else {
             let text = self.pattern_text();
-            let pattern = work::parsed(&text).map_err(|e| error_text(&e))?;
+            let pattern = Pattern::of_renaming(&text).map_err(|e| error_text(&e))?;
             let replace = Replace::new(
                 &imp.find_row.text(),
                 &imp.replace_row.text(),
@@ -886,7 +881,7 @@ impl RenamePage {
             state.planned += 1;
             state.planned
         };
-        let database = Self::database_path();
+        let database = db::default_path();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -1084,7 +1079,7 @@ impl RenamePage {
             root,
             plan.clone(),
             pattern,
-            Self::database_path(),
+            db::default_path(),
             stop,
             remove_empty,
         );
