@@ -182,7 +182,9 @@
 
 <div class="start">
 <p class="lead-note">It can then upload them to your own Immich server and clear the card once nothing on it would be lost.</p>
+<div class="command-row">
 <pre data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+</div>
 <p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
 </div>
 
@@ -362,6 +364,22 @@ const io = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: "-50% 0px -50% 0px" });
 document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
+
+// Each command gets a button that copies it. A click counts as one on its command.
+if (navigator.clipboard) document.querySelectorAll("pre").forEach((command) => {
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copy";
+  copy.setAttribute("aria-label", "Copy the command");
+  copy.dataset.licz = command.dataset.licz || "instalacja";
+  copy.addEventListener("click", () => {
+    navigator.clipboard.writeText(command.textContent).then(() => {
+      copy.textContent = "Copied";
+      setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+    });
+  });
+  command.after(copy);
+});
 </script>
 </body>
 </html>

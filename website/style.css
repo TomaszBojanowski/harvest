@@ -893,3 +893,59 @@ footer p {
 .start { padding-top: 1.75rem; text-align: center; }
 .start .lead-note { margin-top: 0; }
 .start pre { width: fit-content; max-width: 100%; margin: 1.25rem auto 0; padding: 12px 16px; border: 1px solid var(--command-border); background: var(--command-bg); text-align: left; font-size: 0.81rem; }
+
+/* The button that copies a command: beside the one at the top, under the
+   others. */
+pre + button {
+    display: block;
+    min-width: 84px;
+    min-height: 32px;
+    margin-bottom: 1rem;
+    padding: 4px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+pre + button:lang(pl) {
+    min-width: 120px;
+}
+
+pre + button:hover {
+    background: var(--badge-bg);
+    color: var(--badge-fg);
+}
+
+pre:has(+ button) {
+    margin-bottom: 8px;
+}
+
+.command-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 1.25rem;
+}
+
+.command-row pre {
+    min-width: 0;
+    margin: 0;
+}
+
+.command-row button {
+    flex: none;
+    margin: 0;
+}
+
+/* Wider than the text, so that the whole command fits beside the button. */
+@media (min-width: 60rem) {
+    .start .command-row {
+        margin-inline: -4.5rem;
+    }
+}

@@ -182,7 +182,9 @@
 
 <div class="start">
 <p class="lead-note">Potem może wysłać je na własny serwer Immich i zwolnić kartę, gdy nic z niej nie przepadnie.</p>
+<div class="command-row">
 <pre data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+</div>
 <p class="hint">Z <a href="https://flatpak.bojanowski.me/" hreflang="en">repozytorium Flatpak</a> bojanowski.me. Aktualizacje przez <code>flatpak update</code> lub w aplikacji Oprogramowanie.</p>
 </div>
 
@@ -362,6 +364,22 @@ const io = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: "-50% 0px -50% 0px" });
 document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
+
+// Each command gets a button that copies it. A click counts as one on its command.
+if (navigator.clipboard) document.querySelectorAll("pre").forEach((command) => {
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Kopiuj";
+  copy.setAttribute("aria-label", "Kopiuj polecenie");
+  copy.dataset.licz = command.dataset.licz || "instalacja";
+  copy.addEventListener("click", () => {
+    navigator.clipboard.writeText(command.textContent).then(() => {
+      copy.textContent = "Skopiowano";
+      setTimeout(() => { copy.textContent = "Kopiuj"; }, 2000);
+    });
+  });
+  command.after(copy);
+});
 </script>
 </body>
 </html>
