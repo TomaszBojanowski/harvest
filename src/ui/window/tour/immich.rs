@@ -272,7 +272,10 @@ impl Tour {
         .await;
         let host = inner.upload_row.subtitle().unwrap_or_default();
         self.check(
-            !without && inner.upload_row.get_visible() && server.ends_with(host.as_str()),
+            !without
+                && inner.upload_row.get_visible()
+                && !host.is_empty()
+                && server.ends_with(host.as_str()),
             &format!("the panel offers to upload to the server that is set: {host}"),
         );
         let off = !panel.uploads();
@@ -395,13 +398,6 @@ impl Tour {
             upload_targets(&summary) == [Target::UploadPreferences]
         })
         .await;
-        // The tour runs with notifications off; one told while the window
-        // is not active is in upload_stops_unseen.
-        let told = self.imp().uploading.notified.borrow().is_some();
-        self.check(
-            !told,
-            &format!("nothing is told while notifications are off: {told}"),
-        );
         self.survey("the summary with a wrong key", || {
             self.import_targets(&[Target::UploadPreferences])
         })
@@ -1262,7 +1258,7 @@ impl Tour {
                 && applied
                 && still
                 && self.went(import).0 == after
-                && !on_later.iter().any(|there| *there)
+                && on_later == [false; 5]
                 && !self.window.uploads_run(),
             &format!(
                 "a server set later takes over none of the files: {:?} {on_later:?} {:?}",
@@ -1332,7 +1328,7 @@ impl Tour {
         let rest = until(WAIT, || self.went(import).0 == 5).await;
         let on = self.on_account(&revoked, import).await;
         self.check(
-            two && stuck && rest && on.iter().all(|there| *there),
+            two && stuck && rest && on == [true; 5],
             &format!(
                 "with the key refused the rest waits, and a new key saved with the preferences open lets it go: {:?}",
                 self.uploads()

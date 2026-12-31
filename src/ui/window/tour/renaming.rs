@@ -810,21 +810,28 @@ impl Tour {
         // The table in a wide window, the list in a narrow one.
         let page = self.rename_page().imp();
         let seen = || {
-            let names: Vec<String> = (self.shown_rename_rows().into_iter())
-                .map(|row| crate::ui::rename_page::rename_check_label(&row.old))
+            let files: Vec<String> = (self.shown_rename_rows().into_iter())
+                .map(|row| row.old)
                 .collect();
             let checks: Vec<gtk::CheckButton> = [page.table.upcast_ref(), page.list.upcast_ref()]
                 .into_iter()
                 .flat_map(find_all::<gtk::CheckButton>)
                 .filter(|c| c.is_mapped())
                 .collect();
-            let named = (checks.iter())
-                .filter(|check| {
-                    let is = |n| super::accessible_is(*check, gtk::AccessibleProperty::Label, n);
-                    names.iter().any(|n| is(n))
+            // One check box for one file: none keeps the name of another row.
+            let named = (files.iter())
+                .filter(|file| {
+                    let labels = [format!("Rename {file}"), format!("Zmień nazwę {file}")];
+                    let is_named = |check: &&gtk::CheckButton| {
+                        let label = gtk::AccessibleProperty::Label;
+                        labels
+                            .iter()
+                            .any(|l| super::accessible_is(*check, label, l))
+                    };
+                    checks.iter().filter(is_named).count() == 1
                 })
                 .count();
-            (checks.len(), named, names)
+            (checks.len(), named, files)
         };
         self.expect(
             "each check box of the table is named by its file",

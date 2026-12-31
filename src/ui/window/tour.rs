@@ -1431,9 +1431,10 @@ impl Tour {
         let ejects: Vec<_> = (found.iter())
             .filter(|(t, _)| *t == Target::EjectInSidebar)
             .collect();
-        let label = super::ejecting::eject_label(card);
-        let named =
-            (ejects.iter()).all(|(_, w)| accessible_is(w, gtk::AccessibleProperty::Label, &label));
+        let labels = [format!("Eject {card}"), format!("Wysuń {card}")];
+        let named = (ejects.iter()).all(|(_, w)| {
+            (labels.iter()).any(|label| accessible_is(w, gtk::AccessibleProperty::Label, label))
+        });
         self.check(
             named && (ejects.len() == 1 || self.window.width() < 600),
             &format!(
@@ -1815,15 +1816,7 @@ impl Tour {
 
     /// Every file of the latest import has a copy with its bytes and time.
     fn check_copies(&self, expected: usize) {
-        let records = self
-            .window
-            .with_database(|db| {
-                let id = db.latest_import().ok().flatten()?;
-                db.files(id).ok()
-            })
-            .flatten()
-            .unwrap_or_default();
-        let destination = self.window.destination();
+        let records = self.latest_files();
         let root = self.window.shown_list().and_then(|list| {
             let first = &list.shots().first()?.main;
             let relative = records
@@ -1835,20 +1828,8 @@ impl Tour {
                 .strip_suffix(relative.source_path.as_str())
                 .map(std::path::PathBuf::from)
         });
-        let same = root.as_ref().is_some_and(|root| {
-            records.iter().all(|r| {
-                let (from, to) = (root.join(&r.source_path), destination.join(&r.target_path));
-                let times = |p: &std::path::Path| {
-                    use std::os::unix::fs::MetadataExt;
-                    std::fs::metadata(p)
-                        .map(|m| (m.mtime(), m.mtime_nsec()))
-                        .ok()
-                };
-                std::fs::read(&from).ok() == std::fs::read(&to).ok()
-                    && times(&from).is_some()
-                    && times(&from) == times(&to)
-            })
-        });
+        let same =
+            root.is_some_and(|root| self.all_copies_right(&root, &self.window.destination()));
         self.check(
             records.len() == expected && same,
             &format!("the {expected} copies have the bytes and times of the card"),
@@ -2020,15 +2001,7 @@ impl Tour {
     /// error (D44). The next import starts the screen over.
     fn steady_title(&self) {
         let page = self.imp().progress_page.get();
-        let files = self
-            .window
-            .with_database(|db| {
-                let id = db.latest_import().ok().flatten()?;
-                db.files(id).ok()
-            })
-            .flatten()
-            .unwrap_or_default()
-            .into_iter()
+        let files = (self.latest_files().into_iter())
             .map(|file| FileRecord {
                 state: FileState::Pending,
                 ..file
