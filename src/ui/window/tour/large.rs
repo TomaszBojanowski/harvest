@@ -5,11 +5,14 @@
 //! toggle the one shown, Escape comes back to its tile. A file that cannot
 //! be shown says so, and the dialog goes with the source.
 
+use std::rc::Rc;
+use std::time::Instant;
+
 use gtk::gdk::{Key, ModifierType};
 
 use super::*;
 use crate::scan::Kind;
-use crate::ui::large_preview::Shown;
+use crate::ui::large_preview::{DELAY_MS, LargePreview, PATIENCE, Shown};
 
 impl Tour {
     /// The name of the file shown large, the page, and whether its picture
@@ -45,6 +48,40 @@ impl Tour {
         );
     }
 
+    /// Two photos one after the other, each read sooner than the spinner is
+    /// due: it does not flash over the second.
+    async fn no_spinner_of_the_photo_before(&self, dialog: &LargePreview) {
+        let flashed = Rc::new(Cell::new(false));
+        let stack = find_all::<gtk::Stack>(dialog.upcast_ref())
+            .into_iter()
+            .next();
+        let handler = stack.as_ref().map(|stack| {
+            let flashed = flashed.clone();
+            stack.connect_visible_child_name_notify(move |stack| {
+                if stack.visible_child_name().as_deref() == Some("loading") {
+                    flashed.set(true);
+                }
+            })
+        });
+        DELAY_MS.store(150, Ordering::Relaxed);
+        let mut slowest = Duration::ZERO;
+        for key in [Key::Right, Key::Left] {
+            let started = Instant::now();
+            self.large_key(key);
+            until(WAIT, || !dialog.imp().loading.get()).await;
+            slowest = slowest.max(started.elapsed());
+        }
+        DELAY_MS.store(0, Ordering::Relaxed);
+        if let (Some(stack), Some(handler)) = (&stack, handler) {
+            stack.disconnect(handler);
+        }
+        self.check(
+            stack.is_some() && (!flashed.get() || slowest > PATIENCE),
+            &format!("no spinner flashes over a photo read soon: {slowest:?}"),
+        );
+        self.is_large("the first shot is large again", 0).await;
+    }
+
     pub(super) async fn large(&self) {
         self.activate("win.select-all");
         let before = self.selected();
@@ -72,6 +109,7 @@ impl Tour {
         .await;
         self.large_key(Key::Left);
         self.is_large("Left of the first shot stays at it", 0).await;
+        self.no_spinner_of_the_photo_before(&dialog).await;
         // The video too, and the last one.
         for n in 1..SHOTS {
             self.large_key(Key::Right);

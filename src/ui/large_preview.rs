@@ -12,6 +12,8 @@
 //! What the keys do is told by the window (`window/large.rs`).
 
 use std::cell::{Cell, RefCell};
+#[cfg(debug_assertions)]
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -23,7 +25,11 @@ use super::thumbnails::texture_from;
 use crate::thumbs::{self, ThumbKey};
 
 /// A picture read for longer than that gives way to a spinner.
-const PATIENCE: Duration = Duration::from_millis(250);
+pub(crate) const PATIENCE: Duration = Duration::from_millis(250);
+
+/// Each picture is read as much later, for the tour.
+#[cfg(debug_assertions)]
+pub(crate) static DELAY_MS: AtomicU64 = AtomicU64::new(0);
 
 /// The size it has where the window has room for it, for a picture of 3:2.
 const WIDTH: i32 = 1_080;
@@ -53,6 +59,8 @@ mod imp {
         pub(crate) key: RefCell<Option<ThumbKey>>,
         /// A picture is being read.
         pub(crate) loading: Cell<bool>,
+        /// Ends the patience with the picture waited for.
+        pub(crate) patience: RefCell<Option<glib::SourceId>>,
     }
 
     #[glib::object_subclass]
@@ -148,22 +156,28 @@ impl LargePreview {
             return;
         };
         imp.loading.set(true);
-        glib::timeout_add_local_once(
-            PATIENCE,
-            glib::clone!(
-                #[weak(rename_to = dialog)]
-                self,
-                move || {
-                    let imp = dialog.imp();
-                    // Also while the file of the photo before is read.
-                    if imp.loading.get() {
+        // The file of the photo before may have taken some of it already.
+        if imp.patience.borrow().is_none() {
+            let timer = glib::timeout_add_local_once(
+                PATIENCE,
+                glib::clone!(
+                    #[weak(rename_to = dialog)]
+                    self,
+                    move || {
+                        let imp = dialog.imp();
+                        imp.patience.take();
                         imp.stack.set_visible_child_name("loading");
                     }
-                }
-            ),
-        );
+                ),
+            );
+            imp.patience.replace(Some(timer));
+        }
         let path = key.path.clone();
-        let read = gio::spawn_blocking(move || thumbs::large(&path));
+        let read = gio::spawn_blocking(move || {
+            #[cfg(debug_assertions)]
+            std::thread::sleep(Duration::from_millis(DELAY_MS.load(Ordering::Relaxed)));
+            thumbs::large(&path)
+        });
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -174,6 +188,9 @@ impl LargePreview {
                 if imp.key.borrow().as_ref() != Some(&key) {
                     dialog.load();
                     return;
+                }
+                if let Some(timer) = imp.patience.take() {
+                    timer.remove();
                 }
                 match read {
                     Ok(Ok(thumb)) => {
