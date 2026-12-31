@@ -40,7 +40,7 @@ pub(crate) struct Shown {
     /// The file the tile shows.
     pub(crate) key: ThumbKey,
     pub(crate) name: String,
-    /// “2026-10-07 20:03:04 · 8.4 MB”.
+    /// “Oct 7, 2026, 20:03:04 · 8.4 MB”.
     pub(crate) detail: String,
     /// What a screen reader says of the tile.
     pub(crate) accessible: String,

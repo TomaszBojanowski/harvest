@@ -332,7 +332,8 @@ pub(crate) type PathAndSum = (String, String);
 /// A file of the plan of an import.
 #[derive(Clone, Debug)]
 pub(crate) struct NewFile {
-    /// The shot it belongs to: a RAW file and its JPEG share one.
+    /// The shot it belongs to: a JPEG and its RAW file share one, and the
+    /// photo and the film of a Live Photo.
     pub(crate) shot: u64,
     pub(crate) source_path: String,
     pub(crate) size: u64,

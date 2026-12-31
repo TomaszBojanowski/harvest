@@ -136,7 +136,8 @@ pub(crate) struct SourceFacts {
     pub(crate) path: PathBuf,
 }
 
-/// A shot to import: one file, or a JPEG and its RAW file.
+/// A shot to import: one file, or those that go together, such as a JPEG and
+/// its RAW file.
 #[derive(Clone, Debug)]
 pub(crate) struct ShotRequest {
     pub(crate) files: Vec<MediaFile>,
@@ -210,7 +211,7 @@ impl Patterns {
 }
 
 impl ShotRequest {
-    /// The pattern of its files: a pair has no video.
+    /// The pattern of its files: that of the first, the photo of a Live Photo.
     fn pattern<'a>(&self, patterns: &'a Patterns) -> &'a Pattern {
         patterns.of(self.files.first().map_or(Kind::Photo, |f| f.kind))
     }

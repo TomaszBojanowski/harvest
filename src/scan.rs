@@ -89,7 +89,8 @@ pub(crate) struct MediaFile {
     /// and size, the key of its thumbnail.
     pub(crate) mtime_ns: i128,
     pub(crate) taken: Option<Taken>,
-    /// The model of the camera, from the EXIF of a photo.
+    /// The model of the camera, from the EXIF of a photo or as a video names
+    /// it (D81).
     pub(crate) camera: Option<String>,
     /// Of a video, in seconds.
     pub(crate) duration: Option<f64>,

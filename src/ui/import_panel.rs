@@ -699,7 +699,7 @@ impl ImportPanel {
         }
     }
 
-    /// Why “Start Import” cannot be clicked, as a screen reader hears it
+    /// “Start Import”, which tells a screen reader why it cannot be clicked
     /// (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub(crate) fn start_button(&self) -> gtk::Button {

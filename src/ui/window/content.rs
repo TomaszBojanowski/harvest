@@ -4,8 +4,8 @@
 //! scan reads them (PLAN.md 4.2), or the empty state.
 //!
 //! A source is scanned the first time it is shown, on a thread of its own;
-//! what it found stays until the source goes away, or a folder is
-//! refreshed. The shots are shown in sessions (`shot_list.rs`): a tile a
+//! what it found stays until the source goes away, or a folder or an iPhone
+//! is refreshed. The shots are shown in sessions (`shot_list.rs`): a tile a
 //! shot, a JPEG and its RAW file together (D14).
 
 use std::io;

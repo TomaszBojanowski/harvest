@@ -44,8 +44,8 @@ pub(crate) enum OnDisk {
     New,
     /// A photo on disk has its key and its size: this one.
     There(PathBuf),
-    /// Its key or its contents are known, but no file of its size is at the path of the
-    /// copy.
+    /// Its key or its contents are known, but no file of its size is at the
+    /// path of the copy.
     Gone(PathBuf),
 }
 

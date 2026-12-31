@@ -7,10 +7,10 @@
 //! a folder. Each is compared with the plan, and its copy is read from the
 //! disk once more, before it goes; what is in doubt stays. When they may go
 //! only after their upload, the Immich server is asked about all of them
-//! first (D87). Everything on the
-//! card is reached from its open root, no link is followed, and nothing is
-//! deleted but through [`Root`], which [`guard`] keeps off real cards while
-//! the app is developed; [`OpenCard`] only looks.
+//! first (D87). Everything on the card is reached from its open root, no
+//! link is followed, and nothing is deleted but through [`Root`], which
+//! [`guard`] keeps off real cards while the app is developed; [`OpenCard`]
+//! only looks.
 
 pub(crate) mod gate;
 mod guard;
