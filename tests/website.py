@@ -6,7 +6,8 @@
 # website/ is named by a page (src, srcset, href), by url() of the style or
 # by README.md. The screenshots of each release stay, whatever uses them
 # (the metainfo of that release names them), as do CNAME, which GitHub
-# Pages reads, and the licence next to a file of others.
+# Pages reads, robots.txt and sitemap.xml, which search engines read, and
+# the licence next to a file of others.
 #
 # Usage: website.py SOURCE_ROOT
 
@@ -14,7 +15,7 @@ import pathlib
 import re
 import sys
 
-KEPT = ["CNAME", "screenshots/", ".license"]
+KEPT = ["CNAME", "robots.txt", "sitemap.xml", "screenshots/", ".license"]
 
 
 def main():

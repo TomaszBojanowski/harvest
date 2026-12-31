@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+User-agent: *
+Allow: /
+Sitemap: https://harvest.bojanowski.me/sitemap.xml
