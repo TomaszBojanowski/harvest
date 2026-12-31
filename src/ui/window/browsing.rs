@@ -139,9 +139,12 @@ impl HarvestWindow {
         self.upload_again();
         if running {
             self.show_known_gates();
-        } else if !self.imp().close_after_rename.get() {
-            self.settle_if_asked();
-            self.show_gates();
+            return;
+        }
+        // Also when the window is to close now: it may stay, for an import.
+        self.settle_if_asked();
+        self.show_gates();
+        if !self.imp().close_after_rename.get() {
             self.recognize_again();
             self.import_next();
             self.update_content();

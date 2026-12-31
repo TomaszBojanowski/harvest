@@ -417,11 +417,15 @@ impl Tour {
             |(shown, on, why)| *shown && !on && says(why.as_ref(), RENAMED_NOW),
         )
         .await;
+        // The window is asked to close then, and stays after all.
+        let stays = (self.window).connect_close_request(|_| glib::Propagation::Stop);
+        self.window.imp().close_after_rename.set(true);
         self.rename_over().await;
         self.expect("and can be done after it", off, |(shown, on, why)| {
             *shown && *on && why.is_none()
         })
         .await;
+        self.window.disconnect(stays);
 
         self.gate_keeps_the_focus(&deleted).await;
 
@@ -592,9 +596,12 @@ impl Tour {
         );
         self.window.show_gates();
         self.expect(
-            "the gate is open again",
-            || delete.is_sensitive(),
-            |open| *open,
+            "the gate is open again, and its only row has the focus of the second",
+            || {
+                let focus = RootExt::focus(&self.window).and_downcast::<gtk::ListBoxRow>();
+                (delete.is_sensitive(), focus.map(|row| row.index()))
+            },
+            |(open, row)| *open && *row == Some(0),
         )
         .await;
     }

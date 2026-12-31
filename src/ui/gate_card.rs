@@ -236,7 +236,7 @@ impl GateCard {
     }
 
     /// Shows `rows` in the place of those before. The keyboard focus stays
-    /// at its place among them.
+    /// at its place among them; with fewer of them GTK gives it to the first.
     fn show_rows(&self, rows: Vec<Row>) {
         let imp = self.imp();
         if *imp.rows.borrow() == rows {
