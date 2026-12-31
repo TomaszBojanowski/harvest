@@ -475,7 +475,10 @@ impl HarvestWindow {
             self.imp().rename_page.select_all(state);
             return;
         }
-        if let Some(list) = self.shown_list() {
+        // Not while the shots are out of sight.
+        if self.imp().selection_bar.is_visible()
+            && let Some(list) = self.shown_list()
+        {
             self.drag_cancel();
             list.selection_mut().set_all(state);
             self.show_selection();

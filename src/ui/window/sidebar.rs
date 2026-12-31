@@ -575,7 +575,7 @@ impl HarvestWindow {
 
     /// Adds the folders among `files`, dropped onto the sidebar, and shows
     /// the last one. Their types are looked up off the main thread.
-    fn add_dropped(&self, files: Vec<gio::File>) {
+    pub(super) fn add_dropped(&self, files: Vec<gio::File>) {
         #[cfg(debug_assertions)]
         let working = self.working("adding folders dropped");
         glib::spawn_future_local(glib::clone!(
@@ -596,6 +596,7 @@ impl HarvestWindow {
                     }
                 }
                 if let Some(item) = added {
+                    window.imp().view_stack.set_visible_child_name("import");
                     window.show_item(Some(&item));
                 }
                 if refused {

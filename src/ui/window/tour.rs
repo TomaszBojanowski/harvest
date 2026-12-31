@@ -1216,6 +1216,15 @@ impl Tour {
             |s| *s == none,
         )
         .await;
+        self.window.show_view("log");
+        self.activate("win.select-all");
+        self.window.show_view("import");
+        self.expect(
+            "Ctrl+A leaves the shots as they are while the Log is shown",
+            || self.selected(),
+            |s| *s == none,
+        )
+        .await;
         self.activate("win.select-all");
         self.expect(
             "Ctrl+A selects all shots",
@@ -4705,11 +4714,22 @@ impl Tour {
     }
 
     /// On the Log no source is selected, and one clicked there is shown on
-    /// the Import view (D82), the one shown before too; then the Log is back.
+    /// the Import view (D82), the one shown before too, or a folder dropped;
+    /// then the Log is back.
     async fn sources_from_the_log(&self) {
         let imp = self.imp();
         if self.window.width() < 1000 {
             return;
+        }
+        if let Some(folder) = self.window.shown_source_path() {
+            self.window.add_dropped(vec![gio::File::for_path(&folder)]);
+            self.background_over("the folder dropped is looked at")
+                .await;
+            self.check(
+                self.window.shows_view("import"),
+                "a folder dropped on the sidebar while the Log is shown is shown",
+            );
+            self.window.show_view("log");
         }
         let names: Vec<String> = (self.listed_folder().into_iter())
             .chain(self.card.clone())

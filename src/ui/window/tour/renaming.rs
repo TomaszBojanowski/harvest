@@ -729,6 +729,12 @@ impl Tour {
         if let Some(one) = &one {
             self.window.open_paths(std::slice::from_ref(one));
         }
+        let asks = glib::future_with_timeout(Duration::from_millis(500), page.choose_folder());
+        let left_alone = asks.await.is_ok();
+        self.check(
+            left_alone,
+            "no other folder can be chosen while files are renamed",
+        );
         LEFT.store(u64::MAX, Relaxed);
         let done = self.renamed().await;
         self.background_over("the rename is undone").await;

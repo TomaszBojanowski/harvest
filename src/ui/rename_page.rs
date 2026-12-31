@@ -1161,6 +1161,10 @@ impl RenamePage {
     }
 
     pub(crate) async fn choose_folder(&self) {
+        // The folder of a rename under way stays.
+        if self.is_renaming() {
+            return;
+        }
         let Some(window) = self.root_window() else {
             return;
         };
