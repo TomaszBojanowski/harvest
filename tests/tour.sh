@@ -449,6 +449,8 @@ tour() {
     grep -Ev -- '-WARNING \*\*: [0-9:.]+: cannot scan /.*/R&D/DCIM: ' "$home/log" |
         grep -Eq -- '-(WARNING|CRITICAL|ERROR) \*\*' &&
         problems="$problems warnings of GTK or GLib;"
+    # In a thread that no check waits for.
+    grep -q 'panicked at' "$home/log" && problems="$problems a panic;"
     grep -q '^harvest: tour done$' "$home/log" ||
         problems="$problems the tour did not pass;"
     if [ -n "$problems" ]; then
@@ -507,9 +509,11 @@ lane "card en C.UTF-8 1210x800" ${polish:+"card pl pl_PL.UTF-8 1210x800"} \
 lanes="$lanes $!"
 lane ${polish:+"card pl pl_PL.UTF-8 370x650"} "cards en C.UTF-8 1210x800" > "$work/lane-4.out" 2>&1 &
 lanes="$lanes $!"
-# Not for the Immich server, which goes on.
-# shellcheck disable=SC2086 # the numbers of four processes
-wait $lanes
+# Not for the Immich server, which goes on. A lane that broke off has runs
+# that left no mark.
+for lane in $lanes; do
+    wait "$lane" || failed=1
+done
 cat "$work/lane-1.out" "$work/lane-2.out" "$work/lane-3.out" "$work/lane-4.out"
 # The milliseconds of each run, with the load of the system at the start
 # of the tour, for build-aux/check.sh: a busy computer makes it slower.

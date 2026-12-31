@@ -819,7 +819,7 @@ class Trial:
             if scenario == "K":
                 state, why = "DZIAŁA", ""
             elif state is None:
-                if scenario == "U" and not any(r == "U" for r in self.results):
+                if scenario == "U" and not os.environ.get("PROBA_KARTY_USUN"):
                     continue
                 last = next((l for l in reversed(self.lines) if l.strip()), "")
                 rows.append((scenario, "NIE DZIAŁA",

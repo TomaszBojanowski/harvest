@@ -132,7 +132,8 @@ pull_out() {
     rm -rf "$work/pull"
     mkdir "$work/pull"
     if ! HARVEST_CARD=$folder HARVEST_CARD_WORK=$work/pull HARVEST_CARD_DEVICE=$loop \
-        cargo test --quiet "$pulled" -- --ignored --exact --nocapture > "$work/log" 2>&1; then
+        cargo test --quiet "$pulled" -- --ignored --exact --nocapture > "$work/log" 2>&1 ||
+        ! grep -q "1 passed" "$work/log"; then
         tail -20 "$work/log"
         echo "$1: the import of a card pulled out failed"
         exit 1
@@ -161,7 +162,8 @@ mount_card
 files=$(find "$folder/DCIM" -type f | wc -l)
 mkdir "$work/pass"
 if ! HARVEST_CARD=$folder HARVEST_CARD_WORK=$work/pass \
-    cargo test --quiet "$test" -- --ignored --exact > "$work/log" 2>&1; then
+    cargo test --quiet "$test" -- --ignored --exact > "$work/log" 2>&1 ||
+    ! grep -q "1 passed" "$work/log"; then
     tail -20 "$work/log"
     echo "the pass over the card failed"
     exit 1

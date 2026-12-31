@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The code of the program for the checks of tests/: each Rust file of src/
-# without the code of the tests (the items under `#[cfg(test)]` and the
-# files of the test modules they declare), and what the .ui files say.
+# without the code of the tests (the items under `#[cfg(test)]`, the files
+# of the test modules they declare, and the tour), and what the .ui files
+# say.
 
 import re
 
@@ -66,9 +67,12 @@ def program(root):
                 own = path.stem in ("main", "lib", "mod")
                 folder = path.parent if own else path.with_suffix("")
                 tests.add(folder / f"{match['name']}.rs")
+    tour = root / "src/ui/window/tour"
     texts, codes = {}, {}
     for path, text in code.items():
-        if path in tests:
+        # The tour looks at the window of a debug build: what only it names
+        # has no use in the app.
+        if path in tests or path.is_relative_to(tour) or path == tour.with_suffix(".rs"):
             continue
         spans = [(m.start(), end_of_item(text, m.end())) for m in TEST_ONLY.finditer(text)]
         texts[path] = without(raw[path], spans)

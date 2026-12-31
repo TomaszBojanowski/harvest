@@ -35,9 +35,6 @@ def main():
     problems = []
     for path, code in codes.items():
         name = path.relative_to(root).as_posix()
-        # The tour looks at the window of a debug build.
-        if name.startswith("src/ui/window/tour"):
-            continue
         left = dict(KNOWN.get(name, {}))
         for match in MADE.finditer(code):
             left[match[1]] = left.get(match[1], 0) - 1

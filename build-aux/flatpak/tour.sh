@@ -65,7 +65,11 @@ if ! [ -s "$WORK/display" ] || ! [ -s "$WORK/immich" ] || ! [ -s "$WORK/immich-s
 fi
 cat > "$WORK/in-bus.sh" << 'RUN'
 python3 -I "$repo/tests/fake_portal.py" > "$WORK/portal" 2>&1 & portal=$!
-while ! grep -q ready "$WORK/portal"; do sleep 0.05; done
+for _ in $(seq 100); do
+    grep -q ready "$WORK/portal" && break
+    sleep 0.05
+done
+grep -q ready "$WORK/portal" || { echo "the portal of the tests did not start"; exit 1; }
 status=0
 timeout 280 "$@" > "$WORK/log" 2>&1 || status=$?
 kill $portal
@@ -98,7 +102,7 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$WORK/displa
     --env=HARVEST_TOUR_IMMICH="$(cat "$WORK/immich")" \
     --env=HARVEST_TOUR_IMMICH_SECOND="$(cat "$WORK/immich-second")" $id || status=$?
 grep "FAILED\|tour failed" "$WORK/log" || true
-grep -E -- '-(WARNING|CRITICAL|ERROR) \*\*' "$WORK/log" && status=1
+grep -E -- '-(WARNING|CRITICAL|ERROR) \*\*|panicked at' "$WORK/log" && status=1
 grep -rlE "(good|plain|weak|wrong)-key" "$WORK/home/.var" && status=1
 echo "$(grep -c 'tour: ok' "$WORK/log") checks"
 grep -q '^harvest: tour done$' "$WORK/log" || { tail -n 1 "$WORK/log"; status=1; }
