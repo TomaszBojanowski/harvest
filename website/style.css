@@ -225,13 +225,6 @@ h1 {
     text-wrap: balance;
 }
 
-.lead-note {
-    color: var(--muted);
-    margin: 0.6rem auto 0;
-    max-width: 40rem;
-    text-wrap: balance;
-}
-
 .actions {
     display: flex;
     flex-wrap: wrap;
@@ -312,10 +305,6 @@ h1 {
     .lead {
         font-size: 1.0625rem;
         line-height: 1.5;
-    }
-
-    .lead-note {
-        font-size: 0.9375rem;
     }
 
     .actions {
@@ -875,10 +864,9 @@ footer p {
 .more-apps span { color: var(--muted); }
 .more-apps strong { display: block; color: var(--text); }
 
-/* Under the first screenshot: more about the app and the ways to install
-   it from the command line. */
+/* Under the first screenshot: how to install it from the
+   command line. */
 .start { padding-top: 1.75rem; text-align: center; }
-.start .lead-note { margin-top: 0; }
 .start pre { width: fit-content; max-width: 100%; margin: 1.25rem auto 0; padding: 12px 16px; border: 1px solid var(--command-border); background: var(--command-bg); text-align: left; font-size: 0.81rem; }
 
 /* The button that copies a command: beside the one at the top, under the
@@ -917,7 +905,6 @@ pre:has(+ button) {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    margin-top: 1.25rem;
 }
 
 .command-row pre {
