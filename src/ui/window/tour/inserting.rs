@@ -281,6 +281,8 @@ impl Tour {
             "a card that is inserted is shown, and nothing is imported",
         );
 
+        self.thumbnail_made_again(&card).await;
+
         let set = settings.set_boolean("auto-import", true);
         self.check(set.is_ok(), "new shots are to be imported by themselves");
         self.another_photo(&card);
@@ -305,6 +307,37 @@ impl Tour {
         let off = settings.set_boolean("auto-import", false);
         self.check(off.is_ok(), "the setting is put back");
         self.unseen().await;
+    }
+
+    /// A photo that could not be read when its card was pulled out has its
+    /// thumbnail once the card is back.
+    async fn thumbnail_made_again(&self, card: &Source) {
+        use std::os::unix::fs::PermissionsExt;
+        let path = card.path.join("DCIM/100TEST/P1000004.JPG");
+        let mode = |mode| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode));
+        let has_picture = || {
+            (self.ordered_tiles().iter())
+                .find(|tile| tile.key().is_some_and(|key| key.path == path))
+                .map(Tile::has_texture)
+        };
+        self.another_photo(card);
+        let locked = mode(0o000);
+        self.insert_again(card).await;
+        until(WAIT, || {
+            self.title() == card.name && self.page() == "files" && has_picture().is_some()
+        })
+        .await;
+        pause(1_000).await;
+        let without = has_picture();
+        let opened = mode(0o644);
+        self.insert_again(card).await;
+        let with = until(WAIT, || has_picture() == Some(true)).await;
+        self.check(
+            locked.is_ok() && opened.is_ok() && without == Some(false) && with,
+            &format!(
+                "a photo that could not be read has its thumbnail once the card is back: {without:?}"
+            ),
+        );
     }
 
     /// Started for the card, the app shows it.

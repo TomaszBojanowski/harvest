@@ -189,6 +189,11 @@ impl HarvestWindow {
                 let path = source.path.clone();
                 let phone = source.phone.clone();
                 let item = self.add_source(source);
+                // What could not be read as the card was pulled out is read
+                // again.
+                if let Some(loader) = imp.thumbnails.get() {
+                    loader.clear_failures();
+                }
                 if imp.ready.get() {
                     self.settle_deletions();
                     self.recheck_changed_files();
