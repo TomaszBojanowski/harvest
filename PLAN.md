@@ -53,7 +53,7 @@ Nazwa: **Harvest** (ID `me.bojanowski.Harvest`, binarka `harvest`, repozytorium 
 
 ### 4.1. Wykrywanie karty
 Dwa mechanizmy, oba w wersji 1:
-- **Uruchomienie przez system (GNOME → Ustawienia → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Aparat w trybie PTP dostaje komunikat (D113).
+- **Uruchomienie przez system (GNOME → Ustawienia → Aplikacje → Domyślne aplikacje → Nośniki wymienne → „Zdjęcia”)**: plik `.desktop` deklaruje `MimeType=x-content/image-dcf;x-content/video-dcf;`, więc GNOME oferuje program jako akcję dla karty z `DCIM/` i uruchamia go z punktem montowania jako argumentem (`%U`). Program nie działa w tle; to użytkownik w ustawieniach systemu decyduje, czy ma się uruchamiać sam. Aparat w trybie PTP dostaje komunikat (D113).
 - **Monitor woluminów GIO w otwartym programie**: `GVolumeMonitor` reaguje na zamontowanie nośnika z `DCIM/` i dodaje je jako źródło / przełącza na nie okno.
 - Opcja **„Importuj automatycznie po włożeniu karty”** (domyślnie wyłączona): import tylko nowych ujęć rusza sam z ostatnimi ustawieniami, gdy nie trzeba o nic pytać (D59), niezależnie od tego, czy program uruchomił system, czy był już otwarty. iPhone'a ta opcja nie dotyczy: podłączenie telefonu nigdy nie zaczyna importu samo (D104).
 - Karta włożona w trakcie importu albo usuwania czeka przy tej opcji w kolejce i rusza sama po końcu tej pracy: od razu, gdy praca skończyła się bez problemów, a inaczej po zamknięciu jej podsumowania. Okno zostaje przy trwającej pracy, karta ma baner, który mówi, na co czeka, a o końcu poprzedniej karty mówi wtedy powiadomienie w oknie z przyciskiem do jej szczegółów w Dzienniku. Tak samo czeka karta włożona w trakcie zmiany nazw albo jej cofania, a import zaczynany ręcznie wtedy nie rusza (D110). Kolejka jest tylko w pamięci (D74, D77).
@@ -71,10 +71,10 @@ Dwa mechanizmy, oba w wersji 1:
 - **Grupowanie w sesje po przerwach w czasie**: nowa grupa, gdy odstęp między kolejnymi ujęciami przekracza próg z Preferencji (5–720 min, domyślnie 90; D21, D64). Nagłówek grupy: data (rok tylko, gdy inny niż bieżący; D26), zakres godzin, liczba zdjęć i filmów oraz już zaimportowanych; RAW i rozmiar w podpowiedzi (D29, D83).
 - **Live Photo** (D97): zdjęcie (HEIC, HEIF, JPG, JPEG) i film MOV o tej samej nazwie w tym samym katalogu to jeden kafelek z plakietką „LIVE”; film idzie za nazwą zdjęcia, z jego wzorcem, datą, licznikiem i przyrostkiem. Pliki `.AAE` nie są kopiowane (D98).
 - **„Importuj RAW”** (Preferencje, domyślnie włączone, D65): wyłączone zostawia RAW każdej pary RAW+JPG na karcie, bez dogrywania do JPG leżącego na dysku; sam RAW bez JPG jest importowany zawsze.
-- Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30), domyślnie wszystko zaznaczone (D22).
+- Zaznaczanie pojedynczo, grupami i wszystkiego: pole wyboru w rogu kafelka (D20), kliknięcie przełącza kafelek (D23), przeciągnięcie przez kafelki zaznacza albo odznacza zakres (D30).
 - **Ujęcia już zaimportowane** rozpoznane po kluczu, a plik bez daty po treści (4.7, D46, D105): szara miniatura z ikoną w lewym górnym rogu, domyślnie odznaczone; pole wyboru zostaje, a zaznaczone ręcznie wraca do koloru i zachowuje ikonę. Klucz trafia, a kopii nie ma na miejscu: ujęcie zaznaczone, z podpowiedzią. Para RAW+JPG, z której na dysku jest tylko JPG: zaznaczona z podpowiedzią „brakuje RAW”; import dogrywa RAW, a JPG wychodzi jako duplikat, bez zapisu. Liczba już zaimportowanych jest w nagłówku sesji, nie w pasku. „Zaznacz wszystko” zaznacza też już zaimportowane, „Zaznacz tylko nowe” wraca do stanu po skanie (D48).
 - Lista źródła otwiera się na pierwszej sesji z nowym ujęciem; starsze są wyżej (D83).
-- **„Ukryj już zaimportowane”** (D85): przełącznik w menu „Zaznaczenie”, domyślnie wyłączony, wspólny dla wszystkich źródeł. Ukrywa ujęcia, których kopie są na miejscu; ukryte nie są zaznaczone i nie trafiają do importu, a podział na sesje się nie zmienia. Liczba ukrytych jest pod listą; gdy nie ma nic nowego, mówi to osobna strona z „Pokaż”.
+- **„Ukryj już zaimportowane”** (D85): przełącznik w menu „Zaznaczenie”, domyślnie wyłączony, wspólny dla wszystkich źródeł. Ukrywa ujęcia, których kopie są na miejscu; ukryte nie są zaznaczone i nie trafiają do importu, a podział na sesje się nie zmienia. Liczba ukrytych jest pod listą; gdy nie ma nic nowego, mówi to osobna strona z „Wyświetl”.
 - **Duży podgląd** (D83): Enter albo podwójne kliknięcie pokazuje ujęcie w oknie dialogowym, z podglądu zapisanego w pliku (film: pierwsza klatka, bez odtwarzania); strzałki przechodzą dalej, Spacja zaznacza, Escape zamyka. Nie działa w trakcie importu z tego źródła.
 - Pasek z **wolnym miejscem na karcie i na dysku docelowym** oraz łącznym rozmiarem zaznaczenia.
 
@@ -116,7 +116,7 @@ Oraz:
 - Postęp: pliki, bajty, szybkość, szacowany czas. „Anuluj” dokańcza bieżący plik.
 - **Zamknięcie okna w trakcie importu**: pytanie, dokończenie bieżącego pliku, stop; reszta zostaje `pending` do wznowienia (D38).
 - **Wznawianie**: stan zadania i każdego pliku w bazie; po wyjęciu karty lub zamknięciu programu — przy ponownym włożeniu tej samej karty propozycja dokończenia zadania.
-- **Wyjęcie karty a błąd pliku** (D43): po błędzie odczytu karty silnik od razu sprawdza urządzenie odczytem z pominięciem pamięci podręcznej. Karty nie ma: plik wraca do `pending`, import jest przerwany bez błędu. Karta odpowiada: to błąd tego pliku; trzy takie pod rząd przerywają import. Błędy odczytu wznowienie ponawia. Odłączony albo zablokowany iPhone (błąd FUSE, katalogu telefonu nie ma albo nie daje czytać) to to samo co wyjęta karta (D102).
+- **Wyjęcie karty a błąd pliku** (D43): po błędzie odczytu karty silnik od razu sprawdza urządzenie odczytem z pominięciem pamięci podręcznej. Karty nie ma: plik wraca do `pending`, import jest przerwany bez błędu. Karta odpowiada: to błąd tego pliku; trzy takie pod rząd przerywają import, ale liczą się tylko pliki, które zawodzą pierwszy raz. Błędy odczytu wznowienie ponawia. Odłączony albo zablokowany iPhone (błąd FUSE, katalogu telefonu nie ma albo nie daje czytać) to to samo co wyjęta karta (D102).
 - **Porównanie planu z kartą przed wznowieniem** (D40): każdy plik planu musi mieć na karcie tę samą ścieżkę, rozmiar i czas; przesunięcie czasu o pełne kwadranse do ±14 h jest zgodne, bo FAT zapisuje czas lokalny. Pliki `copied` są czytane z karty jeszcze raz i porównane z zapisaną sumą. Przy tej samej etykiecie i UUID, ale innej zawartości: okno „Zawartość karty się zmieniła” z przyciskami „Dokończ N niezmienionych”, „Porzuć resztę” i „Nie teraz”. Istniejąca kopia starej treści zostaje na dysku.
 - **Porzucenie bez karty** (D111): przerwany import, którego karty nie ma, można porzucić w szczegółach w Dzienniku, po pytaniu; znikają tylko jego pliki `.part`.
 
@@ -167,7 +167,7 @@ Błąd wysyłki do Immicha nie zamyka bramki, gdy ustawienie „usuwaj dopiero p
 - Przy włączonym „usuwaj dopiero po wysłaniu do Immicha” pliki niewysłane nie przechodzą bramki usuwania i zostają na karcie.
 - Niewysłane pliki są w podsumowaniu informacją („N plików czeka na wysyłkę”), nie ostrzeżeniem importu.
 - Immich od wersji 3.0: punkty końcowe sprawdzania i wysyłki są od niej bez zmian, a pól `deviceAssetId` i `deviceId` nie ma (D52).
-- „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55); bierze także pliki z kosza serwera i wysłane pod innym adresem (D90); pliki katalogu, którego nie ma, czekają (D91).
+- „Wyślij teraz” w grupie „Immich” podsumowania i szczegółów w Dzienniku, także dla starszych importów (D55); bierze także pliki z kosza serwera i wysłane pod innym adresem (D90); pliki katalogu, którego nie ma, czekają i ruszają same, gdy jego dysk wróci (D91).
 - Z pliku `.xmp` wysłanego ze zdjęciem Immich bierze opis i słowa kluczowe (tagi). Do plików, które serwer już ma, nic nie jest dosyłane (D108).
 - „Łącz pary RAW+JPG w stosy” w Preferencjach, domyślnie wyłączone: po wysłaniu obu plików pary stos z JPG na wierzchu, tylko z plików, które Harvest sam wysłał jako nowe; brak uprawnienia `stack.create` nie wstrzymuje wysyłki (D109).
 
@@ -211,7 +211,7 @@ Osobny tryb aplikacji („Zmień nazwy”) dla plików, które już są na dysku
 - **Pliki towarzyszące zmieniają nazwę razem ze zdjęciem** albo wcale (D60): sidecary `.xmp` (obie konwencje: `IMG.xmp` i `IMG.JPG.xmp`) oraz pliki o tej samej nazwie i innym rozszerzeniu (np. RW2 obok JPG, 4.2).
 - **Cofnij**: każda operacja zapisana w bazie (stara i nowa ścieżka każdego pliku); „Cofnij ostatnią zmianę nazw” dostępne także po ponownym uruchomieniu programu. Dziennik zmian nazw widoczny obok dziennika importów. Po cofnięciu w części szczegóły pokazują pliki, które zostały z nowymi nazwami, i mówią dlaczego (D86).
 - Przerwana operacja (awaria, zamknięcie) jest przy następnym uruchomieniu cofana (D62) — nigdy nie zostaje pół na pół.
-- W trakcie zmiany nazw i jej cofania nie zaczyna się żaden import ani wysyłka (D110).
+- W trakcie zmiany nazw i jej cofania nie zaczyna się żaden import, wysyłka ani usuwanie z karty, a w trakcie usuwania z karty żadna zmiana nazw ani jej cofanie (D110).
 - Zmiany nazw nie można cofnąć, gdy trwa import do tego samego katalogu.
 
 **Zgodność z resztą systemu**
