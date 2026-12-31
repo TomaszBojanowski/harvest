@@ -76,7 +76,7 @@ fn a_copy_has_the_same_bytes_and_time_and_no_part_is_left() {
     drop(part);
     assert_eq!(fs::read(&target).unwrap(), bytes);
     assert_eq!(
-        fs::metadata(&target).unwrap().mtime_ns_total(),
+        modified_ns(&fs::metadata(&target).unwrap()),
         i128::from(MTIME)
     );
     assert_eq!(names(&dir.path().join("out")), ["P1.JPG"]);

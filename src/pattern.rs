@@ -339,18 +339,12 @@ impl Pattern {
     /// The path of a file with `fields`, relative to the destination. A
     /// folder whose tokens are all empty is left out.
     pub(crate) fn render(&self, fields: &Fields<'_>) -> PathBuf {
-        let last = self.segments.len() - 1;
-        let mut path = PathBuf::new();
-        for (i, segment) in self.segments.iter().enumerate() {
-            let text: String = segment.iter().map(|p| piece_text(p, fields)).collect();
-            let name = if i == last {
-                file_name(&text, fields)
-            } else {
-                fitted(&clean_name(&text))
-            };
-            if !name.is_empty() {
-                path.push(name);
-            }
+        let mut path = self.folders(fields);
+        let last = self.segments.last().into_iter().flatten();
+        let text: String = last.map(|p| piece_text(p, fields)).collect();
+        let name = file_name(&text, fields);
+        if !name.is_empty() {
+            path.push(name);
         }
         path
     }

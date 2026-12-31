@@ -415,7 +415,7 @@ impl Part {
 
 /// `file` has the time `mtime_ns`, as closely as its file system keeps one.
 pub(crate) fn has_time(file: &File, mtime_ns: i64) -> Result<bool, CopyError> {
-    let kept = file.metadata().map_err(CopyError::Target)?.mtime_ns_total();
+    let kept = modified_ns(&file.metadata().map_err(CopyError::Target)?);
     Ok((kept - i128::from(mtime_ns)).abs() < i128::from(time_resolution_ns(file)))
 }
 
@@ -452,14 +452,8 @@ pub(crate) fn take_name<F: Fs>(
 }
 
 /// The nanoseconds of the time of modification.
-trait MtimeNs {
-    fn mtime_ns_total(&self) -> i128;
-}
-
-impl MtimeNs for fs::Metadata {
-    fn mtime_ns_total(&self) -> i128 {
-        i128::from(self.mtime()) * 1_000_000_000 + i128::from(self.mtime_nsec())
-    }
+fn modified_ns(meta: &fs::Metadata) -> i128 {
+    i128::from(meta.mtime()) * 1_000_000_000 + i128::from(meta.mtime_nsec())
 }
 
 /// Reads the start of `path` plainly, its pages dropped first: where the

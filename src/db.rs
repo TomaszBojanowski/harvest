@@ -624,11 +624,9 @@ impl Database {
 
     /// The files of an import, in the order of its plan.
     pub(crate) fn files(&self, import: i64) -> Result<Vec<FileRecord>, DbError> {
-        let mut query = self.connection.prepare(
-            "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
-                state, duplicate, error, source_changed, session
-             FROM files WHERE import_id = ?1 ORDER BY position",
-        )?;
+        let mut query = self.connection.prepare(&format!(
+            "SELECT {FILE_COLUMNS} FROM files WHERE import_id = ?1 ORDER BY position"
+        ))?;
         let rows = query.query_map([import], file_record)?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
@@ -672,13 +670,11 @@ impl Database {
              {of}
              GROUP BY i.id ORDER BY i.started_at DESC, i.id DESC"
         ))?;
-        let mut first = self.connection.prepare(
-            "SELECT id, position, shot, source_path, size, mtime_ns, target_path, sha1,
-                state, duplicate, error, source_changed, session
-             FROM files WHERE import_id = ?1
+        let mut first = self.connection.prepare(&format!(
+            "SELECT {FILE_COLUMNS} FROM files WHERE import_id = ?1
                 AND state IN ('verified', 'uploaded', 'deleted_from_card')
-             ORDER BY position LIMIT 1",
-        )?;
+             ORDER BY position LIMIT 1"
+        ))?;
         let rows = query.query_map([only], |row| {
             let state: String = row.get(7)?;
             Ok(ImportListing {
@@ -1105,13 +1101,7 @@ impl Database {
             .query_row(
                 "SELECT id, source_label, destination FROM imports WHERE id = ?1",
                 [id],
-                |row| {
-                    Ok(Unfinished {
-                        id: row.get(0)?,
-                        label: row.get(1)?,
-                        destination: row.get(2)?,
-                    })
-                },
+                unfinished,
             )
             .optional()?)
     }
@@ -1126,13 +1116,6 @@ impl Database {
         label: &str,
         path: &str,
     ) -> Result<Option<Unfinished>, DbError> {
-        let row = |row: &Row<'_>| {
-            Ok(Unfinished {
-                id: row.get(0)?,
-                label: row.get(1)?,
-                destination: row.get(2)?,
-            })
-        };
         let columns = "SELECT id, source_label, destination FROM imports
              WHERE state IN ('running', 'interrupted') AND source_kind = ?1";
         let found = if kind == "card" {
@@ -1142,13 +1125,13 @@ impl Database {
                      ORDER BY id DESC LIMIT 1"
                 ),
                 params![kind, uuid, label, uuid.is_some_and(crate::phone::is_udid)],
-                row,
+                unfinished,
             )
         } else {
             self.connection.query_row(
                 &format!("{columns} AND source_path = ?2 ORDER BY id DESC LIMIT 1"),
                 params![kind, path],
-                row,
+                unfinished,
             )
         };
         Ok(found.optional()?)
@@ -1239,10 +1222,23 @@ fn stored(n: u64) -> Result<i64, DbError> {
     i64::try_from(n).map_err(|_| DbError::TooLarge(n))
 }
 
+/// The number of an import, the label of its source and its destination.
+fn unfinished(row: &Row<'_>) -> rusqlite::Result<Unfinished> {
+    Ok(Unfinished {
+        id: row.get(0)?,
+        label: row.get(1)?,
+        destination: row.get(2)?,
+    })
+}
+
 /// The error of a row whose state, in column `at`, the app does not know.
 fn unknown_state(at: usize) -> rusqlite::Error {
     rusqlite::Error::InvalidColumnType(at, "state".to_owned(), rusqlite::types::Type::Text)
 }
+
+/// What [`file_record`] reads of the table `files`.
+const FILE_COLUMNS: &str = "id, position, shot, source_path, size, mtime_ns, target_path, sha1,
+    state, duplicate, error, source_changed, session";
 
 fn file_record(row: &Row<'_>) -> rusqlite::Result<FileRecord> {
     let state: String = row.get(8)?;

@@ -202,11 +202,20 @@ impl Database {
                 return Ok(PlannedRename::NumbersGone);
             }
         }
-        let phase = if rename.two_phases { 1 } else { 0 };
+        let phase = if rename.two_phases {
+            Phase::Away
+        } else {
+            Phase::Direct
+        };
         transaction.execute(
             "INSERT INTO renames (started_at, root, pattern, phase, state)
              VALUES (?1, ?2, ?3, ?4, 'running')",
-            params![rename.started_at, rename.root, rename.pattern, phase],
+            params![
+                rename.started_at,
+                rename.root,
+                rename.pattern,
+                stored_as(&PHASES, phase)
+            ],
         )?;
         let id = transaction.last_insert_rowid();
         {

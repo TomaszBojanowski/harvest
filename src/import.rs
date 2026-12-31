@@ -1376,7 +1376,7 @@ pub(crate) fn run<F: Fs>(
         database.set_speed(import, bytes, ms.max(1))?;
     }
     Ok(Outcome {
-        interrupted: outcome.pending > 0 || outcome.to_try_again > 0,
+        interrupted: state == ImportState::Interrupted,
         stopped: placing.stopped,
         ..outcome
     })
