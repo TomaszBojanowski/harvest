@@ -3178,6 +3178,28 @@ fn a_card_pulled_out_among_files_that_failed_before_fails_none_for_good() {
     assert!(then.is_clean(), "{then:?}");
 }
 
+/// Which files failed before is still known after the card was pulled out:
+/// they do not stop the import that goes on then.
+#[test]
+fn a_card_pulled_out_does_not_forget_the_files_that_failed_before() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let id = interrupted_with(&mut db, &request, 1..5);
+    let pulled = TestCard::pulled_at(&card.files[1].path);
+    pulled.found_after_pull.store(6, Ordering::Relaxed);
+    let outcome = finished_through(&pulled, &db, id, &card);
+    assert!(outcome.card_gone(), "{outcome:?}");
+    let bad = TestCard::bad(&card.files[1..5].iter().map(|f| &f.path).collect::<Vec<_>>());
+    let then = finished_through(&bad, &db, id, &card);
+    assert_eq!(
+        (then.verified, then.errors, then.pending),
+        (4, 4, 0),
+        "{then:?}"
+    );
+}
+
 #[test]
 fn a_file_without_the_right_to_read_it_fails_by_itself() {
     use std::os::unix::fs::PermissionsExt;

@@ -1116,9 +1116,9 @@ fn second_stage<F: Fs>(
 ) -> Result<(), DbError> {
     let database = placing.database;
     let report = placing.meter.report;
-    // The files that failed to be read since the last one read, and how
-    // many of them did for the first time.
-    let mut read_errors: Vec<i64> = Vec::new();
+    // The files that failed to be read since the last one read, each with
+    // whether it had failed before, and how many had not.
+    let mut read_errors: Vec<(i64, bool)> = Vec::new();
     let mut first_errors = 0;
     // The files whose copies failed to be written, one after another, for
     // the same reason.
@@ -1207,15 +1207,21 @@ fn second_stage<F: Fs>(
                     .known
                     .as_deref()
                     .filter(|k| **k != *placing.items[index].source);
-                if !(matches!(error, CopyError::Source(_)) && unread_before(record)) {
+                let known = matches!(error, CopyError::Source(_)) && unread_before(record);
+                if !known {
                     first_errors += 1;
                 }
                 match check_card(placing.fs, &placing.probe, others) {
                     Card::Gone => {
                         glib::g_message!("harvest", "{source}: {error}; the card is gone");
-                        // They failed as it went: a resume copies them.
-                        for file in read_errors.drain(..) {
-                            database.reopen(file)?;
+                        // They failed as it went: a resume copies them, and
+                        // still knows which failed before.
+                        for (file, known) in read_errors.drain(..) {
+                            if known {
+                                database.retry(file)?;
+                            } else {
+                                database.reopen(file)?;
+                            }
                         }
                         placing.stopped = Some(Stop::CardGone);
                         halt.store(true, Ordering::Relaxed);
@@ -1229,7 +1235,7 @@ fn second_stage<F: Fs>(
                     }
                     Card::There => {
                         glib::g_message!("harvest", "{source}: {error}; the card is there");
-                        read_errors.push(record.id);
+                        read_errors.push((record.id, known));
                         // Tried once more, and failed again.
                         let again = earlier_failure(record).is_some();
                         match &error {
