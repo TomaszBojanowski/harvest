@@ -157,6 +157,7 @@ needs. Besides the build requirements, the tests need:
 - Xvfb, `dbus-run-session` (dbus-daemon) and `unshare` (util-linux): the
   window tour, on an invisible screen and a private bus;
 - xdg-document-portal and FUSE: the portal folder test;
+- a HEIC decoder for GdkPixbuf (libheif with HEVC): the test of HEIC photos;
 - gettext, desktop-file-utils and appstream: checks of the translations and
   the files in `data/`.
 

@@ -206,9 +206,9 @@
 <li>Plik poboczny XMP jest wysyłany razem ze zdjęciem. W Immichu 4.0.1 jego opis jest widoczny przy zdjęciu, a słowa kluczowe stają się etykietami, gdy etykiety są włączone na koncie (Ustawienia konta → Funkcje → Etykiety).</li>
 <li>Para RAW+JPG może stać się stosem z JPG na wierzchu, gdy żadnego z jej plików nie było wcześniej na serwerze. Domyślnie wyłączone; włącza się to w Preferencjach.</li>
 <li>Usuwanie z karty może poczekać, aż każdy plik będzie na serwerze.</li>
-<li>Klucz API jest przechowywany tylko w systemowej bazie kluczy.</li>
+<li>Klucz API jest przechowywany tylko w bazie kluczy systemu.</li>
 </ul>
-<p>Wysyłka wymaga Immicha 3.0 lub nowszego i klucza API z uprawnieniem <code>asset.upload</code>, a do albumu także <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>, a łączenie par RAW+JPG w stosy wymaga <code>stack.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
+<p>Wysyłka wymaga Immicha 3.0 lub nowszego i klucza API z uprawnieniem <code>asset.upload</code>, a do albumu także <code>album.read</code>, <code>album.create</code> i <code>albumAsset.create</code>; łączenie par RAW+JPG w stosy wymaga <code>stack.create</code>. Z uprawnieniem <code>user.read</code> Preferencje pokazują też nazwę konta.</p>
 <p class="independent">Harvest jest niezależnym programem: nie jest związany z projektem Immich ani z FUTO i nie jest przez nie popierany ani wspierany. Immich i logo Immich są znakami towarowymi FUTO.</p>
 </section>
 
@@ -366,19 +366,27 @@ const io = new IntersectionObserver((entries) => {
 document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
 
 // Each command gets a button that copies it. A click counts as one on its command.
+// A screen reader reads how it went: the button is named by its label.
 if (navigator.clipboard) document.querySelectorAll("pre").forEach((command) => {
   const copy = document.createElement("button");
   copy.type = "button";
   copy.textContent = "Kopiuj";
   copy.setAttribute("aria-label", "Kopiuj polecenie");
   copy.dataset.licz = command.dataset.licz || "instalacja";
+  const result = document.createElement("span");
+  result.className = "visually-hidden";
+  result.setAttribute("role", "status");
   copy.addEventListener("click", () => {
+    result.textContent = "";
     navigator.clipboard.writeText(command.textContent).then(() => {
+      result.textContent = "Skopiowano";
       copy.textContent = "Skopiowano";
       setTimeout(() => { copy.textContent = "Kopiuj"; }, 2000);
+    }, () => {
+      result.textContent = "Nie udało się skopiować. Zaznacz polecenie i skopiuj je ręcznie.";
     });
   });
-  command.after(copy);
+  command.after(copy, result);
 });
 </script>
 </body>
