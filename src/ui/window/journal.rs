@@ -184,15 +184,15 @@ impl HarvestWindow {
                 import,
             })
             .collect();
+        let empty = rows.is_empty() && renames.is_empty();
+        imp.journal_stack
+            .set_visible_child_name(if empty { "empty" } else { "imports" });
         let shown = imp.journal_rows.replace(rows.clone());
         let renames_shown = imp.journal_renames.replace(renames.clone());
         let same_renames = renames_shown == renames;
         if same_renames && (shown == rows || self.replace_rows(&shown, &rows)) {
             return;
         }
-        let empty = rows.is_empty() && renames.is_empty();
-        imp.journal_stack
-            .set_visible_child_name(if empty { "empty" } else { "imports" });
         // Imports and renames together, the latest first.
         let mut entries: Vec<(i64, glib::BoxedAnyObject)> = (rows.into_iter())
             .map(|row| (row.import.started_at, glib::BoxedAnyObject::new(row)))

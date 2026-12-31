@@ -4536,6 +4536,15 @@ impl Tour {
         button.activate();
         self.chooser("the button of the empty state", &choose_folder_title())
             .await;
+        // Before the first rename of the tour.
+        self.window.show_view("log");
+        self.log_read().await;
+        let page = self.imp().journal_stack.visible_child_name();
+        self.check(
+            page.as_deref() == Some("empty"),
+            &format!("the Log says that it is empty: {page:?}"),
+        );
+        self.window.show_view("import");
     }
 
     /// The sidebar goes from the top of a wide window to its bottom, 320 px
