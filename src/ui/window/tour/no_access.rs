@@ -63,16 +63,23 @@ impl Tour {
                 "Import nie ruszył automatycznie. Harvest nie ma dostępu do katalogu {NO_ACCESS}: wybierz miejsce docelowe jeszcze raz."
             ),
         ];
-        let label = find_all::<gtk::Label>(self.imp().auto_banner.upcast_ref())
-            .into_iter()
-            .find(|label| label.label().contains("/no-access/"));
-        let whole = label.is_some_and(|l| l.is_mapped() && !l.layout().is_ellipsized());
         self.check(
-            texts.contains(&banner) && whole,
-            &format!(
-                "the banner says that there is no access, and what to do, whole ({whole}): {banner:?}"
-            ),
+            texts.contains(&banner),
+            &format!("the banner says that there is no access, and what to do: {banner:?}"),
         );
+        // The lines of a text that is new are those of the width before, if
+        // any, until the next frame.
+        self.expect(
+            "the text of the banner is whole",
+            || {
+                find_all::<gtk::Label>(self.imp().auto_banner.upcast_ref())
+                    .into_iter()
+                    .find(|label| label.label().contains("/no-access/"))
+                    .map(|label| (label.width() > 0, label.layout().is_ellipsized()))
+            },
+            |laid| *laid == Some((true, false)),
+        )
+        .await;
         self.check(
             !Path::new(NO_ACCESS).exists(),
             "nothing is made where there is no access",
