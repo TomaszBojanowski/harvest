@@ -190,6 +190,19 @@ impl HarvestWindow {
         self.upload();
     }
 
+    /// A volume was mounted: it may be the disk with the files that wait
+    /// (D91). A key or a setting that is missing does not come with it, and
+    /// the keyring is not to ask again at each card.
+    pub(super) fn upload_from_mounted(&self) {
+        let missing = matches!(
+            *self.imp().uploading.status.borrow(),
+            Status::NoKey | Status::Keyring(_) | Status::Blocked(_)
+        );
+        if !missing {
+            self.upload_again();
+        }
+    }
+
     /// A pass is under way (debug builds, for the tour).
     #[cfg(debug_assertions)]
     pub(super) fn uploads_run(&self) -> bool {

@@ -143,9 +143,24 @@ impl Tour {
         let away = folder.with_extension("away");
         let server = var("HARVEST_TOUR_IMMICH").unwrap_or_default();
         let empty = format!("{server}/disk-{}", std::process::id());
-        self.set_server(&empty, "good-key").await;
+        let mounted = || {
+            if let Some(mount) = card.mount() {
+                gio::VolumeMonitor::get().emit_by_name::<()>("mount-added", &[mount]);
+            }
+        };
         let import = self.window.with_database(|db| db.latest_import());
         let import = import.and_then(Result::ok).flatten().unwrap_or_default();
+        let settings = self.window.settings();
+        let set = settings.set_string("immich-server", &format!("{empty}-without-a-key"));
+        self.window.upload_now(import);
+        self.background_over("a pass without a key").await;
+        let asked = self.window.imp().uploading.status.borrow().clone();
+        mounted();
+        self.check(
+            set.is_ok() && asked == Status::NoKey && !self.window.uploads_run(),
+            &format!("a volume mounted does not ask for the key again: {asked:?}"),
+        );
+        self.set_server(&empty, "good-key").await;
         let unplugged = fs::rename(&folder, &away);
         self.window.upload_now(import);
         self.background_over("a pass without the files of the disk")
@@ -156,9 +171,7 @@ impl Tour {
             unplugged.is_ok() && plugged.is_ok() && states == ["waiting"; 5],
             &format!("the uploads wait for the disk: {states:?}"),
         );
-        if let Some(mount) = card.mount() {
-            gio::VolumeMonitor::get().emit_by_name::<()>("mount-added", &[mount]);
-        }
+        mounted();
         self.expect(
             "the files go once the disk is back",
             || self.uploads(),

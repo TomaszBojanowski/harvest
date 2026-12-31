@@ -221,9 +221,7 @@ impl HarvestWindow {
                     self.phone_listed(&udid, &path);
                 }
             }
-            // It may be the disk with the copies that wait for their upload
-            // (D91).
-            Event::Mounted => self.upload_again(),
+            Event::Mounted => self.upload_from_mounted(),
             Event::Removed(mount) => self.remove_card(&mount),
             Event::Phones(phones) => self.phones_seen(&phones),
             Event::Changed(mount) => self.rename_card(&mount),
