@@ -555,14 +555,16 @@ fn remove_emptied<S: Steps>(
             continue;
         }
         let whole = request.place.path.join(&folder);
-        if steps.write_down().is_err()
-            || database
-                .removing_folder(id, &whole.to_string_lossy())
-                .is_err()
-        {
+        let written = steps
+            .write_down()
+            .and_then(|()| database.removing_folder(id, &whole.to_string_lossy()));
+        if let Err(e) = written {
+            glib::g_warning!("harvest", "{} stays, empty: {e}", whole.display());
             return;
         }
-        let _ = folders.remove(steps, &folder);
+        if let Err(e) = folders.remove(steps, &folder) {
+            glib::g_warning!("harvest", "{} stays, empty: {e}", whole.display());
+        }
     }
 }
 
