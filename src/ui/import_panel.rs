@@ -829,8 +829,8 @@ fn empty_text(names: &[String], card: bool) -> String {
             count,
         )
     } else {
-        // Translators: of files in a folder or on an iPhone.
         ngettext(
+            // Translators: of files in a folder or on an iPhone.
             "{n} file has 0 bytes ({files}) and will not be copied.",
             "{n} files have 0 bytes ({files}) and will not be copied.",
             count,

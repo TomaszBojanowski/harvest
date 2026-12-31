@@ -562,9 +562,9 @@ fn recovered_text(recovered: &Recovered) -> String {
             }
             .replace("{folder}", &folder)
         }
-        // Translators: a toast at the start: {folder} is a folder that is
-        // not there, or cannot be written now.
         _ => {
+            // Translators: a toast at the start: {folder} is a folder that is
+            // not there, or cannot be written now.
             gettext("An interrupted rename in {folder} will be undone the next time Harvest starts")
                 .replace("{folder}", &folder)
         }

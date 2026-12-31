@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 21:57+0100\n"
+"POT-Creation-Date: 2026-12-31 21:59+0100\n"
 "PO-Revision-Date: 2026-12-29 09:17+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1508,6 +1508,7 @@ msgstr[2] ""
 "{n} plików ma 0 bajtów ({files}). To zwykle objaw uszkodzonej karty: nie "
 "zostaną skopiowane."
 
+#. Translators: of files in a folder or on an iPhone.
 #: src/ui/import_panel.rs:834
 #, rust-format
 msgid "{n} file has 0 bytes ({files}) and will not be copied."
@@ -2131,6 +2132,7 @@ msgstr "licznik ciągły między importami"
 msgid "Photos or Videos"
 msgstr "Zdjęcia albo Filmy"
 
+#. Translators: what a token of a path pattern stands for.
 #: src/ui/path_preview.rs:215
 msgid "number from the original name, such as 1234"
 msgstr "numer z oryginalnej nazwy, np. 1234"
@@ -2150,6 +2152,8 @@ msgstr "ułamek sekundy"
 msgid "name of the folder of the file"
 msgstr "nazwa katalogu pliku"
 
+#. Translators: what a token of a path pattern stands for; keep
+#. {exif:LensModel} as it is.
 #: src/ui/path_preview.rs:229
 msgid "EXIF field, such as {exif:LensModel}"
 msgstr "pole EXIF, np. {exif:LensModel}"
@@ -2177,11 +2181,11 @@ msgstr "„none”, gdy pole jest puste"
 msgid "Cannot save the key in the keyring"
 msgstr "Nie można zapisać klucza w bazie kluczy"
 
-#: src/ui/preferences/immich.rs:308
+#: src/ui/preferences/immich.rs:312
 msgid "Enter the API key"
 msgstr "Proszę podać klucz API"
 
-#: src/ui/preferences/immich.rs:315
+#: src/ui/preferences/immich.rs:319
 #, rust-format
 msgid ""
 "The name of the album may have {session}, {date} and {YYYY}. For an album "
@@ -2191,38 +2195,38 @@ msgstr ""
 "Nazwa albumu może zawierać {session}, {date} i {YYYY}. Do albumu klucz API "
 "potrzebuje uprawnień album.read, album.create i albumAsset.create."
 
-#: src/ui/preferences/immich.rs:321
+#: src/ui/preferences/immich.rs:325
 msgid "Cannot remove the key from the keyring"
 msgstr "Nie można usunąć klucza z bazy kluczy"
 
-#: src/ui/preferences/immich.rs:327
+#: src/ui/preferences/immich.rs:331
 msgid "Checking the connection…"
 msgstr "Sprawdzanie połączenia…"
 
-#: src/ui/preferences/immich.rs:341
+#: src/ui/preferences/immich.rs:345
 msgid "The connection was not checked"
 msgstr "Nie udało się sprawdzić połączenia"
 
 #. Translators: {name} is the name of the account on the server.
-#: src/ui/preferences/immich.rs:349
+#: src/ui/preferences/immich.rs:353
 #, rust-format
 msgid "account {name}"
 msgstr "konto {name}"
 
 #. Translators: the app can upload to the Immich server.
-#: src/ui/preferences/immich.rs:355
+#: src/ui/preferences/immich.rs:359
 msgid "Connected"
 msgstr "Połączono"
 
-#: src/ui/preferences/immich.rs:363
+#: src/ui/preferences/immich.rs:367
 msgid "Enter the address of the server"
 msgstr "Proszę podać adres serwera"
 
-#: src/ui/preferences/immich.rs:364
+#: src/ui/preferences/immich.rs:368
 msgid "This is not an address of a server"
 msgstr "To nie jest adres serwera"
 
-#: src/ui/preferences/immich.rs:366
+#: src/ui/preferences/immich.rs:370
 msgid ""
 "Use https://, or the IP address of the server on your network: otherwise the "
 "key could be seen by others"
@@ -3893,6 +3897,8 @@ msgstr[2] ""
 "Przerwana zmiana nazw w katalogu {folder} została cofnięta, ale nie udało "
 "się przywrócić nazwy {n} plików"
 
+#. Translators: a toast at the start: {folder} is a folder that is
+#. not there, or cannot be written now.
 #: src/ui/window/renaming.rs:568
 #, rust-format
 msgid ""
@@ -4064,57 +4070,57 @@ msgstr[0] "{n} sesja"
 msgstr[1] "{n} sesje"
 msgstr[2] "{n} sesji"
 
-#: src/ui/window/sidebar.rs:396
+#: src/ui/window/sidebar.rs:394
 msgid "This folder is being imported"
 msgstr "Trwa import z tego katalogu"
 
 #. Translators: the title of a section of the sidebar with the
 #. memory cards and the iPhones plugged in.
-#: src/ui/window/sidebar.rs:412
+#: src/ui/window/sidebar.rs:410
 msgid "Cards and Phones"
 msgstr "Karty i telefony"
 
-#: src/ui/window/sidebar.rs:414
+#: src/ui/window/sidebar.rs:412
 msgid "Cards"
 msgstr "Karty"
 
-#: src/ui/window/sidebar.rs:531
+#: src/ui/window/sidebar.rs:529
 msgid "Cannot import from this location"
 msgstr "Nie można importować z tego położenia"
 
-#: src/ui/window/sidebar.rs:613
+#: src/ui/window/sidebar.rs:611
 msgid "Only folders can be imported from"
 msgstr "Można importować tylko z katalogów"
 
-#: src/ui/window/sidebar.rs:638
+#: src/ui/window/sidebar.rs:636
 msgid "Cannot import to this location"
 msgstr "Nie można importować do tego położenia"
 
-#: src/ui/window/sidebar.rs:662
+#: src/ui/window/sidebar.rs:660
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
-#: src/ui/window/sidebar.rs:720
+#: src/ui/window/sidebar.rs:718
 msgid "Choose Folder"
 msgstr "Wybór katalogu"
 
-#: src/ui/window/sidebar.rs:724
+#: src/ui/window/sidebar.rs:722
 msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:790
+#: src/ui/window/sidebar.rs:788
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · wolne: {free}"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:795
+#: src/ui/window/sidebar.rs:793
 #, rust-format
 msgid "{free} free"
 msgstr "Wolne: {free}"
 
-#: src/ui/window/uploading.rs:291
+#: src/ui/window/uploading.rs:304
 msgid "The upload to Immich stopped"
 msgstr "Wysyłka do Immicha zatrzymana"
 

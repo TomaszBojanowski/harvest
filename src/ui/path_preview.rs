@@ -209,9 +209,9 @@ pub(super) fn tokens_markup(with_exif: bool) -> String {
         ),
         // Translators: what a token of a path pattern stands for.
         ("{type}", gettext("Photos or Videos")),
-        // Translators: what a token of a path pattern stands for.
         (
             "{num}",
+            // Translators: what a token of a path pattern stands for.
             gettext("number from the original name, such as 1234"),
         ),
         // Translators: what a token of a path pattern stands for.
@@ -222,10 +222,10 @@ pub(super) fn tokens_markup(with_exif: bool) -> String {
         ("{folder}", gettext("name of the folder of the file")),
     ];
     if with_exif {
-        // Translators: what a token of a path pattern stands for; keep
-        // {exif:LensModel} as it is.
         tokens.push((
             "{exif:Key}",
+            // Translators: what a token of a path pattern stands for; keep
+            // {exif:LensModel} as it is.
             gettext("EXIF field, such as {exif:LensModel}"),
         ));
     }
