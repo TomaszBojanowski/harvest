@@ -384,6 +384,8 @@ impl Tour {
         })
         .await;
 
+        self.gate_keeps_the_focus(&deleted).await;
+
         hold();
         delete.activate();
         self.answer("delete").await;
@@ -486,6 +488,76 @@ impl Tour {
         for folder in [renamed, deleted] {
             let _ = fs::remove_dir_all(folder);
         }
+    }
+
+    /// Another look at the gate in the Log, as when the window is the active
+    /// one again, leaves the keyboard focus where it was: on the button, and
+    /// on the second row, also when the first says something else then. The
+    /// copies are in `folder`.
+    async fn gate_keeps_the_focus(&self, folder: &Path) {
+        let gate = self.imp().journal_summary.gate_card();
+        let (delete, _) = gate.buttons();
+        let had = delete.grab_focus();
+        self.window.show_gates();
+        self.background_over("the gate is looked at again").await;
+        let focus = RootExt::focus(&self.window);
+        self.check(
+            had && focus.as_ref().is_some_and(|f| *f == delete),
+            &format!("the button of the gate keeps the focus: {focus:?}"),
+        );
+
+        let settings = self.window.settings();
+        let set = settings.set_boolean("delete-after-upload", true);
+        let mut copies = names_in(folder).into_iter();
+        let mut away = Vec::new();
+        for n in 1..=2 {
+            let copy = folder.join(copies.next().unwrap_or_default());
+            let moved = fs::rename(&copy, copy.with_extension("away"));
+            self.check(moved.is_ok(), "a copy is away");
+            away.push(copy);
+            self.window.show_gates();
+            let row = || {
+                let focus = RootExt::focus(&self.window).and_downcast::<gtk::ListBoxRow>();
+                focus.map(|row| (row.index(), texts(row.upcast_ref())))
+            };
+            self.expect(
+                &format!("the gate tells {n} copies away, and the files to upload"),
+                || gate.texts(),
+                |texts| texts.len() == 3 && texts[0].contains(&n.to_string()),
+            )
+            .await;
+            if n == 1 {
+                let second = gate.imp().list.row_at_index(1);
+                self.check(
+                    second.is_some_and(|row| row.grab_focus()),
+                    "the second row takes the focus",
+                );
+                self.window.show_gates();
+                self.background_over("the gate is looked at once more")
+                    .await;
+            }
+            self.expect(
+                &format!("the second row keeps the focus, look {n}"),
+                row,
+                |row| matches!(row, Some((1, texts)) if texts.concat().contains("Immich")),
+            )
+            .await;
+        }
+        let back = away
+            .iter()
+            .all(|copy| fs::rename(copy.with_extension("away"), copy).is_ok());
+        let unset = settings.set_boolean("delete-after-upload", false);
+        self.check(
+            set.is_ok() && unset.is_ok() && back,
+            "the copies and the setting are put back",
+        );
+        self.window.show_gates();
+        self.expect(
+            "the gate is open again",
+            || delete.is_sensitive(),
+            |open| *open,
+        )
+        .await;
     }
 
     /// “Finish” of an import that stopped and “Try 1 File Again” of one with

@@ -5,6 +5,7 @@
 //! deletion got, and what it left. It is on the summary of an import and on
 //! its details in the Log.
 
+use std::cell::RefCell;
 use std::io;
 
 use adw::prelude::*;
@@ -137,6 +138,8 @@ mod imp {
     pub(crate) struct GateCard {
         #[template_child]
         pub(crate) list: TemplateChild<gtk::ListBox>,
+        /// What the list shows.
+        pub(super) rows: RefCell<Vec<Row>>,
         pub(crate) smooth: SmoothBar,
         #[template_child]
         pub(crate) progress_list: TemplateChild<gtk::ListBox>,
@@ -183,8 +186,8 @@ glib::wrapper! {
 impl GateCard {
     pub(crate) fn show(&self, facts: &GateFacts) {
         let imp = self.imp();
-        // The target first: the action it has meanwhile takes none.
-        imp.delete_button.set_action_name(None);
+        // The target first: without one the action cannot be done. The action
+        // stays, or the button would lose the keyboard focus.
         imp.delete_button
             .set_action_target_value(Some(&facts.look.import.to_variant()));
         imp.delete_button
@@ -195,7 +198,11 @@ impl GateCard {
         let went_on = imp.progress_list.is_visible();
         imp.progress_list.set_visible(running.is_some());
         imp.list.set_visible(running.is_none());
-        imp.list.remove_all();
+        self.show_rows(if running.is_none() {
+            rows(facts)
+        } else {
+            Vec::new()
+        });
         if let Some((done, of)) = running {
             imp.progress_label.set_label(&progress_text(done, of));
             let fraction = if of == 0 {
@@ -207,10 +214,6 @@ impl GateCard {
                 imp.smooth.set(&imp.progress_bar, fraction);
             } else {
                 imp.smooth.set_now(&imp.progress_bar, fraction);
-            }
-        } else {
-            for row in rows(facts) {
-                imp.list.append(&row_widget(&row));
             }
         }
 
@@ -230,6 +233,27 @@ impl GateCard {
         imp.caption.set_visible(caption.is_some());
         imp.caption.set_label(&caption.unwrap_or_default());
         self.set_visible(true);
+    }
+
+    /// Shows `rows` in the place of those before. The keyboard focus stays
+    /// at its place among them.
+    fn show_rows(&self, rows: Vec<Row>) {
+        let imp = self.imp();
+        if *imp.rows.borrow() == rows {
+            return;
+        }
+        let focused = (self.root().and_then(|root| root.focus()))
+            .and_downcast::<gtk::ListBoxRow>()
+            .filter(|row| row.is_ancestor(&*imp.list))
+            .map(|row| row.index());
+        imp.list.remove_all();
+        for row in &rows {
+            imp.list.append(&row_widget(row));
+        }
+        if let Some(row) = focused.and_then(|index| imp.list.row_at_index(index)) {
+            row.grab_focus();
+        }
+        imp.rows.replace(rows);
     }
 
     /// Gives the keyboard focus to “Cancel” of a deletion under way.
