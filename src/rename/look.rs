@@ -46,8 +46,6 @@ pub(crate) struct Looked {
     pub(crate) files: Files,
     /// The photos and videos to be shown, by their places in the files.
     pub(crate) shown: Vec<usize>,
-    /// Folders and files that cannot be read, with the reason.
-    pub(crate) unreadable: Vec<(PathBuf, String)>,
 }
 
 impl Looked {
@@ -108,7 +106,7 @@ pub(crate) fn look(
         let (folder, entries) = match listed {
             Ok(listed) => listed,
             Err(e) => {
-                looked.unreadable.push((path, e.to_string()));
+                glib::g_warning!("harvest", "cannot read {}: {e}", path.display());
                 continue;
             }
         };
@@ -120,7 +118,7 @@ pub(crate) fn look(
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(e) => {
-                    looked.unreadable.push((path.clone(), e.to_string()));
+                    glib::g_warning!("harvest", "cannot read {}: {e}", path.display());
                     break;
                 }
             };
