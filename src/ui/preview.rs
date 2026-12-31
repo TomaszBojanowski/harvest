@@ -236,6 +236,7 @@ impl Preview {
         imp.key.replace(None);
         imp.pictured.set(false);
         self.set_tooltip_text(None);
+        imp.icon.set_pixel_size(64);
         imp.icon.set_icon_name(Some("image-x-generic-symbolic"));
         imp.stack.set_visible_child(&imp.icon);
     }

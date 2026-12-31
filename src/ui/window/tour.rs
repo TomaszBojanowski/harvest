@@ -99,6 +99,7 @@ use crate::on_disk::{self, OnDisk};
 use crate::session_names::NameUsed;
 use crate::ui::import_panel::ImportPanel;
 use crate::ui::import_summary::ImportSummary;
+use crate::ui::preview::Preview;
 use crate::ui::thumbnails::after_next_frame;
 use crate::ui::tile::{self, Tile};
 
@@ -4815,6 +4816,17 @@ impl Tour {
             .window
             .with_database(|db| db.imports().map(|i| i.len()).unwrap_or(0))
             .unwrap_or(0);
+        // A row used for a rename has the icon of a photo again after it.
+        let preview = Preview::default();
+        let size = || preview.imp().icon.pixel_size();
+        let fresh = size();
+        preview.show_icon("document-edit-symbolic");
+        let of_rename = size();
+        preview.clear();
+        self.check(
+            of_rename < fresh && size() == fresh,
+            &format!("the icon of an import without a photo has its size: {fresh}"),
+        );
         let (rows, _) = self.window.journal_rows();
         // The renames of the tour are listed with the imports.
         let renamed: Vec<String> = self
