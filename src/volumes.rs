@@ -21,6 +21,8 @@ use crate::sources::Source;
 pub(crate) enum Event {
     /// A card that was mounted already, or has just been.
     Added(Source),
+    /// A volume was mounted; it may not be a card.
+    Mounted,
     /// A volume was unmounted; it may not have been a card.
     Removed(gio::Mount),
     /// The name of a volume changed; it may not be a card.
@@ -83,6 +85,7 @@ impl Watcher {
                 phones_changed,
                 move |monitor, mount| {
                     phones_changed(monitor);
+                    on_event(Event::Mounted);
                     report(monitor, mount, &on_event);
                 }
             )),

@@ -6,8 +6,9 @@
 //! with the import by itself on, and with one the user starts. “Finish” and
 //! “Try 1 File Again” of the Log wait as well. The other way round, a
 //! rename is not taken back while an import goes into its folder. Uploads
-//! wait for a rename too, and a rename and a deletion from the card wait for
-//! each other. A run of its own (`tests/tour.sh`).
+//! wait for a rename too, and for the disk with the copies, and a rename and
+//! a deletion from the card wait for each other. A run of its own
+//! (`tests/tour.sh`).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -64,6 +65,7 @@ impl Tour {
             self.undone_during_an_import(&card).await;
             self.deletion_and_rename(&card).await;
             self.uploads_wait_for_a_rename(&card).await;
+            self.uploads_wait_for_a_disk(&card).await;
             self.abandon_from_log(&card).await;
         } else {
             self.check(false, "the card is found");
@@ -130,6 +132,43 @@ impl Tour {
         self.background_over("the files are uploaded").await;
         let removed = self.window.settings().set_string("immich-server", "");
         self.check(removed.is_ok(), "the server is removed");
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// The uploads wait while the folder of the copies is away, as on a disk
+    /// unplugged, and go by themselves once a disk is mounted (D91), which
+    /// the monitor of the volumes tells.
+    async fn uploads_wait_for_a_disk(&self, card: &Source) {
+        let folder = self.imported_into(card, "disk").await;
+        let away = folder.with_extension("away");
+        let server = var("HARVEST_TOUR_IMMICH").unwrap_or_default();
+        let empty = format!("{server}/disk-{}", std::process::id());
+        self.set_server(&empty, "good-key").await;
+        let import = self.window.with_database(|db| db.latest_import());
+        let import = import.and_then(Result::ok).flatten().unwrap_or_default();
+        let unplugged = fs::rename(&folder, &away);
+        self.window.upload_now(import);
+        self.background_over("a pass without the files of the disk")
+            .await;
+        let states = self.uploads();
+        let plugged = fs::rename(&away, &folder);
+        self.check(
+            unplugged.is_ok() && plugged.is_ok() && states == ["waiting"; 5],
+            &format!("the uploads wait for the disk: {states:?}"),
+        );
+        if let Some(mount) = card.mount() {
+            gio::VolumeMonitor::get().emit_by_name::<()>("mount-added", &[mount]);
+        }
+        self.expect(
+            "the files go once the disk is back",
+            || self.uploads(),
+            |states| *states == ["done"; 5],
+        )
+        .await;
+        self.background_over("the files of the disk are uploaded")
+            .await;
+        let removed = self.window.settings().set_string("immich-server", "");
+        self.check(removed.is_ok(), "the server is removed again");
         let _ = fs::remove_dir_all(&folder);
     }
 
