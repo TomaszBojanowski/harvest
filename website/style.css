@@ -333,7 +333,7 @@ h1 {
 
     .actions {
         gap: 0.5rem;
-        margin-top: 1rem;
+        margin-block: 1rem 0.75rem;
     }
 
     .button {
@@ -878,3 +878,18 @@ footer p {
         opacity: 1;
     }
 }
+
+/* The other apps, above the footer: an icon, a name and a sentence each. */
+.more-apps ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.more-apps li { margin: 0; }
+.more-apps a { display: flex; align-items: center; gap: 0.9rem; height: 100%; padding: 0.8rem 1rem; border: 1px solid var(--border); border-radius: 14px; color: inherit; font-size: 0.92rem; line-height: 1.4; text-decoration: none; }
+.more-apps a:hover strong { text-decoration: underline; }
+.more-apps img { flex: none; width: 48px; height: 48px; }
+.more-apps span { color: var(--muted); }
+.more-apps strong { display: block; color: var(--text); }
+
+/* Under the first screenshot: more about the app and the ways to install
+   it from the command line. */
+.start { padding-top: 1.75rem; text-align: center; }
+.start .lead-note { margin-top: 0; }
+.start pre { width: fit-content; max-width: 100%; margin: 1.25rem auto 0; padding: 12px 16px; border: 1px solid var(--command-border); background: var(--command-bg); text-align: left; font-size: 0.81rem; }

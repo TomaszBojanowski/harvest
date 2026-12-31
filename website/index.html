@@ -10,10 +10,11 @@
 <meta property="og:url" content="https://harvest.bojanowski.me/">
 <meta property="og:title" content="Harvest: import photos from SD cards on Linux">
 <meta property="og:description" content="Import photos and videos from SD and other camera cards on Linux, verify every copy and upload them to your own Immich server. A GNOME app.">
-<meta property="og:image" content="https://harvest.bojanowski.me/card.png">
-<meta property="og:image:width" content="1264">
-<meta property="og:image:height" content="864">
-<meta property="og:image:alt" content="Photos on a camera card in Harvest, grouped into sessions, with the ones already imported marked.">
+<meta property="og:image" content="https://harvest.bojanowski.me/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Harvest icon, and photos on a camera card, grouped into sessions, with the ones already imported marked.">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="pl_PL">
 <meta name="color-scheme" content="light dark">
@@ -44,13 +45,10 @@
 <p class="badge">Version 0.9.4</p>
 <h1>Harvest</h1>
 <p class="lead">Harvest copies the photos and videos from a camera’s memory card to your pictures folder and verifies every copy against the card.</p>
-<p class="lead-note">It can then upload them to your own Immich server and clear the card once nothing on it would be lost.</p>
 <div class="actions">
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref" data-licz="instalacja">Install with Flatpak</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/harvest" data-licz="github">Source on GitHub</a>
 </div>
-<pre data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
-<p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
 </div>
 </div>
 </header>
@@ -181,6 +179,12 @@
 </div>
 </div>
 </section>
+
+<div class="start">
+<p class="lead-note">It can then upload them to your own Immich server and clear the card once nothing on it would be lost.</p>
+<pre data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Harvest.flatpakref</code></pre>
+<p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
+</div>
 
 <nav class="toc" aria-label="Contents">
 <ul>
@@ -314,6 +318,18 @@ meson devenv -C build ./src/harvest</code></pre>
 <li>Importing to a network share (NFS, SMB).</li>
 <li>A Kdenlive slide show with names from its preset.</li>
 <li>Deleting from the card after Harvest has regained access to the destination folder.</li>
+</ul>
+</section>
+
+<section class="more-apps" aria-labelledby="more-apps-title" data-sekcja="sekcja-inne-programy">
+<h2 id="more-apps-title">More apps</h2>
+<ul>
+<li><a href="https://openexpress.bojanowski.me/" data-licz="program-openexpress"><img src="apps/openexpress.webp" width="48" height="48" loading="lazy" alt=""><span><strong>openExpress</strong> Syncs and updates Garmin watches and bike computers.</span></a></li>
+<li><a href="https://vumi.bojanowski.me/" data-licz="program-vumi"><img src="apps/vumi.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Vumi</strong> Plays music from your own Navidrome or Subsonic server.</span></a></li>
+<li><a href="https://baseboard.bojanowski.me/" data-licz="program-baseboard"><img src="apps/baseboard.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Baseboard</strong> Shows the sensors and fans of MSI motherboards.</span></a></li>
+<li><a href="https://beam.bojanowski.me/" data-licz="program-beam"><img src="apps/beam.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Beam</strong> Sends files between devices on the same network.</span></a></li>
+<li><a href="https://gpxfilm.bojanowski.me/" data-licz="program-gpxfilm"><img src="apps/gpxfilm.webp" width="48" height="48" loading="lazy" alt=""><span><strong>gpxfilm</strong> Turns GPX tracks into films, with the route drawn on a map.</span></a></li>
+<li><a href="https://gpxcam.bojanowski.me/" data-licz="program-gpxcam"><img src="apps/gpxcam.webp" width="48" height="48" loading="lazy" alt=""><span><strong>gpxcam</strong> Firmware for the SenseCAP T1000-E card that gives a Panasonic LUMIX camera its GPS position.</span></a></li>
 </ul>
 </section>
 </main>
