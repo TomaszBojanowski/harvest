@@ -9,9 +9,11 @@
 //! Nothing is renamed but in the cache of the tour (`tests/tour.sh` gives
 //! the program a cache of its own).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, SystemTime};
@@ -2067,7 +2069,28 @@ impl Tour {
             "the photo has the hidden name in between",
         );
         self.imp().toast_overlay.dismiss_all();
+        // Closed meanwhile, the window waits for it; the tour goes on.
+        let closed = Rc::new(Cell::new(false));
+        let handler = self.window.connect_close_request({
+            let closed = closed.clone();
+            move |window| {
+                if window.files_are_renamed() {
+                    return glib::Propagation::Proceed;
+                }
+                closed.set(true);
+                glib::Propagation::Stop
+            }
+        });
         self.window.recover_renames();
+        self.window.close();
+        let waited = !closed.get() && self.window.is_visible();
+        let closes = until(WAIT, || closed.get()).await;
+        self.window.disconnect(handler);
+        self.window.imp().close_after_rename.set(false);
+        self.check(
+            waited && closes,
+            "closed while a rename is taken back at the start, the window waits for it, then closes",
+        );
         let back = until(WAIT, || sums(folder) == *before).await;
         self.check(back, "a start takes back the rename that was broken off");
         let told = until(WAIT, || !self.toast_texts().is_empty()).await;

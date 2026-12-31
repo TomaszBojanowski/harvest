@@ -269,6 +269,9 @@ impl HarvestWindow {
                     window.update_undo_rename();
                     window.show_journal();
                 }
+                if window.imp().close_after_rename.take() {
+                    window.close();
+                }
             }
         ));
     }
