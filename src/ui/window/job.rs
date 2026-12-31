@@ -1109,9 +1109,9 @@ pub(super) fn refused_text(refused: &Refused) -> String {
             )
             .replace("{files}", &names.join(", "))
         }
-        Refused::CannotKeepFiles => {
-            gettext("The destination cannot refuse to overwrite a file, so nothing was copied.")
-        }
+        Refused::CannotKeepFiles => gettext(
+            "The destination cannot keep files from being overwritten, so nothing was copied.",
+        ),
         Refused::NoAccess(path) => {
             gettext(
                 // Translators: in Flatpak; {path} is the destination folder,

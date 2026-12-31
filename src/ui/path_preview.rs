@@ -193,7 +193,7 @@ pub(super) fn tokens_markup(with_exif: bool) -> String {
         // Translators: what a token of a path pattern stands for.
         ("{ss}", gettext("second")),
         // Translators: what a token of a path pattern stands for.
-        ("{date}", gettext("date, as 2026-10-25")),
+        ("{date}", gettext("date, such as 2026-10-25")),
         // Translators: what a token of a path pattern stands for.
         ("{session}", gettext("name of the session")),
         // Translators: what a token of a path pattern stands for.
@@ -210,7 +210,10 @@ pub(super) fn tokens_markup(with_exif: bool) -> String {
         // Translators: what a token of a path pattern stands for.
         ("{type}", gettext("Photos or Videos")),
         // Translators: what a token of a path pattern stands for.
-        ("{num}", gettext("number of the original name, as 1234")),
+        (
+            "{num}",
+            gettext("number from the original name, such as 1234"),
+        ),
         // Translators: what a token of a path pattern stands for.
         ("{w}", gettext("day of the week, 1 for Monday")),
         // Translators: what a token of a path pattern stands for.
@@ -221,7 +224,10 @@ pub(super) fn tokens_markup(with_exif: bool) -> String {
     if with_exif {
         // Translators: what a token of a path pattern stands for; keep
         // {exif:LensModel} as it is.
-        tokens.push(("{exif:Key}", gettext("field of EXIF, as {exif:LensModel}")));
+        tokens.push((
+            "{exif:Key}",
+            gettext("EXIF field, such as {exif:LensModel}"),
+        ));
     }
     let modifiers = [
         // Translators: what a modifier of a token of a path pattern does.

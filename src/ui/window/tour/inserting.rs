@@ -137,7 +137,8 @@ impl Tour {
         banner
     }
 
-    /// The import panel warns of the empty file too, with its name as it is.
+    /// The import panel warns of the empty file too, with its name as it is,
+    /// and that the card may be damaged.
     async fn warned_of_the_empty_file(&self) {
         self.activate("win.import");
         let panel = self.window.import_panel();
@@ -145,7 +146,10 @@ impl Tour {
         until(WAIT, || warning().is_some()).await;
         let told = warning().unwrap_or_default();
         self.check(
-            told.contains("R&D.JPG"),
+            told.contains("R&D.JPG")
+                && ["damaged", "uszkodzonej"]
+                    .iter()
+                    .any(|word| told.contains(word)),
             &format!("the import panel names the empty file as it is: {told:?}"),
         );
         self.window.close_import();

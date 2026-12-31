@@ -356,7 +356,8 @@ impl ImportPanel {
         // Hidden, not only folded: a screen reader would read its text.
         let mut warnings = Vec::new();
         if !facts.empty_files.is_empty() {
-            warnings.push(empty_text(&facts.empty_files));
+            let card = facts.card && !facts.phone;
+            warnings.push(empty_text(&facts.empty_files, card));
         }
         if !facts.badly_named.is_empty() {
             let text = badly_named_text(&facts.badly_named);
@@ -818,16 +819,25 @@ pub(super) fn preview_path(
 }
 
 /// “1 file has 0 bytes (P1021402.JPG). …”, with the names as markup.
-fn empty_text(names: &[String]) -> String {
+fn empty_text(names: &[String], card: bool) -> String {
     let count = count(names.len());
     let list = glib::markup_escape_text(&names.join(", "));
-    ngettext(
-        "{n} file has 0 bytes ({files}). This is usually a sign of a damaged card: it will not be copied.",
-        "{n} files have 0 bytes ({files}). This is usually a sign of a damaged card: they will not be copied.",
-        count,
-    )
-    .replace("{n}", &names.len().to_string())
-    .replace("{files}", &list)
+    let text = if card {
+        ngettext(
+            "{n} file has 0 bytes ({files}). This is usually a sign of a damaged card: it will not be copied.",
+            "{n} files have 0 bytes ({files}). This is usually a sign of a damaged card: they will not be copied.",
+            count,
+        )
+    } else {
+        // Translators: of files in a folder or on an iPhone.
+        ngettext(
+            "{n} file has 0 bytes ({files}) and will not be copied.",
+            "{n} files have 0 bytes ({files}) and will not be copied.",
+            count,
+        )
+    };
+    text.replace("{n}", &names.len().to_string())
+        .replace("{files}", &list)
 }
 
 /// The files `names` whose names are not in UTF-8, which are not imported:
@@ -916,6 +926,23 @@ mod tests {
             key: None,
             on_disk: OnDisk::New,
         }
+    }
+
+    #[test]
+    fn empty_files_say_a_card_is_damaged_only_of_a_card() {
+        let names = ["100/a&b.JPG".to_owned(), "100/c.JPG".to_owned()];
+        assert_eq!(
+            empty_text(&names[..1], true),
+            "1 file has 0 bytes (100/a&amp;b.JPG). This is usually a sign of a damaged card: it will not be copied."
+        );
+        assert_eq!(
+            empty_text(&names[..1], false),
+            "1 file has 0 bytes (100/a&amp;b.JPG) and will not be copied."
+        );
+        assert_eq!(
+            empty_text(&names, false),
+            "2 files have 0 bytes (100/a&amp;b.JPG, 100/c.JPG) and will not be copied."
+        );
     }
 
     #[test]

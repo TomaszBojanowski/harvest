@@ -87,6 +87,7 @@ impl Tour {
                 && !row.subtitle().unwrap_or_default().contains("card"),
             "the import panel ejects an iPhone, not a card",
         );
+        self.empty_file_of_a_phone();
         self.phone_summary().await;
         self.ejected_after_the_import().await;
         settings.reset("eject-after-import");
@@ -107,6 +108,22 @@ impl Tour {
         self.phone_as_it_was(&root);
         self.pictures_of_a_phone().await;
         self.close().await;
+    }
+
+    /// The import panel says nothing of a card when a file of the phone is
+    /// empty.
+    fn empty_file_of_a_phone(&self) {
+        let panel = self.window.import_panel();
+        let facts = panel.imp().facts.borrow().clone();
+        if let Some(mut facts) = facts {
+            facts.empty_files = vec!["IMG_1.JPG".to_owned()];
+            panel.show_facts(facts);
+        }
+        let warning = panel.imp().warning_banner.title();
+        self.check(
+            warning.contains("IMG_1.JPG") && !warning.contains("card") && !warning.contains("kart"),
+            &format!("an empty file of an iPhone is no sign of a damaged card: {warning}"),
+        );
     }
 
     /// Listed, read, imported from and ejected, the phone was never written

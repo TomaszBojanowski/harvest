@@ -89,19 +89,19 @@
         </child>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Select or Clear the Shot</property>
+            <property name="title" translatable="yes" context="shortcut window">Select or Deselect the Shot</property>
             <property name="accelerator">space</property>
           </object>
         </child>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Select or Clear the Shots From the One Toggled Last</property>
+            <property name="title" translatable="yes" context="shortcut window">Select or Deselect the Shots From the One Toggled Last</property>
             <property name="accelerator">&lt;Shift&gt;space</property>
           </object>
         </child>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Select or Clear the Session</property>
+            <property name="title" translatable="yes" context="shortcut window">Select or Deselect the Session</property>
             <property name="accelerator">&lt;Control&gt;space</property>
           </object>
         </child>

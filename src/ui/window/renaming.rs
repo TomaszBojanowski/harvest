@@ -564,8 +564,10 @@ fn recovered_text(recovered: &Recovered) -> String {
         }
         // Translators: a toast at the start: {folder} is a folder that is
         // not there, or cannot be written now.
-        _ => gettext("A rename in {folder} that was broken off is undone at the next start")
-            .replace("{folder}", &folder),
+        _ => {
+            gettext("An interrupted rename in {folder} will be undone the next time Harvest starts")
+                .replace("{folder}", &folder)
+        }
     }
 }
 
@@ -647,7 +649,7 @@ mod tests {
         );
         assert_eq!(
             recovered_text(&recovered(&["/2024/a.JPG"], true)),
-            "A rename in 2024 that was broken off is undone at the next start"
+            "An interrupted rename in 2024 will be undone the next time Harvest starts"
         );
     }
 

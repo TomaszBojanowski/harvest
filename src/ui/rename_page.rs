@@ -747,7 +747,7 @@ impl RenamePage {
         let note = match preset {
             // Translators: the note under the preset for Kdenlive.
             Preset::SlideShow => gettext(
-                "The names sort as the photos were taken, also from several cameras. Their clocks must agree or be corrected in Preferences; HEIC photos are to be exported to JPEG first. Above 9999 files in a folder the counter has five digits.",
+                "The names sort as the photos were taken, also from several cameras. Their clocks must agree or be corrected in Preferences; HEIC photos must be exported to JPEG first. With more than 9999 files in a folder, the counter has five digits.",
             ),
             // Translators: the note under the preset of the names on the card.
             Preset::Original => {
@@ -1644,7 +1644,7 @@ fn row_data(looked: &Looked, kit: &Kit) -> RowData {
             Note::Unchanged => (gettext("Unchanged"), Level::Quiet),
             // Translators: a note of the table of renaming: the date is that
             // of the file.
-            Note::DateOfFile => (gettext("date of the file"), Level::Warning),
+            Note::DateOfFile => (gettext("file date"), Level::Warning),
             Note::Shifted => match kit.taken.as_ref().and_then(|t| t.shift.as_ref()) {
                 Some(shift) => (shift_text(&shift.camera, shift.by), Level::Quiet),
                 None => continue,
@@ -1742,16 +1742,15 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
         // Translators: renaming stopped when asked to.
         Why::Stopped => gettext("Renaming stopped"),
         // Translators: {name} is a file.
-        Why::Changed(path) => {
-            gettext("{name} has changed: the preview is made again").replace("{name}", &name(path))
-        }
+        Why::Changed(path) => gettext("{name} has changed: the preview is being refreshed")
+            .replace("{name}", &name(path)),
         Why::Busy => gettext("Another rename is in progress in this folder"),
         Why::NumbersGone => {
-            gettext("An import used the numbers of the counter: the preview is made again")
+            gettext("An import used the counter’s numbers: the preview is being refreshed")
         }
-        Why::CannotKeepFiles => {
-            gettext("This file system could replace files: nothing is renamed on it")
-        }
+        Why::CannotKeepFiles => gettext(
+            "This file system cannot keep files from being overwritten, so nothing was renamed",
+        ),
         // Translators: {name} is a file, {reason} what the system said.
         Why::File(path, e) => gettext("{name} cannot be renamed: {reason}")
             .replace("{name}", &name(path))
@@ -1768,7 +1767,7 @@ fn not_renamed_text(e: &work::NotRenamed) -> String {
     let left = count(failed.left.len());
     let rest = if failed.again {
         // Translators: after renaming failed.
-        gettext("What was renamed is undone at the next start.")
+        gettext("What was renamed will be undone the next time Harvest starts.")
     } else if left > 0 {
         // Translators: after renaming failed: {n} files keep other names.
         ngettext(
@@ -1872,8 +1871,8 @@ fn date_of_file_text(files: usize) -> String {
     let n = count(files);
     // Translators: in the bar of renaming: the photo has no date of its own.
     ngettext(
-        "{n} file has the date of the file",
-        "{n} files have the date of the file",
+        "{n} file has no date taken, so its file date is used",
+        "{n} files have no date taken, so their file dates are used",
         n,
     )
     .replace("{n}", &files.to_string())

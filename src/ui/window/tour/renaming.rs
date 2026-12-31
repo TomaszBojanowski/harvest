@@ -893,11 +893,7 @@ impl Tour {
                         [error, warning, quiet] => {
                             let exists = ["A file with this name", "Plik o\u{a0}tej nazwie"];
                             is_of(error, exists, "error")
-                                && is_of(
-                                    warning,
-                                    ["date of the file", "data z\u{a0}pliku"],
-                                    "warning",
-                                )
+                                && is_of(warning, ["file date", "data pliku"], "warning")
                                 && is_of(quiet, ["+ RW2", "+ RW2"], "dimmed")
                         }
                         _ => false,

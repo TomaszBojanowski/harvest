@@ -531,10 +531,10 @@ fn joined((title, more): (String, String)) -> String {
 /// Why the uploads wait.
 pub(super) fn wait_text(wait: Wait) -> String {
     match wait {
-        Wait::Import => gettext("The upload waits for the end of the import"),
+        Wait::Import => gettext("Upload is waiting for the current import to finish"),
         Wait::Rename => gettext("Upload is waiting for the current rename to finish"),
-        Wait::Power => gettext("The upload waits while the system saves power"),
-        Wait::Metered => gettext("The upload waits for a network that is not metered"),
+        Wait::Power => gettext("Upload is waiting until power saving is off"),
+        Wait::Metered => gettext("Upload is waiting for an unmetered network"),
     }
 }
 
