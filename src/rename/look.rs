@@ -225,16 +225,15 @@ pub(crate) fn look(
     Ok(looked)
 }
 
-/// The fields of EXIF that `keys` name, read from the photos and videos of
-/// `looked` that do not have them yet.
-pub(crate) fn read_exif(looked: &mut Looked, keys: &[String], stop: &AtomicBool) {
+/// The fields of EXIF that `keys` name, read from the photos of `looked`
+/// that do not have them yet. A video has none.
+pub(crate) fn read_exif(looked: &mut Looked, keys: &[String]) {
     let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
     for i in 0..looked.files.files.len() {
-        if stop.load(Ordering::Relaxed) {
-            return;
-        }
         let path = looked.path(i);
-        let Some(media) = looked.files.files[i].media.as_mut() else {
+        let Some(media) =
+            (looked.files.files[i].media.as_mut()).filter(|media| media.kind != scan::Kind::Video)
+        else {
             continue;
         };
         let missing: Vec<&str> = (keys.iter().copied())
@@ -446,11 +445,29 @@ mod tests {
         fs::copy(card.join("P1000001.JPG"), dir.path().join("photos/P1.JPG")).unwrap();
         let mut looked = look_at(&dir, false, None);
         let keys = ["Model".to_owned(), "LensModel".to_owned()];
-        read_exif(&mut looked, &keys, &AtomicBool::new(false));
+        read_exif(&mut looked, &keys);
         let media = looked.files.files[0].media.as_ref().unwrap();
         assert_eq!(media.camera, "DC-S5M2");
         assert_eq!(media.exif.get("Model").map(String::as_str), Some("DC-S5M2"));
         assert_eq!(media.exif.get("LensModel").map(String::as_str), Some(""));
+    }
+
+    /// A video has no EXIF: it is not read for it, to no purpose and whole.
+    #[test]
+    fn a_video_is_not_read_for_fields_of_exif() {
+        if let Err(e) = crate::metadata::init() {
+            crate::test_env::skip("a_video_is_not_read_for_fields_of_exif", &e.to_string());
+            return;
+        }
+        let dir = TestDir::new();
+        let card = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/karta/DCIM/100TEST");
+        fs::create_dir_all(dir.path().join("photos")).unwrap();
+        // The bytes of a photo show whether the file was read.
+        fs::copy(card.join("P1000001.JPG"), dir.path().join("photos/P1.MP4")).unwrap();
+        let mut looked = look_at(&dir, false, None);
+        read_exif(&mut looked, &["Model".to_owned()]);
+        let media = looked.files.files[0].media.as_ref().unwrap();
+        assert!(media.exif.is_empty());
     }
 
     /// The video names the camera as a photo does (D81).

@@ -107,7 +107,7 @@ pub(super) fn plan(looked: &Mutex<Looked>, wish: &Wish, database: &Path) -> Plan
         let keys = pattern.exif_keys(wish.organize);
         let keys: Vec<String> = keys.into_iter().map(str::to_owned).collect();
         if !keys.is_empty() {
-            look::read_exif(&mut looked, &keys, &AtomicBool::new(false));
+            look::read_exif(&mut looked, &keys);
         }
     }
     let mut files = looked.files.clone();
