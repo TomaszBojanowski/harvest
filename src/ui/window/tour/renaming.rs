@@ -1613,6 +1613,7 @@ impl Tour {
     /// shown. A folder under the destination of the imports is renamed, any
     /// other one is imported from (D63).
     async fn rename_opened(&self, folder: &Path) {
+        let page = self.rename_page().imp();
         let files = [folder.join("P1021394.JPG"), folder.join("IMG_2041.MOV")];
         self.window.open_paths(&files);
         let only = until(WAIT, || self.shown_rename_rows().len() == 2).await;
@@ -1622,7 +1623,13 @@ impl Tour {
             .map(|r| r.old.clone())
             .collect();
         self.check(only, &format!("two files opened are the rows: {old:?}"));
+        self.opened_are_renamed(folder).await;
+        let skipped = page.skipped_label.get_visible();
         self.window.open_paths(&[folder.join("P1021394.RW2")]);
+        self.check(
+            skipped && !page.skipped_label.get_visible(),
+            "the files skipped are not told of while other files are looked at",
+        );
         self.expect(
             "a RAW file opened alone is shown as its photo",
             || {
@@ -1696,6 +1703,62 @@ impl Tour {
             )
             .await;
         }
+    }
+
+    /// The two files opened stay the rows once they have new names, also in
+    /// folders of the pattern, and once those are undone.
+    async fn opened_are_renamed(&self, folder: &Path) {
+        let page = self.rename_page().imp();
+        let before = sums(folder);
+        let rows = || -> Vec<String> {
+            (self.shown_rename_rows().into_iter())
+                .map(|row| row.old)
+                .collect()
+        };
+        let opened = rows();
+        for organize in [false, true] {
+            if organize {
+                self.rename_page()
+                    .set_pattern_text("{YYYY}/{name}{ext|lower}");
+                page.folders_row.set_active(true);
+            }
+            let ready = until(WAIT, || {
+                let in_folder = |new: &String| new.contains('/') == organize;
+                page.rename_button.is_sensitive()
+                    && (self.shown_rename_rows().iter())
+                        .all(|row| row.new.as_ref().is_some_and(in_folder))
+            })
+            .await;
+            self.imp().toast_overlay.dismiss_all();
+            self.rename_page().activate_action("rename.run", None).ok();
+            let renamed = self.renamed().await;
+            until(WAIT, || rows().len() == 2).await;
+            let after = rows();
+            self.check(
+                ready
+                    && renamed
+                    && after.len() == 2
+                    && after.iter().all(|row| !opened.contains(row))
+                    && after.iter().all(|row| row.contains('/') == organize),
+                &format!("the files opened are shown with their new names: {after:?}"),
+            );
+            self.imp().toast_overlay.dismiss_all();
+            WidgetExt::activate_action(&self.window, "win.undo-rename", None).ok();
+            let back = until(WAIT, || sums(folder) == before).await;
+            until(WAIT, || rows() == opened).await;
+            let undone = rows();
+            self.check(
+                back && undone == opened,
+                &format!("the files opened are shown after an undo: {undone:?}"),
+            );
+        }
+        page.folders_row.set_active(false);
+        page.preset_row.set_selected(Preset::DateTime.index());
+        until(WAIT, || {
+            (self.shown_rename_rows().iter())
+                .all(|row| row.new.as_ref().is_some_and(|new| !new.contains('/')))
+        })
+        .await;
     }
 
     /// “Open in Files” on the details of a rename whose folder is gone: a

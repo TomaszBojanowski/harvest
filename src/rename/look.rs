@@ -30,6 +30,14 @@ pub(crate) struct Asked {
     pub(crate) only: Option<HashSet<PathBuf>>,
 }
 
+impl Asked {
+    /// One of the files asked for alone is in `folder` of the root.
+    fn has_file_in(&self, folder: &Path) -> bool {
+        let folder = self.root.join(folder);
+        (self.only.iter().flatten()).any(|file| file.starts_with(&folder))
+    }
+}
+
 /// What was found.
 #[derive(Debug, Default)]
 pub(crate) struct Looked {
@@ -49,11 +57,15 @@ impl Looked {
         self.root.join(&found.folder).join(&found.name)
     }
 
-    /// Shows and selects only the kits that have one of the files `only`.
-    fn show_only(&mut self, only: &HashSet<PathBuf>) {
+    /// Shows and selects only the kits that have one of the files `only`,
+    /// which are named under `root`, with the links that may be in it.
+    fn show_only(&mut self, only: &HashSet<PathBuf>, root: &Path) {
         self.shown.clear();
         for kit in plan::kits(&self.files.files) {
-            let asked = kit.iter().any(|i| only.contains(&self.path(*i)));
+            let asked = kit.iter().any(|i| {
+                let found = &self.files.files[*i];
+                only.contains(&root.join(&found.folder).join(&found.name))
+            });
             for i in kit {
                 if let Some(media) = self.files.files[i].media.as_mut() {
                     media.selected = asked;
@@ -127,9 +139,10 @@ pub(crate) fn look(
             let is_file = stat.is_some_and(|stat| stat.is_file);
             if entry.is_dir && !comments && (!name.starts_with('.') || name == COMMENTS) {
                 let same = stat.is_some_and(|stat| stat.device == place.device);
-                let deeper = name == COMMENTS || asked.deep && depth < scan::MAX_DEPTH;
-                if same && deeper {
-                    folders.push((relative.join(&name), depth + 1));
+                let inner = relative.join(&name);
+                let wanted = asked.deep || asked.has_file_in(&inner);
+                if same && (name == COMMENTS || wanted && depth < scan::MAX_DEPTH) {
+                    folders.push((inner, depth + 1));
                 }
             }
             names.push(name.clone());
@@ -209,7 +222,7 @@ pub(crate) fn look(
         progress(done + 1, total);
     }
     if let Some(only) = &asked.only {
-        looked.show_only(only);
+        looked.show_only(only, &asked.root);
     }
     Ok(looked)
 }
@@ -346,6 +359,46 @@ mod tests {
             file.media.as_ref().unwrap().selected
         };
         assert!(selected("P2.JPG") && !selected("P1.JPG"));
+    }
+
+    /// The folder is shown without the links that lead to it.
+    #[test]
+    fn files_opened_through_a_link_are_shown() {
+        let dir = TestDir::new();
+        dir.write("disk/photos/P1.JPG", b"photo");
+        dir.write("disk/photos/P2.JPG", b"photo");
+        std::os::unix::fs::symlink("disk", dir.path().join("link")).unwrap();
+        let root = dir.path().join("link/photos");
+        let asked = Asked {
+            only: Some(HashSet::from([root.join("P2.JPG")])),
+            root,
+            deep: false,
+        };
+        let looked = look(&asked, None, &AtomicBool::new(false), |_, _| {}).unwrap();
+        let shown: Vec<&str> = (looked.shown.iter())
+            .map(|i| looked.files.files[*i].name.as_str())
+            .collect();
+        assert_eq!(shown, ["P2.JPG"]);
+    }
+
+    /// A rename moved it there. The other folders may hold the whole library.
+    #[test]
+    fn of_the_folders_only_that_of_a_file_opened_is_read() {
+        let dir = TestDir::new();
+        dir.write("photos/2026/P1.JPG", b"photo");
+        dir.write("photos/2025/P2.JPG", b"photo");
+        let root = dir.path().join("photos");
+        let asked = Asked {
+            only: Some(HashSet::from([root.join("2026/P1.JPG")])),
+            root,
+            deep: false,
+        };
+        let looked = look(&asked, None, &AtomicBool::new(false), |_, _| {}).unwrap();
+        let read: Vec<&str> = (looked.files.files.iter())
+            .map(|found| found.name.as_str())
+            .collect();
+        assert_eq!(read, ["P1.JPG"]);
+        assert_eq!(looked.shown, [0]);
     }
 
     /// A RAW file, the film of a Live Photo or a sidecar opened alone stands

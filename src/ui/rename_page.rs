@@ -37,7 +37,7 @@ use crate::db;
 use crate::pattern::split;
 use crate::rename::CannotOpen;
 use crate::rename::look::{self, Looked};
-use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem};
+use crate::rename::plan::{Count, Counter, Kit, Naming, Note, Plan, Problem, is_comments};
 use crate::rename::replace::Replace;
 use crate::rename::run::Done;
 use crate::scan::DateSource;
@@ -664,6 +664,7 @@ impl RenamePage {
                 &glib::home_dir(),
             )));
         imp.folder_row.set_subtitle("");
+        imp.skipped_label.set_visible(false);
         imp.reading_page.set_description(None);
         imp.files_stack.set_visible_child_name("reading");
         self.update_bar();
@@ -1081,7 +1082,7 @@ impl RenamePage {
         let remove_empty = imp.folders_row.is_active() && imp.remove_empty_row.is_active();
         let replies = work::rename(
             root,
-            plan,
+            plan.clone(),
             pattern,
             Self::database_path(),
             stop,
@@ -1097,19 +1098,20 @@ impl RenamePage {
                             page.imp().state.borrow_mut().progress = (done, all);
                             page.update_bar();
                         }
-                        Told::Done(done) => page.renamed(done),
+                        Told::Done(done) => page.renamed(done, &plan),
                     }
                 }
             }
         ));
     }
 
-    fn renamed(&self, done: Result<Done, work::NotRenamed>) {
+    fn renamed(&self, done: Result<Done, work::NotRenamed>, plan: &Plan) {
         let imp = self.imp();
         imp.state.borrow_mut().running = None;
         self.emit_by_name::<()>("running", &[&false]);
         match done {
             Ok(done) => {
+                self.keep_opened(plan);
                 let files = count(done.files);
                 self.emit_by_name::<()>("renamed", &[&done.id, &files]);
             }
@@ -1119,6 +1121,21 @@ impl RenamePage {
             }
         }
         self.look_again();
+    }
+
+    /// The files opened alone are shown by the names that `plan` gave them
+    /// too. The old names stay, for an undo.
+    fn keep_opened(&self, plan: &Plan) {
+        let mut state = self.imp().state.borrow_mut();
+        let Some(asked) = state.asked.as_mut() else {
+            return;
+        };
+        let Some(only) = asked.only.as_mut() else {
+            return;
+        };
+        for renamed in plan.moves.iter().filter(|m| !is_comments(&m.folder)) {
+            only.insert(asked.root.join(&renamed.new_folder).join(&renamed.new));
+        }
     }
 
     fn stop(&self) {
