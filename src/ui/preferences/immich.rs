@@ -58,6 +58,7 @@ impl Preferences {
             #[weak(rename_to = dialog)]
             self,
             move |_| {
+                dialog.forget_check();
                 glib::spawn_future_local(async move {
                     dialog.show_status(None);
                     dialog.apply_server().await;
@@ -73,6 +74,7 @@ impl Preferences {
             #[weak(rename_to = dialog)]
             self,
             move |_| {
+                dialog.forget_check();
                 glib::spawn_future_local(async move {
                     dialog.show_status(None);
                     if let Some(address) = dialog.apply_server().await {
@@ -237,14 +239,19 @@ impl Preferences {
                 imp.check_turn.set(turn);
                 dialog.show_status(None);
                 dialog.action_set_enabled("preferences.check-connection", false);
-                if let Some(key) = dialog.apply_key(&address).await {
+                let key = dialog.apply_key(&address).await;
+                if imp.check_turn.get() != turn {
+                    return;
+                }
+                if let Some(key) = key {
                     dialog.show_status(Some(&checking()));
                     let album = !dialog.settings().string("immich-album").is_empty();
                     let stacks = dialog.settings().boolean("immich-stacks");
                     let status = checked(address, key, album, stacks).await;
-                    if imp.check_turn.get() == turn {
-                        dialog.show_status(Some(&status));
+                    if imp.check_turn.get() != turn {
+                        return;
                     }
+                    dialog.show_status(Some(&status));
                 } else if !imp.connection_row.is_visible() {
                     // No error of the keyring is shown.
                     dialog.show_status(Some(&no_key()));
@@ -254,14 +261,20 @@ impl Preferences {
         ));
     }
 
+    /// A check under way says nothing any more, and another can begin.
+    fn forget_check(&self) {
+        let turn = &self.imp().check_turn;
+        turn.set(turn.get() + 1);
+        self.action_set_enabled("preferences.check-connection", true);
+    }
+
     /// Forgets the server and takes its key out of the keyring.
     pub(super) fn disconnect_server(&self) {
         let Some(address) = self.server() else {
             return;
         };
         let imp = self.imp();
-        // A check under way says nothing any more.
-        imp.check_turn.set(imp.check_turn.get() + 1);
+        self.forget_check();
         imp.server_row.set_text("");
         imp.server_row.remove_css_class("error");
         self.set_key("");

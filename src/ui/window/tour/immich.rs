@@ -76,6 +76,8 @@ impl Tour {
         self.album(dialog).await;
         self.stacks(dialog).await;
 
+        self.address_corrected_during_a_check(dialog, &server).await;
+
         // The key of another server stays away from a new one.
         inner.server_row.set_text("http://127.0.0.1:1");
         self.connection(dialog, "failed", "a server without a key")
@@ -144,6 +146,41 @@ impl Tour {
                 "\"Disconnect\" takes the key out of the keyring again",
             );
         }
+    }
+
+    /// What a server that does not answer comes to says nothing of the
+    /// address typed meanwhile, which can be checked at once.
+    async fn address_corrected_during_a_check(&self, dialog: &Preferences, server: &str) {
+        let inner = dialog.imp();
+        let silent = std::net::TcpListener::bind("127.0.0.1:0");
+        let Some(address) = silent.as_ref().ok().and_then(|s| s.local_addr().ok()) else {
+            self.check(false, "there is a server that does not answer");
+            return;
+        };
+        inner.server_row.set_text(&format!("http://{address}"));
+        inner.key_row.set_text("good-key");
+        self.press(&inner.check_row);
+        let checking = until(WAIT, || {
+            inner.connection_stack.visible_child_name().as_deref() == Some("checking")
+        })
+        .await;
+        let focused = inner.server_row.grab_focus();
+        inner.server_row.set_text(server);
+        let applied = focused && enter(&inner.server_row);
+        let again = until(WAIT, || {
+            self.window.settings().string("immich-server") == server
+                && inner.check_row.is_sensitive()
+        })
+        .await;
+        drop(silent);
+        pause(500).await;
+        self.check(
+            checking && applied && again && !inner.connection_row.is_visible(),
+            &format!(
+                "a check of the address before says nothing of the new one: {checking} {applied} {again} {}",
+                inner.connection_row.title()
+            ),
+        );
     }
 
     /// The switch of the stacks, off until it is clicked: only with it on
