@@ -231,12 +231,16 @@ impl Preferences {
             #[weak(rename_to = dialog)]
             self,
             async move {
-                let Some(address) = dialog.apply_server().await else {
-                    return;
-                };
                 let imp = dialog.imp();
                 let turn = imp.check_turn.get() + 1;
                 imp.check_turn.set(turn);
+                let Some(address) = dialog.apply_server().await else {
+                    return;
+                };
+                // Another address was put in while the key was read.
+                if imp.check_turn.get() != turn {
+                    return;
+                }
                 dialog.show_status(None);
                 dialog.action_set_enabled("preferences.check-connection", false);
                 let key = dialog.apply_key(&address).await;

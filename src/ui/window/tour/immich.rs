@@ -77,6 +77,7 @@ impl Tour {
         self.stacks(dialog).await;
 
         self.address_corrected_during_a_check(dialog, &server).await;
+        self.address_corrected_before_a_check(dialog, &server).await;
 
         // The key of another server stays away from a new one.
         inner.server_row.set_text("http://127.0.0.1:1");
@@ -178,6 +179,39 @@ impl Tour {
             checking && applied && again && !inner.connection_row.is_visible(),
             &format!(
                 "a check of the address before says nothing of the new one: {checking} {applied} {again} {}",
+                inner.connection_row.title()
+            ),
+        );
+    }
+
+    /// The address is corrected while the check still waits for the key of
+    /// the one before: that one is not asked any more, nor sent the key of
+    /// the new one.
+    async fn address_corrected_before_a_check(&self, dialog: &Preferences, server: &str) {
+        let inner = dialog.imp();
+        let keyring_held = glib::user_runtime_dir().join("keyring-held");
+        let held = std::fs::write(&keyring_held, "").is_ok();
+        inner.server_row.set_text("http://127.0.0.1:1");
+        self.press(&inner.check_row);
+        let saved = || self.window.settings().string("immich-server");
+        let first = until(WAIT, || saved() == "http://127.0.0.1:1").await;
+        let focused = inner.server_row.grab_focus();
+        inner.server_row.set_text(server);
+        let applied = focused && enter(&inner.server_row);
+        let second = until(WAIT, || saved() == server).await;
+        let answers = std::fs::remove_file(&keyring_held).is_ok();
+        self.expect(
+            "the key of the address corrected is there",
+            || inner.key_row.text() == "good-key",
+            |there| *there,
+        )
+        .await;
+        pause(500).await;
+        self.check(
+            held && first && applied && second && answers && !inner.connection_row.is_visible(),
+            &format!(
+                "a check that waited for its key asks no address before: {held} {first} {applied} \
+                 {second} {answers} {}",
                 inner.connection_row.title()
             ),
         );
