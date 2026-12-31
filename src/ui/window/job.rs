@@ -242,8 +242,9 @@ impl HarvestWindow {
         self.follow(import::start(fs, request, db::default_path(), stop));
     }
 
-    /// While files are renamed no import starts (D110), which a toast says.
-    fn waits_for_rename(&self) -> bool {
+    /// While files are renamed no import starts, nor a deletion from a card
+    /// (D110), which a toast says.
+    pub(super) fn waits_for_rename(&self) -> bool {
         let renaming = self.files_are_renamed();
         if renaming {
             self.toast(&gettext("Files are being renamed"));

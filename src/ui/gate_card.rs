@@ -98,8 +98,8 @@ pub(crate) struct GateFacts {
     /// So many of so many files were looked at by the deletion under way.
     pub(crate) running: Option<(usize, usize)>,
     pub(crate) stopped: Option<Stopped>,
-    /// Something else is under way that deleting waits for.
-    pub(crate) busy: bool,
+    /// What deleting waits for while something else is under way.
+    pub(crate) waits_for: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -566,10 +566,9 @@ fn delete(facts: &GateFacts) -> Option<Delete> {
         ),
         Gate::Open { files, .. } => (*files, None),
     };
-    let busy = || gettext("Wait until the import or the deletion under way ends");
     Some(Delete {
         label: delete_label(files, look.deleted > 0),
-        off: off.or_else(|| facts.busy.then(busy)),
+        off: off.or_else(|| facts.waits_for.clone()),
     })
 }
 
@@ -646,7 +645,7 @@ mod tests {
             destination: "~/Pictures".to_owned(),
             running: None,
             stopped: None,
-            busy: false,
+            waits_for: None,
         }
     }
 
@@ -756,8 +755,8 @@ mod tests {
     #[test]
     fn nothing_is_deleted_while_something_else_is_under_way() {
         let mut facts = facts(open(140, 0, 0));
-        facts.busy = true;
-        assert!(delete(&facts).unwrap().off.is_some());
+        facts.waits_for = Some("Files are being renamed".to_owned());
+        assert_eq!(delete(&facts).unwrap().off, facts.waits_for);
     }
 
     #[test]

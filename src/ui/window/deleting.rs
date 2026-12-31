@@ -3,8 +3,9 @@
 //! Deleting the files of an import from its card (D56, D57;
 //! docs/makiety/README.md, 09): the gate on the summary of the import and on
 //! its details in the Log, the question, and the deletion on a thread of its
-//! own. One at a time, and not during an import. A deletion that was broken
-//! off is settled at the start, or once its card is in the reader.
+//! own. One at a time, and not during an import or a rename (D110). A
+//! deletion that was broken off is settled at the start, or once its card is
+//! in the reader.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -49,8 +50,8 @@ pub(crate) struct Deleting {
     look_again: Cell<bool>,
     /// What deletions that were broken off left is being settled.
     settling: Cell<bool>,
-    /// Settling was asked for while a deletion ran or another settling was
-    /// under way: it is done once that is over.
+    /// Settling was asked for while a deletion, another settling or a rename
+    /// was under way: it is done once that is over.
     settle_again: Cell<bool>,
 }
 
@@ -149,10 +150,9 @@ impl HarvestWindow {
         let deleting = &self.imp().deleting;
         let turn = deleting.turn.get() + 1;
         deleting.turn.set(turn);
-        let in_log = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
         // Also the import whose card goes by itself once its gate is known.
         let mut imports: Vec<i64> = (self.summary_import().into_iter())
-            .chain(in_log)
+            .chain(self.import_in_log())
             .chain(self.ejects_after())
             .collect();
         imports.sort_unstable();
@@ -232,8 +232,20 @@ impl HarvestWindow {
 
     /// The gate of `import` is on the summary or on the details in the Log.
     fn shows_gate_of(&self, import: i64) -> bool {
-        let in_log = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
-        self.summary_import() == Some(import) || in_log == Some(import)
+        self.summary_import() == Some(import) || self.import_in_log() == Some(import)
+    }
+
+    /// The import whose details the Log shows.
+    fn import_in_log(&self) -> Option<i64> {
+        self.imp().journal_shown.borrow().as_ref().map(|i| i.id)
+    }
+
+    /// Shows the gates as they are known, without another look at the copies.
+    pub(super) fn show_known_gates(&self) {
+        let shown = self.summary_import().into_iter();
+        for import in shown.chain(self.import_in_log()) {
+            self.show_gate(import);
+        }
     }
 
     /// Shows what is known of the gate of `import` where it is shown.
@@ -242,8 +254,7 @@ impl HarvestWindow {
         if self.summary_import() == Some(import) {
             self.imp().summary_page.show_gate(facts.as_ref());
         }
-        let in_log = self.imp().journal_shown.borrow().as_ref().map(|i| i.id);
-        if in_log == Some(import) {
+        if self.import_in_log() == Some(import) {
             self.imp().journal_summary.show_gate(facts.as_ref());
         }
     }
@@ -253,9 +264,18 @@ impl HarvestWindow {
         let known = deleting.known.borrow().get(&import).cloned()?;
         let run = deleting.run.borrow();
         let running = run.as_ref().filter(|run| run.import == import);
+        let waits_for = if self.files_are_renamed() {
+            Some(gettext("Files are being renamed"))
+        } else if run.is_some() || deleting.settling.get() || self.import_is_running() {
+            Some(gettext(
+                "Wait until the import or the deletion under way ends",
+            ))
+        } else {
+            None
+        };
         Some(GateFacts {
             running: running.map(|run| run.progress),
-            busy: run.is_some() || deleting.settling.get() || self.import_is_running(),
+            waits_for,
             stopped: deleting.stopped.borrow().get(&import).cloned(),
             destination: known.shown_destination(),
             card: known.card,
@@ -334,7 +354,11 @@ impl HarvestWindow {
             return;
         }
         let deleting = &self.imp().deleting;
-        if deleting.run.borrow().is_some() || deleting.settling.get() || self.import_is_running() {
+        if deleting.run.borrow().is_some()
+            || deleting.settling.get()
+            || self.import_is_running()
+            || self.waits_for_rename()
+        {
             return;
         }
         let source = self
@@ -538,11 +562,12 @@ impl HarvestWindow {
 
     /// Writes down what the deletions that were broken off took from the
     /// cards that are in the reader now (D57). Nothing is deleted. While a
-    /// deletion runs or another settling is under way, it waits for that to
-    /// end: a card inserted meanwhile is settled then.
+    /// deletion, another settling or a rename is under way, it waits for that
+    /// to end: a card inserted meanwhile is settled then. It looks for the
+    /// copies by the names the database has, which a rename changes at its end.
     pub(super) fn settle_deletions(&self) {
         let deleting = &self.imp().deleting;
-        if deleting.settling.get() || deleting.run.borrow().is_some() {
+        if self.deletes_or_settles() || self.files_are_renamed() {
             deleting.settle_again.set(true);
             return;
         }
@@ -562,6 +587,7 @@ impl HarvestWindow {
         }
         deleting.settling.set(true);
         self.update_eject();
+        self.update_rename_lock();
         let window = self.downgrade();
         #[cfg(debug_assertions)]
         let working = self.working("settling deletions broken off");
@@ -585,6 +611,7 @@ impl HarvestWindow {
             if let Some(window) = window.upgrade() {
                 window.imp().deleting.settling.set(false);
                 window.update_eject();
+                window.update_rename_lock();
                 window.show_gates();
                 window.settle_if_asked();
                 window.import_next();
@@ -592,9 +619,9 @@ impl HarvestWindow {
         });
     }
 
-    /// Settles what was asked for while a deletion ran or another settling
-    /// was under way.
-    fn settle_if_asked(&self) {
+    /// Settles what was asked for while a deletion, another settling or a
+    /// rename was under way.
+    pub(super) fn settle_if_asked(&self) {
         if self.imp().deleting.settle_again.take() {
             self.settle_deletions();
         }

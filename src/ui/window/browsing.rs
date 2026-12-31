@@ -122,11 +122,11 @@ impl HarvestWindow {
     }
 
     /// Files are being renamed, or a rename is taken back: looking through
-    /// the photos on disk waits, and so do every import and the uploads
-    /// (D110). The database has the new paths only at the end, so until then
-    /// the copies moved look deleted, and a source read meanwhile is
-    /// recognized again. A rename and an undo in another folder may be under
-    /// way at once: the wait ends with the last of them.
+    /// the photos on disk waits, and so do every import, the uploads and the
+    /// deletion from a card (D110). The database has the new paths only at the
+    /// end, so until then the copies moved look deleted, and a source read
+    /// meanwhile is recognized again. A rename and an undo in another folder
+    /// may be under way at once: the wait ends with the last of them.
     pub(super) fn set_renaming(&self, begins: bool) {
         let under_way = self.imp().renaming.get();
         self.imp()
@@ -137,7 +137,11 @@ impl HarvestWindow {
             browsing.pause.set(Reason::Rename, running);
         }
         self.upload_again();
-        if !running && !self.imp().close_after_rename.get() {
+        if running {
+            self.show_known_gates();
+        } else if !self.imp().close_after_rename.get() {
+            self.settle_if_asked();
+            self.show_gates();
             self.recognize_again();
             self.import_next();
             self.update_content();

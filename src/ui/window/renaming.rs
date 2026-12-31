@@ -4,7 +4,7 @@
 //! after a rename with “Undo”, the button of the last one in the header bar and
 //! Ctrl+Z, undoing on a thread, a rename that was broken off taken back at
 //! the start, and no rename or undo while an import goes into the same
-//! folders.
+//! folders or files are deleted from a card.
 
 use std::path::{Path, PathBuf};
 
@@ -147,19 +147,17 @@ impl HarvestWindow {
         }
     }
 
-    /// Undoes rename `id` on a thread, but not while an import goes into the
-    /// same folders, as with a rename.
+    /// Undoes rename `id` on a thread, but not while a rename would have to
+    /// wait.
     pub(super) fn undo_rename(&self, id: i64) {
         if self.files_are_renamed() {
             return;
         }
-        let into_it = self.import_destination().is_some_and(|destination| {
-            self.listed_rename(id).is_some_and(|rename| {
-                rename_page::shares_files(Path::new(&rename.root), &destination)
-            })
-        });
-        if into_it {
-            self.toast(&gettext("An import into this folder is in progress"));
+        let waits_for = self
+            .listed_rename(id)
+            .and_then(|rename| self.rename_waits_for(Path::new(&rename.root)));
+        if let Some(waits_for) = waits_for {
+            self.toast(&waits_for);
             return;
         }
         self.action_set_enabled("win.undo-rename", false);
@@ -276,13 +274,28 @@ impl HarvestWindow {
         ));
     }
 
-    /// No rename while an import goes into the same folders.
+    /// What a rename in `root`, or an undo of one, waits for: a deletion from
+    /// a card, which looks for the copies by their names (D110), or an import
+    /// into the same folders.
+    fn rename_waits_for(&self, root: &Path) -> Option<String> {
+        if self.deletion_is_running() {
+            return Some(gettext("Files are being deleted from a card"));
+        }
+        if self.settles() {
+            return Some(gettext(
+                "Wait until the import or the deletion under way ends",
+            ));
+        }
+        self.import_destination()
+            .filter(|destination| rename_page::shares_files(root, destination))
+            .map(|_| gettext("An import into this folder is in progress"))
+    }
+
+    /// No rename starts in the folder shown while it has to wait.
     pub(super) fn update_rename_lock(&self) {
-        let destination = self
-            .import_is_running()
-            .then(|| self.import_destination())
-            .flatten();
-        self.imp().rename_page.set_importing(destination);
+        let page = &self.imp().rename_page;
+        let root = page.root();
+        page.set_waits_for(root.and_then(|root| self.rename_waits_for(&root)));
     }
 
     /// Shows `root` on the Rename view, with only `only` of its files when

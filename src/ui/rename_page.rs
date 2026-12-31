@@ -316,8 +316,8 @@ pub(crate) struct State {
     pub(crate) running: Option<Arc<AtomicBool>>,
     /// How far it is: done of all.
     pub(crate) progress: (usize, usize),
-    /// An import goes into this folder.
-    pub(crate) importing: Option<PathBuf>,
+    /// What a rename in this folder waits for, as the bar says it.
+    pub(crate) waits_for: Option<String>,
     /// The cameras of the photos and videos found, whatever is shown of them.
     pub(crate) cameras: BTreeSet<String>,
     /// Only the rows with notes of this level are shown.
@@ -1014,16 +1014,12 @@ impl RenamePage {
         // The button has the same number, unless some files stay as they are.
         imp.count_label
             .set_visible(!self.is_narrow() && files != moves);
-        let busy = state.importing.is_some();
         let (warning, level) = if problems > 0 && self.is_narrow() {
             (conflicts_text(problems), Level::Error)
         } else if problems > 0 {
             (problems_text(problems), Level::Error)
-        } else if busy {
-            (
-                gettext("An import into this folder is in progress"),
-                Level::Warning,
-            )
+        } else if let Some(waits_for) = &state.waits_for {
+            (waits_for.clone(), Level::Warning)
         } else if of_file > 0 {
             (date_of_file_text(of_file), Level::Warning)
         } else {
@@ -1044,7 +1040,7 @@ impl RenamePage {
         };
         imp.rename_button.set_label(&label);
         let fresh = state.plan_timer.is_none() && state.shown == state.planned;
-        let can = plan.as_ref().is_some_and(|p| p.can_run()) && !busy && fresh;
+        let can = plan.as_ref().is_some_and(|p| p.can_run()) && state.waits_for.is_none() && fresh;
         drop(state);
         self.action_set_enabled("rename.run", can);
     }
@@ -1144,14 +1140,9 @@ impl RenamePage {
         self.imp().state.borrow().running.is_some()
     }
 
-    /// An import goes into `destination`, or none.
-    pub(crate) fn set_importing(&self, destination: Option<PathBuf>) {
-        let root = self.root();
-        let into = destination.filter(|destination| {
-            root.as_ref()
-                .is_some_and(|root| shares_files(root, destination))
-        });
-        self.imp().state.borrow_mut().importing = into;
+    /// No rename starts while it is told what it `waits_for`.
+    pub(crate) fn set_waits_for(&self, waits_for: Option<String>) {
+        self.imp().state.borrow_mut().waits_for = waits_for;
         self.update_bar();
     }
 

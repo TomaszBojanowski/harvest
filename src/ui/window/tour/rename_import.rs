@@ -6,13 +6,15 @@
 //! with the import by itself on, and with one the user starts. “Finish” and
 //! “Try 1 File Again” of the Log wait as well. The other way round, a
 //! rename is not taken back while an import goes into its folder. Uploads
-//! wait for a rename too. A run of its own (`tests/tour.sh`).
+//! wait for a rename too, and a rename and a deletion from the card wait for
+//! each other. A run of its own (`tests/tour.sh`).
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 
+use super::deleting::Kept;
 use super::queue::says;
 use super::*;
 use crate::sources::Source;
@@ -29,6 +31,15 @@ const WAITS: [&str; 2] = [
 const IMPORTS_THERE: [&str; 2] = [
     "An import into this folder is in progress",
     "Trwa import do tego katalogu",
+];
+
+const WAIT_FOR_THE_END: [&str; 2] = [
+    "Wait until the import or the deletion under way ends",
+    "Trzeba poczekać na koniec trwającego importu albo usuwania",
+];
+const DELETED_NOW: [&str; 2] = [
+    "Files are being deleted from a card",
+    "Trwa usuwanie plików z karty",
 ];
 
 /// The names of the files in `folder`.
@@ -51,6 +62,7 @@ impl Tour {
             self.inserted_during_a_rename(&card, false).await;
             self.log_waits_for_a_rename(&card).await;
             self.undone_during_an_import(&card).await;
+            self.deletion_and_rename(&card).await;
             self.uploads_wait_for_a_rename(&card).await;
             self.abandon_from_log(&card).await;
         } else {
@@ -338,6 +350,140 @@ impl Tour {
         self.leave_summary().await;
         self.imp().toast_overlay.dismiss_all();
         for folder in [folder, other] {
+            let _ = fs::remove_dir_all(folder);
+        }
+    }
+
+    /// The files of an import are not deleted from the card while others are
+    /// renamed, and none is renamed or gets its old name back while they are
+    /// deleted. What a deletion broken off took is written down after a
+    /// rename of its copies, not in the middle of it.
+    async fn deletion_and_rename(&self, card: &Source) {
+        let kept = Kept::of(&card.path);
+        let renamed = self.imported_into(card, "renamed").await;
+        let import = self.window.with_database(|db| db.latest_import());
+        let import = import.and_then(Result::ok).flatten().unwrap_or_default();
+        let deleted = self.imported_into(card, "deleted").await;
+        let gate = self.imp().journal_summary.gate_card();
+        let (delete, _) = gate.buttons();
+        self.rename_half(&renamed).await;
+        self.open_latest().await;
+        let off = || {
+            let why = delete.tooltip_text().map(|why| why.to_string());
+            (delete.is_mapped(), delete.is_sensitive(), why)
+        };
+        self.expect(
+            "deleting from the card waits for the rename, and says so",
+            off,
+            |(shown, on, why)| *shown && !on && says(why.as_ref(), RENAMED_NOW),
+        )
+        .await;
+        self.rename_over().await;
+        self.expect("and can be done after it", off, |(shown, on, why)| {
+            *shown && *on && why.is_none()
+        })
+        .await;
+
+        hold();
+        delete.activate();
+        self.answer("delete").await;
+        let runs = until(WAIT, || self.window.deletion_is_running()).await;
+        self.check(runs, "the files are being deleted");
+        let rename = self.window.with_database(|db| db.last_rename());
+        let undo = rename.and_then(Result::ok).flatten().to_variant();
+        let undo = undo.as_maybe();
+        let new_names = names_in(&renamed);
+        self.imp().toast_overlay.dismiss_all();
+        WidgetExt::activate_action(&self.window, "win.undo-rename-id", undo.as_ref()).ok();
+        self.expect(
+            "\"Undo\" waits for the deletion, and a toast says so",
+            || (self.toast_texts(), names_in(&renamed) == new_names),
+            |(toasts, same)| *same && toasts.iter().any(|toast| says(Some(toast), DELETED_NOW)),
+        )
+        .await;
+        let page = self.rename_page();
+        self.window.open_for_renaming(renamed.clone(), None);
+        page.imp().preset_row.set_selected(Preset::Original.index());
+        let can = || {
+            let bar = page.imp();
+            let why = bar.warning_label.is_mapped();
+            let why = why.then(|| bar.warning_label.label().to_string());
+            (bar.rename_button.is_sensitive(), why)
+        };
+        self.expect("a rename waits for the deletion too", can, |(on, why)| {
+            !on && says(why.as_ref(), DELETED_NOW)
+        })
+        .await;
+        go_on();
+        let over = until(WAIT, || !self.window.deletion_is_running()).await;
+        self.check(over, "the deletion is over");
+        self.expect("a rename can be done after it", can, |(on, why)| {
+            *on && why.is_none()
+        })
+        .await;
+        kept.put_back();
+
+        // A deletion of the first import is broken off, and its card comes
+        // while the copies get their old names back.
+        LEFT.store(3, Relaxed);
+        WidgetExt::activate_action(&self.window, "win.undo-rename-id", undo.as_ref()).ok();
+        let half = until(WAIT, || {
+            LEFT.load(Relaxed) == 0 && self.window.files_are_renamed()
+        })
+        .await;
+        let files = || {
+            let files = self.window.with_database(|db| db.files(import));
+            files.and_then(Result::ok).unwrap_or_default()
+        };
+        let moved = (files().into_iter()).find(|f| !renamed.join(&f.target_path).exists());
+        let begun = self
+            .window
+            .with_database(|db| db.deletion_starts(import, 1));
+        let gone = moved
+            .as_ref()
+            .is_some_and(|file| fs::remove_file(card.path.join(&file.source_path)).is_ok());
+        self.check(
+            half && matches!(begun, Some(Ok(()))) && gone,
+            "a deletion was broken off, and its copies are being renamed",
+        );
+        self.insert_again(card).await;
+        pause(500).await;
+        self.rename_over().await;
+        let moved = moved.map(|file| file.id);
+        self.expect(
+            "what it took from the card is written down after the rename",
+            || {
+                let file = files().into_iter().find(|f| Some(f.id) == moved);
+                file.map(|file| file.state)
+            },
+            |state| *state == Some(FileState::DeletedFromCard),
+        )
+        .await;
+        self.background_over("the deletion is settled").await;
+        slow::SETTLING_HELD.store(true, Relaxed);
+        let begun = self
+            .window
+            .with_database(|db| db.deletion_starts(import, 1));
+        self.window.settle_deletions();
+        self.window.open_for_renaming(deleted.clone(), None);
+        page.imp().preset_row.set_selected(Preset::DateTime.index());
+        self.expect(
+            "a rename waits while that is written down",
+            can,
+            |(on, why)| !on && says(why.as_ref(), WAIT_FOR_THE_END),
+        )
+        .await;
+        slow::SETTLING_HELD.store(false, Relaxed);
+        self.expect("and can be done once it is", can, |(on, _)| *on)
+            .await;
+        self.check(
+            matches!(begun, Some(Ok(()))),
+            "a deletion is broken off once more",
+        );
+        self.background_over("the deletion is settled again").await;
+        kept.put_back();
+        self.imp().toast_overlay.dismiss_all();
+        for folder in [renamed, deleted] {
             let _ = fs::remove_dir_all(folder);
         }
     }
