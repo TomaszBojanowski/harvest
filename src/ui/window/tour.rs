@@ -2414,6 +2414,13 @@ impl Tour {
         slow::DELAY_MS.store(0, Ordering::Relaxed);
         self.finish_refused().await;
         self.window.offer_resume();
+        self.window.offer_resume();
+        self.background_over("the question is looked at").await;
+        let questions = self.window.dialogs().n_items();
+        self.check(
+            questions == 1,
+            &format!("the import left unfinished is asked about once: {questions}"),
+        );
         self.answer("finish").await;
         let resumed = until(WAIT, || {
             self.page() == "summary" && !self.imp().summary_page.resume_button().is_visible()
@@ -2512,9 +2519,9 @@ impl Tour {
     }
 
     /// Going on with imports from the Log (D51): “Finish” of the older of
-    /// two stopped imports goes to its source and finishes that one; during
-    /// an import the buttons are off. The other is finished from its
-    /// details.
+    /// two stopped imports goes to its source and finishes that one, also
+    /// when it is stopped again and finished on its summary; during an
+    /// import the buttons are off. The other is finished from its details.
     async fn go_on_from_log(&self) {
         use ImportState::{Finished, Interrupted};
         let imp = self.imp();
@@ -2553,17 +2560,28 @@ impl Tour {
                 buttons.len()
             ),
         );
+        self.window.show_view("import");
+        let stop = imp.progress_page.stop_button();
+        until(WAIT, || stop.is_mapped()).await;
+        slow::DELAY_MS.store(150, Ordering::Relaxed);
+        stop.activate();
         go_on();
-        until(WAIT, || !self.window.import_is_running()).await;
+        let resume = imp.summary_page.resume_button();
+        let again = until(WAIT, || self.page() == "summary" && resume.is_visible()).await;
+        slow::DELAY_MS.store(0, Ordering::Relaxed);
+        hold();
+        resume.activate();
+        until(WAIT, || self.page() == "progress").await;
+        go_on();
+        until(WAIT, || self.page() == "summary").await;
         let states = self.import_states();
         self.check(
-            states.starts_with(&[Interrupted, Finished]),
+            again && states.starts_with(&[Interrupted, Finished]),
             &format!(
-                "\"Finish\" finishes that import only: {:?}",
+                "\"Finish\" finishes that import only, also on its summary: {again} {:?}",
                 states.first_chunk::<2>()
             ),
         );
-        self.window.show_view("import");
         self.leave_summary().await;
 
         self.open_latest().await;

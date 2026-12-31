@@ -645,8 +645,7 @@ impl HarvestWindow {
 
     /// Offers to finish an import left unfinished from the source shown.
     pub(super) fn offer_resume(&self) {
-        if self.import_is_running() || self.deletion_is_running() || self.visible_dialog().is_some()
-        {
+        if !self.may_offer_resume() {
             return;
         }
         let Some(source) = self.shown_source() else {
@@ -659,6 +658,11 @@ impl HarvestWindow {
             return;
         }
         self.compare_and_go_on(unfinished, source, Asked::No);
+    }
+
+    /// A question that the user did not ask for has its place.
+    fn may_offer_resume(&self) -> bool {
+        !self.import_is_running() && !self.deletion_is_running() && self.visible_dialog().is_none()
     }
 
     pub(super) fn unfinished_of(&self, source: &Source) -> Option<Unfinished> {
@@ -675,20 +679,19 @@ impl HarvestWindow {
 
     /// “Finish the Import” on the summary of a stopped import.
     pub(super) fn resume_shown(&self) {
-        let Some((path, kind, label)) = (self.imp().job.borrow().as_ref())
-            .map(|job| (job.source.clone(), (job.card, job.phone), job.label.clone()))
+        let Some((import, kind, label)) = (self.imp().job.borrow().as_ref())
+            .and_then(|job| Some((job.import?, (job.card, job.phone), job.label.clone())))
         else {
             return;
         };
-        let source = (self.imp().sources.borrow().iter())
-            .find(|e| e.source.path == path)
-            .map(|e| e.source.clone());
-        let found = source.and_then(|s| Some((self.unfinished_of(&s)?, s)));
+        let Some(found) = self.source_to_go_on(import) else {
+            return;
+        };
         match found {
-            Some((unfinished, source)) => {
+            (Some(source), Some(unfinished)) => {
                 self.compare_and_go_on(unfinished, source, Asked::ToFinish);
             }
-            None => self.toast(&absent_text(kind, &label, false)),
+            _ => self.toast(&absent_text(kind, &label, false)),
         }
     }
 
@@ -727,7 +730,12 @@ impl HarvestWindow {
                 {
                     window.go_on(comparison, &source, Resume::Finish);
                 }
-                Ok(Ok(comparison)) => window.ask_about_resume(comparison, source),
+                // Something else may have begun during the comparison.
+                Ok(Ok(comparison)) => {
+                    if asked != Asked::No || window.may_offer_resume() {
+                        window.ask_about_resume(comparison, source);
+                    }
+                }
                 Ok(Err(CompareError::Absent)) => {
                     if asked != Asked::No {
                         let try_again = asked == Asked::ToTryAgain;

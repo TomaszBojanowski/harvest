@@ -20,7 +20,9 @@ use super::HarvestWindow;
 use super::clock::{capitalized, clock_text};
 use super::job::{Asked, summary_details};
 use crate::dates::LocalTime;
-use crate::db::{self, Database, DbError, ImportListing, ImportState, RenameListing, RenameState};
+use crate::db::{
+    self, Database, DbError, ImportListing, ImportState, RenameListing, RenameState, Unfinished,
+};
 use crate::import;
 use crate::sources::{self, Source};
 use crate::ui::import_summary::{GoOn, SummaryDetails, SummaryFacts, go_on_label};
@@ -493,17 +495,10 @@ impl HarvestWindow {
         if self.import_is_running() {
             return;
         }
-        let read = self.read_database_or_tell(|database| {
-            Ok((
-                database.import_listing(import)?,
-                database.import_to_go_on(import)?,
-            ))
-        });
-        let Some((import, to_go_on)) = read else {
+        let Some(found) = self.source_to_go_on(import) else {
             return;
         };
-        let source = import.and_then(|import| self.source_of(&import));
-        match (source, to_go_on) {
+        match found {
             (Some(source), Some(to_go_on)) => {
                 let asked = if try_again {
                     Asked::ToTryAgain
@@ -515,6 +510,22 @@ impl HarvestWindow {
             // Gone since: the Log says so.
             _ => self.refresh_journal(),
         }
+    }
+
+    /// The source of `import`, where that is now, and what goes on with it;
+    /// `None` when it cannot be read, which is told.
+    pub(super) fn source_to_go_on(
+        &self,
+        import: i64,
+    ) -> Option<(Option<Source>, Option<Unfinished>)> {
+        let (listing, to_go_on) = self.read_database_or_tell(|database| {
+            Ok((
+                database.import_listing(import)?,
+                database.import_to_go_on(import)?,
+            ))
+        })?;
+        let source = listing.and_then(|listing| self.source_of(&listing));
+        Some((source, to_go_on))
     }
 
     /// “Open in Files” on the details of an import, or on the summary: where
