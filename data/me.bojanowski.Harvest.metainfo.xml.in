@@ -65,6 +65,17 @@
   <content_rating type="oars-1.1"/>
   <!-- The date of a release is the day of its tag. -->
   <releases>
+    <release version="0.9.5" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Files you open or drop onto the Rename view stay in the list after they are renamed. Before, the list came up empty.</li>
+          <li>“Finish the Import” now finishes the import shown, even if a newer one from the same card is unfinished too.</li>
+          <li>Thumbnails that could not be read because the card was removed load again once the card is back.</li>
+          <li>An empty Log now says that it is empty instead of showing a blank page.</li>
+          <li>EXIF fields in the Rename view no longer make Harvest read whole videos into memory.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.4" date="2026-12-31">
       <description>
         <ul>

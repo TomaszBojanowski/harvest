@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 22:32+0100\n"
+"POT-Creation-Date: 2026-12-31 19:30+0100\n"
 "PO-Revision-Date: 2026-12-29 09:17+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -417,13 +417,51 @@ msgstr "Każdy import i każda zmiana nazw zostają w Dzienniku"
 
 #: data/me.bojanowski.Harvest.metainfo.xml.in:71
 msgid ""
+"Files you open or drop onto the Rename view stay in the list after they are "
+"renamed. Before, the list came up empty."
+msgstr ""
+"Pliki otwarte lub upuszczone w widoku „Zmień nazwy” zostają na liście po "
+"zmianie nazw. Wcześniej lista była pusta."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:72
+msgid ""
+"“Finish the Import” now finishes the import shown, even if a newer one from "
+"the same card is unfinished too."
+msgstr ""
+"„Dokończ import” kończy teraz pokazany import, także gdy nowszy import z tej "
+"samej karty też jest niedokończony."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:73
+msgid ""
+"Thumbnails that could not be read because the card was removed load again "
+"once the card is back."
+msgstr ""
+"Miniatury, których nie udało się odczytać, bo karta została wyjęta, wczytują "
+"się po jej ponownym włożeniu."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:74
+msgid "An empty Log now says that it is empty instead of showing a blank page."
+msgstr ""
+"Pusty Dziennik informuje teraz, że jest pusty, zamiast pokazywać pustą "
+"stronę."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:75
+msgid ""
+"EXIF fields in the Rename view no longer make Harvest read whole videos into "
+"memory."
+msgstr ""
+"Pola EXIF w widoku „Zmień nazwy” nie powodują już wczytywania całych filmów "
+"do pamięci."
+
+#: data/me.bojanowski.Harvest.metainfo.xml.in:82
+msgid ""
 "If a camera is connected in PTP mode, Harvest now asks you to switch it to "
 "USB storage instead of trying to read it."
 msgstr ""
 "Gdy aparat jest podłączony w trybie PTP, Harvest prosi o przełączenie go na "
 "tryb dysku USB, zamiast próbować go czytać."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:72
+#: data/me.bojanowski.Harvest.metainfo.xml.in:83
 msgid ""
 "When restoring original camera names, the Rename view hides the options that "
 "have no effect."
@@ -431,18 +469,18 @@ msgstr ""
 "Przy przywracaniu oryginalnych nazw z aparatu widok „Zmień nazwy” ukrywa "
 "opcje, które nic wtedy nie zmieniają."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:73
+#: data/me.bojanowski.Harvest.metainfo.xml.in:84
 msgid ""
 "In the Rename view, an error on a file no longer turns its other notes red."
 msgstr ""
 "W widoku „Zmień nazwy” błąd przy pliku nie zabarwia już na czerwono "
 "pozostałych uwag."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:80
+#: data/me.bojanowski.Harvest.metainfo.xml.in:91
 msgid "Uploads to Immich now wait while files are being renamed."
 msgstr "Wysyłka do Immicha czeka teraz na koniec zmiany nazw."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:81
+#: data/me.bojanowski.Harvest.metainfo.xml.in:92
 msgid ""
 "If a disk is unplugged during an upload, its files now wait instead of being "
 "marked as not uploaded."
@@ -450,7 +488,7 @@ msgstr ""
 "Po odłączeniu dysku w trakcie wysyłki pliki czekają, zamiast trafić do "
 "niewysłanych."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:82
+#: data/me.bojanowski.Harvest.metainfo.xml.in:93
 msgid ""
 "The one-minute limit for unlocking the keyring now works in the Flatpak "
 "version too."
@@ -458,7 +496,7 @@ msgstr ""
 "Minutowy limit na odblokowanie bazy kluczy działa teraz także w wersji "
 "z Flatpaka."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:83
+#: data/me.bojanowski.Harvest.metainfo.xml.in:94
 msgid ""
 "Dropping only the RAW file or the video of a shot onto the Rename view no "
 "longer leaves it loading forever."
@@ -466,7 +504,7 @@ msgstr ""
 "Upuszczenie samego pliku RAW albo filmu z ujęcia na „Zmień nazwy” nie kończy "
 "się już wczytywaniem bez końca."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:84
+#: data/me.bojanowski.Harvest.metainfo.xml.in:95
 msgid ""
 "Messages about an iPhone no longer call it a card, and its photos can be "
 "refreshed with F5."
@@ -474,15 +512,15 @@ msgstr ""
 "Komunikaty o iPhonie nie nazywają go już kartą, a listę jego zdjęć można "
 "odświeżyć klawiszem F5."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:85
+#: data/me.bojanowski.Harvest.metainfo.xml.in:96
 msgid "Harvest now says why a card could not be ejected."
 msgstr "Harvest podaje teraz powód, gdy nie udało się wysunąć karty."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:86
+#: data/me.bojanowski.Harvest.metainfo.xml.in:97
 msgid "Updated a library to fix a known security issue."
 msgstr "Zaktualizowana biblioteka, co usuwa znaną lukę bezpieczeństwa."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:93
+#: data/me.bojanowski.Harvest.metainfo.xml.in:104
 msgid ""
 "An import now waits while files are being renamed, so photos are not copied "
 "twice."
@@ -490,14 +528,14 @@ msgstr ""
 "Import czeka teraz na koniec zmiany nazw plików, więc zdjęcia nie są "
 "kopiowane drugi raz."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:94
+#: data/me.bojanowski.Harvest.metainfo.xml.in:105
 msgid ""
 "A stopped import can be abandoned from the Log when its card is no longer "
 "available."
 msgstr ""
 "Przerwany import można porzucić w Dzienniku, gdy jego karty już nie ma."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:95
+#: data/me.bojanowski.Harvest.metainfo.xml.in:106
 msgid ""
 "If the keyring is not unlocked within a minute, Harvest says so instead of "
 "waiting forever."
@@ -505,11 +543,11 @@ msgstr ""
 "Jeśli baza kluczy nie zostanie odblokowana w ciągu minuty, Harvest o tym "
 "powie, zamiast czekać bez końca."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:102
+#: data/me.bojanowski.Harvest.metainfo.xml.in:113
 msgid "Updated libraries to fix known security issues."
 msgstr "Zaktualizowane biblioteki, co usuwa znane luki bezpieczeństwa."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:103
+#: data/me.bojanowski.Harvest.metainfo.xml.in:114
 msgid ""
 "When the keyring is locked, the Flatpak version now says that it cannot read "
 "the key, instead of showing nothing and refusing to close."
@@ -517,7 +555,7 @@ msgstr ""
 "Gdy baza kluczy jest zablokowana, wersja z Flatpaka informuje, że nie może "
 "odczytać klucza. Wcześniej nic nie pokazywała i nie dawała się zamknąć."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:110
+#: data/me.bojanowski.Harvest.metainfo.xml.in:121
 msgid ""
 "RAW+JPG pairs uploaded to Immich can be stacked, with the JPG on top; turn "
 "this on in Preferences"
@@ -525,18 +563,18 @@ msgstr ""
 "Pary RAW+JPG wysłane do Immicha mogą być łączone w stosy z JPG na wierzchu; "
 "włącza się to w Preferencjach"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:111
+#: data/me.bojanowski.Harvest.metainfo.xml.in:122
 msgid "Stacking needs the stack.create permission on the API key."
 msgstr "Do stosów klucz API potrzebuje uprawnienia stack.create"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:118
+#: data/me.bojanowski.Harvest.metainfo.xml.in:129
 msgid ""
 "Screenshots and other PNG images are shown in the list and in the large "
 "preview"
 msgstr ""
 "Zrzuty ekranu i inne obrazy PNG są widoczne na liście i w dużym podglądzie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:119
+#: data/me.bojanowski.Harvest.metainfo.xml.in:130
 msgid ""
 "Photos and videos without a date of their own, such as those saved by other "
 "apps, are recognized once they have been imported"
@@ -544,7 +582,7 @@ msgstr ""
 "Zdjęcia i filmy bez własnej daty, na przykład zapisane przez inne aplikacje, "
 "są rozpoznawane jako już zaimportowane"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:120
+#: data/me.bojanowski.Harvest.metainfo.xml.in:131
 msgid ""
 "With an iPhone connected, its section in the sidebar is named “Cards and "
 "Phones”"
@@ -552,7 +590,7 @@ msgstr ""
 "Gdy podłączony jest iPhone, jego sekcja w panelu bocznym nazywa się „Karty "
 "i telefony”"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:127
+#: data/me.bojanowski.Harvest.metainfo.xml.in:138
 msgid ""
 "An iPhone connected by a USB cable is a source: once it is unlocked and "
 "trusts the computer, Harvest opens its files by itself and never deletes "
@@ -561,15 +599,15 @@ msgstr ""
 "Źródłem może być iPhone podłączony kablem USB: gdy jest odblokowany i ufa "
 "komputerowi, Harvest sam otwiera jego pliki i nigdy nic z niego nie usuwa"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:128
+#: data/me.bojanowski.Harvest.metainfo.xml.in:139
 msgid "A Live Photo is one shot, and its video gets the name of its photo"
 msgstr "Live Photo to jedno ujęcie, a jego film dostaje nazwę zdjęcia"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:135
+#: data/me.bojanowski.Harvest.metainfo.xml.in:146
 msgid "The window keeps up with a long history of imports"
 msgstr "Okno nie zacina się przy długiej historii importów"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:136
+#: data/me.bojanowski.Harvest.metainfo.xml.in:147
 msgid ""
 "An upload to Immich goes on by itself once the server is back, also with "
 "files renamed meanwhile"
@@ -577,7 +615,7 @@ msgstr ""
 "Wysyłka do Immicha rusza sama, gdy serwer wróci, także z plikami, którym "
 "w tym czasie zmieniono nazwy"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:137
+#: data/me.bojanowski.Harvest.metainfo.xml.in:148
 msgid ""
 "Deleting from the card is no longer blocked when the copies are whole but "
 "were moved, renamed or on a disk that was not connected"
@@ -585,27 +623,27 @@ msgstr ""
 "Usuwanie z karty nie jest już blokowane, gdy kopie są całe, ale "
 "przeniesione, ze zmienioną nazwą albo na dysku, który nie był podłączony"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:144
+#: data/me.bojanowski.Harvest.metainfo.xml.in:155
 msgid "Uploading to Immich is faster: two files go at once"
 msgstr "Wysyłka do Immicha jest szybsza: dwa pliki idą naraz"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:145
+#: data/me.bojanowski.Harvest.metainfo.xml.in:156
 msgid ""
 "A recently used session name with a date in it is offered with the date of "
 "the new session"
 msgstr "Ostatnio użyta nazwa sesji z datą jest podpowiadana z datą nowej sesji"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:146
+#: data/me.bojanowski.Harvest.metainfo.xml.in:157
 msgid ""
 "The buttons with recently used session names are lined up in the import panel"
 msgstr ""
 "Przyciski z ostatnio użytymi nazwami sesji są wyrównane w panelu importu"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:153
+#: data/me.bojanowski.Harvest.metainfo.xml.in:164
 msgid "Already imported photos and videos from a card can be hidden"
 msgstr "Już zaimportowane zdjęcia i filmy z karty można ukryć"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:154
+#: data/me.bojanowski.Harvest.metainfo.xml.in:165
 msgid ""
 "After a rename is undone in part, the Log lists the files that kept their "
 "new names and says why"
@@ -613,11 +651,11 @@ msgstr ""
 "Po częściowym cofnięciu zmiany nazw Dziennik pokazuje pliki, które zostały "
 "z nowymi nazwami, i mówi dlaczego"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:155
+#: data/me.bojanowski.Harvest.metainfo.xml.in:166
 msgid "The window no longer stutters with a long history of imports"
 msgstr "Okno nie zacina się przy długiej historii importów"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:156
+#: data/me.bojanowski.Harvest.metainfo.xml.in:167
 msgid ""
 "Photos already on disk are no longer shown as new when the app starts with a "
 "card in the reader"
@@ -625,14 +663,14 @@ msgstr ""
 "Zdjęcia, które są już na dysku, nie są pokazywane jako nowe, gdy program "
 "startuje z kartą w czytniku"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:157
+#: data/me.bojanowski.Harvest.metainfo.xml.in:168
 msgid ""
 "Before deleting from a card, Harvest asks Immich again whether it still has "
 "every file"
 msgstr ""
 "Przed usunięciem z karty Harvest jeszcze raz pyta Immicha, czy ma każdy plik"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:164
+#: data/me.bojanowski.Harvest.metainfo.xml.in:175
 msgid ""
 "The corrected clock of a camera also moves its videos when files are "
 "renamed, and an import of videos alone says so"
@@ -640,7 +678,7 @@ msgstr ""
 "Poprawiony zegar aparatu przesuwa też filmy przy zmianie nazw, a import "
 "samych filmów o tym mówi"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:165
+#: data/me.bojanowski.Harvest.metainfo.xml.in:176
 msgid ""
 "The sidebar goes from the top of the window to the bottom, and the view "
 "switcher stays in one place over the content"
@@ -648,18 +686,18 @@ msgstr ""
 "Panel boczny sięga od góry do dołu okna, a przełącznik widoków stoi w jednym "
 "miejscu nad treścią"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:166
+#: data/me.bojanowski.Harvest.metainfo.xml.in:177
 msgid "Enter or a double click shows a photo large before it is imported"
 msgstr ""
 "Enter albo podwójne kliknięcie pokazuje zdjęcie w dużym rozmiarze, zanim "
 "zostanie zaimportowane"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:167
+#: data/me.bojanowski.Harvest.metainfo.xml.in:178
 msgid "A card opens at the first photos not imported yet"
 msgstr ""
 "Karta otwiera się na pierwszych zdjęciach, których jeszcze nie zaimportowano"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:168
+#: data/me.bojanowski.Harvest.metainfo.xml.in:179
 msgid ""
 "Clearer marks on the photos, shorter headers of the sessions and a Back "
 "button that says where it goes"
@@ -667,7 +705,7 @@ msgstr ""
 "Czytelniejsze oznaczenia na zdjęciach, krótsze nagłówki sesji i przycisk "
 "„Wstecz”, który mówi, dokąd wraca"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:175
+#: data/me.bojanowski.Harvest.metainfo.xml.in:186
 msgid ""
 "The clock of a camera can be corrected in Preferences: folders, names, "
 "sessions and renaming follow the corrected time, and the files are not "
@@ -677,7 +715,7 @@ msgstr ""
 "powstają według poprawionego czasu, także przy zmianie nazw, a pliki się nie "
 "zmieniają"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:176
+#: data/me.bojanowski.Harvest.metainfo.xml.in:187
 msgid ""
 "The files of an earlier import can be deleted from the card again once "
 "Harvest has its access to the destination folder back"
@@ -685,7 +723,7 @@ msgstr ""
 "Pliki z wcześniejszego importu znów można usunąć z karty, gdy Harvest "
 "odzyska dostęp do miejsca docelowego"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:177
+#: data/me.bojanowski.Harvest.metainfo.xml.in:188
 msgid ""
 "The banner that says Harvest has no access to the destination folder is "
 "shorter and fits a narrow window"
@@ -693,14 +731,14 @@ msgstr ""
 "Baner o braku dostępu do miejsca docelowego jest krótszy i mieści się "
 "w wąskim oknie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:178
+#: data/me.bojanowski.Harvest.metainfo.xml.in:189
 msgid ""
 "The upload line above the Log no longer shows numbers from the previous "
 "upload"
 msgstr ""
 "Wiersz o wysyłce nad Dziennikiem nie pokazuje już liczb poprzedniej wysyłki"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:179
+#: data/me.bojanowski.Harvest.metainfo.xml.in:190
 msgid ""
 "The view switcher is in the middle of the header bar, with icons, and the "
 "main menu is on the right"
@@ -708,17 +746,17 @@ msgstr ""
 "Przełącznik widoków jest na środku paska tytułowego, z ikonami, a menu "
 "główne po prawej"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:180
+#: data/me.bojanowski.Harvest.metainfo.xml.in:191
 msgid "The Rename view no longer lists files from the folder opened before"
 msgstr ""
 "Po otwarciu innego katalogu w „Zmień nazwy” lista nie pokazuje już nazw "
 "plików z poprzedniego"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:181
+#: data/me.bojanowski.Harvest.metainfo.xml.in:192
 msgid "Photos and buttons are no longer cut off in a window of medium width"
 msgstr "Zdjęcia i przyciski nie są już ucięte w oknie średniej szerokości"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:188
+#: data/me.bojanowski.Harvest.metainfo.xml.in:199
 msgid ""
 "An import no longer starts into a folder the Flatpak has no access to: the "
 "copies were only in memory and were gone once Harvest closed, while the "
@@ -728,7 +766,7 @@ msgstr ""
 "kopie były wtedy tylko w pamięci i znikały po zamknięciu Harvest, a pliki "
 "można było już usunąć z karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:189
+#: data/me.bojanowski.Harvest.metainfo.xml.in:200
 msgid ""
 "With automatic import on, a card inserted during an import or a deletion "
 "waits for its turn and is then imported by itself; a notification in the "
@@ -739,7 +777,7 @@ msgstr ""
 "w oknie mówi, że import przed nią się zakończył, i może go pokazać "
 "w Dzienniku"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:190
+#: data/me.bojanowski.Harvest.metainfo.xml.in:201
 msgid ""
 "A card that was in the reader before Harvest started offers its new photos "
 "in a banner, with a button that imports them"
@@ -747,7 +785,7 @@ msgstr ""
 "Dla karty, która była w czytniku przed uruchomieniem Harvest, baner "
 "z przyciskiem proponuje import nowych zdjęć"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:191
+#: data/me.bojanowski.Harvest.metainfo.xml.in:202
 msgid ""
 "Files whose upload waits behind another import say “Waiting in queue” "
 "instead of showing an upload that has not started"
@@ -755,7 +793,7 @@ msgstr ""
 "Przy plikach, których wysyłka czeka za innym importem, jest „Czeka "
 "w kolejce” zamiast wysyłki, która jeszcze nie ruszyła"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:192
+#: data/me.bojanowski.Harvest.metainfo.xml.in:203
 msgid ""
 "A new Immich server address or API key takes effect during an upload once "
 "the file being sent is done: the remaining files go to the new server, and "
@@ -765,7 +803,7 @@ msgstr ""
 "tylko skończy się bieżący plik: reszta plików idzie na nowy serwer, żaden na "
 "oba"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:193
+#: data/me.bojanowski.Harvest.metainfo.xml.in:204
 msgid ""
 "The notification of an import opens that import in the Log also when a later "
 "rename is listed above it"
@@ -773,7 +811,7 @@ msgstr ""
 "Powiadomienie o imporcie otwiera ten import w Dzienniku także wtedy, gdy nad "
 "nim jest późniejsza zmiana nazw"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:194
+#: data/me.bojanowski.Harvest.metainfo.xml.in:205
 msgid ""
 "A card with an ampersand or angle brackets in its name is named correctly in "
 "notifications in the window"
@@ -781,7 +819,7 @@ msgstr ""
 "Karta z ampersandem albo nawiasami ostrymi w nazwie ma poprawną nazwę "
 "w powiadomieniach w oknie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:201
+#: data/me.bojanowski.Harvest.metainfo.xml.in:212
 msgid ""
 "Closing the window during a rename now asks first, as during an import; "
 "stopping gives the files their old names back"
@@ -789,7 +827,7 @@ msgstr ""
 "Zamknięcie okna w trakcie zmiany nazw najpierw pyta, tak jak w trakcie "
 "importu; po przerwaniu pliki wracają do starych nazw"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:202
+#: data/me.bojanowski.Harvest.metainfo.xml.in:213
 msgid ""
 "A card inserted again after an interrupted deletion is imported "
 "automatically when automatic import is on, instead of being refused"
@@ -798,7 +836,7 @@ msgstr ""
 "automatycznie, gdy import automatyczny jest włączony; wcześniej Harvest "
 "odmawiał"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:203
+#: data/me.bojanowski.Harvest.metainfo.xml.in:214
 msgid ""
 "An interrupted deletion is also put right when its card was inserted while "
 "Harvest was deleting from another card"
@@ -806,7 +844,7 @@ msgstr ""
 "Przerwane usuwanie jest porządkowane także wtedy, gdy jego kartę włożono "
 "w trakcie usuwania z innej karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:204
+#: data/me.bojanowski.Harvest.metainfo.xml.in:215
 msgid ""
 "A renamed photo no longer takes over a gThumb comment left behind by a "
 "deleted photo"
@@ -814,27 +852,27 @@ msgstr ""
 "Zdjęcie po zmianie nazwy nie przejmuje już komentarza gThumb pozostałego po "
 "usuniętym zdjęciu"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:205
+#: data/me.bojanowski.Harvest.metainfo.xml.in:216
 msgid "The Log counts the photos of a rename, not their gThumb comments"
 msgstr "Dziennik liczy przy zmianie nazw zdjęcia, a nie ich komentarze gThumb"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:206
+#: data/me.bojanowski.Harvest.metainfo.xml.in:217
 msgid ""
 "A folder opened with Harvest during a rename waits until the rename is over"
 msgstr ""
 "Katalog otwarty w Harvest w trakcie zmiany nazw czeka, aż się ona skończy"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:207
+#: data/me.bojanowski.Harvest.metainfo.xml.in:218
 msgid ""
 "The Log no longer offers to try again files whose names are not in UTF-8"
 msgstr "Dziennik nie proponuje już ponowienia dla plików z nazwami spoza UTF-8"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:208
+#: data/me.bojanowski.Harvest.metainfo.xml.in:219
 msgid "The Log says when its database cannot be read instead of looking empty"
 msgstr ""
 "Dziennik mówi, gdy nie można odczytać jego bazy, zamiast wyglądać na pusty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:209
+#: data/me.bojanowski.Harvest.metainfo.xml.in:220
 msgid ""
 "An Immich server can be reached over http at a Tailscale address or a name "
 "in .home.arpa"
@@ -842,7 +880,7 @@ msgstr ""
 "Z serwerem Immich można łączyć się przez http także pod adresem Tailscale "
 "albo nazwą w .home.arpa"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:210
+#: data/me.bojanowski.Harvest.metainfo.xml.in:221
 msgid ""
 "Keyboard focus returns to the photos after the summary and when the import "
 "panel closes; screen readers are told the names of check boxes, eject "
@@ -852,7 +890,7 @@ msgstr ""
 "importu; czytnik ekranu dostaje nazwy pól wyboru, przycisków wysunięcia "
 "i pasków postępu, powód, dla którego import nie może ruszyć, oraz jego wynik"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:211
+#: data/me.bojanowski.Harvest.metainfo.xml.in:222
 msgid ""
 "Error messages give what the system said without the number of the error, "
 "also when a folder cannot be written to during a rename, an XMP file cannot "
@@ -862,19 +900,19 @@ msgstr ""
 "gdy przy zmianie nazw nie można zapisywać w katalogu, nie można zapisać "
 "pliku XMP albo miejsce docelowe jest pełne"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:218
+#: data/me.bojanowski.Harvest.metainfo.xml.in:229
 msgid "gThumb comments follow the photos when they are renamed"
 msgstr "Komentarze gThumb idą za zdjęciami przy zmianie nazw"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:219
+#: data/me.bojanowski.Harvest.metainfo.xml.in:230
 msgid "Selecting by dragging reaches the end of the list"
 msgstr "Zaznaczanie przeciąganiem sięga końca listy"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:220
+#: data/me.bojanowski.Harvest.metainfo.xml.in:231
 msgid "The list no longer jumps while it is scrolled"
 msgstr "Lista nie skacze już podczas przewijania"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:221
+#: data/me.bojanowski.Harvest.metainfo.xml.in:232
 msgid ""
 "Removing the card while Harvest compares files no longer blocks deleting "
 "from the card; earlier cases are repaired when the card is inserted again"
@@ -883,7 +921,7 @@ msgstr ""
 "z karty; wcześniejsze takie przypadki naprawiają się po ponownym włożeniu "
 "karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:222
+#: data/me.bojanowski.Harvest.metainfo.xml.in:233
 msgid ""
 "A full disk or a destination that cannot be written to stops the import "
 "cleanly, and the import can be finished later"
@@ -891,7 +929,7 @@ msgstr ""
 "Pełny dysk albo miejsce docelowe, w którym nie można zapisywać, zatrzymują "
 "import bez szkody dla plików, a import można potem dokończyć"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:223
+#: data/me.bojanowski.Harvest.metainfo.xml.in:234
 msgid ""
 "Files whose names are not in UTF-8 are listed before the import instead of "
 "failing"
@@ -899,27 +937,27 @@ msgstr ""
 "Pliki z nazwami spoza UTF-8 są wymienione przed importem, zamiast kończyć "
 "się błędem"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:224
+#: data/me.bojanowski.Harvest.metainfo.xml.in:235
 msgid ""
 "A second card inserted during an import or a deletion no longer switches the "
 "window away from it"
 msgstr ""
 "Druga karta włożona w trakcie importu albo usuwania nie przełącza już okna"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:225
+#: data/me.bojanowski.Harvest.metainfo.xml.in:236
 msgid "The progress bars move smoothly"
 msgstr "Paski postępu przesuwają się płynnie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:231
+#: data/me.bojanowski.Harvest.metainfo.xml.in:242
 msgid "A maintenance release."
 msgstr "Wydanie porządkowe."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:233
+#: data/me.bojanowski.Harvest.metainfo.xml.in:244
 msgid ""
 "Files deleted from the card can still be uploaded to Immich from the Log"
 msgstr "Pliki usunięte z karty można nadal wysłać do Immicha z Dziennika"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:234
+#: data/me.bojanowski.Harvest.metainfo.xml.in:245
 msgid ""
 "A thumbnail comes back when a card taken out while it loaded is inserted "
 "again"
@@ -927,11 +965,11 @@ msgstr ""
 "Miniatura wraca, gdy karta wyjęta w trakcie jej wczytywania zostanie włożona "
 "ponownie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:235
+#: data/me.bojanowski.Harvest.metainfo.xml.in:246
 msgid "A second RAW file of the same name is imported as a shot of its own"
 msgstr "Drugi plik RAW o tej samej nazwie jest importowany jako osobne ujęcie"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:236
+#: data/me.bojanowski.Harvest.metainfo.xml.in:247
 msgid ""
 "A name pattern with only part of the extension is refused instead of "
 "stopping the import"
@@ -939,19 +977,19 @@ msgstr ""
 "Wzorzec nazwy z częścią rozszerzenia jest odrzucany, zamiast wstrzymywać "
 "import"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:237
+#: data/me.bojanowski.Harvest.metainfo.xml.in:248
 msgid "“Open in Files” says when the folder of a rename is gone"
 msgstr "„Otwórz w Plikach” mówi, gdy katalogu zmiany nazw już nie ma"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:238
+#: data/me.bojanowski.Harvest.metainfo.xml.in:249
 msgid "Clearer texts, among them “Abandon the Rest” and “Saved Patterns”"
 msgstr "Jaśniejsze teksty, w tym „Porzuć resztę” i „Zapisane wzorce”"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:244
+#: data/me.bojanowski.Harvest.metainfo.xml.in:255
 msgid "The first release."
 msgstr "Pierwsze wydanie."
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:246
+#: data/me.bojanowski.Harvest.metainfo.xml.in:257
 msgid ""
 "Import from camera cards, with every copy read back and verified byte for "
 "byte"
@@ -959,13 +997,13 @@ msgstr ""
 "Import z kart aparatu, każda kopia odczytana ponownie i sprawdzona bajt "
 "w bajt"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:247
+#: data/me.bojanowski.Harvest.metainfo.xml.in:258
 msgid "Recognizes photos imported before and resumes interrupted imports"
 msgstr ""
 "Rozpoznawanie zdjęć zaimportowanych wcześniej i wznawianie przerwanych "
 "importów"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:248
+#: data/me.bojanowski.Harvest.metainfo.xml.in:259
 msgid ""
 "Folder and name patterns, session names and XMP sidecars from a metadata "
 "template"
@@ -973,26 +1011,26 @@ msgstr ""
 "Wzorce katalogów i nazw, nazwy sesji i pliki poboczne XMP z szablonu "
 "metadanych"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:249
+#: data/me.bojanowski.Harvest.metainfo.xml.in:260
 msgid "Upload to an album on an Immich server"
 msgstr "Wysyłka do albumu na serwerze Immich"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:250
+#: data/me.bojanowski.Harvest.metainfo.xml.in:261
 msgid ""
 "Frees space on the card only when nothing can be lost, and ejects the card"
 msgstr ""
 "Zwalnianie miejsca na karcie dopiero wtedy, gdy nic nie może zginąć, "
 "i wysuwanie karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:251
+#: data/me.bojanowski.Harvest.metainfo.xml.in:262
 msgid "Optional import when a card is inserted"
 msgstr "Opcjonalny import po włożeniu karty"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:252
+#: data/me.bojanowski.Harvest.metainfo.xml.in:263
 msgid "Rename photos on disk with a preview and undo"
 msgstr "Zmiana nazw zdjęć na dysku z podglądem i cofaniem"
 
-#: data/me.bojanowski.Harvest.metainfo.xml.in:253
+#: data/me.bojanowski.Harvest.metainfo.xml.in:264
 msgid "English and Polish"
 msgstr "Angielski i polski"
 
@@ -1012,7 +1050,7 @@ msgstr "Zwolnij miejsce na karcie"
 #: src/ui/gate-card.ui:86 src/ui/import-panel.ui:249
 #: src/ui/import-progress.ui:106 src/ui/import_progress.rs:250
 #: src/ui/preferences.rs:387 src/ui/rename-page.ui:159
-#: src/ui/window/deleting.rs:292 src/ui/window/job.rs:813
+#: src/ui/window/deleting.rs:292 src/ui/window/job.rs:818
 msgid "_Cancel"
 msgstr "_Anuluj"
 
@@ -1060,7 +1098,7 @@ msgstr[1] "{n} pliki czekają na skopiowanie"
 msgstr[2] "{n} plików czeka na skopiowanie"
 
 #: src/ui/gate_card.rs:352 src/ui/import_progress.rs:490
-#: src/ui/window/journal.rs:769
+#: src/ui/window/journal.rs:780
 #, rust-format
 msgid "{n} file was not copied"
 msgid_plural "{n} files were not copied"
@@ -1268,7 +1306,7 @@ msgstr "Nadaj je w Immichu: Ustawienia konta → Klucze API"
 msgid "Immich refused the request"
 msgstr "Immich odrzucił żądanie"
 
-#: src/ui/immich_text.rs:58 src/ui/preferences/immich.rs:174
+#: src/ui/immich_text.rs:58 src/ui/preferences/immich.rs:176
 msgid "Cannot read the key from the keyring"
 msgstr "Nie można odczytać klucza z bazy kluczy"
 
@@ -1421,14 +1459,14 @@ msgstr "Za mało miejsca na dysku"
 #. Translators: a folder for photos, the value of {type} in a
 #. pattern of a path.
 #: src/ui/import_panel.rs:809 src/ui/preferences.ui:106
-#: src/ui/rename-page.ui:228 src/ui/rename_page.rs:839 src/ui/window/job.rs:389
+#: src/ui/rename-page.ui:228 src/ui/rename_page.rs:835 src/ui/window/job.rs:388
 msgid "Photos"
 msgstr "Zdjęcia"
 
 #. Translators: a folder for videos, the value of {type} in a
 #. pattern of a path.
 #: src/ui/import_panel.rs:813 src/ui/preferences.ui:122
-#: src/ui/rename-page.ui:234 src/ui/rename_page.rs:840 src/ui/window/job.rs:390
+#: src/ui/rename-page.ui:234 src/ui/rename_page.rs:836 src/ui/window/job.rs:389
 msgid "Videos"
 msgstr "Filmy"
 
@@ -1505,7 +1543,7 @@ msgstr "Postęp importu"
 msgid "The current file will be finished first"
 msgstr "Bieżący plik zostanie najpierw dokończony"
 
-#: src/ui/import_progress.rs:229 src/ui/window/job.rs:922
+#: src/ui/import_progress.rs:229 src/ui/window/job.rs:927
 #, rust-format
 msgid "Importing From {source}"
 msgstr "Importowanie z {source}"
@@ -1561,8 +1599,8 @@ msgstr "_Gotowe"
 msgid "_Finish the Import"
 msgstr "_Dokończ import"
 
-#: src/ui/import-summary.ui:226 src/ui/window/job.rs:776
-#: src/ui/window/job.rs:814
+#: src/ui/import-summary.ui:226 src/ui/window/job.rs:781
+#: src/ui/window/job.rs:819
 msgid "_Abandon the Rest"
 msgstr "_Porzuć resztę"
 
@@ -1729,7 +1767,7 @@ msgstr[2] "Zaimportowano {n} plików z {source}"
 
 #. / “Finish”, or “Try 2 Files Again”, of an import in the Log.
 #. Translators: the button of a stopped import in the Log.
-#: src/ui/import_summary.rs:832 src/ui/window/job.rs:1055
+#: src/ui/import_summary.rs:832 src/ui/window/job.rs:1060
 msgid "_Finish"
 msgstr "_Dokończ"
 
@@ -1741,9 +1779,9 @@ msgstr[0] "Ponów {n} pli_k"
 msgstr[1] "Ponów {n} pli_ki"
 msgstr[2] "Ponów {n} pli_ków"
 
-#: src/ui/import_summary.rs:892 src/ui/rename_page.rs:1835
-#: src/ui/window/bar.rs:127 src/ui/window/journal.rs:724
-#: src/ui/window/journal.rs:805
+#: src/ui/import_summary.rs:892 src/ui/rename_page.rs:1852
+#: src/ui/window/bar.rs:127 src/ui/window/journal.rs:735
+#: src/ui/window/journal.rs:816
 #, rust-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -1841,7 +1879,7 @@ msgid "The copy changed since the import"
 msgstr "Kopia zmieniła się od importu"
 
 #. Translators: in place of a large photo that cannot be shown.
-#: src/ui/large_preview.rs:85
+#: src/ui/large_preview.rs:93
 msgid "No Preview"
 msgstr "Brak podglądu"
 
@@ -1923,7 +1961,7 @@ msgid "Preview"
 msgstr "Podgląd"
 
 #. Translators: a link under the pattern of a path.
-#: src/ui/path_preview.rs:63 src/ui/rename_page.rs:357
+#: src/ui/path_preview.rs:63 src/ui/rename_page.rs:353
 msgid "list of tokens"
 msgstr "lista tokenów"
 
@@ -1992,7 +2030,7 @@ msgid "Path Tokens"
 msgstr "Tokeny ścieżki"
 
 #: src/ui/path_preview.rs:173 src/ui/window/ejecting.rs:255
-#: src/ui/window/job.rs:1012
+#: src/ui/window/job.rs:1017
 msgid "_Close"
 msgstr "_Zamknij"
 
@@ -2110,15 +2148,15 @@ msgstr "znaki od 1 do 4"
 msgid "“none” where it is empty"
 msgstr "„none”, gdy pole jest puste"
 
-#: src/ui/preferences/immich.rs:210
+#: src/ui/preferences/immich.rs:212
 msgid "Cannot save the key in the keyring"
 msgstr "Nie można zapisać klucza w bazie kluczy"
 
-#: src/ui/preferences/immich.rs:295
+#: src/ui/preferences/immich.rs:308
 msgid "Enter the API key"
 msgstr "Proszę podać klucz API"
 
-#: src/ui/preferences/immich.rs:302
+#: src/ui/preferences/immich.rs:315
 #, rust-format
 msgid ""
 "The name of the album may have {session}, {date} and {YYYY}. For an album "
@@ -2128,38 +2166,38 @@ msgstr ""
 "Nazwa albumu może zawierać {session}, {date} i {YYYY}. Do albumu klucz API "
 "potrzebuje uprawnień album.read, album.create i albumAsset.create."
 
-#: src/ui/preferences/immich.rs:308
+#: src/ui/preferences/immich.rs:321
 msgid "Cannot remove the key from the keyring"
 msgstr "Nie można usunąć klucza z bazy kluczy"
 
-#: src/ui/preferences/immich.rs:314
+#: src/ui/preferences/immich.rs:327
 msgid "Checking the connection…"
 msgstr "Sprawdzanie połączenia…"
 
-#: src/ui/preferences/immich.rs:328
+#: src/ui/preferences/immich.rs:341
 msgid "The connection was not checked"
 msgstr "Nie udało się sprawdzić połączenia"
 
 #. Translators: {name} is the name of the account on the server.
-#: src/ui/preferences/immich.rs:336
+#: src/ui/preferences/immich.rs:349
 #, rust-format
 msgid "account {name}"
 msgstr "konto {name}"
 
 #. Translators: the app can upload to the Immich server.
-#: src/ui/preferences/immich.rs:342
+#: src/ui/preferences/immich.rs:355
 msgid "Connected"
 msgstr "Połączono"
 
-#: src/ui/preferences/immich.rs:350
+#: src/ui/preferences/immich.rs:363
 msgid "Enter the address of the server"
 msgstr "Proszę podać adres serwera"
 
-#: src/ui/preferences/immich.rs:351
+#: src/ui/preferences/immich.rs:364
 msgid "This is not an address of a server"
 msgstr "To nie jest adres serwera"
 
-#: src/ui/preferences/immich.rs:353
+#: src/ui/preferences/immich.rs:366
 msgid ""
 "Use https://, or the IP address of the server on your network: otherwise the "
 "key could be seen by others"
@@ -2557,7 +2595,7 @@ msgstr "Do pokazu slajdów (Kdenlive)"
 msgid "Original from the Camera"
 msgstr "Oryginalna z aparatu"
 
-#: src/ui/rename_page.rs:754
+#: src/ui/rename_page.rs:750
 msgid ""
 "The names sort as the photos were taken, also from several cameras. Their "
 "clocks must agree or be corrected in Preferences; HEIC photos are to be "
@@ -2569,160 +2607,160 @@ msgstr ""
 "zdjęcia HEIC trzeba wcześniej wyeksportować do JPEG. Ponad 9999 plików "
 "w katalogu licznik ma pięć cyfr."
 
-#: src/ui/rename_page.rs:758
+#: src/ui/rename_page.rs:754
 msgid "The names the files had on the card, according to the Log."
 msgstr "Nazwy, które pliki miały na karcie, według Dziennika."
 
 #. Translators: under the pattern of renaming, as
 #. “Example: 2024-08-17_073012.jpg”.
-#: src/ui/rename_page.rs:978
+#: src/ui/rename_page.rs:974
 #, rust-format
 msgid "Example: {name}"
 msgstr "Przykład: {name}"
 
-#: src/ui/rename_page.rs:1028 src/ui/window/renaming.rs:162
+#: src/ui/rename_page.rs:1024 src/ui/window/renaming.rs:162
 msgid "An import into this folder is in progress"
 msgstr "Trwa import do tego katalogu"
 
-#: src/ui/rename_page.rs:1045
+#: src/ui/rename_page.rs:1041
 msgid "_Rename…"
 msgstr "Zmień _nazwy…"
 
-#: src/ui/rename_page.rs:1165
+#: src/ui/rename_page.rs:1182
 msgid "Files in this location cannot be renamed"
 msgstr "W tym miejscu nie można zmieniać nazw plików"
 
-#: src/ui/rename_page.rs:1211
+#: src/ui/rename_page.rs:1228
 msgid "Only the files that cannot get their new names"
 msgstr "Tylko pliki, które nie mogą dostać nowej nazwy"
 
-#: src/ui/rename_page.rs:1212
+#: src/ui/rename_page.rs:1229
 msgid "Only the files with a note"
 msgstr "Tylko pliki z uwagą"
 
-#: src/ui/rename_page.rs:1213
+#: src/ui/rename_page.rs:1230
 msgid "Only the files that stay as they are"
 msgstr "Tylko pliki bez zmian"
 
-#: src/ui/rename_page.rs:1290
+#: src/ui/rename_page.rs:1307
 msgid "Current Name"
 msgstr "Bieżąca nazwa"
 
-#: src/ui/rename_page.rs:1297
+#: src/ui/rename_page.rs:1314
 msgid "New Name"
 msgstr "Nowa nazwa"
 
-#: src/ui/rename_page.rs:1308
+#: src/ui/rename_page.rs:1325
 msgid "Taken"
 msgstr "Data wykonania"
 
 #. Translators: the title of a column of the table of renaming.
-#: src/ui/rename_page.rs:1314
+#: src/ui/rename_page.rs:1331
 msgid "Notes"
 msgstr "Uwagi"
 
-#: src/ui/rename_page.rs:1404
+#: src/ui/rename_page.rs:1421
 msgid "Show only these"
 msgstr "Wyświetl tylko te"
 
 #. / The name of the check box of the row of `name`.
 #. Translators: read by a screen reader at the check box of a file.
-#: src/ui/rename_page.rs:1533
+#: src/ui/rename_page.rs:1550
 #, rust-format
 msgid "Rename {name}"
 msgstr "Zmień nazwę {name}"
 
-#: src/ui/rename_page.rs:1626
+#: src/ui/rename_page.rs:1643
 msgid "A file with this name exists"
 msgstr "Plik o tej nazwie już jest"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1629 src/ui/window/content.rs:817
+#: src/ui/rename_page.rs:1646 src/ui/window/content.rs:817
 msgid "No date"
 msgstr "Brak daty"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1631
+#: src/ui/rename_page.rs:1648
 msgid "Name not allowed"
 msgstr "Niedozwolona nazwa"
 
 #. Translators: a note of the table of renaming.
-#: src/ui/rename_page.rs:1637
+#: src/ui/rename_page.rs:1654
 msgid "Unchanged"
 msgstr "Bez zmian"
 
 #. Translators: a note of the table of renaming: the date is that
 #. of the file.
-#: src/ui/rename_page.rs:1640
+#: src/ui/rename_page.rs:1657
 msgid "date of the file"
 msgstr "data z pliku"
 
 #. Translators: a note of the table of renaming: the name on the
 #. card is not known.
-#: src/ui/rename_page.rs:1648
+#: src/ui/rename_page.rs:1665
 msgid "Not in the Log"
 msgstr "Brak w Dzienniku"
 
-#: src/ui/rename_page.rs:1657
+#: src/ui/rename_page.rs:1674
 msgid "no date"
 msgstr "bez daty"
 
-#: src/ui/rename_page.rs:1712
+#: src/ui/rename_page.rs:1729
 msgid "This is the card of a camera. Files on a card are not renamed."
 msgstr "To karta aparatu. Nazwy plików na karcie nie są zmieniane."
 
-#: src/ui/rename_page.rs:1716
+#: src/ui/rename_page.rs:1733
 #, rust-format
 msgid "The folder cannot be opened: {reason}"
 msgstr "Nie można otworzyć katalogu: {reason}"
 
 #. Translators: renaming stopped when asked to.
-#: src/ui/rename_page.rs:1736
+#: src/ui/rename_page.rs:1753
 msgid "Renaming stopped"
 msgstr "Zmiana nazw została przerwana"
 
-#: src/ui/rename_page.rs:1739
+#: src/ui/rename_page.rs:1756
 #, rust-format
 msgid "{name} has changed: the preview is made again"
 msgstr "Plik {name} się zmienił: podgląd jest tworzony od nowa"
 
-#: src/ui/rename_page.rs:1741
+#: src/ui/rename_page.rs:1758
 msgid "Another rename is in progress in this folder"
 msgstr "W tym katalogu trwa inna zmiana nazw"
 
-#: src/ui/rename_page.rs:1743
+#: src/ui/rename_page.rs:1760
 msgid "An import used the numbers of the counter: the preview is made again"
 msgstr "Import wykorzystał numery licznika: podgląd jest tworzony od nowa"
 
-#: src/ui/rename_page.rs:1746
+#: src/ui/rename_page.rs:1763
 msgid "This file system could replace files: nothing is renamed on it"
 msgstr ""
 "Ten system plików mógłby zastąpić pliki, więc nazwy nie zostały zmienione"
 
 #. Translators: {name} is a file, {reason} what the system said.
-#: src/ui/rename_page.rs:1749
+#: src/ui/rename_page.rs:1766
 #, rust-format
 msgid "{name} cannot be renamed: {reason}"
 msgstr "Nie można zmienić nazwy pliku {name}: {reason}"
 
-#: src/ui/rename_page.rs:1754
+#: src/ui/rename_page.rs:1771
 #, rust-format
 msgid "{name} cannot be renamed: the folder cannot be written to ({error})"
 msgstr ""
 "Nie można zmienić nazwy pliku {name}, bo w katalogu nie można zapisywać "
 "({error})"
 
-#: src/ui/rename_page.rs:1759
+#: src/ui/rename_page.rs:1776
 msgid "Nothing to rename"
 msgstr "Nie ma nic do zmiany"
 
 #. Translators: after renaming failed.
-#: src/ui/rename_page.rs:1764
+#: src/ui/rename_page.rs:1781
 msgid "What was renamed is undone at the next start."
 msgstr ""
 "To, co zostało zmienione, zostanie cofnięte przy następnym uruchomieniu."
 
-#: src/ui/rename_page.rs:1768
+#: src/ui/rename_page.rs:1785
 #, rust-format
 msgid "All files but {n} have their old names."
 msgid_plural "All files but {n} have their old names."
@@ -2731,11 +2769,11 @@ msgstr[1] "Wszystkie pliki mają stare nazwy poza {n}."
 msgstr[2] "Wszystkie pliki mają stare nazwy poza {n}."
 
 #. Translators: after renaming failed.
-#: src/ui/rename_page.rs:1775
+#: src/ui/rename_page.rs:1792
 msgid "Every file has its old name."
 msgstr "Wszystkie pliki mają stare nazwy."
 
-#: src/ui/rename_page.rs:1789
+#: src/ui/rename_page.rs:1806
 msgid "Rename Files in a Folder"
 msgstr "Zmiana nazw plików w katalogu"
 
@@ -2743,12 +2781,12 @@ msgstr "Zmiana nazw plików w katalogu"
 #. / extensions of the files that go with its photo.
 #. Translators: a note of the table of renaming: after the extensions of
 #. the files that go with a photo, its comment in gThumb goes with it too.
-#: src/ui/rename_page.rs:1797
+#: src/ui/rename_page.rs:1814
 msgid "gThumb comment"
 msgstr "komentarz gThumb"
 
 #. Translators: while a folder is read for renaming.
-#: src/ui/rename_page.rs:1803 src/ui/window/journal.rs:720
+#: src/ui/rename_page.rs:1820 src/ui/window/journal.rs:731
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
@@ -2757,7 +2795,7 @@ msgstr[1] "{done} z {n} plików"
 msgstr[2] "{done} z {n} plików"
 
 #. Translators: the photos and videos of a folder to rename in.
-#: src/ui/rename_page.rs:1812
+#: src/ui/rename_page.rs:1829
 #, rust-format
 msgid "{n} photo or video"
 msgid_plural "{n} photos and videos"
@@ -2767,7 +2805,7 @@ msgstr[2] "{n} zdjęć i filmów"
 
 #. Translators: under the folder to rename in: files that are no photos
 #. or videos, which go with one or stay.
-#: src/ui/rename_page.rs:1829
+#: src/ui/rename_page.rs:1846
 #, rust-format
 msgid "Skipped {n} other file."
 msgid_plural "Skipped {n} other files."
@@ -2776,7 +2814,7 @@ msgstr[1] "Pominięto {n} inne pliki."
 msgstr[2] "Pominięto {n} innych plików."
 
 #. Translators: in the bar while files are renamed.
-#: src/ui/rename_page.rs:1841
+#: src/ui/rename_page.rs:1858
 #, rust-format
 msgid "Renaming: {done} of {n}"
 msgid_plural "Renaming: {done} of {n}"
@@ -2784,7 +2822,7 @@ msgstr[0] "Zmienianie nazw: {done} z {n}"
 msgstr[1] "Zmienianie nazw: {done} z {n}"
 msgstr[2] "Zmienianie nazw: {done} z {n}"
 
-#: src/ui/rename_page.rs:1850
+#: src/ui/rename_page.rs:1867
 #, rust-format
 msgid "{n} file cannot get its new name. Deselect it or change the pattern."
 msgid_plural ""
@@ -2797,7 +2835,7 @@ msgstr[2] ""
 "{n} plików nie może dostać nowej nazwy. Odznacz je albo zmień wzorzec."
 
 #. Translators: in the bar of renaming in a narrow window.
-#: src/ui/rename_page.rs:1861
+#: src/ui/rename_page.rs:1878
 #, rust-format
 msgid "{n} conflict"
 msgid_plural "{n} conflicts"
@@ -2805,7 +2843,7 @@ msgstr[0] "{n} konflikt"
 msgstr[1] "{n} konflikty"
 msgstr[2] "{n} konfliktów"
 
-#: src/ui/rename_page.rs:1868
+#: src/ui/rename_page.rs:1885
 #, rust-format
 msgid "{n} file has the date of the file"
 msgid_plural "{n} files have the date of the file"
@@ -2814,12 +2852,12 @@ msgstr[1] "{n} pliki mają datę z pliku"
 msgstr[2] "{n} plików ma datę z pliku"
 
 #. Translators: the button that renames files, with nothing to rename.
-#: src/ui/rename_page.rs:1878
+#: src/ui/rename_page.rs:1895
 msgid "_Rename"
 msgstr "Zmień _nazwy"
 
 #. Translators: the button that renames files.
-#: src/ui/rename_page.rs:1882
+#: src/ui/rename_page.rs:1899
 #, rust-format
 msgid "_Rename {n} File"
 msgid_plural "_Rename {n} Files"
@@ -3529,31 +3567,31 @@ msgstr "Używa jej inny program: {names}."
 msgid "Eject {card}"
 msgstr "Wysuń {card}"
 
-#: src/ui/window/job.rs:225
+#: src/ui/window/job.rs:224
 msgid "Files are being deleted from a card"
 msgstr "Trwa usuwanie plików z karty"
 
-#: src/ui/window/job.rs:250
+#: src/ui/window/job.rs:249
 msgid "Files are being renamed"
 msgstr "Trwa zmiana nazw plików"
 
-#: src/ui/window/job.rs:421
+#: src/ui/window/job.rs:420
 msgid "Cannot Start the Import"
 msgstr "Nie można rozpocząć importu"
 
-#: src/ui/window/job.rs:435
+#: src/ui/window/job.rs:434
 msgid "The Import Failed"
 msgstr "Import się nie powiódł"
 
-#: src/ui/window/job.rs:775
+#: src/ui/window/job.rs:780
 msgid "_Not Now"
 msgstr "_Nie teraz"
 
-#: src/ui/window/job.rs:808
+#: src/ui/window/job.rs:813
 msgid "Abandon the Rest of This Import?"
 msgstr "Czy porzucić resztę tego importu?"
 
-#: src/ui/window/job.rs:810
+#: src/ui/window/job.rs:815
 msgid ""
 "You will not be able to finish this import later. Its unfinished temporary "
 "files will be deleted. Files that were already copied will stay on the disk."
@@ -3562,7 +3600,7 @@ msgstr ""
 "tymczasowe zostaną usunięte. Pliki, które zostały już skopiowane, pozostaną "
 "na dysku."
 
-#: src/ui/window/job.rs:960
+#: src/ui/window/job.rs:965
 msgid ""
 "The current file will be finished first. The rest stays on the iPhone, and "
 "the import can be finished later."
@@ -3570,7 +3608,7 @@ msgstr ""
 "Bieżący plik zostanie najpierw dokończony. Reszta pozostanie na iPhonie, "
 "a import będzie można dokończyć później."
 
-#: src/ui/window/job.rs:964
+#: src/ui/window/job.rs:969
 msgid ""
 "The current file will be finished first. The rest stays on the card, and the "
 "import can be finished later."
@@ -3578,7 +3616,7 @@ msgstr ""
 "Bieżący plik zostanie najpierw dokończony. Reszta zostaje na karcie i import "
 "można dokończyć później."
 
-#: src/ui/window/job.rs:968
+#: src/ui/window/job.rs:973
 msgid ""
 "The current file will be finished first. The rest stays in the folder, and "
 "the import can be finished later."
@@ -3586,19 +3624,19 @@ msgstr ""
 "Bieżący plik zostanie najpierw dokończony. Reszta zostaje w katalogu "
 "i import można dokończyć później."
 
-#: src/ui/window/job.rs:972
+#: src/ui/window/job.rs:977
 msgid "Stop the Import?"
 msgstr "Czy przerwać import?"
 
-#: src/ui/window/job.rs:974
+#: src/ui/window/job.rs:979
 msgid "_Keep Importing"
 msgstr "_Kontynuuj import"
 
-#: src/ui/window/job.rs:995
+#: src/ui/window/job.rs:1000
 msgid "_Stop and Close"
 msgstr "_Przerwij i zamknij"
 
-#: src/ui/window/job.rs:1022
+#: src/ui/window/job.rs:1027
 #, rust-format
 msgid "{left} of {total} file is left to copy."
 msgid_plural "{left} of {total} files are left to copy."
@@ -3606,28 +3644,28 @@ msgstr[0] "Pozostało {left} z {total} pliku do skopiowania."
 msgstr[1] "Pozostało {left} z {total} plików do skopiowania."
 msgstr[2] "Pozostało {left} z {total} plików do skopiowania."
 
-#: src/ui/window/job.rs:1029
+#: src/ui/window/job.rs:1034
 #, rust-format
 msgid "Finish the Import From {source}?"
 msgstr "Czy dokończyć import z {source}?"
 
 #. Translators: {source} is the name of an iPhone.
-#: src/ui/window/job.rs:1035
+#: src/ui/window/job.rs:1040
 #, rust-format
 msgid "The Contents of {source} Changed"
 msgstr "Zmieniła się zawartość: {source}"
 
-#: src/ui/window/job.rs:1037
+#: src/ui/window/job.rs:1042
 #, rust-format
 msgid "The Contents of Card {source} Changed"
 msgstr "Zawartość karty {source} się zmieniła"
 
-#: src/ui/window/job.rs:1039
+#: src/ui/window/job.rs:1044
 #, rust-format
 msgid "The Contents of Folder {source} Changed"
 msgstr "Zawartość katalogu {source} się zmieniła"
 
-#: src/ui/window/job.rs:1043
+#: src/ui/window/job.rs:1048
 #, rust-format
 msgid ""
 "{n} of {total} file is gone or changed. The copied files stay on the disk."
@@ -3643,7 +3681,7 @@ msgstr[2] ""
 "Zniknęły albo zmieniły się pliki: {n} z {total}. Skopiowane pliki zostają na "
 "dysku."
 
-#: src/ui/window/job.rs:1058
+#: src/ui/window/job.rs:1063
 #, rust-format
 msgid "_Finish {n} Unchanged"
 msgid_plural "_Finish {n} Unchanged"
@@ -3651,7 +3689,7 @@ msgstr[0] "_Dokończ {n} niezmieniony"
 msgstr[1] "_Dokończ {n} niezmienione"
 msgstr[2] "_Dokończ {n} niezmienionych"
 
-#: src/ui/window/job.rs:1088
+#: src/ui/window/job.rs:1093
 #, rust-format
 msgid "The pattern has {session}, and {n} shot has no session name."
 msgid_plural "The pattern has {session}, and {n} shots have no session name."
@@ -3660,12 +3698,12 @@ msgstr[1] "Wzorzec zawiera {session}, a {n} ujęcia nie mają nazwy sesji."
 msgstr[2] "Wzorzec zawiera {session}, a {n} ujęć nie ma nazwy sesji."
 
 #. Translators: the space an import needs, with its margin.
-#: src/ui/window/job.rs:1095
+#: src/ui/window/job.rs:1100
 #, rust-format
 msgid "The import needs {needed}, and the disk has {free} free."
 msgstr "Import wymaga {needed}, a na dysku jest wolne {free}."
 
-#: src/ui/window/job.rs:1102
+#: src/ui/window/job.rs:1107
 #, rust-format
 msgid ""
 "The destination is a FAT disk, which cannot hold files of 4 GiB or more: "
@@ -3673,7 +3711,7 @@ msgid ""
 msgstr ""
 "Miejsce docelowe to dysk FAT, który nie pomieści plików od 4 GiB: {files}"
 
-#: src/ui/window/job.rs:1107
+#: src/ui/window/job.rs:1112
 msgid ""
 "The destination cannot refuse to overwrite a file, so nothing was copied."
 msgstr ""
@@ -3682,7 +3720,7 @@ msgstr ""
 
 #. Translators: in Flatpak; {path} is the destination folder,
 #. such as “~/Pictures”.
-#: src/ui/window/job.rs:1113
+#: src/ui/window/job.rs:1118
 #, rust-format
 msgid ""
 "Harvest has no access to {path}. The copies would be gone once it closes, so "
@@ -3694,7 +3732,7 @@ msgstr ""
 "albo zezwól Harvest na dostęp do niego."
 
 #. Translators: {reason} is an error of the system.
-#: src/ui/window/job.rs:1119
+#: src/ui/window/job.rs:1124
 #, rust-format
 msgid "Cannot use the destination: {reason}"
 msgstr "Nie można użyć miejsca docelowego: {reason}"
@@ -3722,7 +3760,7 @@ msgstr "_Cofnij"
 #. Translators: over the files that did not get their old names back
 #. when a rename was undone. Companion files are sidecars and RAW
 #. files, renamed with their photo or not at all.
-#: src/ui/window/renaming.rs:436
+#: src/ui/window/renaming.rs:439
 #, rust-format
 msgid ""
 "{n} file kept its new name. Since the rename it or its companion files were "
@@ -3743,7 +3781,7 @@ msgstr[2] ""
 #. / “Renamed 312 files”: the toast of a rename and the title of its details.
 #. Translators: a toast after renaming files, and the title of the
 #. details of the rename in the Log.
-#: src/ui/window/renaming.rs:455
+#: src/ui/window/renaming.rs:458
 #, rust-format
 msgid "Renamed {n} file"
 msgid_plural "Renamed {n} files"
@@ -3752,7 +3790,7 @@ msgstr[1] "Zmieniono nazwy {n} plików"
 msgstr[2] "Zmieniono nazwy {n} plików"
 
 #. Translators: under the files listed in the details of a rename.
-#: src/ui/window/renaming.rs:463
+#: src/ui/window/renaming.rs:466
 #, rust-format
 msgid "and {n} more file"
 msgid_plural "and {n} more files"
@@ -3760,29 +3798,29 @@ msgstr[0] "i jeszcze {n} plik"
 msgstr[1] "i jeszcze {n} pliki"
 msgstr[2] "i jeszcze {n} plików"
 
-#: src/ui/window/renaming.rs:485
+#: src/ui/window/renaming.rs:488
 msgid "it was not finished"
 msgstr "nie została dokończona"
 
-#: src/ui/window/renaming.rs:486
+#: src/ui/window/renaming.rs:489
 msgid "a later rename has moved some of its files: undo that first"
 msgstr "późniejsza zmiana nazw dotyczy jej plików, najpierw cofnij tamtą"
 
-#: src/ui/window/renaming.rs:487
+#: src/ui/window/renaming.rs:490
 msgid "another rename is going on there"
 msgstr "trwa tam inna zmiana nazw"
 
-#: src/ui/window/renaming.rs:489
+#: src/ui/window/renaming.rs:492
 msgid "the folder is on the card of a camera"
 msgstr "katalog jest na karcie aparatu"
 
 #. Translators: {reason} says why a rename cannot be undone.
-#: src/ui/window/renaming.rs:498
+#: src/ui/window/renaming.rs:501
 #, rust-format
 msgid "The rename cannot be undone: {reason}"
 msgstr "Nie można cofnąć zmiany nazw: {reason}"
 
-#: src/ui/window/renaming.rs:510
+#: src/ui/window/renaming.rs:513
 #, rust-format
 msgid "Undid {done} of {n} file"
 msgid_plural "Undid {done} of {n} files"
@@ -3790,7 +3828,7 @@ msgstr[0] "Cofnięto {done} z {n} pliku"
 msgstr[1] "Cofnięto {done} z {n} plików"
 msgstr[2] "Cofnięto {done} z {n} plików"
 
-#: src/ui/window/renaming.rs:520
+#: src/ui/window/renaming.rs:523
 #, rust-format
 msgid "Undid the rename of {n} file"
 msgid_plural "Undid the rename of {n} files"
@@ -3799,12 +3837,12 @@ msgstr[1] "Cofnięto zmianę nazw {n} plików"
 msgstr[2] "Cofnięto zmianę nazw {n} plików"
 
 #. Translators: a toast at the start: {folder} is a folder.
-#: src/ui/window/renaming.rs:536
+#: src/ui/window/renaming.rs:539
 #, rust-format
 msgid "An interrupted rename in {folder} was undone"
 msgstr "Przerwana zmiana nazw w katalogu {folder} została cofnięta"
 
-#: src/ui/window/renaming.rs:541
+#: src/ui/window/renaming.rs:544
 #, rust-format
 msgid ""
 "An interrupted rename in {folder} was undone, but {n} file could not be "
@@ -3824,7 +3862,7 @@ msgstr[2] ""
 
 #. Translators: a toast at the start: {folder} is a folder that is
 #. not there, or cannot be written now.
-#: src/ui/window/renaming.rs:551
+#: src/ui/window/renaming.rs:554
 #, rust-format
 msgid "A rename in {folder} that was broken off is undone at the next start"
 msgstr ""
@@ -3832,13 +3870,13 @@ msgstr ""
 "uruchomieniu"
 
 #. / The heading of the question on closing the window during a rename.
-#: src/ui/window/renaming.rs:564
+#: src/ui/window/renaming.rs:567
 msgid "Stop the Rename?"
 msgstr "Czy przerwać zmianę nazw?"
 
 #. / Why the Log cannot be read.
 #. Translators: over the Log; {error} is what the system said.
-#: src/ui/window/journal.rs:647
+#: src/ui/window/journal.rs:658
 #, rust-format
 msgid "The Log cannot be read: {error}"
 msgstr "Nie można odczytać Dziennika: {error}"
@@ -3847,23 +3885,23 @@ msgstr "Nie można odczytać Dziennika: {error}"
 #. Translators: the month of the imports under it in the Log, in the
 #. codes of g_date_time_format(): %OB is the name of the month on its
 #. own, in Polish the nominative “listopad”.
-#: src/ui/window/journal.rs:670
+#: src/ui/window/journal.rs:681
 msgid "%OB %Y"
 msgstr "%OB %Y"
 
 #. Translators: a folder imported from, in the Log.
-#: src/ui/window/journal.rs:684
+#: src/ui/window/journal.rs:695
 #, rust-format
 msgid "Folder “{name}”"
 msgstr "Katalog „{name}”"
 
 #. Translators: the day of an import in the Log, in the codes of
 #. g_date_time_format(): in Polish “%-d %B”.
-#: src/ui/window/journal.rs:695
+#: src/ui/window/journal.rs:706
 msgid "%B %-d"
 msgstr "%-d %B"
 
-#: src/ui/window/journal.rs:710
+#: src/ui/window/journal.rs:721
 #, rust-format
 msgid "stopped: {done} of {n} file"
 msgid_plural "stopped: {done} of {n} files"
@@ -3871,7 +3909,7 @@ msgstr[0] "przerwany: {done} z {n} pliku"
 msgstr[1] "przerwany: {done} z {n} plików"
 msgstr[2] "przerwany: {done} z {n} plików"
 
-#: src/ui/window/journal.rs:715
+#: src/ui/window/journal.rs:726
 #, rust-format
 msgid "importing: {done} of {n} file"
 msgid_plural "importing: {done} of {n} files"
@@ -3880,44 +3918,44 @@ msgstr[1] "importowanie: {done} z {n} plików"
 msgstr[2] "importowanie: {done} z {n} plików"
 
 #. Translators: on a stopped import; {source} is the name of its iPhone.
-#: src/ui/window/journal.rs:752
+#: src/ui/window/journal.rs:763
 #, rust-format
 msgid "Connect {source} to finish the import."
 msgstr "Podłącz {source}, żeby dokończyć import."
 
 #. Translators: on an import with files that could not be copied;
 #. {source} is the name of its iPhone.
-#: src/ui/window/journal.rs:755
+#: src/ui/window/journal.rs:766
 #, rust-format
 msgid "Connect {source} to try again."
 msgstr "Podłącz {source}, żeby spróbować ponownie."
 
 #. Translators: on a stopped import; {source} is the name of its card.
-#: src/ui/window/journal.rs:757
+#: src/ui/window/journal.rs:768
 #, rust-format
 msgid "Insert card {source} to finish the import."
 msgstr "Włóż kartę {source}, żeby dokończyć import."
 
 #. Translators: on an import with files that could not be copied.
-#: src/ui/window/journal.rs:759
+#: src/ui/window/journal.rs:770
 #, rust-format
 msgid "Insert card {source} to try again."
 msgstr "Włóż kartę {source}, żeby spróbować ponownie."
 
 #. Translators: a rename of files in the Log; {folder} is where.
-#: src/ui/window/journal.rs:799
+#: src/ui/window/journal.rs:810
 #, rust-format
 msgid "Rename in {folder}"
 msgstr "Zmiana nazw w {folder}"
 
 #. Translators: a rename in the Log that was undone.
-#: src/ui/window/journal.rs:810
+#: src/ui/window/journal.rs:821
 msgid "undone"
 msgstr "cofnięta"
 
 #. Translators: a rename in the Log that was undone but for some
 #. files, changed since.
-#: src/ui/window/journal.rs:814
+#: src/ui/window/journal.rs:825
 #, rust-format
 msgid "undone: {done} of {n}"
 msgstr "cofnięta: {done} z {n}"
@@ -3925,14 +3963,14 @@ msgstr "cofnięta: {done} z {n}"
 #. / “Looking through the photos on disk: 12 400 of about 41 000”.
 #. Translators: over the Log while the photos and videos on the disk are
 #. looked through, to know those imported before by other programs.
-#: src/ui/window/journal.rs:872
+#: src/ui/window/journal.rs:883
 #, rust-format
 msgid "Looking through the photos on disk: {done} of about {total}"
 msgstr "Przeglądanie zdjęć na dysku: {done} z ok. {total}"
 
 #. Translators: the folder of “Open in Files”: the copies of an import
 #. went there, or its files were renamed there.
-#: src/ui/window/journal.rs:1102
+#: src/ui/window/journal.rs:1113
 #, rust-format
 msgid "Folder {path} is not there"
 msgstr "Nie ma katalogu {path}"
@@ -3994,52 +4032,52 @@ msgstr[0] "{n} sesja"
 msgstr[1] "{n} sesje"
 msgstr[2] "{n} sesji"
 
-#: src/ui/window/sidebar.rs:388
+#: src/ui/window/sidebar.rs:392
 msgid "This folder is being imported"
 msgstr "Trwa import z tego katalogu"
 
 #. Translators: the title of a section of the sidebar with the
 #. memory cards and the iPhones plugged in.
-#: src/ui/window/sidebar.rs:404
+#: src/ui/window/sidebar.rs:408
 msgid "Cards and Phones"
 msgstr "Karty i telefony"
 
-#: src/ui/window/sidebar.rs:406
+#: src/ui/window/sidebar.rs:410
 msgid "Cards"
 msgstr "Karty"
 
-#: src/ui/window/sidebar.rs:523
+#: src/ui/window/sidebar.rs:527
 msgid "Cannot import from this location"
 msgstr "Nie można importować z tego położenia"
 
-#: src/ui/window/sidebar.rs:604
+#: src/ui/window/sidebar.rs:609
 msgid "Only folders can be imported from"
 msgstr "Można importować tylko z katalogów"
 
-#: src/ui/window/sidebar.rs:629
+#: src/ui/window/sidebar.rs:634
 msgid "Cannot import to this location"
 msgstr "Nie można importować do tego położenia"
 
-#: src/ui/window/sidebar.rs:653
+#: src/ui/window/sidebar.rs:658
 msgid "Choose the destination folder"
 msgstr "Wybierz katalog docelowy"
 
-#: src/ui/window/sidebar.rs:711
+#: src/ui/window/sidebar.rs:716
 msgid "Choose Folder"
 msgstr "Wybór katalogu"
 
-#: src/ui/window/sidebar.rs:715
+#: src/ui/window/sidebar.rs:720
 msgid "Choose Destination Folder"
 msgstr "Wybór katalogu docelowego"
 
 #. Translators: the size of a card and its free space.
-#: src/ui/window/sidebar.rs:781
+#: src/ui/window/sidebar.rs:786
 #, rust-format
 msgid "{size} · {free} free"
 msgstr "{size} · wolne: {free}"
 
 #. Translators: the free space on the disk of the destination folder.
-#: src/ui/window/sidebar.rs:786
+#: src/ui/window/sidebar.rs:791
 #, rust-format
 msgid "{free} free"
 msgstr "Wolne: {free}"

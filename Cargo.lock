@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "harvest"
-version = "0.9.4"
+version = "0.9.5"
 dependencies = [
  "async-channel",
  "gettext-rs",
