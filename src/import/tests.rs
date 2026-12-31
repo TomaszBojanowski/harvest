@@ -1497,6 +1497,24 @@ fn three_unreadable_files_in_a_row_stop_the_import() {
 }
 
 #[test]
+fn unreadable_files_with_a_good_one_among_them_do_not_stop_the_import() {
+    let dir = TestDir::new();
+    let (first, _) = eight_through(&dir, &|card| {
+        TestCard::bad(&[
+            &card.files[1].path,
+            &card.files[2].path,
+            &card.files[4].path,
+            &card.files[5].path,
+        ])
+    });
+    assert_eq!(
+        (first.verified, first.errors, first.pending),
+        (4, 4, 0),
+        "{first:?}"
+    );
+}
+
+#[test]
 fn without_reads_past_the_caches_a_plain_read_tells_the_card() {
     let dir = TestDir::new();
     let (bad, _) = eight_through(&dir, &|card| TestCard {
@@ -3031,6 +3049,133 @@ fn a_file_unreadable_twice_ends_the_import_with_an_error() {
             .is_none(),
         "no offer to finish an import with only errors for good"
     );
+}
+
+/// The import `id` of `card` gone on with, on the card as it reads through
+/// `test_card`.
+fn finished_through(test_card: &TestCard, db: &Database, id: i64, card: &Card) -> Outcome {
+    let unfinished = db.import_to_go_on(id).unwrap().unwrap();
+    let comparison = compare_with_source(&RealFs, db, &unfinished, &card.root).unwrap();
+    go_on_through(test_card, db, &comparison, &card.root)
+}
+
+/// Files that fail once more on a card that answers do not stop the import
+/// (D43): those after them are copied.
+#[test]
+fn files_unreadable_again_do_not_stop_the_import() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let bad = TestCard::bad(&[
+        &card.files[2].path,
+        &card.files[3].path,
+        &card.files[4].path,
+        &card.files[5].path,
+    ]);
+    let (id, first) = import(&bad, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((first.verified, first.errors, first.pending), (2, 2, 4));
+
+    let second = finished_through(&bad, &db, id, &card);
+    assert_eq!(
+        (second.verified, second.errors, second.pending),
+        (4, 4, 0),
+        "{second:?}"
+    );
+    assert_eq!(second.to_try_again, 2, "the two that failed only once");
+    let third = finished_through(&bad, &db, id, &card);
+    assert!(!third.interrupted, "{third:?}");
+    assert_eq!((third.verified, third.errors), (4, 4), "{third:?}");
+
+    // Nor those of a finished import tried again from the Log (D51).
+    let finished = db.import_to_go_on(id).unwrap().unwrap();
+    let comparison = compare_to_try_again(&RealFs, &db, &finished, &card.root).unwrap();
+    let again = go_on_through(&bad, &db, &comparison, &card.root);
+    assert_eq!((again.errors, again.pending), (4, 0), "{again:?}");
+}
+
+/// An import of `card` that was interrupted, with the files at `failed`
+/// not read then.
+fn interrupted_with(db: &mut Database, request: &Request, failed: std::ops::Range<usize>) -> i64 {
+    let checked = check(&RealFs, request).unwrap();
+    let id = plan(db, request, &checked, 1).unwrap();
+    for record in &db.files(id).unwrap()[failed] {
+        db.mark_error(record.id, "source: Input/output error (os error 5)")
+            .unwrap();
+    }
+    db.set_import_state(id, ImportState::Interrupted, 1)
+        .unwrap();
+    id
+}
+
+/// Three files that fail for the first time stop the import as before, also
+/// with one that failed before among them.
+#[test]
+fn three_files_that_fail_for_the_first_time_stop_a_resume() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let id = interrupted_with(&mut db, &request, 3..4);
+    let bad = TestCard::bad(&[
+        &card.files[2].path,
+        &card.files[3].path,
+        &card.files[4].path,
+        &card.files[5].path,
+    ]);
+    let outcome = finished_through(&bad, &db, id, &card);
+    assert!(outcome.interrupted, "{outcome:?}");
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (2, 3, 3),
+        "{outcome:?}"
+    );
+}
+
+/// A card that answers and gives no file is not read to its end: each time
+/// the import stops after the third file that fails for the first time.
+#[test]
+fn a_card_that_gives_no_file_stops_the_import_each_time() {
+    let dir = TestDir::new();
+    let names: Vec<(String, usize)> = (0..30).map(|i| (format!("P{i:02}.JPG"), 2000)).collect();
+    let files: Vec<(&str, usize)> = names.iter().map(|(n, s)| (n.as_str(), *s)).collect();
+    let card = card(&dir, &files);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let bad = TestCard::bad(&card.files.iter().map(|f| &f.path).collect::<Vec<_>>());
+    let (id, first) = import(&bad, &mut db, &request, &AtomicBool::new(false));
+    assert_eq!((first.verified, first.errors, first.pending), (0, 2, 28));
+    for finished in 1..5 {
+        let outcome = finished_through(&bad, &db, id, &card);
+        assert!(outcome.interrupted, "{outcome:?}");
+        assert_eq!(
+            (outcome.errors, outcome.to_try_again, outcome.pending),
+            (2 + 2 * finished, 2, 28 - 2 * finished),
+            "{outcome:?}"
+        );
+    }
+}
+
+/// A card pulled out while files that failed before are read again, and
+/// still found by the first checks: none of them fails for good (D43).
+#[test]
+fn a_card_pulled_out_among_files_that_failed_before_fails_none_for_good() {
+    let dir = TestDir::new();
+    let card = eight_files(&dir);
+    let request = request(&card, &dir.path().join("out"), "{name}{ext}");
+    let mut db = database(&dir);
+    let id = interrupted_with(&mut db, &request, 1..7);
+    let pulled = TestCard::pulled_at(&card.files[1].path);
+    pulled.found_after_pull.store(4, Ordering::Relaxed);
+    let outcome = finished_through(&pulled, &db, id, &card);
+    assert!(outcome.card_gone(), "{outcome:?}");
+    assert_eq!(
+        (outcome.verified, outcome.errors, outcome.pending),
+        (1, 0, 7),
+        "{outcome:?}"
+    );
+    let then = finished_through(&TestCard::default(), &db, id, &card);
+    assert!(then.is_clean(), "{then:?}");
 }
 
 #[test]

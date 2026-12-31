@@ -41,7 +41,8 @@ const FAT_MAX_FILE: u64 = 0xFFFF_FFFF;
 const QUEUE: usize = 2;
 
 /// Errors of reading a card that answers, one file after another, that
-/// stop an import instead of failing more files (D43).
+/// stop an import instead of failing more files; a file that failed to be
+/// read before is not counted (D43).
 const READ_ERRORS_IN_A_ROW: usize = 3;
 
 /// Errors of writing to the destination of the same kind, one file after
@@ -84,6 +85,14 @@ fn to_try_again(record: &FileRecord) -> bool {
             .error
             .as_deref()
             .is_some_and(|e| e.starts_with(ISSUE_READ))
+}
+
+/// The card did not give the file at an earlier try either.
+fn unread_before(record: &FileRecord) -> bool {
+    record
+        .error
+        .as_deref()
+        .is_some_and(|e| e.starts_with(ISSUE_READ) || e.starts_with(ISSUE_UNREADABLE))
 }
 
 /// What a file left to be copied failed with before; a sidecar to be
@@ -1107,8 +1116,10 @@ fn second_stage<F: Fs>(
 ) -> Result<(), DbError> {
     let database = placing.database;
     let report = placing.meter.report;
-    // The files that failed to be read since the last one read.
+    // The files that failed to be read since the last one read, and how
+    // many of them did for the first time.
     let mut read_errors: Vec<i64> = Vec::new();
+    let mut first_errors = 0;
     // The files whose copies failed to be written, one after another, for
     // the same reason.
     let mut write_errors: Vec<i64> = Vec::new();
@@ -1141,6 +1152,7 @@ fn second_stage<F: Fs>(
         };
         if settled.is_ok() {
             read_errors.clear();
+            first_errors = 0;
             placing.known = Some(placing.items[index].source.clone());
         }
         // A copy the destination refused, by the number of its error when
@@ -1195,6 +1207,9 @@ fn second_stage<F: Fs>(
                     .known
                     .as_deref()
                     .filter(|k| **k != *placing.items[index].source);
+                if !(matches!(error, CopyError::Source(_)) && unread_before(record)) {
+                    first_errors += 1;
+                }
                 match check_card(placing.fs, &placing.probe, others) {
                     Card::Gone => {
                         glib::g_message!("harvest", "{source}: {error}; the card is gone");
@@ -1205,7 +1220,7 @@ fn second_stage<F: Fs>(
                         placing.stopped = Some(Stop::CardGone);
                         halt.store(true, Ordering::Relaxed);
                     }
-                    Card::There if read_errors.len() + 1 >= READ_ERRORS_IN_A_ROW => {
+                    Card::There if first_errors >= READ_ERRORS_IN_A_ROW => {
                         glib::g_message!(
                             "harvest",
                             "{source}: {error}; {READ_ERRORS_IN_A_ROW} files in a row could not be read, the import stops"
