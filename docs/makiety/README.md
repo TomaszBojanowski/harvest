@@ -106,7 +106,7 @@ Jeden plik dla obu motywów: `07-dziennik.html`, a ciemny po dopisaniu `#ciemny`
 
 | Element | Widżet |
 |---|---|
-| Strony „lista” i „szczegóły” | `AdwNavigationView` w stronie „Dziennik” `AdwViewStack`; bez własnego paska nagłówka: na stronie szczegółów pasek okna dostaje przy krawędzi treści przycisk powrotu (`AdwButtonContent`: `go-previous-symbolic`, „Dziennik”, w oknie do 600 sp sama strzałka; podpowiedź „Wstecz”) i zamiast przełącznika widoków (D80) tytuł „LUMIX · 25 listopada 2026, 14∶02”, w oknie do 600 sp bez godziny; Alt+← i Escape wracają (robi to `AdwNavigationView`, fokus jest na stronie szczegółów) |
+| Strony „lista” i „szczegóły” | `AdwNavigationView` w stronie „Dziennik” `AdwViewStack`; bez własnego paska nagłówka: na stronie szczegółów pasek okna dostaje przy krawędzi treści przycisk powrotu (`AdwButtonContent`: `go-previous-symbolic`, „Dziennik”, w oknie do 600 sp sama strzałka; podpowiedź „Wstecz”) i zamiast przełącznika widoków (D80) tytuł „LUMIX · 25 listopada 2026, 14∶02”, w oknie do 600 sp „LUMIX · 25 lis 2026”; Alt+← i Escape wracają (robi to `AdwNavigationView`, fokus jest na stronie szczegółów) |
 | Linia na górze tylko w trakcie przeglądania: „Przeglądanie zdjęć na dysku: 12 400 z ok. 41 000”; po zakończeniu znika | `GtkBox`: `AdwSpinner` + `GtkLabel` `.dimmed .numeric`; także nad pustym stanem (D49) |
 | Kolumna listy | `AdwClampScrollable` (maximum-size 640) → `GtkListView` z klasą `.navigation-sidebar` (wiersze bez ramki), bez limitu wpisów |
 | Nagłówki miesięcy „Listopad 2026” | nagłówki sekcji `GtkListView` (`header-factory`), `GtkLabel` `.heading` |

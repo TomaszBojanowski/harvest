@@ -42,8 +42,11 @@ pub(crate) fn taken_text(time: &LocalTime) -> String {
 }
 
 fn taken_with(time: &LocalTime, twelve: bool) -> String {
-    let day = day_text(time, &short_day_format());
-    format!("{day}, {}", formatted(time, &seconds_format(twelve)))
+    format!(
+        "{}, {}",
+        short_day(time),
+        formatted(time, &seconds_format(twelve))
+    )
 }
 
 /// The day of `time` in `format`, in the codes of g_date_time_format(); the
@@ -91,11 +94,13 @@ fn day_with_year_format() -> String {
 }
 
 /// “Nov 25, 2026”: a day with its year and the month short, in the table
-/// of renaming.
-fn short_day_format() -> String {
+/// of renaming and in the title of a narrow window.
+pub(crate) fn short_day(time: &LocalTime) -> String {
     // Translators: a day with its year and the month short, in the table of
-    // renaming, in the codes of g_date_time_format(): in Polish “%-d %b %Y”.
-    gettext("%b %-d, %Y")
+    // renaming and in the title of the details of an import in the Log in a
+    // narrow window, in the codes of g_date_time_format(): in Polish
+    // “%-d %b %Y”.
+    day_text(time, &gettext("%b %-d, %Y"))
 }
 
 fn clock_format(twelve: bool) -> String {

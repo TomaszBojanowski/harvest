@@ -131,7 +131,8 @@ impl Tour {
 
     /// Sessions with the widest dates fit at every size, also with a part of
     /// their shots or all of them imported already. In a narrow window a date
-    /// takes a second line and is whole, in a wide one it has one line.
+    /// takes a second line and is whole, in a wide one it has one line. So is
+    /// the day of an import in the title of its details in a narrow one.
     pub(super) async fn sessions_of_another_year(&self) {
         let shown = self.window.shown_source().map(|source| source.path);
         let name = "years";
@@ -200,6 +201,23 @@ impl Tour {
             )
             .await;
         }
+        self.open_latest().await;
+        for (year, month, day) in WIDEST_DAYS {
+            let noon = glib::DateTime::from_local(year, month, day, 12, 0, 0.0);
+            if let (Some(import), Ok(noon)) = (self.imp().journal_shown.borrow_mut().as_mut(), noon)
+            {
+                import.started_at = noon.to_unix();
+            }
+            self.window.update_content();
+            let whole = self.title_is_whole().await;
+            let title = self.title();
+            self.check(
+                whole && title.contains(&year.to_string()),
+                &format!("at {narrowest} px the title has the day of an import: {title}"),
+            );
+        }
+        self.back_to_the_list().await;
+        self.window.show_view("import");
         self.size_again((width, height), shadow).await;
         let gone = self.remove_from_list(name).await && fs::remove_dir_all(&folder).is_ok();
         self.check(gone, "the photos of other years are gone again");

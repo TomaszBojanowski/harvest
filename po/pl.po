@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 21:59+0100\n"
+"POT-Creation-Date: 2026-12-31 22:18+0100\n"
 "PO-Revision-Date: 2026-12-29 09:17+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1122,7 +1122,7 @@ msgstr[1] "{n} pliki czekają na skopiowanie"
 msgstr[2] "{n} plików czeka na skopiowanie"
 
 #: src/ui/gate_card.rs:376 src/ui/import_progress.rs:490
-#: src/ui/window/journal.rs:780
+#: src/ui/window/journal.rs:779
 #, rust-format
 msgid "{n} file was not copied"
 msgid_plural "{n} files were not copied"
@@ -1809,8 +1809,8 @@ msgstr[1] "Ponów {n} pli_ki"
 msgstr[2] "Ponów {n} pli_ków"
 
 #: src/ui/import_summary.rs:892 src/ui/rename_page.rs:1841
-#: src/ui/window/bar.rs:127 src/ui/window/journal.rs:735
-#: src/ui/window/journal.rs:816
+#: src/ui/window/bar.rs:127 src/ui/window/journal.rs:734
+#: src/ui/window/journal.rs:815
 #, rust-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -2814,7 +2814,7 @@ msgid "gThumb comment"
 msgstr "komentarz gThumb"
 
 #. Translators: while a folder is read for renaming.
-#: src/ui/rename_page.rs:1809 src/ui/window/journal.rs:731
+#: src/ui/rename_page.rs:1809 src/ui/window/journal.rs:730
 #, rust-format
 msgid "{done} of {n} file"
 msgid_plural "{done} of {n} files"
@@ -3285,29 +3285,31 @@ msgstr "wolne na dysku: {free}"
 #. Translators: a day with its year, in the title of the details of an
 #. import in the Log and in the names offered for a session, in the codes
 #. of g_date_time_format(): in Polish “%-d %B %Y”.
-#: src/ui/window/clock.rs:90
+#: src/ui/window/clock.rs:93
 msgid "%B %-d, %Y"
 msgstr "%-d %B %Y"
 
 #. / “Nov 25, 2026”: a day with its year and the month short, in the table
-#. / of renaming.
+#. / of renaming and in the title of a narrow window.
 #. Translators: a day with its year and the month short, in the table of
-#. renaming, in the codes of g_date_time_format(): in Polish “%-d %b %Y”.
-#: src/ui/window/clock.rs:98
+#. renaming and in the title of the details of an import in the Log in a
+#. narrow window, in the codes of g_date_time_format(): in Polish
+#. “%-d %b %Y”.
+#: src/ui/window/clock.rs:103
 msgid "%b %-d, %Y"
 msgstr "%-d %b %Y"
 
 #. Translators: the time of day of a photo or video with a 12-hour
 #. clock, in the codes of g_date_time_format(), as in GNOME: in
 #. Polish “%-l∶%M %p”, with U+2236 RATIO instead of the colon.
-#: src/ui/window/clock.rs:106
+#: src/ui/window/clock.rs:111
 msgid "%l:%M %p"
 msgstr "%-l∶%M %p"
 
 #. Translators: the time of day of a photo or video with a 24-hour
 #. clock, in the codes of g_date_time_format(), as in GNOME: in
 #. Polish “%H∶%M”, with U+2236 RATIO instead of the colon.
-#: src/ui/window/clock.rs:111
+#: src/ui/window/clock.rs:116
 msgid "%H:%M"
 msgstr "%H∶%M"
 
@@ -3315,7 +3317,7 @@ msgstr "%H∶%M"
 #. clock, without AM or PM, for which it has no room, in the codes
 #. of g_date_time_format(): in Polish “%-l∶%M”, with U+2236 RATIO
 #. instead of the colon.
-#: src/ui/window/clock.rs:121
+#: src/ui/window/clock.rs:126
 msgid "%l:%M"
 msgstr "%-l∶%M"
 
@@ -3323,7 +3325,7 @@ msgstr "%-l∶%M"
 #. photo or video with a 12-hour clock, in the codes of
 #. g_date_time_format(): in Polish “%-l∶%M∶%S %p”, with U+2236 RATIO
 #. instead of both colons.
-#: src/ui/window/clock.rs:133
+#: src/ui/window/clock.rs:138
 msgid "%l:%M:%S %p"
 msgstr "%-l∶%M∶%S %p"
 
@@ -3331,7 +3333,7 @@ msgstr "%-l∶%M∶%S %p"
 #. photo or video with a 24-hour clock, in the codes of
 #. g_date_time_format(): in Polish “%H∶%M∶%S”, with U+2236 RATIO
 #. instead of both colons.
-#: src/ui/window/clock.rs:139
+#: src/ui/window/clock.rs:144
 msgid "%H:%M:%S"
 msgstr "%H∶%M∶%S"
 
@@ -3914,7 +3916,7 @@ msgstr "Czy przerwać zmianę nazw?"
 
 #. / Why the Log cannot be read.
 #. Translators: over the Log; {error} is what the system said.
-#: src/ui/window/journal.rs:658
+#: src/ui/window/journal.rs:657
 #, rust-format
 msgid "The Log cannot be read: {error}"
 msgstr "Nie można odczytać Dziennika: {error}"
@@ -3923,23 +3925,23 @@ msgstr "Nie można odczytać Dziennika: {error}"
 #. Translators: the month of the imports under it in the Log, in the
 #. codes of g_date_time_format(): %OB is the name of the month on its
 #. own, in Polish the nominative “listopad”.
-#: src/ui/window/journal.rs:681
+#: src/ui/window/journal.rs:680
 msgid "%OB %Y"
 msgstr "%OB %Y"
 
 #. Translators: a folder imported from, in the Log.
-#: src/ui/window/journal.rs:695
+#: src/ui/window/journal.rs:694
 #, rust-format
 msgid "Folder “{name}”"
 msgstr "Katalog „{name}”"
 
 #. Translators: the day of an import in the Log, in the codes of
 #. g_date_time_format(): in Polish “%-d %B”.
-#: src/ui/window/journal.rs:706
+#: src/ui/window/journal.rs:705
 msgid "%B %-d"
 msgstr "%-d %B"
 
-#: src/ui/window/journal.rs:721
+#: src/ui/window/journal.rs:720
 #, rust-format
 msgid "stopped: {done} of {n} file"
 msgid_plural "stopped: {done} of {n} files"
@@ -3947,7 +3949,7 @@ msgstr[0] "przerwany: {done} z {n} pliku"
 msgstr[1] "przerwany: {done} z {n} plików"
 msgstr[2] "przerwany: {done} z {n} plików"
 
-#: src/ui/window/journal.rs:726
+#: src/ui/window/journal.rs:725
 #, rust-format
 msgid "importing: {done} of {n} file"
 msgid_plural "importing: {done} of {n} files"
@@ -3956,44 +3958,44 @@ msgstr[1] "importowanie: {done} z {n} plików"
 msgstr[2] "importowanie: {done} z {n} plików"
 
 #. Translators: on a stopped import; {source} is the name of its iPhone.
-#: src/ui/window/journal.rs:763
+#: src/ui/window/journal.rs:762
 #, rust-format
 msgid "Connect {source} to finish the import."
 msgstr "Podłącz {source}, żeby dokończyć import."
 
 #. Translators: on an import with files that could not be copied;
 #. {source} is the name of its iPhone.
-#: src/ui/window/journal.rs:766
+#: src/ui/window/journal.rs:765
 #, rust-format
 msgid "Connect {source} to try again."
 msgstr "Podłącz {source}, żeby spróbować ponownie."
 
 #. Translators: on a stopped import; {source} is the name of its card.
-#: src/ui/window/journal.rs:768
+#: src/ui/window/journal.rs:767
 #, rust-format
 msgid "Insert card {source} to finish the import."
 msgstr "Włóż kartę {source}, żeby dokończyć import."
 
 #. Translators: on an import with files that could not be copied.
-#: src/ui/window/journal.rs:770
+#: src/ui/window/journal.rs:769
 #, rust-format
 msgid "Insert card {source} to try again."
 msgstr "Włóż kartę {source}, żeby spróbować ponownie."
 
 #. Translators: a rename of files in the Log; {folder} is where.
-#: src/ui/window/journal.rs:810
+#: src/ui/window/journal.rs:809
 #, rust-format
 msgid "Rename in {folder}"
 msgstr "Zmiana nazw w {folder}"
 
 #. Translators: a rename in the Log that was undone.
-#: src/ui/window/journal.rs:821
+#: src/ui/window/journal.rs:820
 msgid "undone"
 msgstr "cofnięta"
 
 #. Translators: a rename in the Log that was undone but for some
 #. files, changed since.
-#: src/ui/window/journal.rs:825
+#: src/ui/window/journal.rs:824
 #, rust-format
 msgid "undone: {done} of {n}"
 msgstr "cofnięta: {done} z {n}"
@@ -4001,32 +4003,32 @@ msgstr "cofnięta: {done} z {n}"
 #. / “Looking through the photos on disk: 12 400 of about 41 000”.
 #. Translators: over the Log while the photos and videos on the disk are
 #. looked through, to know those imported before by other programs.
-#: src/ui/window/journal.rs:883
+#: src/ui/window/journal.rs:882
 #, rust-format
 msgid "Looking through the photos on disk: {done} of about {total}"
 msgstr "Przeglądanie zdjęć na dysku: {done} z ok. {total}"
 
 #. Translators: the folder of “Open in Files”: the copies of an import
 #. went there, or its files were renamed there.
-#: src/ui/window/journal.rs:1113
+#: src/ui/window/journal.rs:1112
 #, rust-format
 msgid "Folder {path} is not there"
 msgstr "Nie ma katalogu {path}"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
-#: src/ui/window/shot_list.rs:880
+#: src/ui/window/shot_list.rs:882
 #, rust-format
 msgid "Select session: {session}"
 msgstr "Zaznacz sesję: {session}"
 
-#: src/ui/window/shot_list.rs:886 src/ui/window/shot_list.rs:902
+#: src/ui/window/shot_list.rs:888 src/ui/window/shot_list.rs:904
 msgid "No Date"
 msgstr "Bez daty"
 
 #. Translators: the short date of a session in the import panel, in the
 #. codes of g_date_time_format(): in Polish “%-d %b”.
-#: src/ui/window/shot_list.rs:891
+#: src/ui/window/shot_list.rs:893
 msgid "%b %-d"
 msgstr "%-d %b"
 
@@ -4034,18 +4036,18 @@ msgstr "%-d %b"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:913
+#: src/ui/window/shot_list.rs:915
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:918
+#: src/ui/window/shot_list.rs:920
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:966
+#: src/ui/window/shot_list.rs:968
 #, rust-format
 msgid "{n} imported already"
 msgid_plural "{n} imported already"
@@ -4057,12 +4059,12 @@ msgstr[2] "{n} już zaimportowanych"
 #. / before (D46).
 #. Translators: in the header of a session whose photos and videos were
 #. all imported before.
-#: src/ui/window/shot_list.rs:980
+#: src/ui/window/shot_list.rs:982
 msgid "Imported already"
 msgstr "Już zaimportowane"
 
 #. / “3 sessions”, for the subtitle of the window.
-#: src/ui/window/shot_list.rs:985
+#: src/ui/window/shot_list.rs:987
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"

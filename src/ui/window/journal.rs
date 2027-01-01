@@ -17,7 +17,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 
 use super::HarvestWindow;
-use super::clock::{capitalized, clock_text};
+use super::clock::{capitalized, clock_text, day_with_year, short_day};
 use super::job::{Asked, summary_details};
 use crate::dates::LocalTime;
 use crate::db::{
@@ -458,7 +458,7 @@ impl HarvestWindow {
         );
         // What a screen reader calls the page.
         if let Some(page) = imp.journal_view.find_page("details") {
-            page.set_title(&details_title(&import, true));
+            page.set_title(&details_title(&import, false));
         }
         let other = imp.journal_shown.borrow().as_ref().map(|i| i.id) != Some(import.id);
         let import_id = import.id;
@@ -576,14 +576,13 @@ impl HarvestWindow {
         let shown = imp.journal_shown.borrow();
         let rename = imp.journal_rename.borrow();
         let renamed = rename.as_ref().filter(|_| on_log).map(|r| {
-            local_time(r.started_at).map_or_else(String::new, |(date, time)| {
-                long_day(&date, (!narrow).then_some(time))
-            })
+            local_time(r.started_at)
+                .map_or_else(String::new, |(date, time)| title_day(&date, &time, narrow))
         });
         shown
             .as_ref()
             .filter(|_| on_log)
-            .map(|import| details_title(import, !narrow))
+            .map(|import| details_title(import, narrow))
             .or(renamed)
     }
 
@@ -786,20 +785,20 @@ fn failed_text(import: &ImportListing) -> Option<String> {
 }
 
 /// “LUMIX · November 25, 2026, 14:02”: the title of the details, in
-/// a narrow window without the time.
-fn details_title(import: &ImportListing, with_time: bool) -> String {
-    let when = local_time(import.started_at).map_or_else(String::new, |(date, time)| {
-        long_day(&date, with_time.then_some(time))
-    });
+/// a narrow window “LUMIX · Nov 25, 2026”.
+fn details_title(import: &ImportListing, narrow: bool) -> String {
+    let when = local_time(import.started_at)
+        .map_or_else(String::new, |(date, time)| title_day(&date, &time, narrow));
     format!("{} · {when}", import.source_label)
 }
 
-/// “November 25, 2026”, with the time when there is one.
-fn long_day(date: &glib::DateTime, time: Option<LocalTime>) -> String {
-    let day = super::clock::day_with_year(date);
-    match time {
-        Some(time) => format!("{day}, {}", clock_text(&time)),
-        None => day,
+/// “November 25, 2026, 14:02”; in a narrow window, which has no room for it,
+/// “Nov 25, 2026”.
+fn title_day(date: &glib::DateTime, time: &LocalTime, narrow: bool) -> String {
+    if narrow {
+        short_day(time)
+    } else {
+        format!("{}, {}", day_with_year(date), clock_text(time))
     }
 }
 
