@@ -74,6 +74,11 @@ pub(crate) fn capitalized(text: &str) -> String {
     })
 }
 
+/// The year of today: a date of it goes without the year (D26).
+pub(crate) fn this_year() -> i32 {
+    glib::DateTime::now_local().map_or(0, |now| now.year())
+}
+
 /// “November 25, 2026”: a day with its year, in the Log.
 pub(crate) fn day_with_year(date: &glib::DateTime) -> String {
     date.format(&day_with_year_format())
@@ -94,12 +99,12 @@ fn day_with_year_format() -> String {
 }
 
 /// “Nov 25, 2026”: a day with its year and the month short, in the table
-/// of renaming and in the title of a narrow window.
+/// of renaming, in the import panel and in the title of a narrow window.
 pub(crate) fn short_day(time: &LocalTime) -> String {
     // Translators: a day with its year and the month short, in the table of
-    // renaming and in the title of the details of an import in the Log in a
-    // narrow window, in the codes of g_date_time_format(): in Polish
-    // “%-d %b %Y”.
+    // renaming, for a session of another year in the import panel and in the
+    // title of the details of an import in the Log in a narrow window, in
+    // the codes of g_date_time_format(): in Polish “%-d %b %Y”.
     day_text(time, &gettext("%b %-d, %Y"))
 }
 

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: harvest\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 22:18+0100\n"
+"POT-Creation-Date: 2027-01-01 02:17+0100\n"
 "PO-Revision-Date: 2026-12-29 09:17+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -3285,31 +3285,31 @@ msgstr "wolne na dysku: {free}"
 #. Translators: a day with its year, in the title of the details of an
 #. import in the Log and in the names offered for a session, in the codes
 #. of g_date_time_format(): in Polish “%-d %B %Y”.
-#: src/ui/window/clock.rs:93
+#: src/ui/window/clock.rs:98
 msgid "%B %-d, %Y"
 msgstr "%-d %B %Y"
 
 #. / “Nov 25, 2026”: a day with its year and the month short, in the table
-#. / of renaming and in the title of a narrow window.
+#. / of renaming, in the import panel and in the title of a narrow window.
 #. Translators: a day with its year and the month short, in the table of
-#. renaming and in the title of the details of an import in the Log in a
-#. narrow window, in the codes of g_date_time_format(): in Polish
-#. “%-d %b %Y”.
-#: src/ui/window/clock.rs:103
+#. renaming, for a session of another year in the import panel and in the
+#. title of the details of an import in the Log in a narrow window, in
+#. the codes of g_date_time_format(): in Polish “%-d %b %Y”.
+#: src/ui/window/clock.rs:108
 msgid "%b %-d, %Y"
 msgstr "%-d %b %Y"
 
 #. Translators: the time of day of a photo or video with a 12-hour
 #. clock, in the codes of g_date_time_format(), as in GNOME: in
 #. Polish “%-l∶%M %p”, with U+2236 RATIO instead of the colon.
-#: src/ui/window/clock.rs:111
+#: src/ui/window/clock.rs:116
 msgid "%l:%M %p"
 msgstr "%-l∶%M %p"
 
 #. Translators: the time of day of a photo or video with a 24-hour
 #. clock, in the codes of g_date_time_format(), as in GNOME: in
 #. Polish “%H∶%M”, with U+2236 RATIO instead of the colon.
-#: src/ui/window/clock.rs:116
+#: src/ui/window/clock.rs:121
 msgid "%H:%M"
 msgstr "%H∶%M"
 
@@ -3317,7 +3317,7 @@ msgstr "%H∶%M"
 #. clock, without AM or PM, for which it has no room, in the codes
 #. of g_date_time_format(): in Polish “%-l∶%M”, with U+2236 RATIO
 #. instead of the colon.
-#: src/ui/window/clock.rs:126
+#: src/ui/window/clock.rs:131
 msgid "%l:%M"
 msgstr "%-l∶%M"
 
@@ -3325,7 +3325,7 @@ msgstr "%-l∶%M"
 #. photo or video with a 12-hour clock, in the codes of
 #. g_date_time_format(): in Polish “%-l∶%M∶%S %p”, with U+2236 RATIO
 #. instead of both colons.
-#: src/ui/window/clock.rs:138
+#: src/ui/window/clock.rs:143
 msgid "%l:%M:%S %p"
 msgstr "%-l∶%M∶%S %p"
 
@@ -3333,7 +3333,7 @@ msgstr "%-l∶%M∶%S %p"
 #. photo or video with a 24-hour clock, in the codes of
 #. g_date_time_format(): in Polish “%H∶%M∶%S”, with U+2236 RATIO
 #. instead of both colons.
-#: src/ui/window/clock.rs:144
+#: src/ui/window/clock.rs:149
 msgid "%H:%M:%S"
 msgstr "%H∶%M∶%S"
 
@@ -4017,18 +4017,18 @@ msgstr "Nie ma katalogu {path}"
 
 #. Translators: the check box of a session of photos, for a screen
 #. reader; {session} is its date, hours, shots and size.
-#: src/ui/window/shot_list.rs:882
+#: src/ui/window/shot_list.rs:881
 #, rust-format
 msgid "Select session: {session}"
 msgstr "Zaznacz sesję: {session}"
 
-#: src/ui/window/shot_list.rs:888 src/ui/window/shot_list.rs:904
+#: src/ui/window/shot_list.rs:888 src/ui/window/shot_list.rs:908
 msgid "No Date"
 msgstr "Bez daty"
 
-#. Translators: the short date of a session in the import panel, in the
-#. codes of g_date_time_format(): in Polish “%-d %b”.
-#: src/ui/window/shot_list.rs:893
+#. Translators: the short date of a session in the import panel, in
+#. the codes of g_date_time_format(): in Polish “%-d %b”.
+#: src/ui/window/shot_list.rs:894
 msgid "%b %-d"
 msgstr "%-d %b"
 
@@ -4036,18 +4036,18 @@ msgstr "%-d %b"
 #. week, the month and the day, in the codes of
 #. g_date_time_format(); %B is the month as in a date (“25
 #. października” in Polish).
-#: src/ui/window/shot_list.rs:915
+#: src/ui/window/shot_list.rs:919
 msgid "%A, %B %-d"
 msgstr "%A, %-d %B"
 
 #. Translators: the date of a session of photos of another year:
 #. the day of the week, the month, the day and the year, in the
 #. codes of g_date_time_format().
-#: src/ui/window/shot_list.rs:920
+#: src/ui/window/shot_list.rs:924
 msgid "%A, %B %-d, %Y"
 msgstr "%A, %-d %B %Y"
 
-#: src/ui/window/shot_list.rs:968
+#: src/ui/window/shot_list.rs:972
 #, rust-format
 msgid "{n} imported already"
 msgid_plural "{n} imported already"
@@ -4059,12 +4059,12 @@ msgstr[2] "{n} już zaimportowanych"
 #. / before (D46).
 #. Translators: in the header of a session whose photos and videos were
 #. all imported before.
-#: src/ui/window/shot_list.rs:982
+#: src/ui/window/shot_list.rs:986
 msgid "Imported already"
 msgstr "Już zaimportowane"
 
 #. / “3 sessions”, for the subtitle of the window.
-#: src/ui/window/shot_list.rs:987
+#: src/ui/window/shot_list.rs:991
 #, rust-format
 msgid "{n} session"
 msgid_plural "{n} sessions"

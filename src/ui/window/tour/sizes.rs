@@ -158,6 +158,7 @@ impl Tour {
             list.selection_mut().toggle(5);
             self.window.show_selection();
         }
+        self.years_in_the_import_panel().await;
         self.start_import("date").await;
         self.leave_summary().await;
         self.expect(
@@ -224,6 +225,43 @@ impl Tour {
         if let Some(shown) = shown {
             self.window.show_source_at(&shown);
         }
+    }
+
+    /// The import panel names a session of another year with its year, on
+    /// one line, in the narrowest window and in a wide one.
+    async fn years_in_the_import_panel(&self) {
+        let (width, height) = self.window.default_size();
+        let shadow = (width - self.window.width(), height - self.window.height());
+        self.activate("win.import");
+        let rows = &self.window.import_panel().imp().session_rows;
+        let titles = || -> Vec<(String, bool)> {
+            (rows.borrow().iter())
+                .filter_map(|row| find_all(row.row.upcast_ref()).into_iter().next())
+                .map(|label: gtk::Label| {
+                    let layout = label.layout();
+                    let whole = !layout.is_ellipsized() && layout.line_count() == 1;
+                    (label.text().into(), whole)
+                })
+                .collect()
+        };
+        for w in [WIDEST, self.window.size_request().0] {
+            self.window.set_default_size(w + shadow.0, height);
+            self.expect(
+                &format!("at {w} px the import panel has the year of each session"),
+                || (self.fit(), titles()),
+                |(fit, titles)| {
+                    let years = ["2020", "2020", "2023", "2023"];
+                    fit.has.0 == w
+                        && fit.holds()
+                        && titles.len() == years.len()
+                        && (titles.iter().zip(years))
+                            .all(|((title, whole), year)| *whole && title.contains(year))
+                },
+            )
+            .await;
+        }
+        self.activate("win.close-import");
+        self.size_again((width, height), shadow).await;
     }
 
     pub(super) fn fit(&self) -> Fit {

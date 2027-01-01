@@ -11,6 +11,7 @@ use gtk::glib;
 
 use super::HarvestWindow;
 use super::bar::{files_of_selected, selected_files};
+use super::clock::this_year;
 use super::shot_list::session_label;
 use crate::db::{self, Database};
 use crate::import;
@@ -154,7 +155,7 @@ impl HarvestWindow {
             let is_video = |shot: &Shot| shot.main.kind == Kind::Video;
             sessions.push(SessionFacts {
                 key: key.clone(),
-                title: session_label(&chosen),
+                title: session_label(&chosen, this_year()),
                 day: (chosen.first())
                     .and_then(|shot| shot.main.taken.as_ref())
                     .map(|taken| taken.time.clone()),

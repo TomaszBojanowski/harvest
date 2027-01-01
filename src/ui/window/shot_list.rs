@@ -27,7 +27,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::{gdk, gio, glib};
 
 use super::HarvestWindow;
-use super::clock::{capitalized, clock_text, day_text};
+use super::clock::{capitalized, clock_text, day_text, short_day, this_year};
 use super::content::{Scan, key_of, short_shots_text, shots_text};
 use super::rows::{self, ROW_MARGIN, TilePool};
 use super::selecting::show_mixed;
@@ -836,8 +836,7 @@ fn header_factory() -> gtk::SignalListItemFactory {
             &check,
             data.selection.borrow().state_of(session.shots.clone()),
         );
-        let this_year = glib::DateTime::now_local().map_or(0, |now| now.year());
-        let title_text = session_title(shots, this_year);
+        let title_text = session_title(shots, this_year());
         let detail_text = session_detail(shots);
         let all_imported = shots.iter().all(Shot::imported);
         let spoken = if all_imported {
@@ -882,15 +881,20 @@ fn session_check_label(title: &str, detail: &str) -> String {
     gettext("Select session: {session}").replace("{session}", &session)
 }
 
-/// “Oct 25, 09:10–10:05”: a session in the import panel.
-pub(super) fn session_label(shots: &[Shot]) -> String {
+/// “Oct 25, 09:10–10:05”: a session in the import panel, with the year when
+/// it is not this one (D26).
+pub(super) fn session_label(shots: &[Shot], this_year: i32) -> String {
     let Some(taken) = shots.first().and_then(|s| s.main.taken.as_ref()) else {
         return gettext("No Date");
     };
     let time = &taken.time;
-    // Translators: the short date of a session in the import panel, in the
-    // codes of g_date_time_format(): in Polish “%-d %b”.
-    let date = day_text(time, &gettext("%b %-d"));
+    let date = if time.year == this_year {
+        // Translators: the short date of a session in the import panel, in
+        // the codes of g_date_time_format(): in Polish “%-d %b”.
+        day_text(time, &gettext("%b %-d"))
+    } else {
+        short_day(time)
+    };
     match hours_text(shots) {
         Some(hours) => format!("{date}, {hours}"),
         None => date,
@@ -1029,6 +1033,16 @@ mod tests {
         // The tests run in the C locale, with the texts untranslated.
         assert_eq!(date_text(&time, 2025), "Saturday, October 25");
         assert_eq!(date_text(&time, 2026), "Saturday, October 25, 2025");
+    }
+
+    #[test]
+    fn sessions_of_one_day_in_two_years_differ_in_the_import_panel() {
+        let label = |time| {
+            let photo = file("P1.JPG", Kind::Photo, time, DateSource::Exif, 1);
+            session_label(&shots::shots(&[photo], true), 2026)
+        };
+        assert_eq!(label("2026:10:25 08:00:00"), "Oct 25, 08:00");
+        assert_eq!(label("2025:10:25 08:00:00"), "Oct 25, 2025, 08:00");
     }
 
     #[test]
