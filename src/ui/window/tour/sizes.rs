@@ -8,6 +8,10 @@
 //! GTK and libadwaita say of a window too small for what it holds fails
 //! the run (`tests/tour.sh`).
 
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, UNIX_EPOCH};
+
 use super::*;
 
 /// From one width of the window to the next.
@@ -22,6 +26,10 @@ const WIDTHS: [i32; 6] = [0, 600, 601, 999, 1000, WIDEST];
 const RESIZED: u64 = 5_000;
 /// After as many sizes at which it does not fit the others are left out.
 const ENOUGH: usize = 10;
+/// Days of years that are over, so the headers of their sessions have the
+/// year on any day the tour runs (D26): the widest date in English, a
+/// Wednesday, and the widest in Polish, a Monday.
+const WIDEST_DAYS: [(i32, i32, i32); 2] = [(2020, 9, 30), (2023, 10, 30)];
 /// The buttons of the window on a desktop that shows all three.
 const THREE_BUTTONS: &str = ":minimize,maximize,close";
 
@@ -105,14 +113,99 @@ impl Tour {
                 sizes.len()
             ),
         );
-        self.window.set_default_size(width, height);
+        self.size_again((width, height), shadow).await;
+    }
+
+    /// The window has the default size `size` again, `shadow` of it around
+    /// what it shows.
+    async fn size_again(&self, size: (i32, i32), shadow: (i32, i32)) {
+        self.window.set_default_size(size.0, size.1);
         self.expect(
             "the window has its size again",
             || (self.window.width(), self.window.height()),
-            |now| *now == (width - shadow.0, height - shadow.1),
+            |now| *now == (size.0 - shadow.0, size.1 - shadow.1),
         )
         .await;
         next_frame(&self.window).await;
+    }
+
+    /// Sessions with the widest dates fit at every size, also with a part of
+    /// their shots or all of them imported already. In a narrow window a date
+    /// takes a second line and is whole, in a wide one it has one line.
+    pub(super) async fn sessions_of_another_year(&self) {
+        let shown = self.window.shown_source().map(|source| source.path);
+        let name = "years";
+        let folder = glib::user_cache_dir().join(name);
+        let made = var("FIXTURES").is_some_and(|fixtures| {
+            let photo = Path::new(&fixtures).join("karta/DCIM/100TEST/P1000004.JPG");
+            make_sessions(&photo, &folder).is_some()
+        });
+        self.check(made, "there are photos of other years");
+        self.window.add_folder(folder.clone());
+        let marks = || -> String {
+            let list = self.window.shown_list();
+            let there = list.filter(|_| self.title() == name && self.page() == "files");
+            (there.iter().flat_map(|list| list.shots()))
+                .map(|shot| if shot.imported() { 'i' } else { '.' })
+                .collect()
+        };
+        self.expect("they are shown", marks, |marks| marks == "........")
+            .await;
+        // All but one of the first session of each day.
+        if let Some(list) = self.window.shown_list() {
+            list.selection_mut().toggle(1);
+            list.selection_mut().toggle(5);
+            self.window.show_selection();
+        }
+        self.start_import("date").await;
+        self.leave_summary().await;
+        self.expect(
+            "a part of one session of each day and all of the other are imported",
+            marks,
+            |marks| marks == "i.iii.ii",
+        )
+        .await;
+        self.fits_at_every_size("import with the widest dates")
+            .await;
+
+        let (width, height) = self.window.default_size();
+        let shadow = (width - self.window.width(), height - self.window.height());
+        let narrowest = self.window.size_request().0;
+        let dates = || -> Vec<(String, bool, i32)> {
+            (find_all::<gtk::Label>(self.imp().shot_list.upcast_ref()).iter())
+                .filter(|label| label.has_css_class("title-3"))
+                .map(|label| {
+                    let layout = label.layout();
+                    (
+                        label.text().into(),
+                        layout.is_ellipsized(),
+                        layout.line_count(),
+                    )
+                })
+                .collect()
+        };
+        for (w, most) in [(WIDEST, 1), (narrowest, 2)] {
+            self.window.set_default_size(w + shadow.0, height);
+            self.expect(
+                &format!("at {w} px each date is whole, with its year, in {most} lines at most"),
+                || (self.window.width(), dates()),
+                |(now, dates)| {
+                    *now == w
+                        && dates.len() > 1
+                        && dates.iter().all(|(date, cut, lines)| {
+                            !cut && *lines <= most
+                                && (date.contains("2020") || date.contains("2023"))
+                        })
+                },
+            )
+            .await;
+        }
+        self.size_again((width, height), shadow).await;
+        let gone = self.remove_from_list(name).await && fs::remove_dir_all(&folder).is_ok();
+        self.check(gone, "the photos of other years are gone again");
+        if let Some(shown) = shown {
+            self.window.show_source_at(&shown);
+        }
     }
 
     pub(super) fn fit(&self) -> Fit {
@@ -138,6 +231,26 @@ impl Tour {
             },
         }
     }
+}
+
+/// Copies of `photo`, which has no EXIF, in `folder`: on each of
+/// [`WIDEST_DAYS`] two in the morning and two in the evening. Each is longer
+/// than the one before, as such a file is known by its content (D105).
+fn make_sessions(photo: &Path, folder: &Path) -> Option<()> {
+    fs::create_dir_all(folder).ok()?;
+    let mut bytes = fs::read(photo).ok()?;
+    for (year, month, day) in WIDEST_DAYS {
+        for (hour, minute) in [(9, 10), (9, 50), (18, 10), (18, 50)] {
+            let copy = folder.join(format!("{year}-{hour}-{minute}.JPG"));
+            bytes.push(0);
+            fs::write(&copy, &bytes).ok()?;
+            let taken = glib::DateTime::from_local(year, month, day, hour, minute, 0.0).ok()?;
+            let since = Duration::from_secs(taken.to_unix().try_into().ok()?);
+            let file = fs::File::options().write(true).open(&copy).ok()?;
+            file.set_modified(UNIX_EPOCH + since).ok()?;
+        }
+    }
+    Some(())
 }
 
 /// The texts, pictures and buttons under `root` past the edge of `window`:

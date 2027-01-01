@@ -780,6 +780,8 @@ fn header_factory() -> gtk::SignalListItemFactory {
         let title = gtk::Label::new(None);
         title.add_css_class("title-3");
         title.set_xalign(0.0);
+        // A long date with a year is wider than the narrowest window (D26).
+        title.set_wrap(true);
         let detail = gtk::Label::new(None);
         detail.add_css_class("dimmed");
         detail.set_xalign(0.0);

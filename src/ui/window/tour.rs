@@ -577,6 +577,7 @@ impl Tour {
             self.deleting().await;
             self.inserting().await;
             self.remove_folder().await;
+            self.sessions_of_another_year().await;
         } else {
             self.menu().await;
             self.empty().await;
