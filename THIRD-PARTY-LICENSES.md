@@ -199,15 +199,15 @@ libraries come from the GNOME runtime.
 | utf8-zero | 0.8.1 | MIT OR Apache-2.0 |
 | uuid | 1.29.3 | Apache-2.0 OR MIT |
 | winnow | 1.0.4 | MIT |
-| zbus | 6.11.0 | MIT |
-| zbus_macros | 6.11.0 | MIT |
-| zbus_utils | 6.2.1 | MIT |
+| zbus | 6.12.0 | MIT |
+| zbus_macros | 6.12.0 | MIT |
+| zbus_utils | 6.3.0 | MIT |
 | zcheapstr | 1.4.0 | MIT |
 | zerocopy | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zeroize | 1.9.2 | Apache-2.0 OR MIT |
 | zeroize_derive | 1.5.0 | Apache-2.0 OR MIT |
-| zgvariant | 2.0.0 | MIT |
-| zgvariant_derive | 2.0.0 | MIT |
+| zgvariant | 2.1.0 | MIT |
+| zgvariant_derive | 2.1.0 | MIT |
 | zmij | 1.0.23 | MIT |
 | zocket | 0.3.0 | MIT |
 | zoter | 0.3.1 | MIT |
