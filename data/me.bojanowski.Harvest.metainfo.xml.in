@@ -76,6 +76,8 @@
           <li>When you finish an import from a damaged card, files that could not be read before no longer stop it again.</li>
           <li>Deleting files from a card and renaming no longer run at the same time: one waits for the other.</li>
           <li>Files waiting to be uploaded from a disconnected disk go to Immich as soon as the disk is back.</li>
+          <li>On a narrow screen, photos from earlier years no longer make the window too wide.</li>
+          <li>Updated libraries to fix known security issues.</li>
         </ul>
       </description>
     </release>
